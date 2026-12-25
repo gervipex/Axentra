@@ -24,6 +24,7 @@ public static class Installation
     {
         try
         {
+            Resident.Quit();
             await DockControl.RemoveAsync();
         }
         catch (Exception e) { Services.Log.Write($"Error al preparar la desinstalación: {e.Message}"); }

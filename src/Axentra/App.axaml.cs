@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Axentra.Core;
 using Axentra.Dock;
 using Axentra.ViewModels;
 using Axentra.Views;
@@ -9,6 +10,8 @@ namespace Axentra;
 
 public class App : Application
 {
+    private Resident? _resident; // vive lo que el programa
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -36,12 +39,20 @@ public class App : Application
                 base.OnFrameworkInitializationCompleted();
                 return;
             }
+            // "--page limpieza" abre directamente una sección.
+            var index = Array.IndexOf(desktop.Args ?? [], "--page");
+            var page = index >= 0 && index + 1 < desktop.Args!.Length ? desktop.Args[index + 1] : null;
+            if (Resident.Show(page ?? "inicio"))
+            {
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => desktop.Shutdown());
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
             var main = new MainViewModel();
             desktop.MainWindow = new MainWindow { DataContext = main };
             Glass.Attach(desktop.MainWindow);
-            // "--page limpieza" abre directamente una sección.
-            var index = Array.IndexOf(desktop.Args ?? [], "--page");
-            main.Start(index >= 0 && index + 1 < desktop.Args!.Length ? desktop.Args[index + 1] : null);
+            main.Start(page);
+            if (Shell.WasGranted || (desktop.Args ?? []).Contains(Resident.Argument)) _resident = new((MainWindow)desktop.MainWindow, main.Show, main.Hide);
         }
         base.OnFrameworkInitializationCompleted();
     }

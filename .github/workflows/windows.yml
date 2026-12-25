@@ -326,6 +326,10 @@ jobs:
           [W.Api]::Press(0x22); Start-Sleep 1; Capture 'segunda-pagina'
           [W.Api]::Press(0x5B); Start-Sleep 2
           if ([W.Api]::Front() -eq $dock.Id) { throw 'La tecla Windows no ha cerrado el lanzador' }
+          # Una pulsación que no llega a Axentra, como con una ventana con permisos delante: sale el menú Inicio y en su lugar tiene que quedar el lanzador.
+          $mark = [UIntPtr]::new(0x4158454E); [W.Api]::keybd_event(0x5B, 0, 0, $mark); Start-Sleep -Milliseconds 80; [W.Api]::keybd_event(0x5B, 0, 2, $mark); Start-Sleep 4; Capture 'tecla-perdida'
+          Test-NoStart 'con la pulsación perdida'; if ([W.Api]::Front() -ne $dock.Id) { throw 'Una pulsación perdida de la tecla Windows no abre el lanzador' }
+          [W.Api]::Press(0x5B); Start-Sleep 2
           [W.Api]::Press(0x78); Start-Sleep 3
           if (-not (Get-Process charmap -ErrorAction SilentlyContinue)) { throw 'F9 no ha abierto su app' }
           Stop-Process -Name charmap
@@ -377,6 +381,18 @@ jobs:
           Start-Sleep 2; Capture 'dock-quitado'
           if (-not [W.Api]::IsWindowVisible($tray)) { throw 'La barra de Windows no ha vuelto' }
           if ([W.Api]::Hidden() -ne $before) { throw 'La barra de Windows no ha vuelto a estar como antes' }
+          # Con permiso, cerrar la ventana la esconde; al abrir Axentra sale la misma, y al desinstalar se cierra.
+          $resident = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--permiso','--page','ajustes' -PassThru; Start-Sleep 10; Capture 'permiso'
+          $resident.Refresh(); $resident.CloseMainWindow() | Out-Null; Start-Sleep 4; $resident.Refresh()
+          if ($resident.HasExited) { throw 'Con permiso, al cerrar la ventana se cierra Axentra' }
+          if ($resident.MainWindowHandle -ne 0) { throw 'La ventana con permiso no se esconde' }
+          $busy = $resident.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $resident.Refresh()
+          Write-Host "MEDIDA esperando con permiso: $([math]::Round(($resident.TotalProcessorTime.TotalMilliseconds - $busy) / 100, 2)) % de un núcleo, $([math]::Round($resident.PrivateMemorySize64 / 1MB)) MB propios, $([math]::Round($resident.WorkingSet64 / 1MB)) MB en uso"
+          $second = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','limpieza' -PassThru
+          if (-not $second.WaitForExit(15000)) { throw 'Se abre otra Axentra en lugar de la que tiene permiso' }
+          Start-Sleep 3; $resident.Refresh(); Capture 'permiso-vuelve'; if ($resident.MainWindowHandle -eq 0) { throw 'La ventana con permiso no vuelve' }
+          Start-Process dist/Axentra/Axentra.exe -ArgumentList '--desinstalar' -Wait
+          if (-not $resident.WaitForExit(5000)) { throw 'La ventana con permiso no se cierra al desinstalar' }
           # Los números salen solos encima de un juego, dejan pasar los clics y se van con él.
           Set-Content "$data/dock.json" '{ "Enabled": false }'; Set-Content "$data/teclado.json" '{ "Enabled": false }'; Set-Content "$data/lanzador.json" '{ "Enabled": false }'
           Set-Content "$data/juegos.json" '{ "Enabled": true, "Design": 1 }'

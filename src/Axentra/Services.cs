@@ -54,6 +54,7 @@ public static class Services
     /// <summary>Abre otra copia con permisos de administrador. Devuelve false si se cancela el aviso de Windows.</summary>
     public static bool RestartAsAdmin(string page = "inicio")
     {
+        if (Resident.Show(page)) return true; // ya hay una con permiso
         try
         {
             Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--page {page}") { UseShellExecute = true, Verb = "runas" })?.Dispose();

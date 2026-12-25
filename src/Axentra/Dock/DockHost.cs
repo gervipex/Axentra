@@ -75,6 +75,7 @@ public sealed class DockHost(Action shutdown)
             _router.WindowsKeyOpensLauncher = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || settings is { Enabled: true, WindowsKey: true };
             _game.Apply(GameSettings.Load(Services.GameFile));
             SetHook(_router.Keys.Enabled || _router.WindowsKeyOpensLauncher);
+            WatchStart(_router.WindowsKeyOpensLauncher);
             if (!settings.Enabled || atLogin && !settings.AtLogin) { CloseDock(); return; }
             var (pins, first) = settings is { HasTaskbarPins: true, Pinned: not null } ? ([], []) : await Task.Run(() => (TaskbarPins.Read(Services.Registry), FirstPins()));
             settings = DockSettings.Change(Services.DockFile, s =>
@@ -219,6 +220,52 @@ public sealed class DockHost(Action shutdown)
         if (wanted)
             try { _hook = new KeyHook(OnKey); }
             catch (InvalidOperationException e) { Services.Log.Write($"Error en las teclas: {e.Message}"); }
+    }
+
+    private OpenWindows.FrontWatch? _front;
+    private EventWaitHandle? _asked;
+    private RegisteredWaitHandle? _asking;
+    private nint _before;
+
+    // Hay pulsaciones de la tecla Windows que no llegan aquí: con una ventana con permisos delante, o si Windows ha soltado la escucha.
+    // Si la hay, las pasa la ventana de Axentra con permiso; si no, se nota porque sale el menú Inicio.
+    private void WatchStart(bool wanted)
+    {
+        if (wanted == _front is not null) return;
+        if (!wanted)
+        {
+            _front!.Dispose();
+            _asking?.Unregister(null);
+            _asked?.Dispose();
+            (_front, _asking, _asked) = (null, null, null);
+            return;
+        }
+        _before = OpenWindows.Foreground;
+        _front = new(OnFront);
+        if (Shell.IsAdmin) return; // con permisos ya llegan todas
+        _asked = new(false, EventResetMode.AutoReset, DockControl.LauncherName);
+        _asking = ThreadPool.RegisterWaitForSingleObject(_asked, (_, _) => Dispatcher.UIThread.Post(ToggleLaunchpad), null, Timeout.Infinite, false);
+    }
+
+    private void OnFront(nint window)
+    {
+        var before = _before;
+        if (window == 0) return;
+        if (!KeySender.IsStart(window)) { _before = window; return; }
+        // Si se ha oído alguna tecla, como Ctrl + Esc o Windows + S, o el ratón está en la barra de Windows, se ha abierto a propósito.
+        if (_hook is null || _launchpad is not null || Environment.TickCount64 - _hook.LastKey < 1500) return;
+        var (x, y, isPressed) = Core.Monitor.Pointer;
+        const int taskbar = 60;
+        if (isPressed || !_hidesTaskbar && Core.Monitor.All().Any(m => x >= m.Area.Left && x < m.Area.Right && y < m.Area.Bottom && y >= m.Area.Bottom - taskbar * m.Scale)) return;
+        var isProtected = OpenWindows.IsProtected(before);
+        Services.Log.Write(isProtected ? "La tecla Windows no ha llegado porque había delante una ventana con permisos: se abre el lanzador" : "La tecla Windows no ha llegado: se renueva la escucha y se abre el lanzador");
+        if (!isProtected)
+        {
+            SetHook(false);
+            SetHook(true);
+        }
+        KeySender.CloseStart();
+        DispatcherTimer.RunOnce(() => { if (_launchpad is null) ToggleLaunchpad(); }, TimeSpan.FromMilliseconds(120));
     }
 
     private void CloseDock()
@@ -421,6 +468,7 @@ public sealed class DockHost(Action shutdown)
         _hidesTaskbar = false;
         ListenTaskbar();
         _hook?.Dispose();
+        WatchStart(false);
         _game.Apply(new());
         _launchpad?.Close();
         CloseSurfaces();

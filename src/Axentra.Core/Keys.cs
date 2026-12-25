@@ -193,7 +193,8 @@ public static class KeySender
     public static void MuteWindowsKey() => Press(Nothing);
 
     /// <summary>El menú Inicio o su buscador están delante.</summary>
-    public static bool IsStartOpen => ProcessService.PathOf(OpenWindows.ProcessOf(OpenWindows.Foreground)) is { } path &&
+    public static bool IsStartOpen => IsStart(OpenWindows.Foreground);
+    public static bool IsStart(nint window) => ProcessService.PathOf(OpenWindows.ProcessOf(window)) is { } path &&
         Path.GetFileNameWithoutExtension(path) is "StartMenuExperienceHost" or "SearchHost" or "SearchApp";
     public static void CloseStart() => Press(0x1B);
 
@@ -241,6 +242,8 @@ public sealed class KeyHook : IDisposable
     }
 
     public bool IsActive { get; private set; }
+    /// <summary>Última tecla recibida, en <see cref="Environment.TickCount64"/>.</summary>
+    public long LastKey { get; private set; }
 
     private void Listen()
     {
@@ -259,6 +262,7 @@ public sealed class KeyHook : IDisposable
         const int keyDown = 0x100, systemKeyDown = 0x104, extended = 1;
         if (code == 0 && data.Extra != KeySender.Mark)
         {
+            LastKey = Environment.TickCount64;
             var name = new StringBuilder(64);
             GetKeyNameTextW(data.Scan << 16 | ((data.Flags & extended) != 0 ? 1 << 24 : 0), name, name.Capacity);
             if (_handle(data.Key, message is keyDown or systemKeyDown, name.ToString())) return 1;

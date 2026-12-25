@@ -71,6 +71,16 @@ public partial class MainViewModel : ObservableObject
         else if (!Dock.DockControl.IsRunning) Dock.DockControl.RestoreTaskbar();
     }
 
+    /// <summary>La ventana se ha escondido: lo que enseñaba deja de leerse.</summary>
+    public void Hide() => CurrentPage?.Hide();
+
+    /// <summary>Vuelve a salir, en la sección que se pida.</summary>
+    public void Show(string? page)
+    {
+        CurrentPage = null;
+        Go(page ?? "inicio");
+    }
+
     // Busca enseguida, pero borrar sigue siendo cosa de quien lo mira.
     private void SmartClean()
     {

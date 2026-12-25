@@ -48,7 +48,8 @@ public partial class MainWindow : Window
         var wallpaper = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         wallpaper.Tick += (_, _) => ReadWallpaper();
         Opened += (_, _) => { ReadWallpaper(); wallpaper.Start(); };
-        Closed += (_, _) => wallpaper.Stop();
+        // Escondida no hace falta mirar el fondo.
+        PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && !IsVisible) wallpaper.Stop(); };
     }
 
     private static void ReadWallpaper()

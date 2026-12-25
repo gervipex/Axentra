@@ -19,6 +19,19 @@ public static class Shell
 
     public static bool IsAdmin { get; } = CheckAdmin();
 
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool GetTokenInformation(nint token, int what, out int value, int size, out int needed);
+
+    /// <summary>Es administrador porque se aceptó el aviso de Windows; false si en este PC no hay avisos.</summary>
+    public static bool WasGranted
+    {
+        get
+        {
+            const int elevationType = 18, full = 2;
+            using var identity = WindowsIdentity.GetCurrent();
+            return GetTokenInformation(identity.Token, elevationType, out var value, 4, out _) && value == full;
+        }
+    }
+
     private static bool CheckAdmin()
     {
         using var identity = WindowsIdentity.GetCurrent();

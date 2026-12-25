@@ -44,6 +44,24 @@ Filename: {app}\Axentra.exe; Description: "{cm:LaunchProgram,Axentra}"; Flags: n
 [UninstallRun]
 Filename: {app}\Axentra.exe; Parameters: --desinstalar; RunOnceId: dock; Flags: runhidden
 
+[Code]
+// Con permiso de administrador, Axentra sigue abierta sin ventana: se le pide que se cierre para poder cambiar el archivo.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Request: String;
+  I: Integer;
+begin
+  Request := ExpandConstant('{localappdata}\Axentra\abrir.txt');
+  if DirExists(ExtractFileDir(Request)) and SaveStringToFile(Request, 'salir', False) then
+  begin
+    I := 0;
+    while FileExists(Request) and (I < 20) do begin Sleep(100); I := I + 1; end;
+    DeleteFile(Request);
+    if I < 20 then Sleep(800);
+  end;
+  Result := '';
+end;
+
 [UninstallDelete]
 Type: files; Name: {app}\Axentra.exe.anterior
 Type: files; Name: {app}\Axentra.exe.nueva

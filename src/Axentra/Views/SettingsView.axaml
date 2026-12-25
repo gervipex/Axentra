@@ -42,6 +42,7 @@
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Permisos de administrador"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static vm:SettingsViewModel.AdminText}"/></StackPanel>
             <Button Grid.Column="1" Margin="12,0,0,0" IsVisible="{Binding IsNotAdmin}" Command="{Binding GetPermissionsCommand}">Dar permiso</Button>
+            <Button Grid.Column="1" Margin="12,0,0,0" IsVisible="{Binding IsAdmin}" ToolTip.Tip="Axentra se cierra del todo" Command="{Binding DropPermissionsCommand}">Retirar permiso</Button>
           </Grid>
         </Border>
         <Border Classes="row">

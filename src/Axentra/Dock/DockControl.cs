@@ -7,7 +7,7 @@ namespace Axentra.Dock;
 public static class DockControl
 {
     public const string Argument = "--dock", LoginArgument = "--inicio";
-    public const string RunningName = "Axentra.Dock.Abierto", ReloadName = "Axentra.Dock.Releer", QuitName = "Axentra.Dock.Salir";
+    public const string RunningName = "Axentra.Dock.Abierto", ReloadName = "Axentra.Dock.Releer", QuitName = "Axentra.Dock.Salir", LauncherName = "Axentra.Dock.Lanzador";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "Axentra Dock";
 
     /// <summary>Alguna de esas cosas está activada.</summary>
@@ -31,6 +31,23 @@ public static class DockControl
 
     /// <summary>La tecla Windows abre el lanzador, con el estilo Mac o sin él.</summary>
     public static bool HasLauncher => SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || DockSettings.Load(Services.DockFile) is { Enabled: true, WindowsKey: true };
+
+    /// <summary>El dock está abierto y quiere la tecla Windows.</summary>
+    public static bool WantsWindowsKey
+    {
+        get
+        {
+            if (!EventWaitHandle.TryOpenExisting(LauncherName, out var wanted)) return false;
+            wanted.Dispose();
+            return true;
+        }
+    }
+
+    public static void OpenLauncher()
+    {
+        if (!EventWaitHandle.TryOpenExisting(LauncherName, out var open)) return;
+        using (open) open.Set();
+    }
 
     /// <summary>Guarda si está el estilo Mac y si está el lanzador, sin tocar nada más de lo elegido.</summary>
     public static void Save(bool macStyle, bool launcher)

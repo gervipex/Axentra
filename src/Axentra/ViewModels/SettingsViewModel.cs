@@ -43,8 +43,10 @@ public partial class SettingsViewModel : PageViewModel
         Status = Services.SaveSettings() ?? "";
     }
 
-    public static string AdminText => IsAdmin ? "Axentra está abierta con permisos: puede cambiarlo todo hasta que la cierres."
-        : "Axentra se abre sin ellos y los pide solo cuando una opción los necesita. Aquí se los puedes dar para todo: se cierra y se vuelve a abrir, sin reiniciar el PC.";
+    public static string AdminText => IsAdmin ? "Ya lo has dado y vale hasta que apagues el PC. Al cerrar la ventana, Axentra se queda esperando para no volver a preguntar."
+        : "Axentra se abre sin ellos y los pide solo cuando una opción los necesita. Aquí se los puedes dar para todo, y valen hasta que apagues el PC.";
+
+    [RelayCommand] private static void DropPermissions() => Environment.Exit(0);
 
     [RelayCommand]
     private static void GetPermissions()

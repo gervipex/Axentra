@@ -221,6 +221,48 @@ public static class OpenWindows
 
     public static nint Foreground => GetForegroundWindow();
 
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern nint OpenProcess(uint access, bool inherit, int id);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(nint handle);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(nint process, uint access, out nint token);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool GetTokenInformation(nint token, int what, out int value, int size, out int needed);
+
+    /// <summary>La ventana es de un programa con permisos de administrador: Windows no enseña sus teclas a los que no los tienen.</summary>
+    public static bool IsProtected(nint window)
+    {
+        const uint limited = 0x1000, query = 8;
+        const int elevation = 20, denied = 5;
+        if (window == 0 || ProcessOf(window) is var id && id == 0) return false;
+        var process = OpenProcess(limited, false, id);
+        if (process == 0) return Marshal.GetLastPInvokeError() == denied;
+        try
+        {
+            if (!OpenProcessToken(process, query, out var token)) return Marshal.GetLastPInvokeError() == denied;
+            try { return GetTokenInformation(token, elevation, out var value, 4, out _) && value != 0; }
+            finally { CloseHandle(token); }
+        }
+        finally { CloseHandle(process); }
+    }
+
+    /// <summary>Avisa de cada ventana que pasa delante. Hay que crearlo en un hilo que atienda mensajes.</summary>
+    public sealed class FrontWatch : IDisposable
+    {
+        private delegate void Heard(nint hook, uint what, nint window, int part, int child, uint thread, uint time);
+        [DllImport("user32.dll")] private static extern nint SetWinEventHook(uint first, uint last, nint module, Heard heard, int process, uint thread, uint how);
+        [DllImport("user32.dll")] private static extern bool UnhookWinEvent(nint hook);
+
+        private readonly Heard _heard; // Windows no la guarda: sin esto se perdería
+        private readonly nint _hook;
+
+        public FrontWatch(Action<nint> changed)
+        {
+            const uint foreground = 3, fromOutside = 0;
+            _heard = (_, _, window, _, _, _, _) => changed(window);
+            _hook = SetWinEventHook(foreground, foreground, 0, _heard, 0, 0, fromOutside);
+        }
+
+        public void Dispose() => UnhookWinEvent(_hook);
+    }
+
     public static IReadOnlyList<OpenWindow> List()
     {
         var windows = new List<OpenWindow>();
