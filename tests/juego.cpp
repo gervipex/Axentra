@@ -1,5 +1,6 @@
 // Juego de prueba: llena la pantalla con DirectX 11 a un ritmo fijo y apunta cuántas imágenes por segundo ha presentado.
 // Uso: juego.exe <FPS> <segundos> <archivo del resultado>
+#include <algorithm>
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi1_3.h>
@@ -37,6 +38,8 @@ int main(int count, char** arguments)
     SetForegroundWindow(window);
     const auto start = clock::now();
     int frames = 0;
+    const auto step = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(1 / wanted));
+    auto next = start;
     for (double now = 0; now < seconds; now = std::chrono::duration<double>(clock::now() - start).count())
     {
         MSG message;
@@ -49,7 +52,10 @@ int main(int count, char** arguments)
         target->Release();
         image->Release();
         swap->Present(0, 0);
-        std::this_thread::sleep_until(start + std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(++frames / wanted)));
+        ++frames;
+        // Si el PC se atasca no recupera de golpe lo perdido: el ritmo sigue siendo el pedido.
+        next = (std::max)(next + step, clock::now());
+        std::this_thread::sleep_until(next);
     }
     if (FILE* file = fopen(arguments[3], "w")) { fprintf(file, "%.1f", frames / std::chrono::duration<double>(clock::now() - start).count()); fclose(file); }
     return 0;
