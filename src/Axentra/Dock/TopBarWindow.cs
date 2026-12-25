@@ -2,10 +2,13 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net.NetworkInformation;
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Axentra.Core;
 
 namespace Axentra.Dock;
@@ -64,6 +67,11 @@ public sealed class TopBarWindow : Window
     private BarPanel? _panel;
     private (string? Title, DateTime At) _closed;
     private nint _handle;
+    private readonly TranslateTransform _lift = new();
+    private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly Button _power;
+    private bool _isAway, _isCalled;
+    private int _ticks;
 
     private readonly Core.Monitor _screen;
 
@@ -81,13 +89,15 @@ public sealed class TopBarWindow : Window
         Classes.Add("topbar");
         Background = Brushes.Transparent;
         // Tapa del todo lo que hay debajo: las ventanas maximizadas meten ahí unos píxeles y se verían.
-        var glass = new LiquidGlass { FollowsWallpaper = true, Radius = 0, Rim = 0, Strength = 0.22 };
+        var glass = new LiquidGlass { FollowsWallpaper = true, SeesThrough = true, Radius = 0, Rim = 0, Strength = 0.22 };
         glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("BarBg"));
         glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
 
         var power = Button(new BarGlyph(BarDrawing.Power), "Equipo", null);
         power.Flyout = Menu(close, showTaskbar);
+        _power = power;
+        _watch.Tick += (_, _) => Watch();
         _sky = Line(Icons.ForSky(Sky.Partly, true));
         var sky = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { _sky, _degrees } }, "El tiempo", () => new WeatherPanel(weather));
         var charge = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } };
@@ -118,7 +128,8 @@ public sealed class TopBarWindow : Window
             },
         };
         // Windows no deja que la ventana sea más baja de unos 39 píxeles: lo que sobra se recorta al abrirla.
-        Content = new Panel { Height = BarHeight, VerticalAlignment = VerticalAlignment.Top, Children = { glass, new Panel { Margin = new(8, 0), Children = { sky, right } } } };
+        if (Motion.IsEnabled) _lift.Transitions = [new DoubleTransition { Property = TranslateTransform.YProperty, Duration = TimeSpan.FromMilliseconds(SlideTime), Easing = new CubicEaseOut() }];
+        Content = new Panel { Height = BarHeight, VerticalAlignment = VerticalAlignment.Top, RenderTransform = _lift, Children = { glass, new Panel { Margin = new(8, 0), Children = { sky, right } } } };
     }
 
     private static Avalonia.Controls.Shapes.Path Line(string data)
@@ -210,8 +221,8 @@ public sealed class TopBarWindow : Window
         (Width, Height) = (area.Width / scale, BarHeight);
         _handle = TryGetPlatformHandle()!.Handle;
         OpenWindows.MakePanel(_handle);
-        Taskbar.Reserve(_handle, Taskbar.Top, new() { Left = area.X, Right = area.Right, Top = area.Y, Bottom = area.Y + (int)Math.Round(BarHeight * scale) });
-        OpenWindows.Clip(_handle, new() { Right = area.Width, Bottom = (int)Math.Round(BarHeight * scale) });
+        ReserveSpace();
+        ShowArea(true);
         Position = new PixelPoint(area.X, area.Y);
         Backdrop.Changed += FitColors;
         _weather.Changed += ShowWeather;
@@ -219,10 +230,59 @@ public sealed class TopBarWindow : Window
         FitColors();
     }
 
+    private const int SlideTime = 200;
+    private int Tall => (int)Math.Round(BarHeight * _screen.Scale);
+    private void ReserveSpace() => Taskbar.Reserve(_handle, Taskbar.Top, _screen.Area with { Bottom = _screen.Area.Top + Tall });
+    // Escondida no ocupa nada: los clics llegan a la ventana maximizada.
+    private void ShowArea(bool all) => OpenWindows.Clip(_handle, all ? new() { Right = _screen.Area.Width, Bottom = Tall } : default);
+
+    /// <summary>Hay una ventana maximizada: la barra le deja su sitio y sale al parar el ratón en el borde de arriba.</summary>
+    public bool IsAway
+    {
+        get => _isAway;
+        set
+        {
+            if (value == _isAway || _handle == 0) return;
+            _isAway = _watch.IsEnabled = value;
+            (_isCalled, _ticks) = (false, 0);
+            if (value) Taskbar.Release(_handle);
+            else ReserveSpace();
+            Slide();
+        }
+    }
+
+    private async void Slide()
+    {
+        var isOut = _isAway && !_isCalled;
+        if (!isOut) ShowArea(true);
+        _lift.Y = isOut ? -BarHeight - 1 : 0;
+        if (!isOut) { OpenWindows.Raise(_handle); return; }
+        if (Motion.IsEnabled) await Task.Delay(SlideTime + 40);
+        if (_isAway && !_isCalled && IsVisible) ShowArea(false);
+    }
+
+    // Se mira dónde está el ratón en vez de dejar una tira arriba, que se quedaría con los clics de las pestañas del navegador.
+    private void Watch()
+    {
+        const int toCall = 3, toLeave = 4; // veces seguidas
+        const double windowButtons = 240;
+        var (x, y, isPressed) = Core.Monitor.Pointer;
+        var area = _screen.Area;
+        var isInside = x >= area.Left && x < area.Right && y >= area.Top;
+        // En la esquina están los botones de minimizar y cerrar: ahí no sale, para no taparlos.
+        var isWanted = _isCalled ? isInside && y < area.Top + Tall + 6 || _panel is not null || _power.Flyout!.IsOpen
+            : isInside && y <= area.Top && x < area.Right - windowButtons * _screen.Scale && !isPressed;
+        _ticks = isWanted != _isCalled ? _ticks + 1 : 0;
+        if (_ticks < (_isCalled ? toLeave : toCall)) return;
+        (_isCalled, _ticks) = (isWanted, 0);
+        Slide();
+    }
+
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         Backdrop.Changed -= FitColors;
         _weather.Changed -= ShowWeather;
+        _watch.Stop();
         _panel?.Close();
         Taskbar.Release(_handle);
         base.OnClosing(e);

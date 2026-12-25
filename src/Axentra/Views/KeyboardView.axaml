@@ -82,7 +82,10 @@
         <Button DockPanel.Dock="Right" Command="{Binding ResetKeysCommand}">Restablecer teclas</Button>
         <TextBlock Classes="group" VerticalAlignment="Center" Text="Para todo Windows, al reiniciar el PC"/>
       </DockPanel>
-      <TextBlock Classes="muted" IsVisible="{Binding IsNotAdmin}" Text="Para cambiar teclas, reinicia Axentra con permisos."/>
+      <DockPanel IsVisible="{Binding IsNotAdmin}">
+        <Button DockPanel.Dock="Right" Command="{Binding GetPermissionsCommand}">Dar permiso</Button>
+        <TextBlock Classes="muted" VerticalAlignment="Center" Text="Cambiar estas teclas necesita permiso de administrador."/>
+      </DockPanel>
       <Border Classes="list"><ItemsControl ItemsSource="{Binding Keys}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:KeyItem">

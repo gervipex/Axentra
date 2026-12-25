@@ -47,13 +47,15 @@ public sealed class KeepTests : IDisposable
     }
 
     [Fact]
-    public async Task A_busy_file_is_waited_for_and_never_replaced_by_defaults()
+    public void A_busy_file_is_waited_for_and_never_replaced_by_defaults()
     {
         DockSettings.Change(DockFile, s => (s.Enabled, s.IconSize) = (true, 64));
         var busy = new FileStream(DockFile, FileMode.Open, FileAccess.Read, FileShare.None);
-        var release = Task.Run(async () => { await Task.Delay(200); busy.Dispose(); }, TestContext.Current.CancellationToken);
+        // Un hilo propio: con todas las pruebas a la vez, el de Task.Run puede tardar segundos en empezar.
+        var release = new Thread(() => { Thread.Sleep(200); busy.Dispose(); });
+        release.Start();
         Assert.Equal(64, DockSettings.Change(DockFile, s => s.Zoom = false).IconSize);
-        await release;
+        release.Join();
 
         using (new FileStream(DockFile, FileMode.Open, FileAccess.Read, FileShare.None))
         {
@@ -118,4 +120,13 @@ public sealed class KeepTests : IDisposable
         Assert.Equal(11, LauncherSettings.Used(items, i => i.Path == "5.lnk" ? 3 : 0, i => i.Path == "11.lnk", _ => false, 40).Count);
         Assert.Equal(["b", "a", "c"], LauncherSettings.Reorder(["b"], ["a", "b", "c"]));
     }
+}
+
+public sealed class LiveWallpaperTests
+{
+    [Theory]
+    [InlineData(0, 0, 1920, 1080, true)] [InlineData(0, 0, 3840, 1080, true)] [InlineData(0, 0, 1920, 1040, true)]
+    [InlineData(1920, 0, 3840, 1080, false)] [InlineData(100, 100, 700, 500, false)]
+    public void Only_a_window_that_fills_the_screen_is_a_wallpaper(int left, int top, int right, int bottom, bool fills) =>
+        Assert.Equal(fills, LiveWallpaper.Fills(new() { Left = left, Top = top, Right = right, Bottom = bottom }, new() { Right = 1920, Bottom = 1080 }));
 }

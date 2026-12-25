@@ -10,6 +10,7 @@ public static class ScreenPicture
 
     [DllImport("user32.dll")] private static extern nint GetDC(nint window);
     [DllImport("user32.dll")] private static extern int ReleaseDC(nint window, nint dc);
+    [DllImport("user32.dll")] private static extern bool PrintWindow(nint window, nint dc, uint flags);
     [DllImport("user32.dll")] private static extern uint GetSysColor(int index);
     [DllImport("gdi32.dll")] private static extern nint CreateCompatibleDC(nint dc);
     [DllImport("gdi32.dll")] private static extern nint CreateDIBSection(nint dc, ref Header info, uint usage, out nint bits, nint section, uint offset);
@@ -21,6 +22,37 @@ public static class ScreenPicture
 
     /// <summary>Color liso del escritorio, como 0xRRGGBB.</summary>
     public static uint DesktopColor => GetSysColor(1) is var c ? (c & 0xFF) << 16 | c & 0xFF00 | c >> 16 & 0xFF : 0;
+
+    /// <summary>Lo que dibuja una ventana aunque esté tapada; null si no se deja o sale en negro.</summary>
+    public static (byte[] Pixels, int Width, int Height)? ReadWindow(nint window)
+    {
+        const uint withGraphics = 2;
+        if (OpenWindows.AreaOf(window) is not { Width: > 0, Height: > 0 } area) return null;
+        var screen = GetDC(0);
+        if (screen == 0) return null;
+        var memory = CreateCompatibleDC(screen);
+        var info = new Header { Size = Marshal.SizeOf<Header>(), Width = area.Width, Height = -area.Height, Planes = 1, Bits = 32 };
+        var picture = CreateDIBSection(memory, ref info, 0, out var bits, 0, 0);
+        try
+        {
+            if (picture == 0) return null;
+            var before = SelectObject(memory, picture);
+            var pixels = new byte[area.Width * area.Height * 4];
+            var done = PrintWindow(window, memory, withGraphics);
+            if (done) Marshal.Copy(bits, pixels, 0, pixels.Length);
+            SelectObject(memory, before);
+            if (!done) return null;
+            for (var i = 0; i < pixels.Length; i += 4 * 997)
+                if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 24) return (pixels, area.Width, area.Height);
+            return null;
+        }
+        finally
+        {
+            if (picture != 0) DeleteObject(picture);
+            DeleteDC(memory);
+            ReleaseDC(0, screen);
+        }
+    }
 
     /// <summary>Píxeles BGRA de arriba abajo, o null si Windows no deja leer la pantalla.</summary>
     public static byte[]? Read(ScreenRect area, int width, int height)

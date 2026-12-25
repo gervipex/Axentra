@@ -44,8 +44,21 @@ public partial class SettingsViewModel : PageViewModel
         Status = Services.SaveSettings() ?? "";
     }
 
+    public static string AdminText => IsAdmin ? "Axentra está abierta con permisos: puede cambiarlo todo hasta que la cierres."
+        : "Axentra se abre sin ellos y los pide solo cuando una opción los necesita. Aquí se los puedes dar para todo: se cierra y se vuelve a abrir, sin reiniciar el PC.";
+
     [RelayCommand]
-    private Task RestorePoint() => RunAsync("Creando un punto de restauración…", async () => Status = await RestorePoints.CreateAsync());
+    private static void GetPermissions()
+    {
+        if (Services.RestartAsAdmin("ajustes")) Environment.Exit(0);
+    }
+
+    [RelayCommand]
+    private async Task RestorePoint()
+    {
+        if (!IsAdmin) { await Permissions.OfferAsync("Crear un punto de restauración"); return; }
+        await RunAsync("Creando un punto de restauración…", async () => Status = await RestorePoints.CreateAsync());
+    }
 
     [RelayCommand]
     private async Task RevertAll()
@@ -53,7 +66,7 @@ public partial class SettingsViewModel : PageViewModel
         var changed = TweakCatalog.All.Where(Services.Runner.HasBackup).ToList();
         if (changed.Count == 0) { Status = "Axentra no ha cambiado ningún ajuste."; return; }
         var pending = changed.Where(t => IsAdmin || !t.NeedsAdmin).ToList();
-        if (pending.Count == 0) { Status = "Los ajustes cambiados necesitan permisos. Reinicia Axentra como administrador."; return; }
+        if (pending.Count == 0) { await Permissions.OfferAsync("Deshacer estos ajustes"); return; }
         if (!await Dialogs.Current.AskAsync("¿Deshacer los ajustes?",
                 $"Privacidad, Rendimiento y Teclado vuelven a como estaban antes de usar Axentra ({Format.Count(pending.Count, "ajuste", "ajustes")}).", "Deshacer")) return;
         await RunAsync("Deshaciendo…", async () =>

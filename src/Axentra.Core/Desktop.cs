@@ -22,6 +22,10 @@ public sealed record Monitor(ScreenRect Area, double Scale, bool IsPrimary)
     [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(nint monitor, ref Info info);
     [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(nint monitor, int kind, out uint x, out uint y);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+
+    /// <summary>Dónde está el ratón, y si se está arrastrando algo.</summary>
+    public static (int X, int Y, bool IsPressed) Pointer => (GetCursorPos(out var at) ? at.X : -1, at.Y, GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0);
 
     /// <summary>Todas las encendidas, con la principal delante. Dos que enseñan lo mismo cuentan como una.</summary>
     public static IReadOnlyList<Monitor> All()
@@ -140,7 +144,7 @@ public static class OpenWindows
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window, out ScreenRect area);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
 
-    private const int ExtendedStyle = -20;
+    private const int ExtendedStyle = -20, Cloaked = 14;
 
     public static nint Foreground => GetForegroundWindow();
 
@@ -159,11 +163,10 @@ public static class OpenWindows
     {
         const uint owner = 4;
         const long toolWindow = 0x80, appWindow = 0x40000;
-        const int cloaked = 14;
         if (!IsWindowVisible(window)) return null;
         var style = (long)GetStyle(window, ExtendedStyle);
         if ((style & toolWindow) != 0 || GetWindow(window, owner) != 0 && (style & appWindow) == 0) return null;
-        if (DwmGetWindowAttribute(window, cloaked, out var hidden, 4) == 0 && hidden != 0) return null;
+        if (DwmGetWindowAttribute(window, Cloaked, out var hidden, 4) == 0 && hidden != 0) return null;
         var title = Text(window);
         if (title.Length == 0 || IsDesktop(window)) return null;
         GetWindowThreadProcessId(window, out var id);
@@ -210,8 +213,16 @@ public static class OpenWindows
 
     /// <summary>Un juego o un vídeo ocupa toda la pantalla y no hay que taparlo.</summary>
     public static bool CoversScreen(nint window, ScreenRect screen) =>
-        window != 0 && !IsDesktop(window) && GetWindowRect(window, out var area) &&
+        window != 0 && !IsDesktop(window) && !IsFramedAndMaximized(window) && GetWindowRect(window, out var area) &&
         area.Left <= screen.Left && area.Top <= screen.Top && area.Right >= screen.Right && area.Bottom >= screen.Bottom;
+
+    // Una ventana normal maximizada también llena la pantalla cuando la barra se aparta. Los juegos y los vídeos no tienen marco.
+    private static bool IsFramedAndMaximized(nint window)
+    {
+        const int normalStyle = -16;
+        const long caption = 0xC00000, sizeable = 0x40000;
+        return IsZoomed(window) && (long)GetStyle(window, normalStyle) is var style && ((style & caption) == caption || (style & sizeable) != 0);
+    }
 
     /// <summary>Sigue cubriéndola aunque se esté usando otra pantalla.</summary>
     public static bool StillCovers(nint window, ScreenRect screen) => IsWindowVisible(window) && !IsIconic(window) && CoversScreen(window, screen);
@@ -220,16 +231,35 @@ public static class OpenWindows
     public static ScreenRect? AreaOf(nint window) => GetWindowRect(window, out var area) ? area : null;
 
     [DllImport("user32.dll")] private static extern bool IsZoomed(nint window);
-    public static bool IsMaximized(nint window) => IsWindowVisible(window) && !IsIconic(window) && IsZoomed(window);
+    /// <summary>Maximizada y a la vista: no cuenta en otro escritorio virtual.</summary>
+    public static bool IsMaximized(nint window) => IsWindowVisible(window) && !IsIconic(window) && IsZoomed(window) &&
+        !(DwmGetWindowAttribute(window, Cloaked, out var hidden, 4) == 0 && hidden != 0);
 
     public static void Activate(nint window)
     {
-        const int restore = 9;
-        if (IsIconic(window)) ShowWindowAsync(window, restore);
+        const int restore = 9, restoreCommand = 0xF120;
+        if (IsIconic(window) && !ShowWindowAsync(window, restore)) PostMessageW(window, SystemCommand, restoreCommand, 0);
         SetForegroundWindow(window);
     }
 
-    public static void Minimize(nint window) => ShowWindowAsync(window, 6);
+    private const uint SystemCommand = 0x112;
+    [DllImport("user32.dll")] private static extern bool ChangeWindowMessageFilterEx(nint window, uint message, uint action, nint result);
+
+    /// <summary>Windows no deja que un programa normal mueva ventanas con permisos: a esas se les pide con un mensaje.</summary>
+    public static void Minimize(nint window)
+    {
+        const int minimize = 6, minimizeCommand = 0xF020;
+        if (!ShowWindowAsync(window, minimize)) PostMessageW(window, SystemCommand, minimizeCommand, 0);
+    }
+
+    /// <summary>La ventana de Axentra obedece al dock también cuando está abierta con permisos.</summary>
+    public static void ObeyDock(nint window)
+    {
+        const uint allow = 1, close = 0x10;
+        ChangeWindowMessageFilterEx(window, SystemCommand, allow, 0);
+        ChangeWindowMessageFilterEx(window, close, allow, 0);
+    }
+
     public static bool IsMinimized(nint window) => IsIconic(window);
     public static void Close(nint window) => PostMessageW(window, 0x10, 0, 0);
 

@@ -19,7 +19,7 @@ public sealed class DockHost(Action shutdown)
     private readonly BarReader _barReader = new();
     private readonly GameOverlay _game = new();
     private readonly Weather _weather = new();
-    private bool _hidesTaskbar, _reading;
+    private bool _hidesTaskbar, _hidesForWindows, _reading;
 
     /// <summary>El dock y la barra de una pantalla.</summary>
     private sealed class Surface(Core.Monitor screen, DockWindow dock)
@@ -29,7 +29,7 @@ public sealed class DockHost(Action shutdown)
         public TopBarWindow? Bar { get; set; }
         /// <summary>Juego o vídeo que la ocupa entera; 0 si no hay.</summary>
         public nint Cover { get; set; }
-        /// <summary>Ventana maximizada para la que se ha bajado el dock; 0 si no hay.</summary>
+        /// <summary>Ventana maximizada para la que se han apartado el dock y la barra; 0 si no hay.</summary>
         public nint Maximized { get; set; }
 
         public void Close()
@@ -87,7 +87,7 @@ public sealed class DockHost(Action shutdown)
                 Taskbar.AutoHide = true;
                 await Task.Delay(500); // la barra tarda en soltar su sitio
             }
-            _hidesTaskbar = settings.HideTaskbar;
+            (_hidesTaskbar, _hidesForWindows) = (settings.HideTaskbar, settings.HidesForWindows);
             HideTaskbar();
             Place(settings);
             _weather.Show(settings.TopBar ? settings.City : null);
@@ -277,18 +277,19 @@ public sealed class DockHost(Action shutdown)
             .ToDictionary(m => m.Old, m => m.New, StringComparer.OrdinalIgnoreCase);
     }
 
-    private static void Uncover(Surface surface, nint foreground)
+    private void Uncover(Surface surface, nint foreground)
     {
         var area = surface.Screen.Area;
         var before = surface.Cover;
         if (OpenWindows.ProcessOf(foreground) != Environment.ProcessId && OpenWindows.CoversScreen(foreground, area)) surface.Cover = foreground;
         // Al usar otra pantalla el juego sigue en la suya.
         else if (before != 0 && (!OpenWindows.IsDesktop(foreground) && OpenWindows.AreaOf(foreground) is { } used && surface.Screen.Holds(used) || !OpenWindows.StillCovers(before, area))) surface.Cover = 0;
-        // Lo mismo con las maximizadas: solo se baja el dock.
-        var isHere = !OpenWindows.IsDesktop(foreground) && OpenWindows.ProcessOf(foreground) != Environment.ProcessId && OpenWindows.AreaOf(foreground) is { } at && surface.Screen.Holds(at);
-        if (isHere) surface.Maximized = OpenWindows.IsMaximized(foreground) ? foreground : 0;
-        else if (surface.Maximized != 0 && !OpenWindows.IsMaximized(surface.Maximized)) surface.Maximized = 0;
-        surface.Dock.IsLow = surface.Maximized != 0;
+        // Con una maximizada se apartan el dock y la barra, y siguen apartados si se le abre delante un cuadro o una ventana pequeña.
+        bool IsFull(nint window) => OpenWindows.IsMaximized(window) && OpenWindows.AreaOf(window) is { } at && surface.Screen.Holds(at);
+        if (OpenWindows.ProcessOf(foreground) != Environment.ProcessId && IsFull(foreground)) surface.Maximized = foreground;
+        else if (surface.Maximized != 0 && !IsFull(surface.Maximized)) surface.Maximized = 0;
+        surface.Dock.IsLow = surface.Maximized != 0 && _launchpad is null;
+        surface.Bar?.IsAway = surface.Maximized != 0 && _hidesForWindows;
         if (surface.Cover != 0 == (before != 0)) return;
         surface.Dock.SetVisible(surface.Cover == 0);
         if (surface.Bar is not null) surface.Bar.IsVisible = surface.Cover == 0;

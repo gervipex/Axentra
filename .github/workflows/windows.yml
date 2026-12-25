@@ -121,6 +121,8 @@ jobs:
             [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
             [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
             [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr window, int index);
+            [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
             public static void Press(params byte[] keys) {
               foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
               System.Threading.Thread.Sleep(80);
@@ -188,22 +190,35 @@ jobs:
           function Click-Button($name) {
             $r = [System.Windows.Automation.AutomationElement]::FromHandle($window).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)).Current.BoundingRectangle
             Write-Host "$name $r"; [W.Api]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep 1
-            if ($name -eq 'Cerrar') { Capture 'maximizada'; if ($r.Y -lt 30) { throw 'Los botones quedan debajo de la barra' } }
+            if ($name -eq 'Cerrar') { Capture 'maximizada' }
             [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2
           }
+          Click-Button 'Minimizar'; Capture 'minimizada'
+          if (-not [W.Api]::IsIconic($window)) { throw 'El botón de minimizar no funciona' }
+          [W.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2
           Click-Button 'Maximizar'
           if (-not [W.Api]::IsZoomed($window)) { throw 'El botón de maximizar no funciona' }
           # El dock se baja, sale al llevar el ratón abajo y se vuelve a ir.
           Start-Sleep 2; Capture 'dock-bajado'
           if ([W.Api]::At($x, $area.Height - 40) -eq $dock.Id) { throw 'El dock tapa la ventana maximizada' }
+          # La barra también se aparta: la ventana llega arriba del todo y sus botones quedan libres.
+          $full = [System.Windows.Automation.AutomationElement]::FromHandle($window).Current.BoundingRectangle; Write-Host "Maximizada: $full"
+          if ($full.Y -gt 0 -or $full.Bottom -lt $area.Height - 4) { throw 'La ventana no ocupa toda la pantalla' }
+          if ([W.Api]::At($x, 10) -eq $dock.Id) { throw 'La barra tapa la ventana maximizada' }
+          [W.Api]::SetCursorPos($area.Width - 20, 0) | Out-Null; Start-Sleep 1
+          if ([W.Api]::At($area.Width - 20, 10) -eq $dock.Id) { throw 'La barra tapa los botones de la ventana' }
+          [W.Api]::SetCursorPos($x, 0) | Out-Null; Start-Sleep 1; Capture 'barra-llamada'
+          if ([W.Api]::At($x, 10) -ne $dock.Id) { throw 'La barra no sale al llevar el ratón arriba' }
           [W.Api]::SetCursorPos($x, $area.Height - 1) | Out-Null; Start-Sleep 1; [W.Api]::SetCursorPos($x + 3, $area.Height - 1) | Out-Null; Start-Sleep 2; Capture 'dock-llamado'
           if ([W.Api]::At($x, $area.Height - 40) -ne $dock.Id) { throw 'El dock no sale al llevar el ratón abajo' }
           [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
           if ([W.Api]::At($x, $area.Height - 40) -eq $dock.Id) { throw 'El dock no se vuelve a bajar' }
+          if ([W.Api]::At($x, 10) -eq $dock.Id) { throw 'La barra no se vuelve a esconder' }
           Click-Button 'Cerrar'
           if (-not $main.WaitForExit(5000)) { throw 'El botón de cerrar no funciona' }
           Start-Sleep 2
           if ([W.Api]::At($x, $area.Height - 40) -ne $dock.Id) { throw 'El dock no vuelve al cerrar la ventana' }
+          if ([W.Api]::At($x, 10) -ne $dock.Id -or [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Y -lt 20) { throw 'La barra no vuelve al cerrar la ventana' }
           # Al llevar el ratón al borde de abajo no sale la barra de Windows.
           $tray = [W.Api]::FindWindowW('Shell_TrayWnd', [NullString]::Value)
           [W.Api]::SetCursorPos(60, $area.Height - 1) | Out-Null; Start-Sleep 2; Capture 'borde'
@@ -216,6 +231,22 @@ jobs:
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
             if ([W.Api]::FindWindowW([NullString]::Value, $name) -ne [IntPtr]::Zero) { throw "No se ha cerrado $name" }
           }
+          # Un programa de fondos cuelga su ventana del escritorio: la barra y el dock dejan ver ese fondo.
+          Set-Content fondo.ps1 @'
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            Add-Type -Namespace F -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetShellWindow(); [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr child, IntPtr parent); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+            [F.Api]::SetProcessDPIAware() | Out-Null
+            $form = [System.Windows.Forms.Form]::new(); $form.FormBorderStyle = 'None'; $form.ShowInTaskbar = $false; $form.StartPosition = 'Manual'; $form.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $form.Add_Paint({ param($s, $e) $b = [System.Drawing.Drawing2D.LinearGradientBrush]::new($form.ClientRectangle, [System.Drawing.Color]::FromArgb(150, 40, 10), [System.Drawing.Color]::FromArgb(250, 170, 20), 0.0); $e.Graphics.FillRectangle($b, $form.ClientRectangle); for ($i = 0; $i -lt 2000; $i += 90) { $e.Graphics.FillEllipse([System.Drawing.Brushes]::DarkRed, $i, -20, 50, 50); $e.Graphics.FillEllipse([System.Drawing.Brushes]::Gold, $i, $form.Height - 60, 40, 40) } })
+            $form.Add_Shown({ [F.Api]::SetParent($form.Handle, [F.Api]::GetShellWindow()) | Out-Null; $form.Location = [System.Drawing.Point]::new(0, 0); $form.BringToFront() })
+            [System.Windows.Forms.Application]::Run($form)
+          '@
+          $wall = Start-Process pwsh -ArgumentList '-NoProfile','-WindowStyle','Hidden','-STA','-File','fondo.ps1' -PassThru; Start-Sleep 12; Capture 'fondo-animado'
+          $shot = [System.Drawing.Bitmap]::new("$PWD/capturas/fondo-animado.png"); $red = 0
+          foreach ($i in 0..99) { $c = $shot.GetPixel([int]($area.Width * 0.15 + $i * $area.Width * 0.004), 14); if ($c.R -gt $c.B + 40) { $red++ } }
+          $shot.Dispose(); Write-Host "Fondo a través de la barra: $red de 100"
+          if ($red -lt 90) { throw 'La barra no deja ver el fondo del otro programa' }
+          Stop-Process $wall; Start-Sleep 5
           # El dock empieza con lo que hay anclado en la barra de Windows.
           Write-Host "Apps del dock: $((Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).Pinned -join ' | ')"
           # El modo oscuro del Centro de control cambia de verdad Windows, y vuelve.

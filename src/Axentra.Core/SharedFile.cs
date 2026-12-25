@@ -85,7 +85,7 @@ public static class SharedFile
     {
         for (var i = 0; ; i++)
             try { return action(); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException && i < 15) { Thread.Sleep(40); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && i < 30) { Thread.Sleep(40); }
     }
 
     private static Mutex Enter()

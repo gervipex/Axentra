@@ -22,7 +22,6 @@ public partial class MainViewModel : ObservableObject
     public IReadOnlyList<NavGroup> Groups { get; }
     public UpdateViewModel Update => UpdateViewModel.Current;
     public Dialogs Dialogs => Dialogs.Current;
-    public bool IsNotAdmin => PageViewModel.IsNotAdmin;
 
     [ObservableProperty] public partial PageViewModel? CurrentPage { get; set; }
 
@@ -101,11 +100,5 @@ public partial class MainViewModel : ObservableObject
     {
         try { await page.ShowAsync(); }
         catch (Exception e) { Services.Log.Write($"Error al abrir {page.Title}: {e.Message}"); }
-    }
-
-    [RelayCommand]
-    private static void RestartAsAdmin()
-    {
-        if (Services.RestartAsAdmin(Permissions.Page)) Environment.Exit(0);
     }
 }
