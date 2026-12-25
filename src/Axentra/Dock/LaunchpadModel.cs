@@ -27,6 +27,9 @@ public partial class LaunchpadModel : ObservableObject
     // Se guarda entre aperturas para que salga al instante.
     private static IReadOnlyList<LaunchpadApp> _all = [];
     private static bool _likeMac;
+    // Lo que se usa se calcula en segundo plano: leer los accesos directos tarda.
+    private static IReadOnlyList<LaunchItem> _used = [];
+    private static HashSet<LaunchItem> _extras = [];
     private readonly LauncherSettings _settings = SharedFile.Load<LauncherSettings>(Services.LauncherFile);
     private List<LaunchpadApp> _found = [];
     private bool _loaded;
@@ -36,6 +39,9 @@ public partial class LaunchpadModel : ObservableObject
 
     [ObservableProperty] public partial string Search { get; set; } = "";
     [ObservableProperty] public partial bool IsEmpty { get; set; }
+    /// <summary>Solo las que se usan; buscar encuentra siempre todas.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SortText))] public partial bool OnlyUsed { get; set; }
+    public string SortText => OnlyUsed ? "Ordenar por uso" : "Ordenar por nombre";
     [ObservableProperty] public partial int Page { get; set; }
     [ObservableProperty] public partial int Columns { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IconSide), nameof(IconCorner))] public partial int Rows { get; set; }
@@ -56,6 +62,7 @@ public partial class LaunchpadModel : ObservableObject
     {
         if (!_settings.HasMacGrid) Save(s => s.UseMacGrid());
         (Columns, Rows, IconSize, ShowNames, Darkness) = (Math.Clamp(_settings.Columns, 4, 12), Math.Clamp(_settings.Rows, 3, 8), Math.Clamp(_settings.IconSize, 40, 112), _settings.ShowNames, _settings.Darkness);
+        OnlyUsed = _settings.OnlyUsed;
         _loaded = true;
         Filter();
     }
@@ -63,9 +70,19 @@ public partial class LaunchpadModel : ObservableObject
     /// <summary>Busca las apps instaladas. Devuelve true si ha cambiado algo.</summary>
     public static async Task<bool> PreloadAsync()
     {
-        var items = await Task.Run(Core.Launcher.AllApps);
-        var likeMac = DockSettings.Load(Services.DockFile).MacIcons;
-        if (likeMac == _likeMac && _all.Select(a => a.Item).SequenceEqual(items)) return false;
+        var dock = DockSettings.Load(Services.DockFile);
+        var chosen = Services.Settings.Pinned.Concat(dock.Pinned ?? []).Select(AppUse.KeyOf).ToHashSet();
+        var (items, used, extras) = await Task.Run(() =>
+        {
+            var all = Core.Launcher.AllApps();
+            var ranking = new AppRanking(Services.Registry, SharedFile.Load<AppUse>(Services.UseFile), DateTime.UtcNow);
+            var most = LauncherSettings.Used(all, ranking.Of, Core.Apps.IsExtra, i => chosen.Contains(AppUse.KeyOf(i.Path)), 40);
+            return (all, most, all.Where(Core.Apps.IsExtra).ToHashSet());
+        });
+        var likeMac = dock.MacIcons;
+        var isSame = used.SequenceEqual(_used);
+        (_used, _extras) = (used, extras);
+        if (isSame && likeMac == _likeMac && _all.Select(a => a.Item).SequenceEqual(items)) return false;
         var known = likeMac == _likeMac ? _all.ToDictionary(a => a.Item) : [];
         _likeMac = likeMac;
         _all = items.Select(i => known.GetValueOrDefault(i) ?? new LaunchpadApp(i, likeMac)).ToList();
@@ -78,6 +95,17 @@ public partial class LaunchpadModel : ObservableObject
     }
 
     partial void OnSearchChanged(string value) { Page = 0; Filter(); }
+    partial void OnOnlyUsedChanged(bool value)
+    {
+        if (!_loaded) return;
+        Save(s => s.OnlyUsed = value);
+        Page = 0;
+        Filter();
+    }
+
+    [RelayCommand] private void ShowUsed() => OnlyUsed = true;
+    [RelayCommand] private void ShowAll() => OnlyUsed = false;
+
     partial void OnPageChanged(int value) => ShowPage();
     partial void OnColumnsChanged(int value) => SaveGrid();
     partial void OnRowsChanged(int value) => SaveGrid();
@@ -103,7 +131,11 @@ public partial class LaunchpadModel : ObservableObject
     {
         var apps = _all.ToDictionary(a => a.Item);
         var hidden = _settings.Hidden.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var sorted = LauncherSettings.Sort(_all.Select(a => a.Item), _settings.Order).Select(i => apps[i]);
+        // Al buscar se encuentra todo, con las que se usan delante. Las ayudas y demás van detrás.
+        var isUsed = OnlyUsed && !IsSearching;
+        var place = _used.Select((item, i) => (item, i)).ToDictionary(p => p.item, p => p.i);
+        var items = isUsed ? _used.Where(apps.ContainsKey) : _all.Select(a => a.Item).OrderBy(_extras.Contains).ThenBy(i => IsSearching ? place.GetValueOrDefault(i, int.MaxValue) : 0);
+        var sorted = LauncherSettings.Sort(items, isUsed ? _settings.UsedOrder : IsSearching ? [] : _settings.Order).Select(i => apps[i]);
         _found = sorted.Where(a => !hidden.Contains(a.Item.Path) && a.Name.Contains(Search.Trim(), StringComparison.CurrentCultureIgnoreCase)).ToList();
         var count = _all.Count(a => hidden.Contains(a.Item.Path));
         HiddenText = count switch { 0 => "", 1 => "Volver a mostrar la app oculta", _ => $"Volver a mostrar las {count} apps ocultas" };
@@ -141,15 +173,21 @@ public partial class LaunchpadModel : ObservableObject
         ShowPage();
     }
 
-    public void SaveOrder() => Save(s => s.Order = _found.Select(a => a.Item.Path).ToList());
+    public void SaveOrder()
+    {
+        var shown = _found.Select(a => a.Item.Path).ToList();
+        Save(s => { if (OnlyUsed) s.UsedOrder = shown; else s.Order = LauncherSettings.Reorder(shown, s.Order); });
+    }
 
     public void MoveFirst(LaunchpadApp app)
     {
-        if (!_found.Remove(app)) return;
-        _found.Insert(0, app);
-        SaveOrder();
+        Save(s =>
+        {
+            if (OnlyUsed) s.UsedOrder = LauncherSettings.Reorder([app.Item.Path], s.UsedOrder);
+            else s.Order = LauncherSettings.Reorder([app.Item.Path], s.Order);
+        });
         Page = 0;
-        ShowPage();
+        Filter();
     }
 
     public void Hide(LaunchpadApp app)
@@ -166,9 +204,9 @@ public partial class LaunchpadModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SortByName()
+    private void ResetOrder()
     {
-        Save(s => s.Order = []);
+        Save(s => { if (OnlyUsed) s.UsedOrder = []; else s.Order = []; });
         Filter();
     }
 }

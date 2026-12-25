@@ -120,3 +120,42 @@ public class BarTests : TempFolder
         Assert.NotNull(Wifi.Cable);
     }
 }
+
+public class WeatherTests
+{
+    [Fact]
+    public void Cities_are_found_without_accents_and_by_other_names()
+    {
+        var cities = new Cities();
+        Assert.Equal("CO", cities.Find("bogota", 5)[0].Country);
+        Assert.Equal("Medellín", cities.Find("MEDELL", 5)[0].Name);
+        Assert.Equal("London", cities.Find("londres", 5)[0].Name);
+        Assert.Empty(cities.Find("b", 5));
+        Assert.Empty(cities.Find("xxxxxx", 5));
+        Assert.Equal(3, cities.Find("san", 3).Count);
+    }
+
+    private const string Answer = """
+        {"current":{"time":"2026-12-25T09:00","temperature_2m":17.5,"apparent_temperature":16.2,"relative_humidity_2m":71,"is_day":1,"weather_code":61},
+         "daily":{"time":["2026-12-25","2026-12-26"],"weather_code":[95,0],"temperature_2m_max":[19.6,20.1],"temperature_2m_min":[8.4,-0.6]}}
+        """;
+
+    [Fact]
+    public void The_answer_is_read_and_a_strange_one_is_rejected()
+    {
+        var now = WeatherService.Parse(Answer);
+        Assert.Equal((Sky.Rain, true, 18, 16, 71), (now.Sky, now.IsDay, now.Degrees, now.FeelsLike, now.Humidity));
+        Assert.Equal(new WeatherDay(new(2026, 12, 26), Sky.Clear, 20, -1), now.Days[1]);
+        Assert.Throws<System.Text.Json.JsonException>(() => WeatherService.Parse("{\"error\":true}"));
+    }
+
+    [Fact]
+    public async Task The_real_service_answers_the_same_way()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Solo en GitHub");
+        using var http = new HttpClient();
+        var now = await new WeatherService(http).ReadAsync(new("Bogotá", "CO", 4.61, -74.08));
+        Assert.InRange(now.Degrees, -5, 35);
+        Assert.Equal(4, now.Days.Count);
+    }
+}

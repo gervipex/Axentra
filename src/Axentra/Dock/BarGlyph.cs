@@ -1,0 +1,68 @@
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+
+namespace Axentra.Dock;
+
+/// <summary>Dibujo de 16 × 16 de la barra superior: trazos finos y partes rellenas.</summary>
+public sealed record BarDrawing(string Lines, string Solids = "")
+{
+    public Geometry Trace { get; } = Geometry.Parse(Lines);
+    public Geometry? Fill { get; } = Solids.Length > 0 ? Geometry.Parse(Solids) : null;
+
+    private const string Speaker = "M1.6,6.2 H3.6 L7,3.3 V12.7 L3.6,9.8 H1.6 Z";
+    public static BarDrawing Wifi { get; } = new("M1.6,6.4 A9.4,9.4 0 0 1 14.4,6.4 M4,9.1 A5.9,5.9 0 0 1 12,9.1", "M8,14 L5.8,11.5 A3.2,3.2 0 0 1 10.2,11.5 Z");
+    public static BarDrawing Cable { get; } = new("M4.4,4.2 L1.2,8 L4.4,11.8 M11.6,4.2 L14.8,8 L11.6,11.8", "M5.6,7.2 A0.8,0.8 0 1 1 5.59,7.2 Z M8,7.2 A0.8,0.8 0 1 1 7.99,7.2 Z M10.4,7.2 A0.8,0.8 0 1 1 10.39,7.2 Z");
+    public static BarDrawing Silent { get; } = new(Speaker + " M10.2,6.2 L13.8,9.8 M13.8,6.2 L10.2,9.8", Speaker);
+    public static BarDrawing Low { get; } = new(Speaker + " M9.6,6 A3.2,3.2 0 0 1 9.6,10", Speaker);
+    public static BarDrawing Loud { get; } = new(Speaker + " M9.6,6 A3.2,3.2 0 0 1 9.6,10 M11.8,4 A6,6 0 0 1 11.8,12", Speaker);
+    public static BarDrawing Controls { get; } = new("M4,2.3 H12 A2.2,2.2 0 0 1 12,6.7 H4 A2.2,2.2 0 0 1 4,2.3 Z", "F0 M4.2,3.2 A1.3,1.3 0 1 1 4.19,3.2 Z M4,8.7 H12 A2.8,2.8 0 0 1 12,14.3 H4 A2.8,2.8 0 0 1 4,8.7 Z M11.8,10.1 A1.4,1.4 0 1 0 11.81,10.1 Z");
+    public static BarDrawing Search { get; } = new("M6.8,2 A4.8,4.8 0 1 1 6.79,2 Z M10.4,10.4 L14,14");
+    public static BarDrawing Power { get; } = new("M8,2 V7.4 M4.8,4.1 A5.4,5.4 0 1 0 11.2,4.1");
+    public static BarDrawing More { get; } = new("M4,6.2 L8,10 L12,6.2");
+    public static BarDrawing Bluetooth { get; } = new("M4.6,5.2 L11,10.8 L8,13.8 V2.2 L11,5.2 L4.6,10.8");
+}
+
+public sealed class BarGlyph : Control
+{
+    public static readonly StyledProperty<IBrush?> InkProperty = AvaloniaProperty.Register<BarGlyph, IBrush?>(nameof(Ink));
+    public static readonly StyledProperty<BarDrawing?> DrawingProperty = AvaloniaProperty.Register<BarGlyph, BarDrawing?>(nameof(Drawing));
+
+    static BarGlyph() => AffectsRender<BarGlyph>(InkProperty, DrawingProperty);
+
+    public BarGlyph(BarDrawing drawing)
+    {
+        (Drawing, Width, Height, VerticalAlignment) = (drawing, 16, 16, Avalonia.Layout.VerticalAlignment.Center);
+        this.Bind(InkProperty, this.GetResourceObservable("Ink"));
+    }
+
+    public IBrush? Ink { get => GetValue(InkProperty); set => SetValue(InkProperty, value); }
+    public BarDrawing? Drawing { get => GetValue(DrawingProperty); set => SetValue(DrawingProperty, value); }
+
+    public override void Render(DrawingContext context)
+    {
+        if (Drawing is not { } drawing) return;
+        if (drawing.Fill is { } fill) context.DrawGeometry(Ink, null, fill);
+        context.DrawGeometry(null, new Pen(Ink, 1.35, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), drawing.Trace);
+    }
+
+    /// <summary>El icono de otra app en grises, para que no destaque entre los de la barra.</summary>
+    public static Bitmap WithoutColor(Bitmap picture)
+    {
+        var size = picture.PixelSize;
+        var pixels = new byte[size.Width * size.Height * 4];
+        var pinned = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+        try
+        {
+            using var copy = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+            using (var frame = copy.Lock()) picture.CopyPixels(frame);
+            copy.CopyPixels(new PixelRect(size), pinned.AddrOfPinnedObject(), pixels.Length, size.Width * 4);
+            for (var i = 0; i < pixels.Length; i += 4) pixels[i] = pixels[i + 1] = pixels[i + 2] = (byte)(0.11 * pixels[i] + 0.59 * pixels[i + 1] + 0.3 * pixels[i + 2]);
+            return new Bitmap(PixelFormat.Bgra8888, AlphaFormat.Premul, pinned.AddrOfPinnedObject(), size, new Vector(96, 96), size.Width * 4);
+        }
+        finally { pinned.Free(); }
+    }
+}

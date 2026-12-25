@@ -352,27 +352,33 @@ public sealed class TrayPanel : BarPanel
 {
     public TrayPanel(IReadOnlyList<TrayApp> apps, Action showTaskbar) : base("Apps en segundo plano", 300, TimeSpan.FromMinutes(1))
     {
-        var list = new StackPanel { Spacing = 2 };
+        // Solo los iconos; el nombre sale al pasar el ratón.
+        var grid = new Avalonia.Controls.Primitives.UniformGrid { Columns = 5, ColumnSpacing = 3, RowSpacing = 3 };
         foreach (var app in apps)
         {
-            var name = Text(app.Name);
-            (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
-            var row = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 12, Children = { Picture(app, 20), name } };
-            Grid.SetColumn(name, 1);
-            var button = new Button { Content = row, Classes = { "flat" }, Height = 38, Padding = new(10, 0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var button = new Button { Content = Tile(app, 28), Classes = { "flat" }, Height = 50, Padding = new(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
             Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
+            ToolTip.SetTip(button, app.Name);
+            ToolTip.SetShowDelay(button, 150);
             button.Click += (_, _) => { Open(app); Close(); };
-            list.Children.Add(button);
+            grid.Children.Add(button);
         }
-        var original = new Button { Content = "Ver los iconos de Windows 20 segundos", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var original = new Button { Content = "Ver los iconos de Windows", HorizontalAlignment = HorizontalAlignment.Stretch };
+        ToolTip.SetTip(original, "La barra de Windows sale 20 segundos");
         original.Click += (_, _) => { showTaskbar(); Close(); };
-        Body.Children.AddRange([Text("Apps en segundo plano", "h2"), new ScrollViewer { MaxHeight = 380, Content = list },
-            Text("Pulsa una para abrir su ventana. El menú del clic derecho solo está en los iconos de Windows.", "muted"), original]);
+        Body.Children.AddRange([Text("Apps en segundo plano", "h2"), new ScrollViewer { MaxHeight = 380, Content = grid }, original]);
     }
 
     protected override void Refresh() { }
 
-    public static Control Picture(TrayApp app, double size)
+    // Un cuadro vacío no diría qué app es.
+    private static Control Tile(TrayApp app, double size)
+    {
+        var image = Picture(app, size);
+        return image.Source is not null ? image : new Image { Width = size, Height = size, Source = Artwork.Letter(app.Name) };
+    }
+
+    public static Image Picture(TrayApp app, double size)
     {
         var image = new Image { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
         RenderOptions.SetBitmapInterpolationMode(image, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);

@@ -15,8 +15,8 @@ public static partial class TaskbarPins
         string[] links;
         try { links = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.lnk") : []; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { links = []; }
-        return Sort(links, order).Select(p => IsExplorer(p) ? Explorer : p)
-            .Where(p => p.StartsWith(StoreApps.Prefix, StringComparison.Ordinal) || ShellLink.Resolve(p) is var target && (!Path.IsPathFullyQualified(target) || File.Exists(target)))
+        var menu = Launcher.StartMenu();
+        return Sort(links, order).Select(p => IsExplorer(p) ? Explorer : p).Where(p => !Apps.IsGone(p)).Select(p => Apps.Settle(p, menu))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 

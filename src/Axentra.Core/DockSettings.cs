@@ -7,6 +7,10 @@ public sealed class DockSettings
     public bool TopBar { get; set; } = true;
     /// <summary>En cada pantalla, no solo en la principal.</summary>
     public bool AllScreens { get; set; } = true;
+    /// <summary>Con una ventana maximizada el dock se baja, y vuelve al llevar el ratón abajo.</summary>
+    public bool HidesForWindows { get; set; } = true;
+    /// <summary>Ciudad del tiempo de la barra; null si no se ha elegido.</summary>
+    public City? City { get; set; }
     public bool HideTaskbar { get; set; } = true;
     public bool Zoom { get; set; } = true;
     /// <summary>Todos los iconos del dock y del lanzador con la misma forma redondeada.</summary>

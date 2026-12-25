@@ -39,15 +39,11 @@ public static class DockControl
         else Services.Registry.Delete(Hive.User, RunKey, RunName);
     }
 
-    /// <summary>Lo apaga todo y no vuelve a abrirse.</summary>
-    public static async Task DisableAllAsync()
+    /// <summary>Lo cierra y ya no se abre con Windows. Las opciones se quedan: si se vuelve a instalar Axentra, todo sigue como estaba.</summary>
+    public static async Task RemoveAsync()
     {
-        await StopAsync();
-        DockSettings.Change(Services.DockFile, s => s.Enabled = false);
-        SharedFile.Change<LauncherSettings>(Services.LauncherFile, s => s.Enabled = false);
-        SharedFile.Change<KeySettings>(Services.KeysFile, s => s.Enabled = false);
-        SharedFile.Change<GameSettings>(Services.GameFile, s => s.Enabled = false);
-        SetLogin();
+        try { await StopAsync(); }
+        finally { Services.Registry.Delete(Hive.User, RunKey, RunName); }
     }
 
     public static bool IsRunning

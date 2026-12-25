@@ -10,19 +10,27 @@ public static class Launcher
     public static IReadOnlyList<LaunchItem> StartMenu() => Scan(
         Environment.GetFolderPath(Environment.SpecialFolder.Programs), Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms));
 
-    /// <summary>El menú Inicio y las apps de la tienda.</summary>
-    public static IReadOnlyList<LaunchItem> AllApps() => StartMenu().Concat(StoreApps.List())
+    /// <summary>El menú Inicio y las apps de la tienda, sin accesos a programas que ya no están.</summary>
+    public static IReadOnlyList<LaunchItem> AllApps() => StartMenu().Where(i => !Apps.IsGone(i.Path)).Concat(StoreApps.List())
         .DistinctBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     public static IReadOnlyList<LaunchItem> Scan(params string[] folders)
     {
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
         return folders.Where(Directory.Exists)
-            .SelectMany(f => Directory.EnumerateFiles(f, "*.lnk", options))
+            .SelectMany(f => Directory.EnumerateFiles(f, "*", options))
+            .Where(f => f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".url", StringComparison.OrdinalIgnoreCase) && IsGame(f))
             .Select(FromPath)
             .Where(i => !i.Name.Contains("uninstall", StringComparison.OrdinalIgnoreCase) && !i.Name.Contains("desinstalar", StringComparison.OrdinalIgnoreCase))
             .DistinctBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase)
             .OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    // Steam y Epic dejan sus juegos como direcciones propias (steam://…); las demás son páginas web.
+    private static bool IsGame(string file)
+    {
+        try { return File.ReadLines(file).Take(20).Any(l => l.StartsWith("URL=steam:", StringComparison.OrdinalIgnoreCase) || l.StartsWith("URL=com.epicgames.launcher:", StringComparison.OrdinalIgnoreCase)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     public static LaunchItem FromPath(string path)

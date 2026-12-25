@@ -18,6 +18,7 @@ public sealed class DockHost(Action shutdown)
     private DateTime _taskbarUntil, _wallpaperRead;
     private readonly BarReader _barReader = new();
     private readonly GameOverlay _game = new();
+    private readonly Weather _weather = new();
     private bool _hidesTaskbar, _reading;
 
     /// <summary>El dock y la barra de una pantalla.</summary>
@@ -28,6 +29,8 @@ public sealed class DockHost(Action shutdown)
         public TopBarWindow? Bar { get; set; }
         /// <summary>Juego o vídeo que la ocupa entera; 0 si no hay.</summary>
         public nint Cover { get; set; }
+        /// <summary>Ventana maximizada para la que se ha bajado el dock; 0 si no hay.</summary>
+        public nint Maximized { get; set; }
 
         public void Close()
         {
@@ -87,6 +90,7 @@ public sealed class DockHost(Action shutdown)
             _hidesTaskbar = settings.HideTaskbar;
             HideTaskbar();
             Place(settings);
+            _weather.Show(settings.TopBar ? settings.City : null);
             HideTaskbar();
         }
         finally { _turn.Release(); }
@@ -114,7 +118,7 @@ public sealed class DockHost(Action shutdown)
             if (!settings.TopBar) { surface.Bar?.Close(); surface.Bar = null; }
             else if (surface.Bar is null)
             {
-                surface.Bar = new TopBarWindow(screen, ToggleLaunchpad, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
+                surface.Bar = new TopBarWindow(screen, _weather, ToggleLaunchpad, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
                 surface.Bar.Show();
             }
         }
@@ -147,6 +151,7 @@ public sealed class DockHost(Action shutdown)
     private void CloseDock()
     {
         CloseSurfaces();
+        _weather.Show(null);
         _hidesTaskbar = false;
         DockControl.RestoreTaskbar();
         if (!DockControl.IsNeeded) Quit();
@@ -233,6 +238,7 @@ public sealed class DockHost(Action shutdown)
             // Preguntar a Windows tarda a ratos: en este hilo cortaría la animación.
             var (windows, state) = await Task.Run(() => (OpenWindows.List().Where(w => w.ProcessId != Environment.ProcessId).ToList(), _barReader.Read(foreground)));
             if (_running is null) return;
+            if (DateTime.UtcNow - _pinsChecked > TimeSpan.FromSeconds(5)) await CheckPinsAsync();
             foreach (var surface in _surfaces)
             {
                 surface.Dock.Refresh(windows);
@@ -243,6 +249,34 @@ public sealed class DockHost(Action shutdown)
         finally { _reading = false; }
     }
 
+    private DateTime _pinsChecked;
+    private Dictionary<string, DateTime>? _missing;
+
+    /// <summary>Las apps desinstaladas dejan de salir en el dock. Se espera un minuto, porque al actualizarse también desaparecen un momento.</summary>
+    private async Task CheckPinsAsync()
+    {
+        _pinsChecked = DateTime.UtcNow;
+        var pins = DockSettings.Load(Services.DockFile).Pinned ?? [];
+        var gone = await Task.Run(() => pins.Where(Apps.IsGone).ToList());
+        if (gone.Count > 0 && await Task.Run(() => Moved(gone)) is { Count: > 0 } moved)
+        {
+            DockSettings.Change(Services.DockFile, s => s.Pinned = s.Pinned?.Select(p => moved.GetValueOrDefault(p, p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+            gone.RemoveAll(moved.ContainsKey);
+        }
+        var since = _missing is null ? DateTime.MinValue : _pinsChecked; // lo que ya faltaba al abrir no se está actualizando
+        _missing = gone.ToDictionary(p => p, p => _missing?.GetValueOrDefault(p, since) ?? since, StringComparer.OrdinalIgnoreCase);
+        var hidden = _missing.Where(m => _pinsChecked - m.Value > TimeSpan.FromMinutes(1)).Select(m => m.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in hidden.Except(DockWindow.Gone)) Services.Log.Write($"El dock ya no enseña {Core.Launcher.FromPath(path).Name}: se ha desinstalado");
+        DockWindow.Gone = hidden;
+    }
+
+    private static Dictionary<string, string> Moved(List<string> gone)
+    {
+        var menu = Core.Launcher.StartMenu();
+        return gone.Select(p => (Old: p, New: Apps.Settle(p, menu))).Where(m => m.Old != m.New && !Apps.IsGone(m.New)).DistinctBy(m => m.Old, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(m => m.Old, m => m.New, StringComparer.OrdinalIgnoreCase);
+    }
+
     private static void Uncover(Surface surface, nint foreground)
     {
         var area = surface.Screen.Area;
@@ -250,6 +284,11 @@ public sealed class DockHost(Action shutdown)
         if (OpenWindows.ProcessOf(foreground) != Environment.ProcessId && OpenWindows.CoversScreen(foreground, area)) surface.Cover = foreground;
         // Al usar otra pantalla el juego sigue en la suya.
         else if (before != 0 && (!OpenWindows.IsDesktop(foreground) && OpenWindows.AreaOf(foreground) is { } used && surface.Screen.Holds(used) || !OpenWindows.StillCovers(before, area))) surface.Cover = 0;
+        // Lo mismo con las maximizadas: solo se baja el dock.
+        var isHere = !OpenWindows.IsDesktop(foreground) && OpenWindows.ProcessOf(foreground) != Environment.ProcessId && OpenWindows.AreaOf(foreground) is { } at && surface.Screen.Holds(at);
+        if (isHere) surface.Maximized = OpenWindows.IsMaximized(foreground) ? foreground : 0;
+        else if (surface.Maximized != 0 && !OpenWindows.IsMaximized(surface.Maximized)) surface.Maximized = 0;
+        surface.Dock.IsLow = surface.Maximized != 0;
         if (surface.Cover != 0 == (before != 0)) return;
         surface.Dock.SetVisible(surface.Cover == 0);
         if (surface.Bar is not null) surface.Bar.IsVisible = surface.Cover == 0;
@@ -268,7 +307,8 @@ public sealed class DockHost(Action shutdown)
         _launchpad.Closed += (_, _) =>
         {
             _launchpad = null;
-            DispatcherTimer.RunOnce(FreeMemory, TimeSpan.FromSeconds(3));
+            // Lo recién abierto cambia el orden: se deja listo ahora para que no se muevan los iconos al volver.
+            DispatcherTimer.RunOnce(async () => { await LaunchpadModel.PreloadAsync(); FreeMemory(); }, TimeSpan.FromSeconds(3));
         };
         _launchpad.Show();
         _launchpad.Activate();

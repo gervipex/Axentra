@@ -78,7 +78,9 @@ public sealed class DockWindow : Window
     private readonly List<DockIcon> _icons = [];
     private readonly DockIcon _launchpad, _trash;
     private double _zoom, _size;
-    private double _pointer, _aim, _amount, _goal;
+    private readonly TranslateTransform _drop = new();
+    private double _pointer, _aim, _amount, _goal, _low;
+    private bool _isLow, _isCalled;
     private bool _animating, _menuOpen;
     private TimeSpan? _frame;
     private bool? _trashFull;
@@ -112,6 +114,7 @@ public sealed class DockWindow : Window
         _labelText.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("Ink"));
         _label.Child = _labelText;
         _canvas.Children.AddRange([_back, _line, _label]);
+        _canvas.RenderTransform = _drop;
         Content = _canvas;
 
         _launchpad = new DockIcon("launchpad", "Todas las apps", null, Artwork.Launchpad()) { Custom = toggleLaunchpad };
@@ -146,8 +149,26 @@ public sealed class DockWindow : Window
         RequestedThemeVariant = Backdrop.VariantFor(new(ScreenArea.Left + width / 2, ScreenArea.Bottom - tall, width, tall), new(ScreenArea.Left, ScreenArea.Top, ScreenArea.Width, ScreenArea.Height));
     }
 
-    private void ReserveSpace() => Taskbar.Reserve(_handle, Taskbar.Bottom,
-        ScreenArea with { Top = ScreenArea.Bottom - (int)Math.Round(TakenHeight * _screen.Scale) });
+    private void ReserveSpace()
+    {
+        Taskbar.Release(_handle);
+        if (!_settings.HidesForWindows) Taskbar.Reserve(_handle, Taskbar.Bottom, ScreenArea with { Top = ScreenArea.Bottom - (int)Math.Round(TakenHeight * _screen.Scale) });
+    }
+
+    /// <summary>Hay una ventana maximizada: el dock se baja y sale al llevar el ratón al borde.</summary>
+    public bool IsLow
+    {
+        get => _isLow;
+        set
+        {
+            value &= _settings.HidesForWindows;
+            if (value == _isLow) return;
+            (_isLow, _isCalled) = (value, false);
+            Animate();
+        }
+    }
+
+    private double LowGoal => _isLow && !_isCalled && !_menuOpen ? 1 : 0;
 
     private void ReadLook()
     {
@@ -158,7 +179,7 @@ public sealed class DockWindow : Window
     /// <summary>Cambia las opciones con el dock a la vista; el tamaño llega poco a poco.</summary>
     public void Apply(DockSettings settings)
     {
-        var resized = settings.IconSize != _settings.IconSize;
+        var resized = settings.IconSize != _settings.IconSize || settings.HidesForWindows != _settings.HidesForWindows;
         if (settings.MacIcons != _settings.MacIcons)
         {
             // Se vuelven a crear con la otra forma.
@@ -207,6 +228,7 @@ public sealed class DockWindow : Window
         var wanted = new List<(string Key, string Title, string Path, string? Store, bool Pinned)>();
         foreach (var pin in _settings.Pinned ?? [])
         {
+            if (Gone.Contains(pin)) continue;
             var target = Targets.TryGetValue(pin, out var known) ? known : Targets[pin] = KeyOf(ShellLink.Resolve(pin));
             if (wanted.All(w => !w.Key.Equals(target, StringComparison.OrdinalIgnoreCase))) wanted.Add((target, PinName(pin), pin, null, true));
         }
@@ -234,6 +256,8 @@ public sealed class DockWindow : Window
         if (changed) Arrange();
     }
 
+    /// <summary>Apps desinstaladas. No se borran de lo guardado: si solo se estaban actualizando, vuelven a su sitio.</summary>
+    public static IReadOnlySet<string> Gone { get; set; } = new HashSet<string>();
     private static readonly Dictionary<string, string> Targets = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Nombre de cada app de la tienda por su ruta.</summary>
     public static IReadOnlyDictionary<string, string> StoreNames { get; set; } = new Dictionary<string, string>();
@@ -301,7 +325,7 @@ public sealed class DockWindow : Window
         if (Motion.IsEnabled) { icon.BounceStart = Stopwatch.GetTimestamp(); Animate(); }
         _ = Task.Run(() =>
         {
-            try { Core.Launcher.Open(new(icon.Title, icon.Path!)); }
+            try { Services.Open(new(icon.Title, icon.Path!)); }
             catch (Exception e) when (e is FileNotFoundException or System.ComponentModel.Win32Exception) { Services.Log.Write($"Error al abrir {icon.Title} desde el dock: {e.Message}"); }
         });
     }
@@ -337,6 +361,7 @@ public sealed class DockWindow : Window
 
     private void Point(Point position)
     {
+        if (_isLow && !_isCalled) { _isCalled = true; Animate(); }
         _aim = position.X - Width / 2;
         if (_amount < 0.05) _pointer = _aim;
         _goal = 1;
@@ -346,7 +371,7 @@ public sealed class DockWindow : Window
 
     private void Leave()
     {
-        _goal = 0;
+        (_goal, _isCalled) = (0, false);
         if (_zoom == 1) _amount = 0;
         Animate();
     }
@@ -371,8 +396,10 @@ public sealed class DockWindow : Window
         if (Math.Abs(_goal - _amount) < 0.004) _amount = _goal;
         _size += (_settings.IconSize - _size) * (1 - Math.Exp(-seconds * 12));
         if (Math.Abs(_settings.IconSize - _size) < 0.1) _size = _settings.IconSize;
+        _low += (LowGoal - _low) * (Motion.IsEnabled ? 1 - Math.Exp(-seconds * 14) : 1);
+        if (Math.Abs(LowGoal - _low) < 0.004) _low = LowGoal;
         Arrange();
-        _animating = _amount != _goal || _goal == 1 && _pointer != _aim || _size != _settings.IconSize || _icons.Any(i => i.BounceStart != 0);
+        _animating = _low != LowGoal || _amount != _goal || _goal == 1 && _pointer != _aim || _size != _settings.IconSize || _icons.Any(i => i.BounceStart != 0);
         if (_animating) RequestAnimationFrame(Step);
     }
 
@@ -417,6 +444,15 @@ public sealed class DockWindow : Window
             _label.Measure(Size.Infinity);
             Canvas.SetLeft(_label, middle + nearAt.Center - _label.DesiredSize.Width / 2);
             Canvas.SetTop(_label, bottom - nearAt.Size - 40);
+        }
+        _drop.Y = _low * TakenHeight;
+        // Abajo del todo solo queda una tira para notar que llega el ratón.
+        if (_low == 1)
+        {
+            const int strip = 2;
+            var (width, height) = ((int)Math.Round(Width * _screen.Scale), (int)Math.Round(Height * _screen.Scale));
+            OpenWindows.Clip(_handle, new() { Right = width, Top = height - strip, Bottom = height });
+            return;
         }
         // En reposo solo ocupa el dock, para no quitar clics a lo que hay detrás.
         var resizing = _size != _settings.IconSize;

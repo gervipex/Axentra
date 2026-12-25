@@ -92,15 +92,8 @@ public sealed class TweakService(IRegistryStore registry, string backupFile)
 
     // Si el archivo está dañado se deja fallar: seguir adelante perdería los valores originales.
     private Dictionary<string, Saved> Load() =>
-        File.Exists(backupFile)
-            ? JsonSerializer.Deserialize<Dictionary<string, Saved>>(File.ReadAllText(backupFile)) ?? []
-            : [];
+        SharedFile.Read<Dictionary<string, Saved>>(backupFile) ?? [];
 
-    private void Save(Dictionary<string, Saved> backup)
-    {
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(backupFile)!);
-        var temp = backupFile + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(temp, backupFile, overwrite: true);
-    }
+    private void Save(Dictionary<string, Saved> backup) =>
+        SharedFile.Write(backupFile, JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true }));
 }

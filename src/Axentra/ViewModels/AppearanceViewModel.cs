@@ -34,6 +34,9 @@ public partial class AppearanceViewModel : PageViewModel
     public string ActionText => IsOn ? "Quitar" : "Activar";
     [ObservableProperty] public partial bool TopBar { get; set; }
     [ObservableProperty] public partial bool AllScreens { get; set; }
+    [ObservableProperty] public partial bool IsWithoutGlass { get; set; }
+    [ObservableProperty] public partial string WithoutGlassText { get; set; } = "";
+    [ObservableProperty] public partial bool HidesForWindows { get; set; }
     [ObservableProperty] public partial bool HideTaskbar { get; set; }
     [ObservableProperty] public partial bool Zoom { get; set; }
     [ObservableProperty] public partial bool MacIcons { get; set; }
@@ -56,7 +59,9 @@ public partial class AppearanceViewModel : PageViewModel
         _loading = true;
         IsOn = settings.Enabled;
         (TopBar, HideTaskbar, Zoom, IconSize) = (settings.TopBar, settings.HideTaskbar, settings.Zoom, settings.IconSize);
-        (OpensWithWindows, MacIcons, WindowsKey, AllScreens) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey, settings.AllScreens);
+        (OpensWithWindows, MacIcons, WindowsKey, AllScreens, HidesForWindows) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey, settings.AllScreens, settings.HidesForWindows);
+        IsWithoutGlass = !Glass.IsLiquid;
+        WithoutGlassText = Glass.IsAllowed ? "El estilo cristal está apagado en Ajustes." : "Los efectos de transparencia de Windows están apagados. En Rendimiento los apaga «Desactivar transparencias».";
         LoadColors();
         HasOldWallpaper = settings.OriginalWallpaper is not null;
         _loading = false;
@@ -82,8 +87,21 @@ public partial class AppearanceViewModel : PageViewModel
         finally { Load(); }
     });
 
+    [RelayCommand]
+    private Task TurnGlassOn() => RunAsync("", async () =>
+    {
+        Glass.TurnOn();
+        if (Services.SaveSettings() is { } problem) { Status = problem; return; }
+        if (Avalonia.Application.Current!.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow: { } window }) Glass.Refresh(window);
+        if (DockControl.IsRunning) await DockControl.ApplyAsync();
+        Services.Log.Write("Cristal y transparencia de Windows encendidos");
+        Load();
+        Status = "Listo. El dock y la barra vuelven a ser transparentes.";
+    });
+
     partial void OnTopBarChanged(bool value) => Apply(s => s.TopBar = value);
     partial void OnAllScreensChanged(bool value) => Apply(s => s.AllScreens = value);
+    partial void OnHidesForWindowsChanged(bool value) => Apply(s => s.HidesForWindows = value);
     partial void OnHideTaskbarChanged(bool value) => Apply(s => s.HideTaskbar = value);
     partial void OnZoomChanged(bool value) => Apply(s => s.Zoom = value);
     partial void OnMacIconsChanged(bool value) => Apply(s => s.MacIcons = value);

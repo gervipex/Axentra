@@ -1,0 +1,124 @@
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+
+namespace Axentra.Core;
+
+/// <summary>Distingue las apps de verdad de los accesos rotos y de lo que los programas dejan alrededor. Solo mira; no borra nada.</summary>
+public static partial class Apps
+{
+    private const int StillThere = 122; // ERROR_INSUFFICIENT_BUFFER: hay paquetes y no caben en un hueco de cero
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetPackagesByPackageFamily(string family, ref uint count, nint names, ref uint length, nint buffer);
+
+    private static readonly ConcurrentDictionary<(string Path, DateTime Written), string> Targets = new();
+
+    /// <summary>Programa que abre un acceso directo. Se recuerda mientras el acceso no cambie.</summary>
+    public static string TargetOf(string path) => path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
+        ? Targets.GetOrAdd((path, File.GetLastWriteTimeUtc(path)), key => ShellLink.Resolve(key.Path)) : path;
+
+    /// <summary>La app se ha desinstalado. En la duda, por ejemplo si su disco está desconectado, se da por buena.</summary>
+    public static bool IsGone(string path)
+    {
+        if (path.StartsWith(StoreApps.Prefix, StringComparison.OrdinalIgnoreCase)) return IsPackageGone(PackageFamily.Of(path)!);
+        return IsMissing(path) || TargetOf(path) is var target && target != path && IsMissing(target);
+    }
+
+    private static bool IsPackageGone(string family)
+    {
+        uint count = 0, length = 0;
+        try { return GetPackagesByPackageFamily(family, ref count, 0, ref length, 0) == 0 && count == 0; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    private static bool IsMissing(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || Path.Exists(path)) return false;
+        // Windows a veces devuelve la otra carpeta de programas.
+        if (Path.Exists(path.Replace(@"\Program Files (x86)\", @"\Program Files\", StringComparison.OrdinalIgnoreCase))) return false;
+        return Path.GetPathRoot(path) is { Length: > 0 } root && Directory.Exists(root);
+    }
+
+    private static string TaskbarFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+
+    /// <summary>
+    /// Al desanclar una app de la barra, Windows borra el acceso que el dock copió de ahí aunque la app siga instalada.
+    /// Devuelve el del menú Inicio, que dura lo mismo que la app; o la misma ruta si no viene de la barra o no hay otro.
+    /// </summary>
+    public static string Settle(string path, IReadOnlyList<LaunchItem> menu) =>
+        path.StartsWith(TaskbarFolder, StringComparison.OrdinalIgnoreCase) && Path.GetFileName(path) is var name &&
+        menu.FirstOrDefault(i => Path.GetFileName(i.Path).Equals(name, StringComparison.OrdinalIgnoreCase)) is { } same ? same.Path : path;
+
+    [GeneratedRegex(@"\b(uninstall(er)?|desinstala(r|dor)|read ?me|l[ée]eme|help|ayuda|manual|user'?s? guide|gu[ií]a de(l)? usuario|documentation|documentaci[oó]n|licen[sc]e|licencia|release notes|notas de la versi[oó]n|changelog|what'?s new|novedades|web ?site|sitio web|p[aá]gina web|home ?page|faqs?|samples?|ejemplos|command prompt|s[ií]mbolo del sistema|crash report\w*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Extras();
+
+    [GeneratedRegex(@"\\(Administrative Tools|Herramientas administrativas|Windows Administrative Tools|Herramientas administrativas de Windows|Windows Kits|Windows PowerShell)\\", RegexOptions.IgnoreCase)]
+    private static partial Regex SystemFolders();
+
+    private static readonly HashSet<string> Documents = new([".txt", ".htm", ".html", ".pdf", ".chm", ".rtf", ".md", ".log", ".ini", ".doc", ".docx", ".msc", ".hlp", ".xml"], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Ayudas, licencias, páginas web y herramientas internas: están, pero no son lo que se busca al abrir el lanzador.</summary>
+    public static bool IsExtra(LaunchItem item) =>
+        Extras().IsMatch(item.Name) || SystemFolders().IsMatch(item.Path) || Documents.Contains(Path.GetExtension(TargetOf(item.Path)));
+}
+
+/// <summary>Veces que se ha abierto cada app desde Axentra. No sale de este PC.</summary>
+public sealed class AppUse
+{
+    public sealed record Entry(int Count, DateTime Last);
+    public Dictionary<string, Entry> Apps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public void Add(string path, DateTime now)
+    {
+        var key = KeyOf(path);
+        Apps[key] = new((Apps.GetValueOrDefault(key)?.Count ?? 0) + 1, now);
+    }
+
+    /// <summary>La misma app tiene el mismo nombre en el menú Inicio, en la barra y en el dock.</summary>
+    public static string KeyOf(string path) => path.StartsWith(StoreApps.Prefix, StringComparison.OrdinalIgnoreCase)
+        ? path[StoreApps.Prefix.Length..].ToLowerInvariant() : path[(path.LastIndexOf('\\') + 1)..].ToLowerInvariant();
+}
+
+/// <summary>Cuánto se usa cada app: lo que ya cuenta Windows para el menú Inicio, que solo se lee, y lo abierto desde Axentra.</summary>
+public sealed class AppRanking
+{
+    private const string Root = @"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist";
+    private readonly Dictionary<string, double> _windows = new(StringComparer.OrdinalIgnoreCase), _axentra = new(StringComparer.OrdinalIgnoreCase);
+
+    public AppRanking(IRegistryStore registry, AppUse own, DateTime now)
+    {
+        foreach (var group in registry.SubKeys(Hive.User, Root))
+            foreach (var name in registry.ValueNames(Hive.User, $@"{Root}\{group}\Count"))
+            {
+                if (registry.Get(Hive.User, $@"{Root}\{group}\Count", name) is not byte[] { Length: >= 68 } data) continue;
+                var (count, last) = (BitConverter.ToInt32(data, 4), BitConverter.ToInt64(data, 60));
+                if (count <= 0 || last <= 0 || last > now.ToFileTimeUtc() + TimeSpan.TicksPerDay) continue;
+                var key = Tail(Turn(name));
+                _windows[key] = Math.Max(_windows.GetValueOrDefault(key), Score(count, DateTime.FromFileTimeUtc(last), now));
+            }
+        foreach (var (key, use) in own.Apps) _axentra[key] = Score(use.Count, use.Last, now);
+    }
+
+    /// <summary>0 si no se usa. Lo que se dejó de usar pierde la mitad de su peso cada mes.</summary>
+    public double Of(LaunchItem item)
+    {
+        var target = Apps.TargetOf(item.Path);
+        var exe = target != item.Path ? _windows.Where(w => w.Key.Contains('\\') && target.EndsWith(w.Key, StringComparison.OrdinalIgnoreCase)).Select(w => w.Value).DefaultIfEmpty().Max() : 0;
+        var key = AppUse.KeyOf(item.Path);
+        return Math.Max(exe, _windows.GetValueOrDefault(key)) + _axentra.GetValueOrDefault(key);
+    }
+
+    private static double Score(int count, DateTime last, DateTime now) => (now - last).TotalDays is var days && days > 120 ? 0 : count * Math.Pow(0.5, Math.Max(0, days) / 30);
+
+    // Windows guarda los nombres con las letras corridas trece puestos.
+    private static string Turn(string text) => string.Concat(text.Select(c =>
+        c is >= 'a' and <= 'z' ? (char)('a' + (c - 'a' + 13) % 26) : c is >= 'A' and <= 'Z' ? (char)('A' + (c - 'A' + 13) % 26) : c));
+
+    // Los accesos directos se guardan por su nombre; los programas, por su ruta sin la carpeta conocida ({6D80…}\Google\…\chrome.exe).
+    private static string Tail(string name)
+    {
+        if (name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".url", StringComparison.OrdinalIgnoreCase)) return AppUse.KeyOf(name);
+        return name.StartsWith('{') && name.IndexOf('}') is > 0 and var end ? name[(end + 1)..] : name;
+    }
+}

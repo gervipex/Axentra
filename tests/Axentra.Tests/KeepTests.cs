@@ -1,0 +1,121 @@
+using Axentra.Core;
+using Xunit;
+
+namespace Axentra.Tests;
+
+/// <summary>Los ajustes no se pueden perder: ni al actualizar, ni si el archivo está ocupado o dañado.</summary>
+public sealed class KeepTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("axentra").FullName;
+    private string DockFile => Path.Combine(_root, "dock.json");
+    public void Dispose() => Directory.Delete(_root, true);
+
+    [Fact]
+    public void Options_of_an_older_version_survive_an_update()
+    {
+        // Lo que guardaba la 0.5.0, con todo cambiado.
+        File.WriteAllText(DockFile, """{"Enabled":true,"TopBar":false,"HideTaskbar":false,"Zoom":false,"IconSize":72,"Pinned":["C:\\a.lnk"],"OriginalWallpaper":"C:\\f.jpg","YaNoExiste":3}""");
+        for (var i = 0; i < 2; i++)
+        {
+            var saved = DockSettings.Change(DockFile, s => s.HasTaskbarPins = true);
+            Assert.Equal((true, false, false, false, 72, @"C:\f.jpg"), (saved.Enabled, saved.TopBar, saved.HideTaskbar, saved.Zoom, saved.IconSize, saved.OriginalWallpaper));
+            Assert.Equal(@"C:\a.lnk", Assert.Single(saved.Pinned!));
+            Assert.True(saved.AllScreens); // lo nuevo llega con su valor normal
+        }
+    }
+
+    [Theory]
+    [InlineData("")] [InlineData("{\"Enabled\":true,")] [InlineData("null")] [InlineData("\0\0\0\0")]
+    public void A_damaged_file_falls_back_to_its_copy(string damage)
+    {
+        DockSettings.Change(DockFile, s => (s.Enabled, s.IconSize) = (true, 64));
+        DockSettings.Change(DockFile, s => s.Zoom = false);
+        File.WriteAllText(DockFile, damage);
+        Assert.Equal((true, 64), (DockSettings.Load(DockFile).Enabled, DockSettings.Load(DockFile).IconSize));
+        var changed = DockSettings.Change(DockFile, s => s.TopBar = false);
+        Assert.Equal((true, 64, false), (changed.Enabled, changed.IconSize, changed.TopBar));
+        Assert.Equal(64, SharedFile.Read<DockSettings>(DockFile + ".copia")!.IconSize); // lo dañado no pisa la copia
+    }
+
+    [Fact]
+    public void A_missing_file_comes_back_from_its_copy()
+    {
+        DockSettings.Change(DockFile, s => s.IconSize = 64);
+        DockSettings.Change(DockFile, s => s.Zoom = false);
+        File.Delete(DockFile);
+        Assert.Equal(64, DockSettings.Load(DockFile).IconSize);
+    }
+
+    [Fact]
+    public async Task A_busy_file_is_waited_for_and_never_replaced_by_defaults()
+    {
+        DockSettings.Change(DockFile, s => (s.Enabled, s.IconSize) = (true, 64));
+        var busy = new FileStream(DockFile, FileMode.Open, FileAccess.Read, FileShare.None);
+        var release = Task.Run(async () => { await Task.Delay(200); busy.Dispose(); }, TestContext.Current.CancellationToken);
+        Assert.Equal(64, DockSettings.Change(DockFile, s => s.Zoom = false).IconSize);
+        await release;
+
+        using (new FileStream(DockFile, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.ThrowsAny<IOException>(() => DockSettings.Change(DockFile, s => s.Zoom = true));
+            var unread = AppSettings.Load(DockFile);
+            Assert.True(unread.IsUnread);
+            Assert.ThrowsAny<IOException>(() => unread.Save(DockFile));
+        }
+        Assert.Equal((true, 64, false), (DockSettings.Load(DockFile).Enabled, DockSettings.Load(DockFile).IconSize, DockSettings.Load(DockFile).Zoom));
+    }
+
+    [Fact]
+    public void Uninstalled_apps_are_told_apart_from_unplugged_disks()
+    {
+        var app = Path.Combine(_root, "app.exe");
+        File.WriteAllText(app, "");
+        Assert.False(Apps.IsGone(app));
+        File.Delete(app);
+        Assert.True(Apps.IsGone(app));
+        Assert.False(Apps.IsGone(@"\\servidor\apps\app.exe"));
+        if (!OperatingSystem.IsWindows()) return;
+        var free = Enumerable.Range('D', 23).Select(c => $"{(char)c}:\\").First(d => !Directory.Exists(d));
+        Assert.False(Apps.IsGone(free + "app.exe"));
+        Assert.True(Apps.IsGone(StoreApps.Prefix + "NoExiste.Nada_1234567890abc!App"));
+    }
+
+    [Theory]
+    [InlineData("Uninstall VLC", true)] [InlineData("Ayuda de WinRAR", true)] [InlineData("Release Notes", true)] [InlineData("VLC media player - reset preferences", false)]
+    [InlineData("Python Manuals", false)] [InlineData("Google Chrome", false)] [InlineData("HelpDesk Pro", false)] [InlineData("Manual de usuario", true)] [InlineData("Word", false)]
+    public void Extras_are_not_apps(string name, bool isExtra) => Assert.Equal(isExtra, Apps.IsExtra(new(name, $@"C:\menu\{name}.exe")));
+
+    [Fact]
+    public void Ranking_reads_what_windows_counts_and_what_axentra_opened()
+    {
+        var now = new DateTime(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
+        const string root = @"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{F4E57C4B}\Count";
+        var registry = new FakeRegistry();
+        byte[] Data(int count, int days)
+        {
+            var data = new byte[72];
+            BitConverter.GetBytes(count).CopyTo(data, 4);
+            BitConverter.GetBytes(now.AddDays(-days).ToFileTimeUtc()).CopyTo(data, 60);
+            return data;
+        }
+        // Con las letras corridas trece puestos: Chrome.lnk, Viejo.lnk y Calc_x!App.
+        registry.Set(Hive.User, root, @"{0139Q44R}\Puebzr.yax", Data(10, 0));
+        registry.Set(Hive.User, root, @"{0139Q44R}\Ivrwb.yax", Data(900, 200));
+        registry.Set(Hive.User, root, "Pnyp_k!Ncc", Data(4, 30));
+        var own = new AppUse();
+        own.Add(@"C:\menu\Editor.lnk", now); own.Add(@"C:\barra\editor.lnk", now);
+        var ranking = new AppRanking(registry, own, now);
+        double Of(string path) => Math.Round(ranking.Of(new("x", path)), 2);
+        Assert.Equal((10, 0, 2, 2, 0), (Of(@"C:\menu\Chrome.lnk"), Of(@"C:\menu\Viejo.lnk"), Of(StoreApps.Prefix + "Calc_x!App"), Of(@"C:\menu\Editor.lnk"), Of(@"C:\menu\Otra.lnk")));
+    }
+
+    [Fact]
+    public void Launcher_shows_the_most_used_first_and_never_ends_up_empty()
+    {
+        var items = Enumerable.Range(0, 12).Select(i => new LaunchItem($"App {i}", $"{i}.lnk")).ToList();
+        var used = LauncherSettings.Used(items, i => int.Parse(i.Path[..^4]), i => i.Path == "11.lnk", i => i.Path == "0.lnk", 40);
+        Assert.Equal(["10.lnk", "9.lnk", "1.lnk", "0.lnk"], used.Take(2).Concat(used.TakeLast(2)).Select(i => i.Path));
+        Assert.Equal(11, LauncherSettings.Used(items, i => i.Path == "5.lnk" ? 3 : 0, i => i.Path == "11.lnk", _ => false, 40).Count);
+        Assert.Equal(["b", "a", "c"], LauncherSettings.Reorder(["b"], ["a", "b", "c"]));
+    }
+}

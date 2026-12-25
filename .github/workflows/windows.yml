@@ -158,7 +158,9 @@ jobs:
           if (-not $read.Enabled -or $read.Functions.'118'.Id -ne 'siguiente' -or $read.Others.'174'.Id -ne 'calculadora') { throw 'Elegir una tecla no ha funcionado' }
           if (-not (Get-Process Axentra -ErrorAction SilentlyContinue)) { throw 'Las teclas no siguen al cerrar la ventana' }
           Get-Process Axentra | Stop-Process -Force; Start-Sleep 1
-          Set-Content "$data/dock.json" '{ "Enabled": true }'
+          # Una app de mentira anclada, para desinstalarla más tarde.
+          $fake = "$env:LOCALAPPDATA\Programs\De mentira"; New-Item -ItemType Directory -Force $fake | Out-Null; Copy-Item C:/Windows/System32/charmap.exe "$fake/mentira.exe"
+          @{ Enabled = $true; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe', "$fake\mentira.exe"); City = @{ Name = 'Medellín'; Country = 'CO'; Latitude = 6.25; Longitude = -75.56 } } | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"
           Set-Content "$data/teclado.json" '{ "Enabled": true, "Functions": { "120": { "Id": "app", "Path": "C:\\Windows\\System32\\charmap.exe" } } }'
           $before = [W.Api]::Hidden()
           Add-Type -Namespace W -Name Motion -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint action, uint size, IntPtr value, uint how);'
@@ -173,7 +175,9 @@ jobs:
           if ([W.Api]::At($x, $area.Height - 120) -eq $dock.Id) { throw 'El dock tapa lo que tiene encima' }
           if ([W.Api]::At($x, 10) -ne $dock.Id) { throw 'La barra superior no está arriba' }
           $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; Write-Host "Zona libre: $work"
-          if ($work.Y -lt 20 -or $work.Bottom -gt $area.Height - 60) { throw 'Las ventanas maximizadas quedarían debajo' }
+          if ($work.Y -lt 20 ) { throw 'Las ventanas maximizadas quedarían debajo de la barra' }
+          if ($work.Bottom -lt $area.Height - 4) { throw 'El dock no deja a las ventanas toda la pantalla' }
+          Remove-Item -Recurse $fake
           [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep 1; [W.Api]::SetCursorPos($x + 4, $area.Height - 45) | Out-Null; Start-Sleep 2; Capture 'dock-raton'
           # Con las animaciones encendidas los iconos crecen al pasar el ratón.
           [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; Capture 'zoom-quieto'
@@ -189,14 +193,23 @@ jobs:
           }
           Click-Button 'Maximizar'
           if (-not [W.Api]::IsZoomed($window)) { throw 'El botón de maximizar no funciona' }
+          # El dock se baja, sale al llevar el ratón abajo y se vuelve a ir.
+          Start-Sleep 2; Capture 'dock-bajado'
+          if ([W.Api]::At($x, $area.Height - 40) -eq $dock.Id) { throw 'El dock tapa la ventana maximizada' }
+          [W.Api]::SetCursorPos($x, $area.Height - 1) | Out-Null; Start-Sleep 1; [W.Api]::SetCursorPos($x + 3, $area.Height - 1) | Out-Null; Start-Sleep 2; Capture 'dock-llamado'
+          if ([W.Api]::At($x, $area.Height - 40) -ne $dock.Id) { throw 'El dock no sale al llevar el ratón abajo' }
+          [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
+          if ([W.Api]::At($x, $area.Height - 40) -eq $dock.Id) { throw 'El dock no se vuelve a bajar' }
           Click-Button 'Cerrar'
           if (-not $main.WaitForExit(5000)) { throw 'El botón de cerrar no funciona' }
+          Start-Sleep 2
+          if ([W.Api]::At($x, $area.Height - 40) -ne $dock.Id) { throw 'El dock no vuelve al cerrar la ventana' }
           # Al llevar el ratón al borde de abajo no sale la barra de Windows.
           $tray = [W.Api]::FindWindowW('Shell_TrayWnd', [NullString]::Value)
           [W.Api]::SetCursorPos(60, $area.Height - 1) | Out-Null; Start-Sleep 2; Capture 'borde'
           if ([W.Api]::IsWindowVisible($tray)) { throw 'La barra de Windows sigue saliendo' }
           # Cada botón de arriba abre su panel debajo.
-          foreach ($name in 'Red','Volumen','Calendario','Centro de control') {
+          foreach ($name in 'El tiempo','Red','Volumen','Calendario','Centro de control') {
             $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name))
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture "panel-$($name -replace ' ')"
             if ([W.Api]::FindWindowW([NullString]::Value, $name) -eq [IntPtr]::Zero) { throw "No se ha abierto $name" }
@@ -228,6 +241,9 @@ jobs:
           if (-not (Get-Process charmap -ErrorAction SilentlyContinue)) { throw 'F9 no ha abierto su app' }
           Stop-Process -Name charmap
           [W.Api]::Press(0x11, 0x1B); Start-Sleep 3; Capture 'menu-inicio'; [W.Api]::Press(0x1B); Start-Sleep 1
+          foreach ($i in 1..60) { if (Select-String -Path "$data/registro.txt" -Pattern 'ya no enseña mentira' -Quiet) { break }; Start-Sleep 2 }
+          if (-not (Select-String -Path "$data/registro.txt" -Pattern 'ya no enseña mentira' -Quiet)) { throw 'La app desinstalada sigue en el dock' }
+          Capture 'dock-sin-app'
           Start-Process dist/Axentra/Axentra.exe -ArgumentList '--desinstalar' -Wait
           if (-not $dock.WaitForExit(8000)) { throw 'El dock no se ha cerrado' }
           Start-Sleep 2; Capture 'dock-quitado'
@@ -257,6 +273,42 @@ jobs:
           if (logman query 'Axentra FPS' -ets 2>$null | Select-String 'Axentra FPS') { throw 'Queda la escucha de los FPS' }
           $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
           if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error') { throw 'Hay errores en el registro' } }
+      - name: Actualizar desde la versión publicada conserva los ajustes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
+          $data = "$env:LOCALAPPDATA/Axentra"; $app = "$env:RUNNER_TEMP/actualizar"; New-Item -ItemType Directory -Force $app | Out-Null
+          Remove-Item "$data/*.json", "$data/*.copia" -ErrorAction SilentlyContinue
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern Axentra.exe --dir $app
+          $chosen = @{
+            'dock.json' = @{ Enabled = $true; TopBar = $false; AllScreens = $false; HideTaskbar = $false; Zoom = $false; MacIcons = $false; WindowsKey = $false; IconSize = 72; AtLogin = $false; HasTaskbarPins = $true; Pinned = @('C:\Windows\notepad.exe') }
+            'lanzador.json' = @{ Enabled = $true; Columns = 6; Rows = 4; IconSize = 72; Darkness = 30; HasMacGrid = $true; Hidden = @('C:\Windows\notepad.exe') }
+            'teclado.json' = @{ Enabled = $true; ActionsFirst = $false }
+            'ajustes.json' = @{ Theme = 'oscuro'; CheckUpdatesOnStart = $false; Glass = $false; Pinned = @('C:\Windows\notepad.exe') }
+          }
+          foreach ($file in $chosen.Keys) { $chosen[$file] | ConvertTo-Json | Set-Content "$data/$file" }
+          function Test-Kept($when) {
+            foreach ($file in $chosen.Keys) {
+              $now = Get-Content "$data/$file" -Raw | ConvertFrom-Json
+              foreach ($name in $chosen[$file].Keys) { if ("$($now.$name)" -ne "$($chosen[$file][$name])") { throw "${when}: $file ha perdido $name ($($now.$name))" } }
+            }
+            Write-Host "${when}: todo igual"
+          }
+          function Open-Close($times) {
+            foreach ($page in $times) {
+              $p = Start-Process "$app/Axentra.exe" -ArgumentList '--page',$page -PassThru; Start-Sleep 9
+              if ($p.HasExited) { throw "No se ha abierto $page" }
+              $p.CloseMainWindow() | Out-Null; Start-Sleep 1; Get-Process Axentra | Stop-Process -Force; Start-Sleep 1
+            }
+          }
+          Open-Close 'apariencia'; Test-Kept 'Con la versión publicada'
+          Move-Item "$app/Axentra.exe" "$app/Axentra.exe.anterior"; Copy-Item dist/Axentra/Axentra.exe "$app/Axentra.exe"
+          Open-Close 'apariencia','lanzador','teclado','ajustes'; Test-Kept 'Después de actualizar'
+          Start-Process "$app/Axentra.exe" -ArgumentList '--desinstalar' -Wait; Test-Kept 'Después de desinstalar'
+          if ((Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Run).'Axentra Dock') { throw 'Sigue en el arranque de Windows' }
+          Remove-Item "$data/*.json", "$data/*.copia" -ErrorAction SilentlyContinue
       - name: Crear y probar el instalador
         shell: pwsh
         run: |

@@ -12,13 +12,21 @@
           <Button Grid.Column="2" Classes.primary="{Binding !IsOn}" Classes.danger="{Binding IsOn}" IsEnabled="{Binding IsIdle}" Command="{Binding ToggleCommand}" Content="{Binding ActionText}"/>
         </Grid>
       </Border>
+      <Border Classes="card banner" IsVisible="{Binding IsWithoutGlass}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+          <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="El dock y la barra salen sin transparencia"/><TextBlock Classes="muted" Text="{Binding WithoutGlassText}"/></StackPanel>
+          <Button Grid.Column="1" Classes="primary" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}" Command="{Binding TurnGlassOnCommand}">Encender cristal</Button>
+        </Grid>
+      </Border>
       <TextBlock Classes="group" Margin="0,6,0,0" Text="Opciones del estilo Mac"/>
       <Border Classes="list"><StackPanel>
-        <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Barra superior"/><TextBlock Classes="muted" Text="App activa, apps en segundo plano, red, volumen, centro de control, avisos y hora."/></StackPanel>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Barra superior"/><TextBlock Classes="muted" Text="El tiempo de tu ciudad, apps en segundo plano, red, volumen, centro de control, avisos y hora."/></StackPanel>
           <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding TopBar}" AutomationProperties.Name="Barra superior"/></Grid></Border>
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="En todas las pantallas"/><TextBlock Classes="muted" Text="Si tienes varias, el dock y la barra superior salen en cada una. Si no, solo en la principal."/></StackPanel>
           <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding AllScreens}" AutomationProperties.Name="En todas las pantallas"/></Grid></Border>
-        <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Esconder la barra de Windows"/><TextBlock Classes="muted" Text="No sale ni al llevar el ratón abajo. Para verla un momento, usa el menú de Axentra de la barra superior."/></StackPanel>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Bajar el dock al maximizar"/><TextBlock Classes="muted" Text="La ventana llena la pantalla. El dock vuelve al llevar el ratón al borde de abajo."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding HidesForWindows}" AutomationProperties.Name="Bajar el dock al maximizar"/></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Esconder la barra de Windows"/><TextBlock Classes="muted" Text="No sale ni al llevar el ratón abajo. Para verla un momento, usa el botón de encendido de la barra superior."/></StackPanel>
           <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding HideTaskbar}" AutomationProperties.Name="Esconder la barra de Windows"/></Grid></Border>
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Agrandar los iconos al pasar el ratón"/><TextBlock Classes="muted" Text="Se desactiva solo si Windows tiene apagadas las animaciones."/></StackPanel>
           <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding Zoom}" AutomationProperties.Name="Agrandar los iconos al pasar el ratón"/></Grid></Border>
