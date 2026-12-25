@@ -39,7 +39,9 @@ public partial class LaunchpadWindow : Window
             ];
             Grid.Transitions = [new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = new CubicEaseOut() }];
         }
-        Glass.Prepare(this);
+        Background = Avalonia.Media.Brushes.Transparent;
+        Glass.Attach(this);
+        Grid.SizeChanged += (_, e) => _model.GridHeight = e.NewSize.Height;
         PropertyChanged += (_, e) => { if (e.Property == ActualTransparencyLevelProperty) ShowShade(); };
         _model.PropertyChanged += OnModelChanged;
         PowerButton.Flyout = PowerMenu();
@@ -126,7 +128,7 @@ public partial class LaunchpadWindow : Window
             if (_model.IsSearching || Point.Distance(at, _start) < DragDistance) return;
             _dragging = _pressed.IsMoving = Ghost.IsVisible = true;
             Ghost.Source = _pressed.Icon.Image;
-            Ghost.Width = Ghost.Height = _model.IconSize * 1.1;
+            Ghost.Width = Ghost.Height = _model.IconSide * 1.1;
         }
         Canvas.SetLeft(Ghost, at.X - Ghost.Width / 2);
         Canvas.SetTop(Ghost, at.Y - Ghost.Height / 2);

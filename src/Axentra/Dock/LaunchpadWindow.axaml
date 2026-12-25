@@ -40,13 +40,13 @@
           <DataTemplate DataType="d:LaunchpadApp">
             <Border Classes="launch" Classes.moving="{Binding IsMoving}" ToolTip.Tip="{Binding Name}" ToolTip.ServiceEnabled="{Binding !$parent[Window].((d:LaunchpadModel)DataContext).ShowNames}" AutomationProperties.Name="{Binding Name}">
               <StackPanel Spacing="9" VerticalAlignment="Center">
-                <Panel HorizontalAlignment="Center" Width="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconSize}" Height="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconSize}">
+                <Panel HorizontalAlignment="Center" Width="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconSide}" Height="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconSide}">
                   <Border CornerRadius="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconCorner}" Background="{StaticResource Brand}" IsVisible="{Binding Icon.IsMissing}">
                     <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="26" FontWeight="SemiBold" Text="{Binding Initial}"/>
                   </Border>
                   <Image Source="{Binding Icon.Image}" RenderOptions.BitmapInterpolationMode="HighQuality"/>
                 </Panel>
-                <TextBlock IsVisible="{Binding $parent[Window].((d:LaunchpadModel)DataContext).ShowNames}" MaxHeight="36" Margin="6,0" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+                <TextBlock IsVisible="{Binding $parent[Window].((d:LaunchpadModel)DataContext).ShowNames}" MaxLines="2" Margin="6,0" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
               </StackPanel>
             </Border>
           </DataTemplate>

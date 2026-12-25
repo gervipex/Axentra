@@ -37,13 +37,16 @@ public partial class LaunchpadModel : ObservableObject
     [ObservableProperty] public partial bool IsEmpty { get; set; }
     [ObservableProperty] public partial int Page { get; set; }
     [ObservableProperty] public partial int Columns { get; set; }
-    [ObservableProperty] public partial int Rows { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IconCorner))] public partial int IconSize { get; set; }
-    [ObservableProperty] public partial bool ShowNames { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IconSide), nameof(IconCorner))] public partial int Rows { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IconSide), nameof(IconCorner))] public partial double GridHeight { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IconSide), nameof(IconCorner))] public partial int IconSize { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IconSide), nameof(IconCorner))] public partial bool ShowNames { get; set; }
     [ObservableProperty] public partial int Darkness { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHidden))] public partial string HiddenText { get; set; } = "";
     public bool HasHidden => HiddenText.Length > 0;
-    public Avalonia.CornerRadius IconCorner => new(IconSize * 0.23);
+    public Avalonia.CornerRadius IconCorner => new(IconSide * 0.23);
+    /// <summary>El tamaño elegido, o el que quepa con dos líneas de nombre.</summary>
+    public double IconSide => GridHeight == 0 ? IconSize : Math.Clamp(GridHeight / Rows - (ShowNames ? 62 : 16), 28, IconSize);
     public bool IsSearching => Search.Trim().Length > 0;
     public int PageCount => Math.Max(1, (_found.Count + PageSize - 1) / PageSize);
     private int PageSize => Columns * Rows;

@@ -101,9 +101,9 @@ public static class IconReader
     /// <summary>Icono de cualquier cosa que el Explorador sepa enseñar, también las apps de la tienda.</summary>
     public static IconImage? ForShellItem(string path, int size)
     {
-        const int iconOnly = 4;
+        const int iconOnly = 4, scaleUp = 0x100; // sin esto, los iconos pequeños salen dentro de un marco
         if (SHCreateItemFromParsingName(path, 0, typeof(IImageFactory).GUID, out var item) != 0 || item is null ||
-            item.GetImage((long)size << 32 | (uint)size, iconOnly, out var bitmap) != 0) return null;
+            item.GetImage((long)size << 32 | (uint)size, iconOnly | scaleUp, out var bitmap) != 0) return null;
         var dc = CreateCompatibleDC(0);
         try
         {
