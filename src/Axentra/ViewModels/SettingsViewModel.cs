@@ -15,6 +15,19 @@ public partial class SettingsViewModel : PageViewModel
     public UpdateViewModel Update => UpdateViewModel.Current;
     [ObservableProperty] public partial string Theme { get; set; } = Services.Settings.Theme;
 
+    [ObservableProperty] public partial bool IsGlass { get; set; } = Services.Settings.Glass;
+    public static string GlassText => Glass.IsAllowed ? "El fondo y el menú dejan ver un poco lo que hay detrás, desenfocado."
+        : "Windows tiene apagados los efectos de transparencia. Enciéndelos en Configuración > Personalización > Colores para verlo.";
+
+    partial void OnIsGlassChanged(bool value) => _ = RunAsync("", async () =>
+    {
+        Services.Settings.Glass = value;
+        Status = Services.SaveSettings() ?? "";
+        if (Application.Current!.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow: { } window }) Glass.Refresh(window);
+        // El dock lee el estilo al abrirse.
+        if (Dock.DockControl.IsRunning) await Dock.DockControl.ApplyAsync();
+    });
+
     public static void ApplyTheme(string theme) => Application.Current!.RequestedThemeVariant = theme switch
     {
         "claro" => ThemeVariant.Light,

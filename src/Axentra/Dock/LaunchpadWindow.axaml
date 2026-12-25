@@ -3,7 +3,9 @@
         Title="Todas las apps" WindowDecorations="None" ShowInTaskbar="False" Topmost="True" CanResize="False" WindowState="FullScreen"
         Foreground="White" RequestedThemeVariant="Dark">
   <Panel>
-    <Border x:Name="Shade" Background="#10141C"/>
+    <Border x:Name="Shade">
+      <Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Offset="0" Color="#142A33"/><GradientStop Offset="0.55" Color="#10141C"/><GradientStop Offset="1" Color="#1D1B33"/></LinearGradientBrush></Border.Background>
+    </Border>
     <Grid x:Name="Sheet" RowDefinitions="Auto,*,Auto" Margin="60,44,60,92" Opacity="0" RenderTransform="scale(1.12)">
       <TextBox x:Name="SearchBox" Width="420" HorizontalAlignment="Center" CornerRadius="10" Padding="14,9" PlaceholderText="Buscar apps" Text="{Binding Search}"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
@@ -36,7 +38,7 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="d:LaunchpadApp">
-            <Border Classes="launch" Classes.moving="{Binding IsMoving}" ToolTip.Tip="{Binding Name}" ToolTip.ShowDelay="900" AutomationProperties.Name="{Binding Name}">
+            <Border Classes="launch" Classes.moving="{Binding IsMoving}" ToolTip.Tip="{Binding Name}" ToolTip.ServiceEnabled="{Binding !$parent[Window].((d:LaunchpadModel)DataContext).ShowNames}" AutomationProperties.Name="{Binding Name}">
               <StackPanel Spacing="9" VerticalAlignment="Center">
                 <Panel HorizontalAlignment="Center" Width="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconSize}" Height="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconSize}">
                   <Border CornerRadius="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconCorner}" Background="{StaticResource Brand}" IsVisible="{Binding Icon.IsMissing}">

@@ -11,7 +11,8 @@ public static class Glass
     private const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
     // Windows tiene su propio interruptor para los efectos de transparencia y manda sobre este.
-    public static bool IsWanted => Services.Settings.Glass && Services.Registry.Get(Core.Hive.User, Personalize, "EnableTransparency") is not 0;
+    public static bool IsAllowed => Services.Registry.Get(Core.Hive.User, Personalize, "EnableTransparency") is not 0;
+    public static bool IsWanted => Services.Settings.Glass && IsAllowed;
 
     public static bool IsActive(TopLevel window) => window.ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur;
 

@@ -10,6 +10,12 @@
             <Border Grid.Column="1" Classes="choices" Background="{DynamicResource Bg}"><StackPanel Orientation="Horizontal"><Button Classes="choice" Classes.active="{Binding Theme, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=sistema}" Command="{Binding ChooseThemeCommand}" CommandParameter="sistema">Sistema</Button><Button Classes="choice" Classes.active="{Binding Theme, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=claro}" Command="{Binding ChooseThemeCommand}" CommandParameter="claro">Claro</Button><Button Classes="choice" Classes.active="{Binding Theme, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=oscuro}" Command="{Binding ChooseThemeCommand}" CommandParameter="oscuro">Oscuro</Button></StackPanel></Border>
           </Grid>
         </Border>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Estilo cristal"/><TextBlock Classes="muted" Text="{Binding GlassText}"/></StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsGlass}" AutomationProperties.Name="Estilo cristal"/>
+          </Grid>
+        </Border>
       </StackPanel></Border>
       <TextBlock Classes="group" Margin="0,8,0,0" Text="ACTUALIZACIONES"/>
       <Border Classes="list"><StackPanel>

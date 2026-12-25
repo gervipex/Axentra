@@ -1,7 +1,29 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.LauncherView" x:DataType="vm:LauncherViewModel">
+             xmlns:a="using:Axentra" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.LauncherView" x:DataType="vm:LauncherViewModel">
   <ScrollViewer Padding="0,0,14,0">
     <StackPanel Spacing="12">
+      <Border Classes="card banner" Padding="24">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
+          <Border Classes="icon" Width="56" Height="56"><Path Classes="line" Data="{x:Static a:Icons.Grid}"/></Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+            <TextBlock Classes="h2" FontSize="20" Text="{Binding StateText}"/>
+            <TextBlock Classes="muted" Text="{Binding StateDetail}"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Button Command="{Binding OpenNowCommand}">Abrir ahora</Button>
+            <Button Classes.primary="{Binding !IsOn}" Classes.danger="{Binding IsOn}" IsEnabled="{Binding IsIdle}" Command="{Binding ToggleCommand}" Content="{Binding ActionText}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <TextBlock Classes="group" Margin="0,6,0,0" Text="CÓMO SE USA"/>
+      <Border Classes="list"><StackPanel>
+        <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.Grid}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Ábrelo con la tecla Windows"/><TextBlock Classes="muted" Text="Win + E, Win + D y los demás atajos siguen igual. Ctrl + Esc abre el menú Inicio de Windows."/></StackPanel></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.Search}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Escribe para buscar"/><TextBlock Classes="muted" Text="Intro abre la primera app; Ctrl + Mayús + Intro, como administrador."/></StackPanel></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.Windows}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Cambia de página"/><TextBlock Classes="muted" Text="Con la rueda del ratón, las flechas, Av Pág y Re Pág, o los puntos de abajo."/></StackPanel></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.List}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Ordena a tu gusto"/><TextBlock Classes="muted" Text="Arrastra los iconos. Llévalos al borde de la pantalla para pasarlos a otra página."/></StackPanel></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.Shield}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Oculta lo que no uses"/><TextBlock Classes="muted" Text="Con el botón derecho: abrir como administrador, añadir al dock, mover al principio u ocultar."/></StackPanel></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.Gear}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Ajusta la cuadrícula"/><TextBlock Classes="muted" Text="El engranaje de arriba cambia columnas, filas, tamaño, nombres y oscuridad del fondo."/></StackPanel></Grid></Border>
+      </StackPanel></Border>
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
           <Button Command="{Binding AddFileCommand}">Añadir archivo</Button>
