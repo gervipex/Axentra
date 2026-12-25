@@ -128,7 +128,7 @@ jobs:
             $image.Save("$PWD/capturas/$name.png")
           }
           $data = "$env:LOCALAPPDATA/Axentra"; New-Item -ItemType Directory -Force $data | Out-Null
-          # El asistente del teclado reconoce una tecla con acción, una normal y las que no llegan a Windows.
+          # En Teclado se elige la tecla al pulsarla, y al darle una acción queda funcionando.
           Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
           function Invoke-Named($title, $name, $tries = 20) {
             $names = [System.Windows.Automation.AutomationElement]::NameProperty
@@ -141,14 +141,14 @@ jobs:
             throw "No se encuentra el botón $name"
           }
           $keys = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','teclado' -PassThru; Start-Sleep 6
-          Invoke-Named 'Axentra' 'Reconocer teclas'; Invoke-Named 'Axentra' 'Empezar'; Capture 'teclas-inicio'
-          [W.Api]::Press(0x70); Start-Sleep 1; [W.Api]::Press(0xAE); Start-Sleep 1
-          [W.Api]::Press(0x71); Start-Sleep 1; [W.Api]::Press(0x71); Start-Sleep 1; Capture 'teclas-dibujo'; Invoke-Named 'Axentra' 'Siguiente'
-          foreach ($n in 3..12) { Invoke-Named 'Axentra' 'La pulso y no pasa nada'; Invoke-Named 'Axentra' 'La pulso y no pasa nada'; Invoke-Named 'Axentra' 'Siguiente' }
-          Capture 'teclas-final'; Invoke-Named 'Axentra' 'Guardar sin activar'; Start-Sleep 1; Capture 'teclas-lista'
+          Capture 'teclas-inicio'
+          [W.Api]::Press(0x76); Start-Sleep 1; Capture 'teclas-elegida'; Invoke-Named 'Axentra' 'Canción siguiente'; Start-Sleep 4
+          [W.Api]::Press(0xAE); Start-Sleep 1; Capture 'teclas-musica'; Invoke-Named 'Axentra' 'Calculadora'; Start-Sleep 2
           Stop-Process $keys; $keys.WaitForExit()
-          $read = (Get-Content "$data/teclado.json" -Raw | ConvertFrom-Json).Readings; Write-Host ($read | ConvertTo-Json -Compress -Depth 4)
-          if ($read.'112'.WithFn -ne 'bajar-volumen' -or $read.'113'.Plain -ne 'original' -or $read.'123'.Plain -ne 'no-llega') { throw 'El asistente no ha reconocido bien las teclas' }
+          $read = Get-Content "$data/teclado.json" -Raw | ConvertFrom-Json; Write-Host ($read | ConvertTo-Json -Compress -Depth 4)
+          if (-not $read.Enabled -or $read.Functions.'118'.Id -ne 'siguiente' -or $read.Others.'174'.Id -ne 'calculadora') { throw 'Elegir una tecla no ha funcionado' }
+          if (-not (Get-Process Axentra -ErrorAction SilentlyContinue)) { throw 'Las teclas no siguen al cerrar la ventana' }
+          Get-Process Axentra | Stop-Process -Force; Start-Sleep 1
           Set-Content "$data/dock.json" '{ "Enabled": true }'
           Set-Content "$data/teclado.json" '{ "Enabled": true, "Functions": { "120": { "Id": "app", "Path": "C:\\Windows\\System32\\charmap.exe" } } }'
           $before = [W.Api]::Hidden()

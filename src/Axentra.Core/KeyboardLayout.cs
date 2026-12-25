@@ -3,80 +3,62 @@ using System.Text;
 
 namespace Axentra.Core;
 
-/// <summary>Lo que se ha visto de una tecla F: qué manda sola, qué manda con Fn y qué dibujo tiene.</summary>
-/// <param name="Plain">Una acción de <see cref="KeyActions"/>, <see cref="KeyAction.Original"/> si manda su tecla F, o una de las constantes.</param>
-/// <param name="WithFn">Lo mismo con Fn pulsada; null si el teclado no tiene Fn.</param>
-public sealed record KeyReading(string Plain, string? WithFn, string Icon)
-{
-    /// <summary>No llega nada a Windows: el teclado se la guarda.</summary>
-    public const string Silent = "no-llega";
-    /// <summary>Algo que Axentra no sabe hacer, como el modo avión o la luz del teclado.</summary>
-    public const string Other = "otra";
-
-    /// <summary>Tecla de Windows que manda sola cuando el teclado ya le da una función, como la de subir el volumen; null si manda F1 a F12, nada o una combinación.</summary>
-    public int? OwnKey => Plain != KeyAction.Original && KeyActions.Find(Plain).Keys is [var key] ? key : null;
-
-    /// <summary>A Windows le llega una tecla suelta: su F, con Fn o sin ella, o la de su función. Si no, cambiarla solo sirve cuando el teclado pasa a otro modo.</summary>
-    public bool Arrives => Plain == KeyAction.Original || WithFn == KeyAction.Original || OwnKey is not null;
-
-    /// <summary>Lo que conviene que haga: su dibujo, salvo que el teclado ya lo haga por su cuenta sin Fn.</summary>
-    public KeyAction Suggested => (Plain == KeyAction.Original || !Arrives) && Icon != Other ? new(Icon) : KeyAction.Keep;
-}
-
-public sealed record KeyTemplate(string Id, string Name, params string[] Icons);
+/// <param name="Icons">Acciones de F1 a F12, según los dibujos de ese teclado.</param>
+public sealed record KeyTemplate(string Name, params string[] Icons);
 
 public static class KeyTemplates
 {
+    private const string Keep = KeyAction.Original;
+
     public static IReadOnlyList<KeyTemplate> All { get; } =
     [
-        new("ninguna", "Ninguna"),
-        // Tabla de https://www.asus.com/support/faq/1044480
-        new("asus", "Portátil ASUS", "silenciar", "bajar-volumen", "subir-volumen", "bajar-brillo", "subir-brillo", "panel-tactil",
-            KeyReading.Other, "proyectar", "bloquear", KeyReading.Other, "recortar", KeyReading.Other),
-        new("perilla", "Teclado 75 % con perilla", "bajar-brillo", "subir-brillo", "ventanas", "escritorio", KeyReading.Other, KeyReading.Other,
+        new("Teclado 75 % con rueda", "bajar-brillo", "subir-brillo", "ventanas", "escritorio", Keep, Keep,
             "anterior", "reproducir", "siguiente", "silenciar", "bajar-volumen", "subir-volumen"),
+        // Tabla de https://www.asus.com/support/faq/1044480
+        new("Portátil ASUS", "silenciar", "bajar-volumen", "subir-volumen", "bajar-brillo", "subir-brillo", "panel-tactil",
+            Keep, "proyectar", "bloquear", Keep, "recortar", Keep),
     ];
-
-    public static KeyTemplate For(ComputerInfo computer) =>
-        All.First(t => t.Id == (computer.IsLaptop && computer.Brand == "ASUS" ? "asus" : "ninguna"));
 }
 
-public enum PressKind { Ignored, Cancel, WrongKey, Reading }
+/// <summary>Una tecla del teclado dibujado, con el sitio y el ancho en teclas normales.</summary>
+public sealed record BoardKey(int Key, string Name, double X, int Row, double Width);
 
-/// <summary>Convierte lo que llega del teclado en una sola lectura por pulsación, sin tocar Windows.</summary>
-public sealed class KeyReader
+/// <summary>El teclado dibujado. Las letras y los signos son los que tenga puestos Windows.</summary>
+public static class Board
 {
-    private const int Shift = 0x10, Ctrl = 0x11, Alt = 0x12, Win = 0x5B, Escape = 0x1B, Tab = 0x09, Unnamed = 0xFF;
-    private readonly Dictionary<int, long> _held = [];
-    private readonly HashSet<int> _blocked = [];
+    public const double Columns = 16;
+    public const int Rows = 6;
 
-    // El gancho del teclado distingue izquierda y derecha.
-    private static int Normalize(int key) => key switch { 0xA0 or 0xA1 => Shift, 0xA2 or 0xA3 => Ctrl, 0xA4 or 0xA5 => Alt, 0x5C => Win, _ => key };
+    [DllImport("user32.dll")] private static extern uint MapVirtualKeyW(uint code, uint kind);
 
-    /// <param name="function">Tecla que se ha pedido, de F1 a F12.</param>
-    /// <returns>Si Windows no debe recibirla, y qué ha sido.</returns>
-    public (bool Block, PressKind Kind, string? Reading) Handle(int raw, bool down, int function, long milliseconds)
+    public static IReadOnlyList<BoardKey> Keys { get; } = Build();
+
+    private static List<BoardKey> Build()
     {
-        var key = Normalize(raw);
-        if (!down)
-        {
-            _held.Remove(key);
-            return (_blocked.Remove(raw), PressKind.Ignored, null);
-        }
-        // Mantenerla pulsada la repite. Algunas teclas de marca nunca avisan de que se sueltan: pasado un rato cuentan como nuevas.
-        var repeated = _held.TryGetValue(key, out var last) && milliseconds - last < 900;
-        _held[key] = milliseconds;
-        if (key is Shift or Ctrl or Alt) return (false, PressKind.Ignored, null);
-        var with = _held.Where(h => h.Key is Shift or Ctrl or Alt or Win && h.Key != key && milliseconds - h.Value < 5000).Select(h => h.Key).ToHashSet();
-        if (key == Tab && with.Contains(Alt)) return (false, PressKind.Ignored, null); // cambiar de ventana
-        _blocked.Add(raw);
-        if (repeated || key is Win or Unnamed) return (true, PressKind.Ignored, null);
-        if (with.Count == 0 && key == Escape) return (true, PressKind.Cancel, null);
-        if (with.Count == 0 && key == function) return (true, PressKind.Reading, KeyAction.Original);
-        if (KeyActions.Identify(key, with) is { } action) return (true, PressKind.Reading, action);
-        // Letras, flechas y las demás teclas F: se ha pulsado otra sin querer.
-        if (!with.Contains(Win) && (!KeySettings.CanAdd(key) || with.Count > 0)) return (true, PressKind.WrongKey, null);
-        return (true, PressKind.Reading, KeyReading.Other);
+        var keys = new List<BoardKey>();
+        var (row, x) = (0, 0.0);
+        void Add(int key, string name, double width = 1) { keys.Add(new(key, name, x, row, width)); x += width; }
+        void Scan(int first, int last) { for (var i = first; i <= last; i++) { var (key, name) = Printed(i); Add(key, name); } }
+        void Next() => (row, x) = (row + 1, 0);
+
+        Add(0x1B, "Esc"); x += 0.4;
+        for (var i = 0; i < 12; i++) { Add(KeySettings.F1 + i, $"F{i + 1}"); if (i % 4 == 3) x += i == 11 ? 0 : 0.3; }
+        Add(0x2D, "Ins"); Add(0x2E, "Supr"); Next();
+        Scan(0x29, 0x29); Scan(0x02, 0x0D); Add(0x08, "⌫", 2); Add(0x24, "Inicio"); Next();
+        Add(0x09, "Tab", 1.5); Scan(0x10, 0x1B); var (last, sign) = Printed(0x2B); Add(last, sign, 1.5); Add(0x21, "Re Pág"); Next();
+        Add(0x14, "Bloq Mayús", 1.75); Scan(0x1E, 0x28); Add(0x0D, "Intro", 2.25); Add(0x22, "Av Pág"); Next();
+        Add(0xA0, "Mayús", 2.25); Scan(0x2C, 0x35); Add(0xA1, "Mayús", 1.75); Add(0x26, "↑"); Add(0x23, "Fin"); Next();
+        Add(0xA2, "Ctrl", 1.25); Add(0x5B, "Win", 1.25); Add(0xA4, "Alt", 1.25); Add(0x20, "", 6.25); Add(0xA5, "Alt Gr"); Add(0, "Fn"); Add(0xA3, "Ctrl");
+        Add(0x25, "←"); Add(0x28, "↓"); Add(0x27, "→");
+        return keys;
+    }
+
+    private static (int Key, string Name) Printed(int scan)
+    {
+        const uint toKey = 1, toLetter = 2;
+        var key = MapVirtualKeyW((uint)scan, toKey);
+        var letter = (char)(MapVirtualKeyW(key, toLetter) & 0x7FFF); // el bit alto marca los acentos
+        return ((int)key, letter > ' ' ? letter.ToString() : "");
     }
 }
 

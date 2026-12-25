@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Axentra.Core;
 using Axentra.Dock;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -37,249 +38,223 @@ public partial class KeyItem(KeyInfo key, Action<KeyItem, KeyChoice> changed) : 
     }
 }
 
-public sealed record ActionOption(string Name, KeyAction Action)
+public sealed partial class ActionTile(ActionInfo info) : ObservableObject
 {
-    public Geometry Icon { get; } = Geometry.Parse(Icons.ForAction(Action.Id));
-
-    public static ActionOption For(KeyAction action, string original) => new(action switch
-    {
-        { Id: KeyAction.Original } => original,
-        { Id: KeyAction.OpenApp, Path: { } path } => "Abrir " + Launcher.FromPath(path).Name,
-        _ => KeyActions.Find(action.Id).Name,
-    }, action);
+    public string Id { get; } = info.Id;
+    public string Name { get; } = info.Name;
+    public Geometry Icon { get; } = Geometry.Parse(Icons.ForAction(info.Id));
+    [ObservableProperty] public partial bool IsActive { get; set; }
 }
 
-/// <summary>Una tecla y la acción elegida para ella.</summary>
-public partial class ActionKey : ObservableObject
+/// <summary>Una tecla del teclado de la pantalla. Se ilumina mientras se pulsa la de verdad.</summary>
+public partial class Keycap : ObservableObject
 {
-    private readonly Func<ActionKey, KeyAction, Task> _changed;
-    private readonly string _original;
-    private bool _loading;
+    public const double Unit = 58, Gap = 5;
     public int Key { get; }
     public string Name { get; }
-    public bool CanRemove { get; }
-    public ObservableCollection<ActionOption> Options { get; } = [];
-    /// <summary>Lo que se sabe de la tecla en este teclado; vacío si no se ha reconocido.</summary>
-    public string Note { get; }
-    public bool HasNote => Note.Length > 0;
-    [ObservableProperty] public partial ActionOption? Selected { get; set; }
+    public double X { get; }
+    public double Y { get; }
+    public double Width { get; }
+    public double Height => Unit - Gap;
+    public bool CanChange { get; }
+    [ObservableProperty] public partial bool IsDown { get; set; }
+    [ObservableProperty] public partial bool IsSelected { get; set; }
+    /// <summary>Dibujo de lo que hace; null si hace lo de siempre.</summary>
+    [ObservableProperty] public partial Geometry? Icon { get; set; }
+    [ObservableProperty] public partial string Tip { get; set; } = "";
 
-    public ActionKey(int key, string name, bool canRemove, KeyAction action, Func<ActionKey, KeyAction, Task> changed, KeyReading? reading = null)
-    {
-        var own = reading?.OwnKey;
-        (Key, Name, CanRemove, _changed) = (key, name, canRemove, changed);
-        _original = own is null ? $"Tecla original ({name})" : $"Lo de siempre ({KeySetupViewModel.NameOf(reading!.Plain)})";
-        Note = reading switch
-        {
-            null => "",
-            { Arrives: false } => $"No llegó a Windows como {name}. Elige qué quieres que haga; si no responde, pulsa «Repetir» arriba.",
-            { Plain: KeyAction.Original, Icon: KeyAction.Original } => "",
-            { OwnKey: not null } => "Si otra tecla o la rueda hacen lo mismo, también cambian.",
-            { Plain: KeyAction.Original } => $"Dibujo: {KeySetupViewModel.NameOf(reading.Icon)}",
-            { Plain: KeyReading.Silent } => $"Sola no llega a Windows. Esto es para Fn + {name}.",
-            _ => $"Sola ya hace: {KeySetupViewModel.NameOf(reading.Plain)}. Esto es para Fn + {name}.",
-        };
-        foreach (var info in KeyActions.All) Options.Add(ActionOption.For(new(info.Id), _original));
-        Show(action);
-    }
+    public Keycap(BoardKey key) => (Key, Name, X, Y, Width, CanChange) = (key.Key, key.Name, key.X * Unit, key.Row * Unit + (key.Row > 0 ? 10 : 0), key.Width * Unit - Gap, KeySettings.CanChange(key.Key));
 
-    public void Show(KeyAction action)
-    {
-        _loading = true;
-        for (var i = Options.Count - 1; i >= 0; i--) if (Options[i].Action.Path is not null) Options.RemoveAt(i);
-        // La app elegida se enseña encima de «Abrir una app…», que sirve para cambiarla.
-        if (action.Path is not null) Options.Insert(Options.Count - 1, ActionOption.For(action, _original));
-        Selected = Options.FirstOrDefault(o => o.Action == action) ?? Options[0];
-        _loading = false;
-    }
-
-    partial void OnSelectedChanged(ActionOption? value)
-    {
-        if (!_loading && value is not null) _ = _changed(this, value.Action);
-    }
+    /// <summary>Una tecla que no está en el dibujo, como las de música.</summary>
+    public Keycap(int key, string name) => (Key, Name, CanChange) = (key, name, true);
 }
 
 public partial class KeyboardViewModel : PageViewModel
 {
     public override string Title => "Teclado";
-    public override string Subtitle => "Decide qué hace cada tecla de función y abre apps con las teclas que no uses.";
+    public override string Subtitle => "Toca una tecla y elige qué quieres que haga.";
 
+    private const string Invitation = "Pulsa en tu teclado la tecla que quieras cambiar, o tócala aquí";
     private readonly KeyMapService _map = new(Services.Registry);
+    private readonly Dictionary<int, Keycap> _byKey;
+    private readonly HashSet<int> _held = [], _blocked = []; // del hilo del teclado
+    private KeySettings _settings = new();
+    private KeyHook? _hook;
+
     public IReadOnlyList<KeyItem> Keys { get; }
     public IReadOnlyList<TweakItem> Items { get; }
+    public IReadOnlyList<Keycap> Caps { get; } = Board.Keys.Select(k => new Keycap(k)).ToList();
+    /// <summary>Las cambiadas que no salen en el dibujo.</summary>
+    public ObservableCollection<Keycap> Extra { get; } = [];
+    public IReadOnlyList<ActionTile> Actions { get; }
+    public IReadOnlyList<KeyTemplate> Templates => KeyTemplates.All;
+
+    [ObservableProperty] public partial string DeviceText { get; set; } = "Tu teclado";
+    [ObservableProperty] public partial string Guide { get; set; } = Invitation;
+    [ObservableProperty] public partial string GuideDetail { get; set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection))] public partial Keycap? Selected { get; set; }
+    public bool HasSelection => Selected is not null;
+    [ObservableProperty] public partial bool HasExtra { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText), nameof(ToggleText))] public partial bool IsRemapping { get; set; }
+    [ObservableProperty] public partial bool ActionsFirst { get; set; }
+    public string StateText => IsRemapping ? "Activado: tus teclas hacen lo que ves en el dibujo, también con Axentra cerrado." : "Desactivado: las teclas hacen lo de siempre. Se activa al cambiar la primera.";
+    public string ToggleText => IsRemapping ? "Desactivar" : "Activar";
 
     public KeyboardViewModel()
     {
         Keys = KeyMapService.Keys.Select(k => new KeyItem(k, Change)).ToList();
         Items = TweakCatalog.Keyboard.Select(t => new TweakItem(t, s => Status = s)).ToList();
-        Setup = new(s => Status = s, Learn);
+        _byKey = Caps.Where(c => c.Key != 0).DistinctBy(c => c.Key).ToDictionary(c => c.Key);
+        // Primero lo que no depende de Windows; el resto sigue el orden de la lista de acciones.
+        string[] first = [KeyAction.Original, KeyAction.None, KeyAction.OpenApp, KeyAction.Launcher];
+        Actions = KeyActions.All.OrderBy(a => Array.IndexOf(first, a.Id) is var i and >= 0 ? i : first.Length).Select(a => new ActionTile(a)).ToList();
     }
-
-    private bool _loading;
-    private ComputerInfo _computer = new(false, "");
-    public KeySetupViewModel Setup { get; }
-    [ObservableProperty] public partial string DeviceText { get; set; } = "Tu teclado";
-    [ObservableProperty] public partial string SetupText { get; set; } = "";
-    [ObservableProperty] public partial string SetupAction { get; set; } = "";
-    public ObservableCollection<ActionKey> Functions { get; } = [];
-    public ObservableCollection<ActionKey> Others { get; } = [];
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(RemapText))] public partial bool IsRemapping { get; set; }
-    [ObservableProperty] public partial bool ActionsFirst { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(AddText))] public partial bool IsWaitingForKey { get; set; }
-    [ObservableProperty] public partial bool HasNoOthers { get; set; }
-    public string RemapText => IsRemapping ? "Activado. Sigue funcionando al cerrar Axentra." : "Desactivado: las teclas hacen lo de siempre. Puedes preparar tus cambios antes de activarlo.";
-    public string AddText => IsWaitingForKey ? "Pulsa la tecla… (Esc cancela)" : "Añadir tecla…";
-    private CancellationTokenSource? _capture;
 
     private void LoadActions()
     {
-        var settings = SharedFile.Load<KeySettings>(Services.KeysFile);
-        // Si no llegó ninguna, el reconocimiento no salió: es como no haberlo hecho.
-        if (settings.Readings.Values.All(r => r is { Plain: KeyReading.Silent, WithFn: null or KeyReading.Silent })) settings.Readings.Clear();
-        _loading = true;
-        (IsRemapping, ActionsFirst) = (settings.Enabled, settings.ActionsFirst);
-        _loading = false;
-        Functions.Clear();
-        for (var key = KeySettings.F1; key <= KeySettings.F12; key++)
+        _settings = SharedFile.Load<KeySettings>(Services.KeysFile);
+        (IsRemapping, ActionsFirst) = (_settings.Enabled, _settings.ActionsFirst);
+        Extra.Clear();
+        foreach (var key in _settings.Others.Keys.Where(k => !_byKey.ContainsKey(k)))
+            Extra.Add(Selected?.Key == key ? Selected : new(key, _settings.Names.GetValueOrDefault(key) ?? $"Tecla {key}"));
+        if (Selected is { } now && !_byKey.ContainsKey(now.Key) && !Extra.Contains(now)) Extra.Add(now);
+        HasExtra = Extra.Count > 0;
+        foreach (var cap in Caps.Concat(Extra).Where(c => c.CanChange))
         {
-            Functions.Add(new(key, $"F{key - KeySettings.F1 + 1}", false, settings.FunctionOf(key), SetActionAsync, settings.Readings.GetValueOrDefault(key)));
+            var action = _settings.ActionOf(cap.Key);
+            cap.Icon = action == KeyAction.Keep ? null : Geometry.Parse(Icons.ForAction(action.Id));
+            cap.Tip = $"{cap.Name}: {NameOf(action)}";
         }
-        var inFunctions = settings.Readings.Values.Select(r => r.OwnKey).ToHashSet();
-        Others.Clear();
-        foreach (var (key, action) in settings.Others.Where(o => !inFunctions.Contains(o.Key)))
-            Others.Add(new(key, settings.Names.GetValueOrDefault(key) ?? $"Tecla {key}", true, action, SetActionAsync));
-        HasNoOthers = Others.Count == 0;
-        var known = settings.Readings.Count > 0;
-        // La mitad o más: no son teclas sueltas, es el modo en el que está el teclado.
-        var wrongMode = settings.Readings.Values.Count(r => r.Plain is not (KeyAction.Original or KeyReading.Silent) && r.WithFn != KeyAction.Original) >= 6;
-        SetupText = wrongMode ? "Casi ninguna tecla F llega a Windows como F1 a F12. Si tu teclado tiene modo Windows (en algunos, mantener Fn + W), ponlo y pulsa Repetir."
-            : known ? "Axentra ya conoce sus teclas F. Repítelo si cambias de teclado." : "Pulsa tus teclas F una vez y Axentra aprende cuáles son y qué dibujo tienen.";
-        SetupAction = known ? "Repetir" : "Reconocer teclas";
+        ShowSelection();
     }
 
-    [RelayCommand] private void StartSetup() => Setup.Open(_computer);
-
-    private void Learn(IReadOnlyDictionary<int, KeyReading> readings, bool use)
+    private static string NameOf(KeyAction action) => action switch
     {
-        Save(s => s.Learn(readings));
-        Services.Log.Write("Teclas F del teclado reconocidas");
+        { Id: KeyAction.OpenApp, Path: { } path } => "abrir " + Launcher.FromPath(path).Name,
+        { Id: KeyAction.Original } => "lo de siempre",
+        _ => KeyActions.Find(action.Id).Name,
+    };
+
+    private void ShowSelection()
+    {
+        foreach (var cap in Caps.Concat(Extra)) cap.IsSelected = cap == Selected;
+        if (Selected is null) { (Guide, GuideDetail) = (Invitation, "Se iluminará en el dibujo. Si no se ilumina, prueba con Fn: hay teclas que el teclado usa por dentro."); return; }
+        var action = _settings.ActionOf(Selected.Key);
+        (Guide, GuideDetail) = ($"¿Qué quieres que haga {Selected.Name}?", $"Ahora: {NameOf(action)}. Elige otra cosa abajo y ya está.");
+        foreach (var tile in Actions) tile.IsActive = tile.Id == action.Id;
+    }
+
+    [RelayCommand]
+    private void Select(Keycap cap)
+    {
+        Selected = cap;
+        if (_byKey.ContainsKey(cap.Key) || Extra.Contains(cap)) ShowSelection(); else LoadActions();
+    }
+
+    [RelayCommand]
+    private async Task Choose(ActionTile tile)
+    {
+        if (Selected is not { } cap) return;
+        var action = new KeyAction(tile.Id);
+        if (tile.Id == KeyAction.OpenApp)
+        {
+            var files = await LauncherViewModel.Storage.OpenFilePickerAsync(new() { Title = $"¿Qué abre la tecla {cap.Name}?" });
+            if (files.Count == 0 || Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(files[0]) is not { } path) return;
+            action = action with { Path = path };
+        }
+        // Elegir algo para una tecla F es querer que funcione.
+        await Apply(s => { s.Set(cap.Key, action, cap.Name); if (KeySettings.IsFunction(cap.Key) && action != KeyAction.Keep) s.ActionsFirst = true; }, action != KeyAction.Keep, $"{cap.Name}: {NameOf(action)}. Pruébala fuera de esta pantalla.");
+    }
+
+    [RelayCommand] private Task UseTemplate(KeyTemplate template) => Apply(s => s.Use(template), true, $"Puestos los dibujos de «{template.Name}». Toca cualquier tecla para cambiarla.");
+    [RelayCommand] private Task ResetActions() => Apply(s => (s.Functions, s.Others, s.Names) = (Enumerable.Range(KeySettings.F1, 12).ToDictionary(k => k, _ => KeyAction.Keep), [], []), false, "Todas las teclas vuelven a hacer lo de siempre.");
+    [RelayCommand] private Task SetMode(string mode) => Apply(s => s.ActionsFirst = mode == "acciones", false, mode == "acciones" ? "F1 a F12 hacen lo que ves en el dibujo." : "F1 a F12 son teclas F normales.");
+    [RelayCommand] private Task Toggle() => Apply(s => s.Enabled = !s.Enabled, false, IsRemapping ? "Las teclas vuelven a hacer lo de siempre." : "Listo. Tus teclas ya hacen lo que ves en el dibujo.");
+
+    private Task Apply(Action<KeySettings> change, bool turnOn, string done) => RunAsync("", async () =>
+    {
+        var before = IsRemapping;
+        SharedFile.Change<KeySettings>(Services.KeysFile, s => { change(s); s.Enabled |= turnOn; });
         LoadActions();
-        if (use && !IsRemapping) IsRemapping = true;
-        else Status = use ? "Guardado. Ya puedes probar las teclas." : "Guardado. Activa el interruptor cuando quieras usarlo.";
+        if (before != IsRemapping)
+        {
+            Services.Log.Write(IsRemapping ? "Teclas activadas" : "Teclas desactivadas");
+            await DockControl.ApplyAsync();
+            // Windows avisa primero al último que escucha, y tiene que ser esta pantalla.
+            if (_hook is not null) { await Task.Delay(500); Listen(); }
+        }
+        else if (IsRemapping) await DockControl.ApplyAsync();
+        Status = done;
+    });
+
+    private void Listen()
+    {
+        StopListening();
+        try { _hook = new KeyHook(OnKey); }
+        catch (InvalidOperationException e) { Status = e.Message; }
+    }
+
+    private void StopListening()
+    {
+        _hook?.Dispose();
+        _hook = null;
+        _held.Clear();
+        _blocked.Clear();
+        foreach (var cap in Caps) cap.IsDown = false;
+    }
+
+    // En el hilo del teclado. Solo mira las teclas con esta pantalla delante, y no guarda ninguna.
+    private bool OnKey(int key, bool down, string name)
+    {
+        const int leftWin = 0x5B, rightWin = 0x5C, firstMedia = 0xA6, lastMedia = 0xB7;
+        if (!down)
+        {
+            _held.Remove(key);
+            Dispatcher.UIThread.Post(() => Light(key, false));
+            return _blocked.Remove(key);
+        }
+        if (!KeyHook.OwnWindowIsActive) { _held.Clear(); return false; }
+        var with = _held.Select(k => k switch { 0xA0 or 0xA1 => 0x10, 0xA2 or 0xA3 => 0x11, 0xA4 or 0xA5 => 0x12, rightWin => leftWin, _ => k }).Where(k => k is 0x10 or 0x11 or 0x12 or leftWin).ToHashSet();
+        var first = _held.Add(key);
+        Dispatcher.UIThread.Post(() =>
+        {
+            Light(key, true);
+            if (!first) return;
+            if (with.Count == 0 && KeySettings.CanChange(key))
+                Select(_byKey.GetValueOrDefault(key) ?? Extra.FirstOrDefault(c => c.Key == key) ?? new(key, KeyActions.Identify(key, with) is { } own ? KeyActions.Find(own).Name : name.Length > 0 ? name : $"Tecla {key}"));
+            else if (with.Contains(leftWin) && KeyActions.Identify(key, with) is { } action)
+                (Guide, GuideDetail) = ($"Tu teclado ha mandado «{KeyActions.Find(action).Name}»", "Es una combinación, no una tecla suelta. Para cambiar esa tecla prueba a pulsarla con Fn.");
+        });
+        // Aquí se eligen, no se usan: si no, cambiaría el volumen o se abriría algo.
+        if (with.Count > 0 || !KeySettings.IsFunction(key) && key is < firstMedia or > lastMedia) return false;
+        _blocked.Add(key);
+        return true;
+    }
+
+    private void Light(int key, bool on)
+    {
+        if (_byKey.GetValueOrDefault(key) is { } cap) cap.IsDown = on;
     }
 
     private async Task ReadDevices()
     {
-        IReadOnlyList<string> keyboards;
-        (_computer, keyboards) = await Task.Run(() => (ComputerInfo.Read(Services.Registry), ConnectedKeyboards.External()));
-        var parts = new List<string> { $"{(_computer.IsLaptop ? "Portátil" : "PC de escritorio")} {_computer.Brand}".Trim() };
+        var (computer, keyboards) = await Task.Run(() => (ComputerInfo.Read(Services.Registry), ConnectedKeyboards.External()));
+        var parts = new List<string> { $"{(computer.IsLaptop ? "Portátil" : "PC de escritorio")} {computer.Brand}".Trim() };
         if (keyboards.Count > 0) parts.Add("conectado: " + string.Join(", ", keyboards));
         DeviceText = string.Join("  ·  ", parts);
     }
 
-    private static KeySettings Save(Action<KeySettings> change) => SharedFile.Change(Services.KeysFile, change);
-
-    private async Task SetActionAsync(ActionKey key, KeyAction action)
-    {
-        if (action is { Id: KeyAction.OpenApp, Path: null })
-        {
-            var files = await LauncherViewModel.Storage.OpenFilePickerAsync(new() { Title = $"¿Qué abre la tecla {key.Name}?" });
-            if (files.Count == 0 || Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(files[0]) is not { } path)
-            {
-                var saved = SharedFile.Load<KeySettings>(Services.KeysFile);
-                key.Show(key.CanRemove ? saved.Others.GetValueOrDefault(key.Key) ?? KeyAction.Keep : saved.FunctionOf(key.Key));
-                return;
-            }
-            action = action with { Path = path };
-            // El desplegable no admite cambiar de opción mientras avisa de la anterior.
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => key.Show(action));
-        }
-        try
-        {
-            var saved = Save(s => { if (key.CanRemove) s.Others[key.Key] = action; else s.SetFunction(key.Key, action); });
-            // Dos teclas F pueden mandar lo mismo.
-            foreach (var other in Functions.Where(f => f != key)) other.Show(saved.FunctionOf(other.Key));
-            Status = IsRemapping ? $"{key.Name} ya funciona así." : $"{key.Name} guardada. Activa el interruptor de arriba para usarla.";
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"No se ha podido guardar: {e.Message}"; }
-    }
-
-    partial void OnIsRemappingChanged(bool value)
-    {
-        if (_loading) return;
-        _ = RunAsync(value ? "Activando…" : "Desactivando…", async () =>
-        {
-            Save(s => s.Enabled = value);
-            try { await DockControl.ApplyAsync(); }
-            finally { LoadActions(); }
-            Services.Log.Write(value ? "Teclas de función activadas" : "Teclas de función desactivadas");
-            Status = value ? "Listo. Ya puedes probar las teclas." : "Las teclas vuelven a hacer lo de siempre.";
-        });
-    }
-
-    [RelayCommand]
-    private void SetMode(string mode)
-    {
-        ActionsFirst = mode == "acciones";
-        Save(s => s.ActionsFirst = ActionsFirst);
-    }
-
-    [RelayCommand]
-    private async Task AddKey()
-    {
-        if (IsWaitingForKey) { _capture?.Cancel(); return; }
-        IsWaitingForKey = true;
-        try
-        {
-            using (var capture = _capture = new CancellationTokenSource(TimeSpan.FromSeconds(12)))
-            {
-                if (await KeyHook.CaptureAsync(capture.Token) is not { } pressed) { Status = "No se ha recibido ninguna tecla. Algunas teclas de marca no llegan a Windows y no se pueden cambiar."; return; }
-                var name = pressed.Name.Length > 0 ? pressed.Name : $"Tecla {pressed.Key}";
-                if (!KeySettings.CanAdd(pressed.Key)) { Status = $"«{name}» no se puede cambiar aquí: hace falta para escribir o moverse, o ya está en la lista de arriba."; return; }
-                Save(s => { s.Names[pressed.Key] = name; s.Others.TryAdd(pressed.Key, KeyAction.Keep); });
-                LoadActions();
-                Status = $"«{name}» añadida. Elige qué quieres que haga.";
-            }
-        }
-        catch (InvalidOperationException e) { Status = e.Message; }
-        finally { (_capture, IsWaitingForKey) = (null, false); }
-    }
-
-    [RelayCommand]
-    private void RemoveKey(ActionKey key)
-    {
-        Save(s => { s.Others.Remove(key.Key); s.Names.Remove(key.Key); });
-        LoadActions();
-    }
-
-    [RelayCommand]
-    private void ResetFunctions()
-    {
-        Save(s => s.ResetFunctions());
-        LoadActions();
-        Status = "F1 a F12 vuelven a su acción de partida.";
-    }
-
-    public IReadOnlyList<KeyTemplate> Templates { get; } = KeyTemplates.All.Where(t => t.Icons.Length > 0).ToList();
-
-    [RelayCommand]
-    private void UseTemplate(KeyTemplate template)
-    {
-        Save(s => s.Use(template));
-        LoadActions();
-        Status = IsRemapping ? $"Puestos los dibujos de «{template.Name}»." : $"Puestos los dibujos de «{template.Name}». Activa el interruptor de arriba para usarlos.";
-    }
-
     public override void Hide()
     {
-        _capture?.Cancel();
-        Setup.Close();
+        StopListening();
+        Selected = null;
     }
 
     public override async Task ShowAsync()
     {
         LoadActions();
         LoadKeys();
+        Listen();
         await ReadDevices();
         await Task.WhenAll(Items.Select(i => i.RefreshAsync()));
     }

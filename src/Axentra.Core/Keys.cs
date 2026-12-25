@@ -66,48 +66,23 @@ public sealed class KeySettings
     public Dictionary<int, KeyAction> Functions { get; set; } = Defaults();
     public Dictionary<int, KeyAction> Others { get; set; } = [];
     public Dictionary<int, string> Names { get; set; } = [];
-    /// <summary>Lo reconocido en el teclado de esta persona; vacío si aún no se ha hecho.</summary>
-    public Dictionary<int, KeyReading> Readings { get; set; } = [];
+    public KeyAction ActionOf(int key) => (IsFunction(key) ? Functions : Others).GetValueOrDefault(key) ?? KeyAction.Keep;
 
-    public void Learn(IReadOnlyDictionary<int, KeyReading> readings)
+    public void Set(int key, KeyAction action, string name)
     {
-        Readings = new(readings);
-        ResetFunctions();
-        ActionsFirst = true;
+        if (IsFunction(key)) Functions[key] = action;
+        else if (action == KeyAction.Keep) { Others.Remove(key); Names.Remove(key); }
+        else (Others[key], Names[key]) = (action, name);
     }
 
-    /// <summary>Cambia lo que hace una tecla F. Si el teclado ya le da una función, llega a Windows como otra tecla.</summary>
-    public void SetFunction(int key, KeyAction action)
-    {
-        var reading = Readings.GetValueOrDefault(key);
-        if (reading?.OwnKey is { } own) Others[own] = action;
-        // Con Fn sigue siendo la tecla F normal.
-        if (reading?.OwnKey is null || reading.WithFn != KeyAction.Original) Functions[key] = action;
-    }
-
-    public KeyAction FunctionOf(int key) =>
-        (Readings.GetValueOrDefault(key)?.OwnKey is { } own ? Others.GetValueOrDefault(own) : Functions.GetValueOrDefault(key)) ?? KeyAction.Keep;
-
-    /// <summary>Pone los dibujos de un teclado conocido. Las teclas que ya hacen lo suyo solas se quedan igual.</summary>
     public void Use(KeyTemplate template)
     {
-        ResetFunctions();
-        for (var i = 0; i < template.Icons.Length; i++)
-            if (Readings.GetValueOrDefault(F1 + i)?.OwnKey is null)
-                Functions[F1 + i] = template.Icons[i] == KeyReading.Other ? KeyAction.Keep : new(template.Icons[i]);
+        for (var i = 0; i < template.Icons.Length; i++) Functions[F1 + i] = new(template.Icons[i]);
         ActionsFirst = true;
     }
 
-    /// <summary>Lo aprendido de este teclado, o la lista de fábrica en las teclas que no se han reconocido.</summary>
-    public void ResetFunctions()
-    {
-        Functions = Defaults();
-        foreach (var (key, reading) in Readings)
-        {
-            Functions[key] = reading.Suggested;
-            if (reading.OwnKey is { } own) Others.Remove(own);
-        }
-    }
+    public static bool IsFunction(int key) => key is >= F1 and <= F12;
+    public static bool CanChange(int key) => IsFunction(key) || CanAdd(key);
 
     public static Dictionary<int, KeyAction> Defaults() => new[]
         { "proyectar", "bajar-brillo", "subir-brillo", KeyAction.Original, "silenciar", "bajar-volumen", "subir-volumen", "reproducir",
@@ -154,7 +129,7 @@ public sealed class KeyRouter
         if (!Keys.Enabled) return (KeyOutcome.Pass, null);
         if (key == Escape && ctrlAlt)
             return (_blocked.Add(key) ? KeyOutcome.SwitchMode : KeyOutcome.Block, null);
-        var function = key is >= KeySettings.F1 and <= KeySettings.F12;
+        var function = KeySettings.IsFunction(key);
         if (modifier || function && !Keys.ActionsFirst) return (KeyOutcome.Pass, null);
         if (!(function ? Keys.Functions : Keys.Others).TryGetValue(key, out var action) || action.Id == KeyAction.Original) return (KeyOutcome.Pass, null);
         var first = _blocked.Add(key);
@@ -265,21 +240,6 @@ public sealed class KeyHook : IDisposable
     public static bool IsDown(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
     public static bool AnyModifier => IsDown(0x10) || IsDown(0x11) || IsDown(0x12) || IsDown(0x5B) || IsDown(0x5C);
     public static bool CtrlAlt => IsDown(0x11) && IsDown(0x12);
-
-    /// <summary>Espera a que se pulse una tecla y la devuelve; null si se cancela con Esc o pasa el tiempo.</summary>
-    public static async Task<(int Key, string Name)?> CaptureAsync(CancellationToken cancel)
-    {
-        const int escape = 0x1B;
-        var pressed = new TaskCompletionSource<(int, string)?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var stop = cancel.Register(() => pressed.TrySetResult(null));
-        using var hook = new KeyHook((key, down, name) =>
-        {
-            if (!down || key == 0xFF) return false;
-            pressed.TrySetResult(key == escape ? null : (key, name));
-            return true;
-        });
-        return await pressed.Task;
-    }
 
     public void Dispose()
     {

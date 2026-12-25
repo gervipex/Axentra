@@ -15,7 +15,18 @@ public partial class ProcessesView : UserControl { public ProcessesView() => Ini
 public partial class StartupView : UserControl { public StartupView() => InitializeComponent(); }
 public partial class AppearanceView : UserControl { public AppearanceView() => InitializeComponent(); }
 public partial class LauncherView : UserControl { public LauncherView() => InitializeComponent(); }
-public partial class KeyboardView : UserControl { public KeyboardView() => InitializeComponent(); }
+public partial class KeyboardView : UserControl
+{
+    public KeyboardView()
+    {
+        InitializeComponent();
+        // Al elegir una tecla, lo que puede hacer sale debajo del dibujo y tiene que verse.
+        Choices.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty && Choices.IsVisible) Avalonia.Threading.Dispatcher.UIThread.Post(() => KeyboardCard.BringIntoView(), Avalonia.Threading.DispatcherPriority.Background);
+        };
+    }
+}
 public partial class SettingsView : UserControl { public SettingsView() => InitializeComponent(); }
 
 public partial class MainWindow : Window
