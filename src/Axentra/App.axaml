@@ -5,6 +5,10 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="NavGlass" Color="#73FFFFFF"/>
+          <LinearGradientBrush x:Key="NavSolid" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#238C7C"/><GradientStop Offset="1" Color="#19796B"/></LinearGradientBrush>
+          <SolidColorBrush x:Key="NavTint" Color="#2619796B"/>
+          <SolidColorBrush x:Key="NavTintEdge" Color="#3319796B"/>
           <SolidColorBrush x:Key="TextControlBorderBrush" Color="#D5DCE4"/>
           <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#19796B"/>
           <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#19796B"/>
@@ -44,6 +48,10 @@
           <SolidColorBrush x:Key="Amber" Color="#9A5B00"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="NavGlass" Color="#1FFFFFFF"/>
+          <LinearGradientBrush x:Key="NavSolid" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#2A9483"/><GradientStop Offset="1" Color="#1F7D6E"/></LinearGradientBrush>
+          <SolidColorBrush x:Key="NavTint" Color="#2E55C7B3"/>
+          <SolidColorBrush x:Key="NavTintEdge" Color="#3D55C7B3"/>
           <SolidColorBrush x:Key="TextControlBorderBrush" Color="#3A434F"/>
           <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#55C7B3"/>
           <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#55C7B3"/>
@@ -253,6 +261,16 @@
     <Style Selector="Button.nav.active"><Setter Property="Background" Value="{DynamicResource GlassButton}"/><Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="Button.nav Path"><Setter Property="Stroke" Value="{DynamicResource Muted}"/></Style>
     <Style Selector="Button.nav.active Path"><Setter Property="Stroke" Value="{DynamicResource Accent}"/></Style>
+    <Style Selector="Window.m1 Button.nav"><Setter Property="CornerRadius" Value="8"/><Setter Property="MinHeight" Value="34"/></Style>
+    <Style Selector="Window.m1 Button.nav.active"><Setter Property="Background" Value="{DynamicResource NavGlass}"/><Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/></Style>
+    <Style Selector="Window.m1 Border.bar"><Setter Property="Width" Value="3"/><Setter Property="Height" Value="16"/></Style>
+    <Style Selector="Window.m2 Button.nav"><Setter Property="CornerRadius" Value="8"/><Setter Property="MinHeight" Value="34"/></Style>
+    <Style Selector="Window.m2 Button.nav.active"><Setter Property="Background" Value="{DynamicResource NavSolid}"/><Setter Property="BorderBrush" Value="#33FFFFFF"/><Setter Property="Foreground" Value="White"/></Style>
+    <Style Selector="Window.m2 Button.nav.active Path"><Setter Property="Stroke" Value="White"/></Style>
+    <Style Selector="Window.m2 Border.bar"><Setter Property="Width" Value="0"/></Style>
+    <Style Selector="Window.m3 Button.nav"><Setter Property="CornerRadius" Value="8"/><Setter Property="MinHeight" Value="34"/></Style>
+    <Style Selector="Window.m3 Button.nav.active"><Setter Property="Background" Value="{DynamicResource NavTint}"/><Setter Property="BorderBrush" Value="{DynamicResource NavTintEdge}"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Style>
+    <Style Selector="Window.m3 Border.bar"><Setter Property="Width" Value="0"/></Style>
     <Style Selector="Button.choice"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Padding" Value="14,0"/><Setter Property="MinHeight" Value="30"/><Setter Property="CornerRadius" Value="15"/></Style>
     <Style Selector="Border.choices Button"><Setter Property="MinWidth" Value="84"/></Style>
     <Style Selector="Button.choice.active /template/ Border#Shape"><Setter Property="BoxShadow" Value="{DynamicResource ButtonShadow}"/></Style>
