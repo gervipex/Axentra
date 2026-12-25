@@ -330,13 +330,43 @@ public sealed class LiquidGlass : Control
 
         public bool HitTest(Point p) => Bounds.Contains(p);
         public bool Equals(ICustomDrawOperation? other) => other is Lens lens && Equals(lens);
-        public void Dispose() { }
+        // La imagen ya pintada no cuenta para saber si dos cristales son iguales.
+        public bool Equals(Lens? other) => other is not null && Look == other.Look;
+        public override int GetHashCode() => Look.GetHashCode();
+        private (Rect, PixelPoint, double, Backdrop, float, float, float, Color, bool) Look => (Bounds, Origin, Scale, Behind, Radius, Rim, Strength, Tint, IsOpen);
+
+        private SKImage? _done;
+        private int _times;
+        public void Dispose() { _done?.Dispose(); _done = null; }
 
         public void Render(ImmediateDrawingContext context)
         {
             if (context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } feature) return;
             using var lease = feature.Lease();
             var (width, height) = ((float)Bounds.Width, (float)Bounds.Height);
+            // Sin tarjeta gráfica cada punto lo calcula el procesador: si se vuelve a pintar igual, por ejemplo porque se mueve algo de encima, se reutiliza.
+            if (lease.GrContext is null && ++_times > 1)
+            {
+                var size = new SKImageInfo((int)Math.Ceiling(width * Scale), (int)Math.Ceiling(height * Scale), SKColorType.Bgra8888, SKAlphaType.Premul);
+                if (_done is null && SKSurface.Create(size) is { } surface)
+                    using (surface)
+                    {
+                        surface.Canvas.Scale((float)Scale);
+                        Paint(surface.Canvas, width, height, 1);
+                        _done = surface.Snapshot();
+                    }
+                if (_done is not null)
+                {
+                    using var faded = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(255 * lease.CurrentOpacity)) };
+                    lease.SkCanvas.DrawImage(_done, SKRect.Create(size.Width / (float)Scale, size.Height / (float)Scale), new SKSamplingOptions(SKFilterMode.Linear), faded);
+                    return;
+                }
+            }
+            Paint(lease.SkCanvas, width, height, lease.CurrentOpacity);
+        }
+
+        private void Paint(SKCanvas canvas, float width, float height, double opacity)
+        {
             var place = SKMatrix.CreateScaleTranslation(
                 (float)(Behind.Area.Width / (double)Behind.Image.Width / Scale), (float)(Behind.Area.Height / (double)Behind.Image.Height / Scale),
                 (float)((Behind.Area.X - Origin.X) / Scale), (float)((Behind.Area.Y - Origin.Y) / Scale));
@@ -350,8 +380,8 @@ public sealed class LiquidGlass : Control
             using var shader = Effect!.ToShader(uniforms, children);
             using var paint = new SKPaint { Shader = shader };
             // La opacidad de los controles de encima no llega sola a un dibujo propio.
-            paint.Color = SKColors.White.WithAlpha((byte)Math.Round(255 * lease.CurrentOpacity));
-            lease.SkCanvas.DrawRect(0, 0, width, height, paint);
+            paint.Color = SKColors.White.WithAlpha((byte)Math.Round(255 * opacity));
+            canvas.DrawRect(0, 0, width, height, paint);
         }
     }
 }
