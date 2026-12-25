@@ -16,6 +16,8 @@ public sealed record NavGroup(string Label, IReadOnlyList<NavItem> Items);
 
 public partial class MainViewModel : ObservableObject
 {
+    public static string VersionText { get; } = $"Axentra {typeof(MainViewModel).Assembly.GetName().Version?.ToString(3)}";
+
     private readonly CleaningViewModel _cleaning = new();
     public IReadOnlyList<NavGroup> Groups { get; }
     public UpdateViewModel Update => UpdateViewModel.Current;

@@ -10,7 +10,7 @@
     <Grid ColumnDefinitions="246,*" IsEnabled="{Binding !Dialogs.IsOpen}" Classes.under="{Binding Dialogs.IsOpen}">
       <Border CornerRadius="24" BoxShadow="{DynamicResource CardShadow}" Margin="10,10,0,10"/>
       <a:LiquidGlass x:Name="Side" Radius="24" Strength="0.54" Adapts="True" FollowsWallpaper="True" Plain="{DynamicResource Side}" Margin="10,10,0,10"/>
-      <Border Margin="10,10,0,10" Padding="12,44,12,12">
+      <Border Margin="10,10,0,10" Padding="12,22,12,12">
         <DockPanel>
           <StackPanel Orientation="Horizontal" Spacing="12" Margin="8,0,0,14" DockPanel.Dock="Top">
             <Image Source="/Assets/logo.png" Width="40" Height="40"/>
@@ -63,7 +63,7 @@
           </ScrollViewer>
         </DockPanel>
       </Border>
-      <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="28,26,20,16" RowSpacing="16">
+      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="28,30,20,8" RowSpacing="14">
         <StackPanel Spacing="4">
           <TextBlock Classes="h1" Text="{Binding CurrentPage.Title}"/>
           <TextBlock Classes="muted" Text="{Binding CurrentPage.Subtitle}"/>
@@ -71,6 +71,7 @@
         <TransitioningContentControl Grid.Row="1" Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
           <TransitioningContentControl.PageTransition><a:RiseTransition/></TransitioningContentControl.PageTransition>
         </TransitioningContentControl>
+        <TextBlock Grid.Row="2" Classes="muted" FontSize="11" HorizontalAlignment="Right" Margin="0,-6,14,0" Text="{x:Static vm:MainViewModel.VersionText}"/>
         <Border Grid.Row="1" Classes="toast" ZIndex="2" IsVisible="{Binding CurrentPage.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
           <TextBlock TextWrapping="Wrap" Text="{Binding CurrentPage.Status}" AutomationProperties.LiveSetting="Polite"/>
         </Border>
@@ -78,10 +79,10 @@
     </Grid>
 
     <Border Height="34" VerticalAlignment="Top" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar"/>
-    <StackPanel Classes="lights" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24,12,0,0" Background="Transparent">
-      <Button Classes="caption close" AutomationProperties.Name="Cerrar" WindowDecorationProperties.ElementRole="CloseButton" Click="OnClose"><Path Data="M0,0 L10,10 M10,0 L0,10"/></Button>
+    <StackPanel Classes="lights" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,18,0" Background="Transparent">
       <Button Classes="caption small" AutomationProperties.Name="Minimizar" WindowDecorationProperties.ElementRole="MinimizeButton" Click="OnMinimize"><Path Data="M0,0 H10"/></Button>
       <Button Classes="caption large" AutomationProperties.Name="Maximizar" WindowDecorationProperties.ElementRole="MaximizeButton" Click="OnMaximize"><Path x:Name="MaximizeIcon"/></Button>
+      <Button Classes="caption close" AutomationProperties.Name="Cerrar" WindowDecorationProperties.ElementRole="CloseButton" Click="OnClose"><Path Data="M0,0 L10,10 M10,0 L0,10"/></Button>
     </StackPanel>
 
     <Border Classes="veil" Background="#59000000" IsVisible="{Binding Dialogs.IsOpen}">
