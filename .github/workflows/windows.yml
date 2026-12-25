@@ -288,7 +288,7 @@ jobs:
           Set-Content "$data/dock.json" '{ "Enabled": false }'; Set-Content "$data/teclado.json" '{ "Enabled": false }'; Set-Content "$data/lanzador.json" '{ "Enabled": false }'
           Set-Content "$data/juegos.json" '{ "Enabled": true, "Design": 1 }'
           $overlay = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--dock' -PassThru; Start-Sleep 12
-          function Overlay { [W.Api]::FindWindowW($null, 'FPS de Axentra') }
+          function Overlay { [W.Api]::FindWindowW([NullString]::Value, 'FPS de Axentra') }
           if ((Overlay) -ne [IntPtr]::Zero) { throw 'Los FPS salen sin juego' }
           $overlay.Refresh(); $idle = $overlay.TotalProcessorTime.TotalMilliseconds; $idleMemory = $overlay.PrivateMemorySize64 / 1MB; Start-Sleep 5; $overlay.Refresh()
           Write-Host "Sin juego: $([math]::Round(($overlay.TotalProcessorTime.TotalMilliseconds - $idle) / 50, 2)) % de un núcleo, $([math]::Round($idleMemory)) MB"
