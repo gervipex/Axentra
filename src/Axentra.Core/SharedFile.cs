@@ -10,7 +10,6 @@ namespace Axentra.Core;
 public static class SharedFile
 {
     private const string CopyEnding = ".copia", DamagedEnding = ".dañado";
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     /// <summary>Si no hay nada guardado, o no se puede leer, se usan los valores normales.</summary>
     public static T Load<T>(string file) where T : class, new()
@@ -34,7 +33,7 @@ public static class SharedFile
                 settings = new();
             }
             change(settings);
-            Write(file, JsonSerializer.Serialize(settings, Options));
+            Write(file, Json.Write(settings));
             return settings;
         }
         finally { turn.ReleaseMutex(); }
@@ -57,7 +56,7 @@ public static class SharedFile
 
     private static T? Parse<T>(string file) where T : class =>
         Patiently(() => File.Exists(file) ? File.ReadAllText(file) : null) is { } text
-            ? JsonSerializer.Deserialize<T>(text) ?? throw new JsonException("El archivo está vacío.") : null;
+            ? Json.Read<T>(text) ?? throw new JsonException("El archivo está vacío.") : null;
 
     /// <summary>Guarda sin dejar nunca el archivo a medias, y conserva lo que había como copia.</summary>
     public static void Write(string file, string text)

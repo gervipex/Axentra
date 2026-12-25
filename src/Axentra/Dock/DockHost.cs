@@ -45,7 +45,7 @@ public sealed class DockHost(Action shutdown)
         var quit = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.QuitName);
         ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => Dispatcher.UIThread.Post(Quit), null, Timeout.Infinite, true);
         // Al apagar el PC también se devuelve la barra de Windows.
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => DockControl.RestoreTaskbar();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => DockControl.LeaveTaskbar();
 
         var reload = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.ReloadName);
         ThreadPool.RegisterWaitForSingleObject(reload, (_, _) => Dispatcher.UIThread.Post(() => _ = ReloadAsync()), null, Timeout.Infinite, false);
@@ -73,23 +73,24 @@ public sealed class DockHost(Action shutdown)
             SetHook(_router.Keys.Enabled || _router.WindowsKeyOpensLauncher);
             if (!settings.Enabled || atLogin && !settings.AtLogin) { CloseDock(); return; }
             var (pins, first) = settings is { HasTaskbarPins: true, Pinned: not null } ? ([], []) : await Task.Run(() => (TaskbarPins.Read(Services.Registry), FirstPins()));
-            if (DockWindow.StoreNames.Count == 0) DockWindow.StoreNames = await Task.Run(() => StoreApps.List().DistinctBy(a => a.Path).ToDictionary(a => a.Path, a => a.Name, StringComparer.OrdinalIgnoreCase));
             settings = DockSettings.Change(Services.DockFile, s =>
             {
                 if (!s.HasTaskbarPins || s.Pinned is null) (s.Pinned, s.HasTaskbarPins) = (TaskbarPins.Merge(pins, s.Pinned, first), true);
-                if (s.HideTaskbar) s.TaskbarWasHidden ??= Taskbar.AutoHide;
             });
             if (!settings.HideTaskbar) DockControl.RestoreTaskbar();
-            else if (!Taskbar.AutoHide)
-            {
-                Taskbar.AutoHide = true;
-                await Task.Delay(500); // la barra tarda en soltar su sitio
-            }
             (_hidesTaskbar, _hidesForWindows) = (settings.HideTaskbar, settings.HidesForWindows);
+            // Al entrar en Windows esto puede llegar antes que su barra: entonces se esconde en cuanto aparezca.
+            if (_hidesTaskbar && (_taskbar = Taskbar.Handle) != 0 && FoldTaskbar()) await Task.Delay(500); // tarda en soltar su sitio
             HideTaskbar();
             Place(settings);
-            _weather.Show(settings.TopBar ? settings.City : null);
             HideTaskbar();
+            _weather.Show(settings.TopBar ? settings.City : null);
+            // Los nombres de las apps de la tienda tardan; con el dock ya a la vista no se nota.
+            if (DockWindow.StoreNames.Count == 0)
+            {
+                DockWindow.StoreNames = await Task.Run(() => StoreApps.List().DistinctBy(a => a.Path).ToDictionary(a => a.Path, a => a.Name, StringComparer.OrdinalIgnoreCase));
+                foreach (var surface in _surfaces) surface.Dock.Rename();
+            }
         }
         finally { _turn.Release(); }
     }
@@ -119,6 +120,32 @@ public sealed class DockHost(Action shutdown)
                 surface.Bar = new TopBarWindow(screen, _weather, ToggleLaunchpad, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
                 surface.Bar.Show();
             }
+        }
+    }
+
+    /// <summary>Activa que se esconda sola y recuerda cómo estaba. Devuelve true si ha cambiado algo.</summary>
+    private static bool FoldTaskbar()
+    {
+        var before = Taskbar.AutoHide;
+        DockSettings.Change(Services.DockFile, s => s.TaskbarWasHidden ??= before);
+        if (!before) Taskbar.AutoHide = true;
+        return !before;
+    }
+
+    private nint _taskbar;
+
+    // El Explorador se ha abierto o reiniciado: su barra es otra y ha olvidado los sitios reservados.
+    private void WatchTaskbar()
+    {
+        var now = Taskbar.Handle;
+        if (now == _taskbar || _surfaces.Count == 0) return;
+        _taskbar = now;
+        if (now == 0) return;
+        if (_hidesTaskbar) FoldTaskbar();
+        foreach (var surface in _surfaces)
+        {
+            surface.Dock.ReserveSpace();
+            surface.Bar?.ReserveAgain();
         }
     }
 
@@ -212,7 +239,7 @@ public sealed class DockHost(Action shutdown)
     private static Task ReadWallpaperAsync()
     {
         var (width, height) = Desktop.ScreenSize;
-        return Backdrop.CheckAsync(new(0, 0, width, height));
+        return Backdrop.CheckAsync(new(0, 0, width, height), seesThrough: true);
     }
 
     private async void Update()
@@ -223,6 +250,7 @@ public sealed class DockHost(Action shutdown)
             _ = ReadWallpaperAsync();
         }
         ReadKeys();
+        WatchTaskbar();
         HideTaskbar();
         if (_surfaces.Count == 0) return;
         // Se ha conectado, quitado o cambiado una pantalla.

@@ -94,6 +94,9 @@ public static class Taskbar
         }
     }
 
+    /// <summary>La barra principal; 0 mientras el Explorador no está abierto.</summary>
+    public static nint Handle => FindWindowW("Shell_TrayWnd", null);
+
     private static List<nint> Bars()
     {
         var bars = new List<nint>();
@@ -304,6 +307,9 @@ public static class Desktop
 
     /// <summary>Lo que Windows calcula que queda de batería; null si está enchufado o aún no lo sabe.</summary>
     public static TimeSpan? BatteryLeft() => GetSystemPowerStatus(out var s) && s.Life > 0 ? TimeSpan.FromSeconds(s.Life) : null;
+
+    /// <summary>Se está cerrando la sesión o apagando el PC.</summary>
+    public static bool IsShuttingDown => GetSystemMetrics(0x2000) != 0;
 
     public static void Lock() => LockWorkStation();
     public static void Sleep() => SetSuspendState(false, false, false);

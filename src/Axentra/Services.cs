@@ -13,7 +13,7 @@ public static class Services
     public static TweakService Tweaks { get; } = new(Registry, Path.Combine(DataFolder, "valores-originales.json"));
     public static TweakRunner Runner { get; } = new(Registry, Tweaks, new WindowsTaskStore(), new WindowsServiceControl(),
         Path.Combine(DataFolder, "tareas-originales.json"), LiveSettings.Notify);
-    private static readonly Lazy<Task<HardwareInfo>> HardwareReader = new(() => HardwareInfo.ReadAsync(Registry));
+    private static readonly Lazy<Task<HardwareInfo>> HardwareReader = new(() => HardwareInfo.ReadAsync(Registry, Path.Combine(DataFolder, "equipo.json")));
     /// <summary>Piezas del PC. Se leen una vez, porque no cambian mientras está encendido.</summary>
     public static Task<HardwareInfo> Hardware => HardwareReader.Value;
     public static StartupService Startup { get; } = StartupService.ForThisPc(Registry);

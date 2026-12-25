@@ -130,3 +130,32 @@ public sealed class LiveWallpaperTests
     public void Only_a_window_that_fills_the_screen_is_a_wallpaper(int left, int top, int right, int bottom, bool fills) =>
         Assert.Equal(fills, LiveWallpaper.Fills(new() { Left = left, Top = top, Right = right, Bottom = bottom }, new() { Right = 1920, Bottom = 1080 }));
 }
+
+public sealed class StartTests
+{
+    [Fact]
+    public void Logon_task_is_valid_and_opens_for_one_user_only()
+    {
+        var task = System.Xml.Linq.XDocument.Parse(LogonTask.Describe(@"C:\Mis cosas & más\Axentra.exe", "--dock --inicio", @"PC\Ana"));
+        string Of(string name) => task.Descendants().First(e => e.Name.LocalName == name).Value;
+        Assert.Equal((@"C:\Mis cosas & más\Axentra.exe", @"PC\Ana", "LeastPrivilege", "false"), (Of("Command"), Of("UserId"), Of("RunLevel"), Of("DisallowStartIfOnBatteries")));
+    }
+
+    [Fact]
+    public void Logon_task_can_be_created_and_removed()
+    {
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" && OperatingSystem.IsWindows(), "Solo en GitHub");
+        const string name = "Axentra prueba";
+        Assert.True(LogonTask.Set(name, Environment.ProcessPath!, "--dock"));
+        Assert.True(LogonTask.Exists(name));
+        LogonTask.Remove(name);
+        Assert.False(LogonTask.Exists(name));
+    }
+
+    [Fact]
+    public async Task Quiet_work_returns_its_result_and_its_errors()
+    {
+        Assert.Equal(3, await Quiet.RunAsync(() => 3));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Quiet.RunAsync<int>(() => throw new InvalidOperationException()));
+    }
+}

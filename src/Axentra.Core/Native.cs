@@ -111,3 +111,23 @@ public sealed class SystemMonitor
             : new(0, 0);
     }
 }
+
+/// <summary>Trabajo largo que no puede molestar: Windows le da procesador y disco solo cuando sobran.</summary>
+public static class Quiet
+{
+    [DllImport("kernel32.dll")] private static extern nint GetCurrentThread();
+    [DllImport("kernel32.dll")] private static extern bool SetThreadPriority(nint thread, int priority);
+
+    public static Task<T> RunAsync<T>(Func<T> work)
+    {
+        const int background = 0x10000;
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        new Thread(() =>
+        {
+            if (OperatingSystem.IsWindows()) SetThreadPriority(GetCurrentThread(), background);
+            try { done.SetResult(work()); }
+            catch (Exception e) { done.SetException(e); }
+        }) { IsBackground = true }.Start();
+        return done.Task;
+    }
+}

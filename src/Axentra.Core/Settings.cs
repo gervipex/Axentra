@@ -25,6 +25,6 @@ public sealed class AppSettings
     public void Save(string file)
     {
         if (IsUnread) throw new IOException("Otro programa tenía ocupados tus ajustes. Cierra Axentra y vuelve a abrirla.");
-        SharedFile.Write(file, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        SharedFile.Write(file, Json.Write(this));
     }
 }

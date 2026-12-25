@@ -16,6 +16,7 @@ public sealed partial class WindowsTaskStore : ITaskStore
 
     public async Task<bool?> IsEnabledAsync(string path)
     {
+        if (await Task.Run(() => TaskScheduler.IsEnabled(path)) is { } state) return state;
         // El XML es igual en todos los idiomas, al contrario que la lista normal.
         var result = await Shell.RunAsync(Tool, ["/Query", "/TN", path, "/XML"], timeoutSeconds: 20);
         return result.ExitCode == 0 ? ParseEnabled(result.Output) : null;
@@ -139,5 +140,5 @@ public sealed class TweakRunner(IRegistryStore registry, TweakService tweaks, IT
         await Task.WhenAll(tweak.Tasks!.Select(async p => (p, await tasks.IsEnabledAsync(p))));
 
     private HashSet<string> Load() => SharedFile.Read<HashSet<string>>(tasksFile) ?? [];
-    private void Save(IEnumerable<string> paths) => SharedFile.Write(tasksFile, JsonSerializer.Serialize(paths.Order()));
+    private void Save(IEnumerable<string> paths) => SharedFile.Write(tasksFile, Json.Write(paths.Order().ToHashSet()));
 }

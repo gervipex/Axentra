@@ -47,11 +47,11 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
     public static void Repaint() => Changed?.Invoke();
 
     /// <summary>Vuelve a leer el fondo solo si ha cambiado.</summary>
-    public static async Task CheckAsync(PixelRect screen)
+    public static async Task CheckAsync(PixelRect screen, bool seesThrough = false)
     {
         if (!Glass.IsLiquid) return;
-        await CheckLiveAsync();
-        var live = _live.ContainsKey(screen) ? LiveWallpaper.On(new() { Left = screen.X, Top = screen.Y, Right = screen.Right, Bottom = screen.Bottom }) : 0;
+        if (seesThrough) await CheckLiveAsync();
+        var live = await Task.Run(() => LiveWallpaper.On(new() { Left = screen.X, Top = screen.Y, Right = screen.Right, Bottom = screen.Bottom }));
         var path = Desktop.Wallpaper;
         var style = $"{Services.Registry.Get(Hive.User, @"Control Panel\Desktop", "WallpaperStyle")}/{ScreenPicture.DesktopColor:X}";
         var now = (path, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default, style, screen.Size, live);

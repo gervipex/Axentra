@@ -149,7 +149,7 @@ public sealed class DockWindow : Window
         RequestedThemeVariant = Backdrop.VariantFor(new(ScreenArea.Left + width / 2, ScreenArea.Bottom - tall, width, tall), new(ScreenArea.Left, ScreenArea.Top, ScreenArea.Width, ScreenArea.Height));
     }
 
-    private void ReserveSpace()
+    public void ReserveSpace()
     {
         Taskbar.Release(_handle);
         if (!_settings.HidesForWindows) Taskbar.Reserve(_handle, Taskbar.Bottom, ScreenArea with { Top = ScreenArea.Bottom - (int)Math.Round(TakenHeight * _screen.Scale) });
@@ -258,6 +258,16 @@ public sealed class DockWindow : Window
 
     /// <summary>Apps desinstaladas. No se borran de lo guardado: si solo se estaban actualizando, vuelven a su sitio.</summary>
     public static IReadOnlySet<string> Gone { get; set; } = new HashSet<string>();
+    /// <summary>Pone los nombres y los iconos de la tienda que al abrir aún no se sabían.</summary>
+    public void Rename()
+    {
+        foreach (var icon in _icons.Where(i => i.Path is { } path && StoreNames.ContainsKey(path)).ToList())
+        {
+            _canvas.Children.Remove(icon);
+            _icons.Remove(icon);
+        }
+    }
+
     private static readonly Dictionary<string, string> Targets = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Nombre de cada app de la tienda por su ruta.</summary>
     public static IReadOnlyDictionary<string, string> StoreNames { get; set; } = new Dictionary<string, string>();

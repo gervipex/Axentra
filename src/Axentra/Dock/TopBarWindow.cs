@@ -233,6 +233,7 @@ public sealed class TopBarWindow : Window
     private const int SlideTime = 200;
     private int Tall => (int)Math.Round(BarHeight * _screen.Scale);
     private void ReserveSpace() => Taskbar.Reserve(_handle, Taskbar.Top, _screen.Area with { Bottom = _screen.Area.Top + Tall });
+    public void ReserveAgain() { if (!_isAway) ReserveSpace(); }
     // Escondida no ocupa nada: los clics llegan a la ventana maximizada.
     private void ShowArea(bool all) => OpenWindows.Clip(_handle, all ? new() { Right = _screen.Area.Width, Bottom = Tall } : default);
 
