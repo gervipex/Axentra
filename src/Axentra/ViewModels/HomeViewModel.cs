@@ -45,6 +45,8 @@ public partial class HomeViewModel : PageViewModel
     [ObservableProperty] public partial string Headline { get; set; } = "Revisando tu PC…";
     [ObservableProperty] public partial string Detail { get; set; } = "";
     [ObservableProperty] public partial double Sweep { get; set; }
+    /// <summary>Los círculos ya han salido: desde ahora cambian sin animarse.</summary>
+    [ObservableProperty] public partial bool IsSettled { get; set; }
     [ObservableProperty] public partial string Cpu { get; set; } = "—";
     [ObservableProperty] public partial string OwnUse { get; set; } = "";
     [ObservableProperty] public partial double CpuSweep { get; set; }
@@ -78,7 +80,8 @@ public partial class HomeViewModel : PageViewModel
         _timer.Start();
         await Update();
         // Primero la ventana; lo que hace trabajar al PC espera a que se vea.
-        await Task.Delay(600);
+        await Task.Delay(1000);
+        IsSettled = true;
         await LoadHardware();
         await Review();
     }
