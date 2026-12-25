@@ -213,4 +213,27 @@ public class WifiTests
         _ = Brightness.Read();
         _ = Desktop.BatteryLeft();
     }
+
+    [Fact]
+    public void A_key_with_its_own_function_can_be_changed()
+    {
+        const int volumeUp = 0xAF, f3 = 0x72;
+        var settings = new KeySettings { Enabled = true };
+        settings.Others[volumeUp] = new("calculadora");
+        settings.Learn(new Dictionary<int, KeyReading> { [f3] = new("subir-volumen", null, "subir-volumen") });
+        Assert.True(settings.Readings[f3].CanChange);
+        Assert.Equal(volumeUp, settings.Readings[f3].OwnKey);
+        Assert.Empty(settings.Others); // reconocer de nuevo empieza de cero
+
+        settings.Others[volumeUp] = new("calculadora");
+        var router = new KeyRouter { Keys = settings };
+        Assert.Equal((KeyOutcome.Run, new KeyAction("calculadora")), router.Handle(volumeUp, true, false, false));
+        Assert.Equal(KeyOutcome.Block, router.Handle(volumeUp, false, false, false).Outcome);
+
+        settings.ResetFunctions();
+        Assert.Equal(KeyOutcome.Pass, router.Handle(volumeUp, true, false, false).Outcome);
+        // Una combinación, como Windows + P, no es una tecla suelta.
+        Assert.False(new KeyReading("proyectar", null, "proyectar").CanChange);
+        Assert.Null(new KeyReading(KeyReading.Silent, null, "recortar").OwnKey);
+    }
 }

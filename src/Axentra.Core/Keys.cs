@@ -72,8 +72,19 @@ public sealed class KeySettings
     public void Learn(IReadOnlyDictionary<int, KeyReading> readings)
     {
         Readings = new(readings);
-        foreach (var (key, reading) in readings) Functions[key] = reading.Suggested;
+        ResetFunctions();
         ActionsFirst = true;
+    }
+
+    /// <summary>Lo aprendido de este teclado, o la lista de fábrica en las teclas que no se han reconocido.</summary>
+    public void ResetFunctions()
+    {
+        Functions = Defaults();
+        foreach (var (key, reading) in Readings)
+        {
+            Functions[key] = reading.Suggested;
+            if (reading.OwnKey is { } own) Others.Remove(own);
+        }
     }
 
     public static Dictionary<int, KeyAction> Defaults() => new[]
