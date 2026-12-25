@@ -1,24 +1,31 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.CleaningView" x:DataType="vm:CleaningViewModel">
-  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
+  <Grid RowDefinitions="Auto,*" RowSpacing="18">
     <Border Classes="card" Padding="24">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
-        <Panel Width="96" Height="96" Margin="0,0,12,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="24">
+        <Panel Width="96" Height="96">
           <Ellipse Stroke="{DynamicResource Raised}" StrokeThickness="8"/>
-          <Arc Stroke="{StaticResource Brand}" StrokeThickness="8" StartAngle="-90" SweepAngle="{Binding Sweep}"/>
+          <Arc Classes="ring" Stroke="{StaticResource Brand}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding Sweep}"/>
+          <Arc Classes="spin" IsVisible="{Binding IsBusy}" Stroke="{DynamicResource Accent}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="0" SweepAngle="50"/>
           <Path Classes="line" RenderTransform="scale(1.6)" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M3.5,5.5 H16.5 M8,5.5 V3 H12 V5.5 M5,5.5 L6,17 H14 L15,5.5 M8.5,8.5 V14 M11.5,8.5 V14"/>
         </Panel>
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
           <TextBlock Classes="figure" TextWrapping="Wrap" Text="{Binding Headline}"/><TextBlock Classes="muted" Text="{Binding Detail}"/>
         </StackPanel>
-        <Button Grid.Column="2" VerticalAlignment="Center" Padding="20,11" IsEnabled="{Binding IsIdle}" Command="{Binding ScanCommand}">Analizar</Button>
-        <Button Grid.Column="3" Classes="primary" VerticalAlignment="Center" Padding="20,11" IsEnabled="{Binding CanClean}" Command="{Binding CleanCommand}">Limpiar</Button>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Button VerticalAlignment="Center" Padding="18,11" IsEnabled="{Binding IsIdle}" Command="{Binding ScanCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="9"><Path Classes="line" Stroke="{Binding $parent[Button].Foreground}" Data="M8.5,3 A5.5,5.5 0 1 1 8.49,3 M12.5,12.5 L17,17"/><TextBlock VerticalAlignment="Center" Text="Analizar"/></StackPanel>
+          </Button>
+          <Button Classes="primary" VerticalAlignment="Center" Padding="18,11" IsEnabled="{Binding CanClean}" Command="{Binding CleanCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="9"><Path Classes="line" Stroke="{Binding $parent[Button].Foreground}" Data="M3.5,5.5 H16.5 M8,5.5 V3 H12 V5.5 M5,5.5 L6,17 H14 L15,5.5 M8.5,8.5 V14 M11.5,8.5 V14"/><TextBlock VerticalAlignment="Center" Text="Limpiar"/></StackPanel>
+          </Button>
+        </StackPanel>
       </Grid>
     </Border>
-    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
+    <StackPanel Grid.Row="1" ZIndex="1" Margin="0,-8,14,0" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
       <Button Classes="choice" IsEnabled="{Binding IsIdle}" Command="{Binding SelectCommand}" CommandParameter="recomendado">Recomendado</Button><Button Classes="choice" IsEnabled="{Binding IsIdle}" Command="{Binding SelectCommand}" CommandParameter="todo">Todo</Button><Button Classes="choice" IsEnabled="{Binding IsIdle}" Command="{Binding SelectCommand}" CommandParameter="nada">Nada</Button>
     </StackPanel>
-    <ScrollViewer Grid.Row="2" Padding="0,0,14,0">
+    <ScrollViewer Grid.Row="1" Padding="0,0,14,0">
       <ItemsControl ItemsSource="{Binding Groups}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:CleanGroup">

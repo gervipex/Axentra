@@ -14,13 +14,36 @@ public partial class PlanItem(PowerPlan plan) : ObservableObject
     public bool IsActive => Plan.Active;
 }
 
+public partial class CoreItem(int number) : ObservableObject
+{
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Level), nameof(Tip))] public partial double Percent { get; set; }
+    public double Level => Math.Max(2, Percent * 0.34);
+    public string Tip => $"Núcleo lógico {number}: {Percent:0} %";
+}
+
+public partial class DiskItem(DriveInfo drive) : ObservableObject
+{
+    private readonly DiskMeter _meter = new(drive.Name);
+    public string Name { get; } = $"{drive.Name.TrimEnd('\\')}  {drive.VolumeLabel}".TrimEnd();
+    public string Space { get; } = $"{Format.Bytes(drive.AvailableFreeSpace)} libres de {Format.Bytes(drive.TotalSize)}";
+    public double Used { get; } = 100.0 * (drive.TotalSize - drive.TotalFreeSpace) / drive.TotalSize;
+    [ObservableProperty] public partial string Activity { get; set; } = "";
+
+    public (double Read, double Write)? Sample() => _meter.Sample();
+    public void Show((double Read, double Write)? speed) =>
+        Activity = speed is { } s ? $"Lectura {Format.ByteRate(s.Read)}   Escritura {Format.ByteRate(s.Write)}" : "";
+}
+
 public partial class PerformanceViewModel : PageViewModel
 {
     public override string Title => "Rendimiento";
-    public override string Subtitle => "Mira el uso en directo y ajusta cómo trabaja Windows.";
+    public override string Subtitle => "Procesador, memoria, red y discos en tiempo real, y ajustes para que Windows vaya más ligero.";
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly Queue<double> _cpu = [], _memory = [];
+    private readonly Queue<double> _cpu = [], _memory = [], _down = [], _up = [];
+    private CoreMeter _coreMeter = new();
+    private NetworkMeter _network = new();
+    private bool _sampling;
     private SystemMonitor? _monitor;
 
     [ObservableProperty] public partial IReadOnlyList<double> CpuValues { get; set; } = [];
@@ -28,6 +51,23 @@ public partial class PerformanceViewModel : PageViewModel
     [ObservableProperty] public partial string Cpu { get; set; } = "—";
     [ObservableProperty] public partial string Memory { get; set; } = "—";
     [ObservableProperty] public partial string MemoryDetail { get; set; } = "";
+    [ObservableProperty] public partial IReadOnlyList<double> DownValues { get; set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<double> UpValues { get; set; } = [];
+    [ObservableProperty] public partial string Down { get; set; } = "—";
+    [ObservableProperty] public partial string Up { get; set; } = "—";
+    [ObservableProperty] public partial string Processor { get; set; } = "";
+    [ObservableProperty] public partial string Speed { get; set; } = "—";
+    [ObservableProperty] public partial string CoreCount { get; set; } = "—";
+    [ObservableProperty] public partial string ProcessCount { get; set; } = "—";
+    [ObservableProperty] public partial string ThreadCount { get; set; } = "—";
+    [ObservableProperty] public partial string HandleCount { get; set; } = "—";
+    [ObservableProperty] public partial string Uptime { get; set; } = "—";
+    [ObservableProperty] public partial string Available { get; set; } = "—";
+    [ObservableProperty] public partial string Committed { get; set; } = "—";
+    [ObservableProperty] public partial string Cache { get; set; } = "—";
+    [ObservableProperty] public partial string Kernel { get; set; } = "—";
+    public ObservableCollection<CoreItem> Cores { get; } = [];
+    public ObservableCollection<DiskItem> Disks { get; } = [];
     [ObservableProperty] public partial bool HasPlans { get; set; }
 
     public ObservableCollection<PlanItem> Plans { get; } = [];
@@ -36,30 +76,66 @@ public partial class PerformanceViewModel : PageViewModel
     public PerformanceViewModel()
     {
         Items = TweakCatalog.Performance.Select(t => new TweakItem(t, s => Status = s)).ToList();
-        _timer.Tick += (_, _) => Update();
+        _timer.Tick += async (_, _) => await Update();
     }
 
     public override async Task ShowAsync()
     {
         _monitor = new SystemMonitor();
-        _cpu.Clear();
-        _memory.Clear();
-        foreach (var item in Items) item.Refresh();
+        (_coreMeter, _network) = (new(), new());
+        foreach (var values in new[] { _cpu, _memory, _down, _up }) values.Clear();
+        Disks.Clear();
+        foreach (var drive in DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true, TotalSize: > 0 })) Disks.Add(new(drive));
+        await Update();
+        _ = LoadHardware();
+        await Task.WhenAll(Items.Select(i => i.RefreshAsync()));
         _timer.Start();
         await RunAsync("", LoadPlans);
     }
 
     public override void Hide() => _timer.Stop();
 
-    private void Update()
+    private async Task LoadHardware()
     {
-        var (cpu, memory) = (_monitor!.CpuPercent(), SystemMonitor.Memory());
-        CpuValues = Push(_cpu, cpu);
-        MemoryValues = Push(_memory, memory.Percent);
-        Cpu = $"{cpu:0} %";
-        Memory = $"{memory.Percent:0} %";
-        MemoryDetail = $"{Format.Bytes(memory.UsedBytes)} de {Format.Bytes(memory.TotalBytes)}";
+        var info = await Services.Hardware;
+        Processor = info.Processor;
+        Speed = info.BaseGhz > 0 ? $"{info.BaseGhz:0.00} GHz" : "—";
+        CoreCount = info.Cores > 0 ? $"{info.Cores} / {info.Threads}" : $"— / {info.Threads}";
     }
+
+    private async Task Update()
+    {
+        if (_sampling) return;
+        _sampling = true;
+        try
+        {
+            var disks = Disks.ToList();
+            var (cores, network, totals, speeds) = await Task.Run(() =>
+                (_coreMeter.Sample(), _network.Sample(), SystemTotals.Read(), disks.Select(d => d.Sample()).ToList()));
+            var (cpu, memory) = (_monitor!.CpuPercent(), SystemMonitor.Memory());
+            CpuValues = Push(_cpu, cpu);
+            MemoryValues = Push(_memory, memory.Percent);
+            DownValues = Push(_down, network.Down);
+            UpValues = Push(_up, network.Up);
+            Cpu = $"{cpu:0} %";
+            Memory = $"{memory.Percent:0} %";
+            MemoryDetail = $"{Format.Bytes(memory.UsedBytes)} de {Format.Bytes(memory.TotalBytes)} en uso";
+            (Down, Up) = (Format.BitRate(network.Down), Format.BitRate(network.Up));
+            while (Cores.Count < cores.Count) Cores.Add(new(Cores.Count + 1));
+            for (var i = 0; i < cores.Count; i++) Cores[i].Percent = cores[i];
+            for (var i = 0; i < disks.Count; i++) disks[i].Show(speeds[i]);
+            (ProcessCount, ThreadCount, HandleCount) = ($"{totals.Processes:N0}", $"{totals.Threads:N0}", $"{totals.Handles:N0}");
+            Uptime = Format.Uptime();
+            Available = Format.Bytes(memory.TotalBytes - memory.UsedBytes);
+            Committed = $"{Format.Bytes(totals.Committed)} / {Format.Bytes(totals.CommitLimit)}";
+            Cache = Format.Bytes(totals.Cache);
+            Kernel = $"{Format.Bytes(totals.Paged)} / {Format.Bytes(totals.NonPaged)}";
+        }
+        finally { _sampling = false; }
+    }
+
+    [RelayCommand]
+    private Task TrimMemory() => RunAsync("Liberando memoria…", async () => Status = await MemoryTrim.RunAsync());
 
     private static double[] Push(Queue<double> values, double value)
     {
@@ -86,10 +162,13 @@ public partial class PerformanceViewModel : PageViewModel
     [RelayCommand]
     private Task ActivatePlan(PlanItem item) => RunAsync("Cambiando el plan de energía…", async () =>
     {
-        await PowerPlans.ActivateAsync(item.Plan);
+        // Pulsar el que ya está activo lo desactiva, es decir, vuelve al equilibrado.
+        var plan = !item.IsActive ? item.Plan : Plans.FirstOrDefault(p => p.Plan.Id == PowerPlans.Balanced)?.Plan ?? item.Plan;
+        if (plan.Active) { Status = $"{item.Name} ya es el plan normal de Windows. Elige otro para cambiarlo."; return; }
+        await PowerPlans.ActivateAsync(plan);
         await LoadPlans();
-        Services.Log.Write($"Plan de energía: {item.Name}");
-        Status = $"Plan activo: {item.Name}.";
+        Services.Log.Write($"Plan de energía: {plan.Name}");
+        Status = $"Plan activo: {plan.Name}.";
     });
 
     [RelayCommand]
@@ -111,5 +190,16 @@ public partial class PerformanceViewModel : PageViewModel
             Services.Log.Write($"Herramienta abierta: {title}");
         }
         catch (System.ComponentModel.Win32Exception) { Status = "No se ha abierto: has cancelado el permiso de Windows."; }
+    }
+}
+
+public static class MemoryTrim
+{
+    public static async Task<string> RunAsync()
+    {
+        var bytes = await Task.Run(ProcessService.TrimMemory);
+        Services.Log.Write($"Memoria liberada: {Format.Bytes(bytes)}");
+        return bytes < 10L * 1024 * 1024 ? "No había memoria que liberar."
+            : $"{Format.Bytes(bytes)} libres de más. Los programas volverán a pedir la que necesiten.";
     }
 }

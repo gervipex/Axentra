@@ -14,6 +14,13 @@ public class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // Un fallo suelto se cuenta y se apunta, pero no cierra la ventana.
+            Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+            {
+                e.Handled = true;
+                Services.Log.Write($"Error inesperado: {e.Exception}");
+                _ = Dialogs.Current.ShowAsync("Algo ha fallado", $"Axentra sigue abierta, pero esta acción no se ha completado: {e.Exception.Message}");
+            };
             SettingsViewModel.ApplyTheme(Services.Settings.Theme);
             var main = new MainViewModel();
             desktop.MainWindow = new MainWindow { DataContext = main };

@@ -82,12 +82,15 @@ public partial class CleaningViewModel : PageViewModel
     {
         var targets = Items.Where(i => i.CanClean).ToList();
         Sweep = 0;
+        long found = 0;
         for (var i = 0; i < targets.Count; i++)
         {
             var item = targets[i];
-            Headline = "Analizando…";
-            Detail = item.Title;
+            Headline = found == 0 ? "Analizando…" : Format.Bytes(found);
+            Detail = $"Buscando en: {item.Title}";
+            item.Size = "Buscando…";
             item.SetScan(await Task.Run(() => Cleaner.Scan(item.Target)));
+            if (item.IsSelected) found += item.Bytes;
             Sweep = 360.0 * (i + 1) / targets.Count;
         }
         _scanned = true;
@@ -117,7 +120,8 @@ public partial class CleaningViewModel : PageViewModel
                 Services.Log.Write($"Limpieza de {item.Title}: {Format.Bytes(result.Bytes)}, {Format.Count(result.Files, "archivo", "archivos")}, {result.Skipped} en uso");
             }
             await ScanItems();
-            Status = $"Has liberado {Format.Bytes(bytes)}."
+            Headline = $"Has liberado {Format.Bytes(bytes)}";
+            Status = "Limpieza terminada."
                 + (skipped > 0 ? $" {Format.Count(skipped, "archivo estaba en uso y sigue", "archivos estaban en uso y siguen")} ahí." : "")
                 + (blocked.Count > 0 ? $" Cierra el navegador para limpiar: {string.Join(", ", blocked)}." : "");
         });

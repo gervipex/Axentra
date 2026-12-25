@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Classes.Set("motion", Motion.IsEnabled);
         Opened += (_, _) => FitToScreen();
     }
 

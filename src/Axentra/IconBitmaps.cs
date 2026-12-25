@@ -13,10 +13,19 @@ public partial class LazyIcon : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsMissing))] public partial Bitmap? Image { get; set; }
     public bool IsMissing => Image is null;
 
-    public LazyIcon(Func<IconImage?> read) => Dispatcher.UIThread.Post(() =>
+    public LazyIcon(Func<IconImage?> read) : this(() => Convert(read())) { }
+
+    public static LazyIcon FromImageFile(string? file) => new(() =>
     {
-        try { Image = Convert(read()); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { } // se queda la inicial
+        if (file is null) return (Bitmap?)null;
+        using var stream = File.OpenRead(file);
+        return Bitmap.DecodeToWidth(stream, 64);
+    });
+
+    private LazyIcon(Func<Bitmap?> read) => Dispatcher.UIThread.Post(() =>
+    {
+        try { Image = read(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException) { } // se queda la inicial
     }, DispatcherPriority.Background);
 
     private static Bitmap? Convert(IconImage? icon)

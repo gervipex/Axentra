@@ -12,7 +12,14 @@ public static class Icons
     public const string Power = "M10,2.5 V9.5 M6,5 A7,7 0 1 0 14,5";
     public const string Grid = "M3,3 H8.5 V8.5 H3 Z M11.5,3 H17 V8.5 H11.5 Z M3,11.5 H8.5 V17 H3 Z M11.5,11.5 H17 V17 H11.5 Z";
     public const string Keyboard = "M2.5,5 H17.5 V15 H2.5 Z M5.5,8 H6 M8.5,8 H9 M11.5,8 H12 M14.5,8 H15 M6.5,12 H13.5";
-    public const string Sliders = "M3,6 H10 M14,6 H17 M12,4 V8 M3,14 H6 M10,14 H17 M8,12 V16";
+    public const string Gear = "M10,6.8 A3.2,3.2 0 1 1 9.99,6.8 M10,2.5 V4.5 M10,15.5 V17.5 M2.5,10 H4.5 M15.5,10 H17.5 M4.7,4.7 L6.1,6.1 M13.9,13.9 L15.3,15.3 M4.7,15.3 L6.1,13.9 M13.9,6.1 L15.3,4.7";
+    public const string Drive = "M4.5,4 H15.5 L17.5,11 V16 H2.5 V11 Z M2.5,11 H17.5 M14,13.5 H14.5";
+    public const string Search = "M8.5,3 A5.5,5.5 0 1 1 8.49,3 M12.5,12.5 L17,17";
+    public const string Undo = "M4,3.5 V8 H8.5 M4.5,8 A6.5,6.5 0 1 1 3.7,12";
+    public const string Key = "M13,3 A4,4 0 1 1 12.99,3 M10,10 L3.5,16.5 M5.5,14.5 L7.5,16.5";
+    public const string Code = "M7,4 L2.5,10 L7,16 M13,4 L17.5,10 L13,16";
+    public const string Chip = "M5.5,5.5 H14.5 V14.5 H5.5 Z M8,2.5 V5.5 M12,2.5 V5.5 M8,14.5 V17.5 M12,14.5 V17.5 M2.5,8 H5.5 M2.5,12 H5.5 M14.5,8 H17.5 M14.5,12 H17.5";
+    public const string Memory = "M2.5,6 H17.5 V13 H2.5 Z M6,8.5 V10.5 M10,8.5 V10.5 M14,8.5 V10.5 M5,13 V15.5 M10,13 V15.5 M15,13 V15.5";
     public const string Info = "M10,2.5 A7.5,7.5 0 1 1 9.99,2.5 M10,9 V14 M10,6 V6.5";
     public const string Folder = "M2.5,5 H8 L9.5,7 H17.5 V16 H2.5 Z";
     public const string Picture = "M3,4 H17 V16 H3 Z M3,14 L8,9.5 L11.5,13 L13.5,11 L17,14 M13,7 V7.5";

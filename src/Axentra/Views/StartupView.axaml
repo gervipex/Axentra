@@ -1,19 +1,26 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
-             x:Class="Axentra.Views.StartupView" x:DataType="vm:StartupViewModel">
+             xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.StartupView" x:DataType="vm:StartupViewModel">
   <Grid RowDefinitions="Auto,*" RowSpacing="14">
-    <Button HorizontalAlignment="Left" IsEnabled="{Binding IsIdle}" Command="{Binding RefreshCommand}">Actualizar</Button>
+    <DockPanel>
+      <Button DockPanel.Dock="Right" IsEnabled="{Binding IsIdle}" Command="{Binding RefreshCommand}" ToolTip.Tip="Actualizar" AutomationProperties.Name="Actualizar"><Path Classes="line" Data="M16.5,8 A7,7 0 0 0 4,6 M4,3 V6.5 H7.5 M3.5,12 A7,7 0 0 0 16,14 M16,17 V13.5 H12.5"/></Button>
+      <Border Classes="tag" Margin="0" HorizontalAlignment="Left" Padding="14,8"><TextBlock Classes="strong" Text="{Binding Count}"/></Border>
+    </DockPanel>
     <TextBlock Grid.Row="1" Classes="muted" IsVisible="{Binding IsEmpty}" Text="Ningún programa está configurado para abrirse con Windows."/>
-    <ScrollViewer Grid.Row="1" Padding="0,0,14,0"><Border Classes="list" VerticalAlignment="Top">
+    <ScrollViewer Grid.Row="1" Padding="0,0,14,0"><Border Classes="list" VerticalAlignment="Top" IsVisible="{Binding !IsEmpty}">
       <ItemsControl ItemsSource="{Binding Items}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:StartupItem">
             <Border Classes="row">
-              <Grid ColumnDefinitions="*,Auto,Auto">
-                <StackPanel Spacing="3"><TextBlock Classes="strong" Text="{Binding Name}"/>
-                  <TextBlock Classes="muted" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Command}" ToolTip.Tip="{Binding Command}"/></StackPanel>
-                <Border Grid.Column="1" Classes="tag" IsVisible="{Binding ShowAdminTag}"><TextBlock Text="Necesita administrador"/></Border>
-                <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsOn}" IsEnabled="{Binding CanChange}" AutomationProperties.Name="{Binding Name}"/>
+              <Grid ColumnDefinitions="Auto,5*,6*,Auto,Auto,Auto" ColumnSpacing="14">
+                <Border Classes="icon"><Panel><TextBlock IsVisible="{Binding Icon.IsMissing}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Initial}"/>
+                  <Image Width="26" Height="26" Source="{Binding Icon.Image}"/></Panel></Border>
+                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="{Binding Name}"/><TextBlock Classes="muted" Text="{Binding Detail}"/></StackPanel>
+                <TextBlock Grid.Column="2" Classes="muted" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                           Text="{Binding Command}" ToolTip.Tip="{Binding Command}"/>
+                <Border Grid.Column="3" Classes="tag" Margin="0" IsVisible="{Binding ShowAdminTag}"><TextBlock Text="Necesita administrador"/></Border>
+                <Button Grid.Column="4" Classes="choice" Padding="8" VerticalAlignment="Center" ToolTip.Tip="Abrir su carpeta" AutomationProperties.Name="Abrir su carpeta"
+                        Command="{Binding $parent[UserControl].((vm:StartupViewModel)DataContext).OpenFolderCommand}" CommandParameter="{Binding}"><Path Classes="line" Data="M2.5,5 H8 L9.5,7 H17.5 V16 H2.5 Z"/></Button>
+                <ToggleSwitch Grid.Column="5" IsChecked="{Binding IsOn}" AutomationProperties.Name="{Binding Name}"/>
               </Grid>
             </Border>
           </DataTemplate>

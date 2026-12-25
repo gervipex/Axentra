@@ -25,6 +25,10 @@ public static class Shell
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
+    /// <summary>Abre la carpeta del archivo y lo deja seleccionado.</summary>
+    public static void ShowInExplorer(string file) =>
+        Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{file}\"")?.Dispose();
+
     public static string System32(string file) => Path.Combine(Environment.SystemDirectory, file);
 
     public static async Task<CommandResult> RunAsync(string file, IEnumerable<string> arguments, Encoding? encoding = null,
@@ -73,6 +77,9 @@ public sealed record PowerPlan(Guid Id, string Name, bool Active);
 
 public static partial class PowerPlans
 {
+    /// <summary>El plan normal de Windows, igual en todos los equipos.</summary>
+    public static Guid Balanced { get; } = new("381b4222-f694-41f0-9685-ff5bb260df2e");
+
     public static IReadOnlyList<PowerPlan> Parse(string output) =>
         PlanPattern().Matches(output)
             .Select(m => new PowerPlan(Guid.Parse(m.Groups[1].Value), m.Groups[2].Value.Trim(), m.Groups[3].Success)).ToList();
@@ -90,7 +97,8 @@ public static partial class PowerPlans
     private static partial Regex PlanPattern();
 }
 
-public sealed record WindowsApp(string PackageName, string FullName, string Title);
+public sealed record WindowsApp(string PackageName, string FullName, string Title, string Publisher = "", string Version = "",
+    string? LogoFile = null, bool Suggested = false);
 
 public static partial class WindowsApps
 {
@@ -101,7 +109,7 @@ public static partial class WindowsApps
         "Microsoft.WindowsTerminal", "MicrosoftWindows.", "Microsoft.Windows.", "Microsoft.UI.", "Microsoft.VCLibs", "Microsoft.NET",
         "Microsoft.WindowsAppRuntime", "Microsoft.HEIFImageExtension", "Microsoft.HEVCVideoExtension", "Microsoft.VP9VideoExtensions",
         "Microsoft.WebpImageExtension", "Microsoft.WebMediaExtensions", "Microsoft.RawImageExtension", "Microsoft.AV1VideoExtension",
-        "Microsoft.AVCEncoderVideoExtension", "Microsoft.MPEG2VideoExtension", "Microsoft.LanguageExperiencePack",
+        "Microsoft.MicrosoftEdge", "Microsoft.AVCEncoderVideoExtension", "Microsoft.MPEG2VideoExtension", "Microsoft.LanguageExperiencePack",
     ];
 
     private static readonly Dictionary<string, string> Titles = new(StringComparer.OrdinalIgnoreCase)
@@ -123,13 +131,22 @@ public static partial class WindowsApps
         ["Microsoft.WindowsCommunicationsApps"] = "Correo y Calendario",
     };
 
-    private sealed record Raw(string? Name, string? PackageFullName);
+    // Se pueden quitar sin que falle nada; aun así, solo se marcan cuando la persona lo pide.
+    private static readonly string[] SuggestedNames =
+    [
+        "Clipchamp.Clipchamp", "Microsoft.549981C3F5F10", "Microsoft.BingNews", "Microsoft.BingSearch", "Microsoft.GetHelp", "Microsoft.Getstarted",
+        "Microsoft.MicrosoftOfficeHub", "Microsoft.MicrosoftSolitaireCollection", "Microsoft.People", "Microsoft.PowerAutomateDesktop",
+        "Microsoft.WindowsFeedbackHub", "Microsoft.WindowsMaps", "Microsoft.ZuneVideo", "Microsoft.MSPaint", "Microsoft.SkypeApp",
+        "Microsoft.MixedReality.Portal", "Microsoft.Microsoft3DViewer", "Microsoft.3DBuilder", "king.com.", "McAfee",
+    ];
+
+    private sealed record Raw(string? Name, string? PackageFullName, string? InstallLocation, string? Version);
 
     public static async Task<IReadOnlyList<WindowsApp>> ListAsync()
     {
         var result = await Shell.PowerShellAsync(
             "ConvertTo-Json -Compress -InputObject @(Get-AppxPackage | Where-Object { -not $_.IsFramework -and -not $_.NonRemovable -and " +
-            "$_.SignatureKind -ne 'System' -and -not $_.IsResourcePackage } | Select-Object Name, PackageFullName)");
+            "$_.SignatureKind -ne 'System' -and -not $_.IsResourcePackage } | Select-Object Name, PackageFullName, InstallLocation, @{n='Version';e={[string]$_.Version}})");
         if (result.ExitCode != 0) throw new InvalidOperationException("Windows no ha devuelto la lista de apps. " + result.Error.Trim());
         return Parse(result.Output);
     }
@@ -139,7 +156,7 @@ public static partial class WindowsApps
         (JsonSerializer.Deserialize<List<Raw>>(json) ?? [])
             .Where(r => r.Name is { Length: > 0 } && r.PackageFullName is not null && FullNamePattern().IsMatch(r.PackageFullName))
             .Where(r => Titles.ContainsKey(r.Name!) || !Protected.Any(p => r.Name!.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
-            .Select(r => new WindowsApp(r.Name!, r.PackageFullName!, TitleOf(r.Name!)))
+            .Select(Describe)
             .OrderBy(a => a.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     public static async Task RemoveAsync(WindowsApp app)
@@ -149,9 +166,15 @@ public static partial class WindowsApps
         if (result.ExitCode != 0) throw new InvalidOperationException(result.Error.Trim());
     }
 
+    private static WindowsApp Describe(Raw raw)
+    {
+        var info = string.IsNullOrEmpty(raw.InstallLocation) ? new(null, null, null) : PackageInfo.Read(raw.InstallLocation, raw.Name!, raw.PackageFullName!);
+        return new(raw.Name!, raw.PackageFullName!, Titles.GetValueOrDefault(raw.Name!) ?? info.Title ?? TitleOf(raw.Name!), info.Publisher ?? "", raw.Version ?? "",
+            info.LogoFile, SuggestedNames.Any(s => raw.Name!.Contains(s, StringComparison.OrdinalIgnoreCase)));
+    }
+
     private static string TitleOf(string name)
     {
-        if (Titles.TryGetValue(name, out var title)) return title;
         var last = name[(name.IndexOf('.') + 1)..];
         return CamelPattern().Replace(last, " ").Replace('.', ' ');
     }

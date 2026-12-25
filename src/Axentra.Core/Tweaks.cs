@@ -6,8 +6,11 @@ namespace Axentra.Core;
 /// <param name="WindowsDefault">Valor de fábrica; null significa que el valor no existe.</param>
 public sealed record RegSetting(Hive Hive, string Path, string Name, object Value, object? WindowsDefault = null);
 
+/// <param name="Service">Servicio que hay que parar al activarlo; su inicio se guarda en Settings.</param>
+/// <param name="Tasks">Tareas programadas que se desactivan.</param>
 public sealed record Tweak(string Id, string Title, string Description, IReadOnlyList<RegSetting> Settings,
-    bool RequiresAdmin = false, bool NeedsSignOut = false)
+    bool RequiresAdmin = false, bool NeedsSignOut = false, string Group = "", bool Recommended = true,
+    string? Service = null, string[]? Tasks = null)
 {
     public bool NeedsAdmin => RequiresAdmin || Settings.Any(s => s.Hive == Hive.Machine);
 }
@@ -57,11 +60,10 @@ public sealed class TweakService(IRegistryStore registry, string backupFile)
     public void Revert(Tweak tweak)
     {
         var backup = Load();
-        foreach (var s in tweak.Settings)
-        {
-            var original = backup.TryGetValue(Key(s), out var saved) ? FromSaved(saved) : s.WindowsDefault;
-            Write(s, original);
-        }
+        var originals = tweak.Settings.Select(s => backup.TryGetValue(Key(s), out var saved) ? FromSaved(saved) : s.WindowsDefault).ToList();
+        // Si lo guardado ya era el ajuste activado, volver a ello no apagaría nada: se usa el valor de fábrica.
+        if (tweak.Settings.Zip(originals).All(p => Equals(p.First.Value, p.Second))) originals = tweak.Settings.Select(s => s.WindowsDefault).ToList();
+        foreach (var (s, original) in tweak.Settings.Zip(originals)) Write(s, original);
         foreach (var s in tweak.Settings) backup.Remove(Key(s));
         Save(backup);
     }

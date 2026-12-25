@@ -3,29 +3,67 @@
              x:Class="Axentra.Views.PerformanceView" x:DataType="vm:PerformanceViewModel">
   <ScrollViewer Padding="0,0,14,0">
     <StackPanel Spacing="18">
-      <UniformGrid Columns="2" Margin="0,0,-12,0">
-        <Border Classes="card" Margin="0,0,12,0">
+      <Border Classes="card">
+        <Grid ColumnDefinitions="*,220" ColumnSpacing="24">
           <StackPanel Spacing="8">
-            <TextBlock Classes="muted" Text="Procesador, último minuto"/>
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Classes="figure" Text="{Binding Cpu}"/><TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text=""/>
-            </StackPanel>
+            <TextBlock Classes="group" Text="PROCESADOR"/>
+            <DockPanel><TextBlock Classes="figure" DockPanel.Dock="Right" Margin="0,-14,0,0" Foreground="{DynamicResource Accent}" Text="{Binding Cpu}"/><TextBlock Classes="strong" Text="{Binding Processor}"/></DockPanel>
             <c:LineChart Values="{Binding CpuValues}"/>
+            <TextBlock Classes="group" Text="USO POR NÚCLEO LÓGICO"/>
+            <ItemsControl ItemsSource="{Binding Cores}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:CoreItem">
+                  <Border Width="34" Height="34" Margin="0,0,5,5" CornerRadius="5" ClipToBounds="True" Background="{DynamicResource Raised}" ToolTip.Tip="{Binding Tip}">
+                    <Border Classes="level" VerticalAlignment="Bottom" Height="{Binding Level}" Background="{DynamicResource Accent}"/>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
-        </Border>
-        <Border Classes="card" Margin="0,0,12,0">
+          <StackPanel Grid.Column="1"><Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,8"><DockPanel><TextBlock Classes="muted" Text="Velocidad base"/><TextBlock HorizontalAlignment="Right" Text="{Binding Speed}"/></DockPanel></Border><Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,8"><DockPanel><TextBlock Classes="muted" Text="Núcleos / hilos"/><TextBlock HorizontalAlignment="Right" Text="{Binding CoreCount}"/></DockPanel></Border><Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,8"><DockPanel><TextBlock Classes="muted" Text="Procesos"/><TextBlock HorizontalAlignment="Right" Text="{Binding ProcessCount}"/></DockPanel></Border><Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,8"><DockPanel><TextBlock Classes="muted" Text="Hilos"/><TextBlock HorizontalAlignment="Right" Text="{Binding ThreadCount}"/></DockPanel></Border><Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,8"><DockPanel><TextBlock Classes="muted" Text="Identificadores"/><TextBlock HorizontalAlignment="Right" Text="{Binding HandleCount}"/></DockPanel></Border><Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,8"><DockPanel><TextBlock Classes="muted" Text="Tiempo activo"/><TextBlock HorizontalAlignment="Right" Text="{Binding Uptime}"/></DockPanel></Border></StackPanel>
+        </Grid>
+      </Border>
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+        <Border Classes="card">
           <StackPanel Spacing="8">
-            <TextBlock Classes="muted" Text="Memoria, último minuto"/>
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <TextBlock Classes="figure" Text="{Binding Memory}"/><TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding MemoryDetail}"/>
-            </StackPanel>
-            <c:LineChart Values="{Binding MemoryValues}"/>
+            <TextBlock Classes="group" Text="MEMORIA"/>
+            <DockPanel><TextBlock Classes="figure" DockPanel.Dock="Right" Margin="0,-14,0,0" Foreground="{DynamicResource Violet}" Text="{Binding Memory}"/><TextBlock Classes="strong" Text="{Binding MemoryDetail}"/></DockPanel>
+            <c:LineChart Values="{Binding MemoryValues}" Stroke="{DynamicResource Violet}"/>
+            <UniformGrid Columns="2"><StackPanel Margin="0,0,8,10"><TextBlock Classes="muted" FontSize="12" Text="Disponible"/><TextBlock Classes="strong" Text="{Binding Available}"/></StackPanel><StackPanel Margin="0,0,8,10"><TextBlock Classes="muted" FontSize="12" Text="Confirmada"/><TextBlock Classes="strong" Text="{Binding Committed}"/></StackPanel><StackPanel Margin="0,0,8,10"><TextBlock Classes="muted" FontSize="12" Text="Caché del sistema"/><TextBlock Classes="strong" Text="{Binding Cache}"/></StackPanel><StackPanel Margin="0,0,8,10"><TextBlock Classes="muted" FontSize="12" Text="Núcleo paginada / no paginada"/><TextBlock Classes="strong" Text="{Binding Kernel}"/></StackPanel></UniformGrid>
+            <Button IsEnabled="{Binding IsIdle}" Command="{Binding TrimMemoryCommand}" ToolTip.Tip="Pide a los programas la memoria que no usan. Windows ya lo hace solo cuando hace falta.">Liberar RAM</Button>
           </StackPanel>
         </Border>
-      </UniformGrid>
+        <Border Grid.Column="1" Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="group" Text="RED"/>
+            <TextBlock Classes="strong" Text="Tráfico de todas las conexiones"/>
+            <DockPanel><TextBlock Classes="strong" DockPanel.Dock="Right" Text="{Binding Down}"/><TextBlock Classes="muted" Text="↓  Descarga"/></DockPanel>
+            <c:LineChart Height="96" IsRate="True" Values="{Binding DownValues}" Stroke="{DynamicResource Blue}"/>
+            <DockPanel><TextBlock Classes="strong" DockPanel.Dock="Right" Text="{Binding Up}"/><TextBlock Classes="muted" Text="↑  Subida"/></DockPanel>
+            <c:LineChart Height="96" IsRate="True" Values="{Binding UpValues}" Stroke="{DynamicResource Rose}"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="group" Text="DISCOS"/>
+          <ItemsControl ItemsSource="{Binding Disks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:DiskItem">
+                <StackPanel Spacing="6" Margin="0,0,0,10">
+                  <DockPanel><TextBlock Classes="muted" DockPanel.Dock="Right" Text="{Binding Activity}"/><TextBlock Classes="strong" Text="{Binding Name}"/></DockPanel>
+                  <ProgressBar Value="{Binding Used}" Foreground="{DynamicResource Amber}"/>
+                  <TextBlock Classes="muted" Text="{Binding Space}"/>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
       <StackPanel Spacing="10" IsVisible="{Binding HasPlans}">
         <TextBlock Classes="h2" Text="Plan de energía"/>
-        <TextBlock Classes="muted" Text="Un plan de alto rendimiento gasta más batería. Algunos portátiles solo ofrecen el equilibrado."/>
+        <TextBlock Classes="muted" Text="Un plan de alto rendimiento gasta más batería. Pulsa otra vez el plan activo para volver al equilibrado."/>
         <ItemsControl ItemsSource="{Binding Plans}">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>

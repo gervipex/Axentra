@@ -1,8 +1,12 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Axentra.Core;
 
-public sealed record ProcessSample(int Id, string Name, long MemoryBytes, double? CpuPercent, bool IsProtected);
+/// <param name="Created">Momento de inicio; distingue dos programas que reutilizan el mismo número.</param>
+public sealed record ProcessSample(int Id, int ParentId, long Created, string Name, string Title, string? Path,
+    long MemoryBytes, double? CpuPercent, double? BytesPerSecond, int Threads, bool IsProtected);
 
 public sealed class ProcessService
 {
@@ -13,50 +17,135 @@ public sealed class ProcessService
         "lsass", "lsaiso", "svchost", "dwm", "fontdrvhost", "explorer", "sihost", "conhost", "MsMpEng", "Axentra",
     };
 
-    private Dictionary<int, TimeSpan> _previous = [];
+    private static readonly Dictionary<string, string> Titles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["System"] = "Sistema (núcleo de Windows)", ["Memory Compression"] = "Compresión de memoria",
+        ["Registry"] = "Registro de Windows", ["Secure System"] = "Sistema seguro",
+    };
+
+    private sealed record Counters(long Cpu, long Bytes, string Title, string? Path);
+    private Dictionary<(int, long), Counters> _previous = [];
     private long _stamp;
 
     public static bool IsCritical(string name) => Critical.Contains(name);
 
+    /// <summary>Todos los procesos, con el uso desde la llamada anterior.</summary>
     public IReadOnlyList<ProcessSample> Sample()
     {
         var now = Stopwatch.GetTimestamp();
-        var elapsed = _stamp == 0 ? 0 : Stopwatch.GetElapsedTime(_stamp, now).TotalMilliseconds * Environment.ProcessorCount;
+        var seconds = _stamp == 0 ? 0 : Stopwatch.GetElapsedTime(_stamp, now).TotalSeconds;
         _stamp = now;
-        var times = new Dictionary<int, TimeSpan>();
+        var current = new Dictionary<(int, long), Counters>();
         var samples = new List<ProcessSample>();
-        foreach (var process in Process.GetProcesses())
+        foreach (var raw in Read())
         {
-            using (process)
-            {
-                try
-                {
-                    if (process.Id is 0) continue;
-                    double? cpu = null;
-                    try
-                    {
-                        var time = process.TotalProcessorTime;
-                        times[process.Id] = time;
-                        if (elapsed > 0 && _previous.TryGetValue(process.Id, out var before))
-                            cpu = Math.Clamp(100 * (time - before).TotalMilliseconds / elapsed, 0, 100);
-                    }
-                    catch (Exception e) when (e is System.ComponentModel.Win32Exception or NotSupportedException) { }
-                    samples.Add(new(process.Id, process.ProcessName, process.WorkingSet64, cpu, IsCritical(process.ProcessName)));
-                }
-                catch (InvalidOperationException) { } // terminó mientras se leía
-            }
+            var key = (raw.Id, raw.Created);
+            var before = _previous.GetValueOrDefault(key);
+            var path = before is null ? PathOf(raw.Id) : before.Path;
+            var title = before?.Title ?? TitleOf(raw.Name, path);
+            current[key] = new(raw.Cpu, raw.Bytes, title, path);
+            var known = before is not null && seconds > 0;
+            samples.Add(new(raw.Id, raw.ParentId, raw.Created, raw.Name, title, path, raw.Memory,
+                known ? Math.Clamp((raw.Cpu - before!.Cpu) / (seconds * TimeSpan.TicksPerSecond * Environment.ProcessorCount) * 100, 0, 100) : null,
+                known ? Math.Max(0, raw.Bytes - before!.Bytes) / seconds : null, raw.Threads, IsCritical(raw.Name)));
         }
-        _previous = times;
+        _previous = current;
         return samples;
+    }
+
+    private static string TitleOf(string name, string? path)
+    {
+        if (Titles.TryGetValue(name, out var title)) return title;
+        if (path is null || !File.Exists(path)) return name;
+        return FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() is { Length: > 0 } description ? description : name;
+    }
+
+    private sealed record Raw(int Id, int ParentId, long Created, string Name, long Memory, long Cpu, long Bytes, int Threads);
+
+    // Una sola llamada da los datos de todos los procesos, también de los que no se pueden abrir sin permisos.
+    // Los desplazamientos son los de SYSTEM_PROCESS_INFORMATION en 64 bits.
+    private static List<Raw> Read()
+    {
+        const int processInformation = 5;
+        var list = new List<Raw>();
+        NativeInfo.Read(processInformation, (data, _) =>
+        {
+            for (nint entry = data; ;)
+            {
+                var id = (int)Marshal.ReadInt64(entry, 80);
+                if (id != 0)
+                {
+                    var file = Marshal.ReadIntPtr(entry, 64) is var text and not 0 ? Marshal.PtrToStringUni(text, Marshal.ReadInt16(entry, 56) / 2) : "";
+                    var memory = Marshal.ReadInt64(entry, 8) is > 0 and var own ? own : Marshal.ReadInt64(entry, 144);
+                    list.Add(new(id, (int)Marshal.ReadInt64(entry, 88), Marshal.ReadInt64(entry, 32),
+                        file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? file[..^4] : file, memory,
+                        Marshal.ReadInt64(entry, 40) + Marshal.ReadInt64(entry, 48),
+                        Marshal.ReadInt64(entry, 232) + Marshal.ReadInt64(entry, 240), Marshal.ReadInt32(entry, 4)));
+                }
+                if (Marshal.ReadInt32(entry) is var next and not 0) entry += next;
+                else break;
+            }
+        });
+        return list;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern nint OpenProcess(uint access, bool inherit, int id);
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(nint handle);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageNameW(nint process, uint flags, StringBuilder name, ref int size);
+
+    /// <summary>Ruta del programa, o null si Windows no deja verla.</summary>
+    public static string? PathOf(int id)
+    {
+        const uint queryLimited = 0x1000;
+        var handle = OpenProcess(queryLimited, false, id);
+        if (handle == 0) return null;
+        try
+        {
+            var name = new StringBuilder(1024);
+            var size = name.Capacity;
+            return QueryFullProcessImageNameW(handle, 0, name, ref size) ? name.ToString() : null;
+        }
+        finally { CloseHandle(handle); }
+    }
+
+    /// <summary>El proceso y los que ha abierto, sin los protegidos.</summary>
+    public static IReadOnlyList<ProcessSample> Tree(ProcessSample root, IReadOnlyList<ProcessSample> all)
+    {
+        var tree = new List<ProcessSample> { root };
+        for (var i = 0; i < tree.Count; i++)
+            // Un hijo nunca es más antiguo que su padre: si lo es, el número del padre se ha reutilizado.
+            tree.AddRange(all.Where(p => p.ParentId == tree[i].Id && p.Created >= tree[i].Created && !p.IsProtected && !tree.Contains(p)));
+        return tree;
     }
 
     public static void End(ProcessSample sample)
     {
-        using var process = Process.GetProcessById(sample.Id);
         // El número puede haber pasado a otro programa desde que se pintó la lista.
-        if (process.ProcessName != sample.Name || IsCritical(process.ProcessName))
+        if (IsCritical(sample.Name) || !Read().Any(p => p.Id == sample.Id && p.Created == sample.Created))
             throw new InvalidOperationException("Ese proceso ya no existe o está protegido.");
+        using var process = Process.GetProcessById(sample.Id);
         process.Kill();
         process.WaitForExit(3000);
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern bool K32EmptyWorkingSet(nint process);
+
+    /// <summary>Pide a los programas que suelten la memoria que no están usando. Devuelve los bytes recuperados.</summary>
+    public static long TrimMemory()
+    {
+        const uint setQuotaAndQueryLimited = 0x1100;
+        var before = SystemMonitor.Memory().UsedBytes;
+        foreach (var process in Read().Where(p => !IsCritical(p.Name)))
+        {
+            var handle = OpenProcess(setQuotaAndQueryLimited, false, process.Id);
+            if (handle == 0) continue;
+            K32EmptyWorkingSet(handle);
+            CloseHandle(handle);
+        }
+        return Math.Max(0, before - SystemMonitor.Memory().UsedBytes);
     }
 }

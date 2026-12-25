@@ -17,6 +17,24 @@
           <SolidColorBrush x:Key="DangerBg" Color="#FBE9E7"/>
           <SolidColorBrush x:Key="Note" Color="#DCEEEE"/>
           <SolidColorBrush x:Key="NoteLine" Color="#BFDFDD"/>
+          <SolidColorBrush x:Key="Hover" Color="#F7F9FB"/>
+          <SolidColorBrush x:Key="Off" Color="#D3D9E1"/>
+          <SolidColorBrush x:Key="Warn" Color="#8A5200"/>
+          <SolidColorBrush x:Key="WarnBg" Color="#FDF0DA"/>
+          <SolidColorBrush x:Key="NavActive" Color="#D9E0E8"/>
+          <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#B8C1CC"/>
+          <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#B8C1CC"/>
+          <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="#B8C1CC"/>
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#B8C1CC"/>
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="#B8C1CC"/>
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="#B8C1CC"/>
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="Violet" Color="#6A3FC8"/>
+          <SolidColorBrush x:Key="Blue" Color="#2A62D0"/>
+          <SolidColorBrush x:Key="Rose" Color="#B52A5C"/>
+          <SolidColorBrush x:Key="Amber" Color="#9A5B00"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="Bg" Color="#0F1216"/>
@@ -31,6 +49,24 @@
           <SolidColorBrush x:Key="DangerBg" Color="#3A2021"/>
           <SolidColorBrush x:Key="Note" Color="#13262A"/>
           <SolidColorBrush x:Key="NoteLine" Color="#1F3F42"/>
+          <SolidColorBrush x:Key="Hover" Color="#1D222A"/>
+          <SolidColorBrush x:Key="Off" Color="#3A434F"/>
+          <SolidColorBrush x:Key="Warn" Color="#F5C06A"/>
+          <SolidColorBrush x:Key="WarnBg" Color="#352812"/>
+          <SolidColorBrush x:Key="NavActive" Color="#232932"/>
+          <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#4A5563"/>
+          <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#4A5563"/>
+          <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="#4A5563"/>
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#4A5563"/>
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="#4A5563"/>
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="#4A5563"/>
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="Violet" Color="#A992FA"/>
+          <SolidColorBrush x:Key="Blue" Color="#7FA8FA"/>
+          <SolidColorBrush x:Key="Rose" Color="#F48BA8"/>
+          <SolidColorBrush x:Key="Amber" Color="#F2B658"/>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Segoe UI, $Default</FontFamily>
@@ -68,14 +104,15 @@
     <DataTemplate DataType="vm:SettingsViewModel"><v:SettingsView/></DataTemplate>
     <DataTemplate DataType="vm:AboutViewModel"><v:AboutView/></DataTemplate>
     <DataTemplate DataType="vm:TweakItem">
-      <Border Classes="row">
-        <Grid ColumnDefinitions="*,Auto,Auto">
+      <Border Classes="row" IsVisible="{Binding IsAvailable}">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
           <StackPanel Spacing="3" VerticalAlignment="Center">
             <TextBlock Classes="strong" Text="{Binding Title}"/>
             <TextBlock Classes="muted" Text="{Binding Description}"/>
           </StackPanel>
           <Border Grid.Column="1" Classes="tag" IsVisible="{Binding ShowAdminTag}"><TextBlock Text="Necesita administrador"/></Border>
-          <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsOn}" IsEnabled="{Binding CanChange}"
+          <TextBlock Grid.Column="2" Classes="muted" Margin="0,0,12,0" VerticalAlignment="Center" Text="{Binding StateText}"/>
+          <ToggleSwitch Grid.Column="3" IsChecked="{Binding IsOn}" IsEnabled="{Binding CanChange}"
                         AutomationProperties.Name="{Binding Title}"/>
         </Grid>
       </Border>
@@ -114,22 +151,26 @@
     <Style Selector="Button">
       <Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,8"/><Setter Property="Background" Value="{DynamicResource Raised}"/>
     </Style>
+    <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.45"/></Style>
+    <Style Selector="Button:disabled /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Raised}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
     <Style Selector="Button.primary"><Setter Property="Background" Value="{StaticResource Brand}"/><Setter Property="Foreground" Value="{StaticResource BrandInk}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource BrandHover}"/><Setter Property="Foreground" Value="{StaticResource BrandInk}"/></Style>
     <Style Selector="Button.primary:pressed /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource Brand}"/><Setter Property="Foreground" Value="{StaticResource BrandInk}"/></Style>
     <Style Selector="Button.primary:disabled /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource Brand}"/><Setter Property="Foreground" Value="{StaticResource BrandInk}"/></Style>
     <Style Selector="Button.primary:disabled"><Setter Property="Opacity" Value="0.45"/></Style>
     <Style Selector="Button.danger"><Setter Property="Background" Value="{DynamicResource DangerBg}"/><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
+    <Style Selector="Button.danger:disabled /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource DangerBg}"/><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
     <Style Selector="Button.danger:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource DangerBg}"/><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
     <Style Selector="Button.nav">
       <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
       <Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="12,9"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     </Style>
-    <Style Selector="Button.nav.active"><Setter Property="Background" Value="{DynamicResource Raised}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.nav.active"><Setter Property="Background" Value="{DynamicResource NavActive}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="Button.nav:disabled /template/ ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
     <Style Selector="Button.nav Path"><Setter Property="Stroke" Value="{DynamicResource Muted}"/></Style>
     <Style Selector="Button.nav.active Path"><Setter Property="Stroke" Value="{DynamicResource Accent}"/></Style>
     <Style Selector="Button.choice"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Padding" Value="12,6"/></Style>
+    <Style Selector="Button.choice:disabled /template/ ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
     <Style Selector="Button.choice.active"><Setter Property="Background" Value="{DynamicResource Raised}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
     <Style Selector="Border.choices"><Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="3"/></Style>
     <Style Selector="ToggleSwitch"><Setter Property="OnContent" Value=""/><Setter Property="OffContent" Value=""/><Setter Property="MinWidth" Value="0"/></Style>
@@ -142,6 +183,45 @@
     <Style Selector="ListBox"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/></Style>
     <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Focusable" Value="False"/></Style>
     <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
+    <Style Selector="Button.head"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="6,4"/><Setter Property="HorizontalAlignment" Value="Right"/></Style>
+    <Style Selector="Border.chip"><Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="12,7"/></Style>
+    <Style Selector="TextBlock.number"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextAlignment" Value="Right"/></Style>
+    <Style Selector="Border.banner"><Setter Property="BorderBrush" Value="{DynamicResource NoteLine}"/><Setter Property="Background" Value="{DynamicResource Note}"/></Style>
     <Style Selector="c|LineChart"><Setter Property="Stroke" Value="{DynamicResource Accent}"/><Setter Property="GridBrush" Value="{DynamicResource Line}"/><Setter Property="TextBrush" Value="{DynamicResource Muted}"/><Setter Property="Height" Value="130"/></Style>
+
+
+    <Style Selector="Border.state"><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="10,4"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style Selector="Border.state > TextBlock"><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Border.state.good"><Setter Property="Background" Value="{DynamicResource Note}"/></Style>
+    <Style Selector="Border.state.good > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Style>
+    <Style Selector="Border.state.review"><Setter Property="Background" Value="{DynamicResource WarnBg}"/></Style>
+    <Style Selector="Border.state.review > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Warn}"/></Style>
+    <Style Selector="Button.tile">
+      <Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="BorderBrush" Value="{DynamicResource Line}"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="14"/><Setter Property="Padding" Value="18"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="Button.tile:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Hover}"/><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Style>
+    <Style Selector="Border.row:pointerover"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="ListBox.pick ListBoxItem:selected Border.row"><Setter Property="Background" Value="{DynamicResource Note}"/></Style>
+    <Style Selector="Border.toast">
+      <Setter Property="Background" Value="{DynamicResource Ink}"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="18,12"/><Setter Property="MaxWidth" Value="620"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Bottom"/><Setter Property="Margin" Value="0,0,0,10"/><Setter Property="BoxShadow" Value="0 6 24 0 #40000000"/>
+    </Style>
+    <Style Selector="Border.toast > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Bg}"/></Style>
+
+    <!-- Movimiento: solo si Windows tiene activados los efectos de animación. -->
+    <Style Selector="Window.motion Arc.ring"><Setter Property="Transitions"><Transitions><DoubleTransition Property="SweepAngle" Duration="0:0:0.7" Easing="CubicEaseOut"/></Transitions></Setter></Style>
+    <Style Selector="Window.motion Arc.spin[IsVisible=True]"><Style.Animations><Animation Duration="0:0:1.1" IterationCount="INFINITE"><KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360"/></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window.motion Border.row, Window.motion Border.lift"><Setter Property="Transitions"><Transitions><BrushTransition Property="Background" Duration="0:0:0.14"/><BrushTransition Property="BorderBrush" Duration="0:0:0.14"/><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut"/></Transitions></Setter></Style>
+    <Style Selector="Window.motion Button"><Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut"/></Transitions></Setter></Style>
+    <Style Selector="Window.motion Button.lift:pointerover, Window.motion Border.lift:pointerover"><Setter Property="RenderTransform" Value="translateY(-3px)"/></Style>
+    <Style Selector="Window.motion Button:pressed"><Setter Property="RenderTransform" Value="scale(0.96)"/></Style>
+    <Style Selector="Border.lift:pointerover"><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Style>
+    <Style Selector="Window.motion Border.bar[IsVisible=True]"><Style.Animations><Animation Duration="0:0:0.22" Easing="CubicEaseOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.1"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window.motion Border.toast[IsVisible=True]"><Style.Animations><Animation Duration="0:0:0.26" Easing="CubicEaseOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="0"/><Setter Property="TranslateTransform.Y" Value="24"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1"/><Setter Property="TranslateTransform.Y" Value="0"/></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window.motion Border.veil[IsVisible=True]"><Style.Animations><Animation Duration="0:0:0.16"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="0"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1"/></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window.motion Border.dialog[IsVisible=True]"><Style.Animations><Animation Duration="0:0:0.22" Easing="CubicEaseOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleX" Value="0.94"/><Setter Property="ScaleTransform.ScaleY" Value="0.94"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleX" Value="1"/><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame></Animation></Style.Animations></Style>
   </Application.Styles>
 </Application>

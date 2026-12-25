@@ -1,4 +1,5 @@
-using System.Runtime.InteropServices;
+using System.Collections.ObjectModel;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Axentra.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -6,87 +7,159 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Axentra.ViewModels;
 
-public partial class HomeViewModel(Action<string> go) : PageViewModel
+/// <summary>Una de las revisiones de Inicio. Al pulsarla se abre su sección.</summary>
+public partial class HomeCheck(string page, string title, string icon) : ObservableObject
 {
-    public override string Title => "Inicio";
-    public override string Subtitle => "Cómo está tu PC ahora y qué puedes revisar.";
+    public string Page { get; } = page;
+    public string Title { get; } = title;
+    public Geometry Icon { get; } = Geometry.Parse(icon);
+    [ObservableProperty] public partial string Text { get; set; } = "Pendiente de revisar";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText))] public partial bool IsGood { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText))] public partial bool NeedsReview { get; set; }
+    public string StateText => IsGood ? "En orden" : NeedsReview ? "Revisar" : "";
 
+    public void Reset() => (IsGood, NeedsReview, Text) = (false, false, "Revisando…");
+    public void Set(bool good, string text) => (IsGood, NeedsReview, Text) = (good, !good, text);
+}
+
+public sealed record HardwareRow(string Label, string Text);
+
+public partial class HomeViewModel : PageViewModel
+{
+    public override string Title => DateTime.Now.Hour switch { >= 5 and < 12 => "Buenos días", >= 12 and < 20 => "Buenas tardes", _ => "Buenas noches" };
+    public override string Subtitle => $"{Environment.MachineName}  ·  {HardwareInfo.WindowsName(Services.Registry)}  ·  encendido desde hace {Format.Uptime()}";
+
+    private readonly Action<string> _go;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly Action _smartClean;
+    private readonly ProcessService _processes = new();
     private SystemMonitor? _monitor;
+    private bool _sampling;
+    private readonly HomeCheck _disk = new("limpieza", "Espacio en disco", Icons.Drive);
+    private readonly HomeCheck _clean = new("limpieza", "Archivos sobrantes", Icons.Trash);
+    private readonly HomeCheck _startup = new("arranque", "Arranque", Icons.Power);
+    private readonly HomeCheck _privacy = new("privacidad", "Privacidad", Icons.Shield);
 
+    public IReadOnlyList<HomeCheck> Checks { get; }
+    [ObservableProperty] public partial string Headline { get; set; } = "Revisando tu PC…";
+    [ObservableProperty] public partial string Detail { get; set; } = "";
+    [ObservableProperty] public partial double Sweep { get; set; }
     [ObservableProperty] public partial string Cpu { get; set; } = "—";
-    [ObservableProperty] public partial double CpuValue { get; set; }
+    [ObservableProperty] public partial double CpuSweep { get; set; }
     [ObservableProperty] public partial string Memory { get; set; } = "—";
     [ObservableProperty] public partial string MemoryDetail { get; set; } = "";
-    [ObservableProperty] public partial double MemoryValue { get; set; }
+    [ObservableProperty] public partial double MemorySweep { get; set; }
     [ObservableProperty] public partial string Disk { get; set; } = "—";
     [ObservableProperty] public partial string DiskDetail { get; set; } = "";
-    [ObservableProperty] public partial double DiskValue { get; set; }
-    [ObservableProperty] public partial string SystemInfo { get; set; } = "";
-    [ObservableProperty] public partial string CleanSummary { get; set; } = "Calculando…";
-    [ObservableProperty] public partial string StartupSummary { get; set; } = "Calculando…";
-    [ObservableProperty] public partial string PrivacySummary { get; set; } = "Calculando…";
+    [ObservableProperty] public partial double DiskSweep { get; set; }
+    [ObservableProperty] public partial string Processor { get; set; } = "";
+    [ObservableProperty] public partial string ProcessorDetail { get; set; } = "";
+    [ObservableProperty] public partial string MemoryFree { get; set; } = "";
+    [ObservableProperty] public partial string DiskTotal { get; set; } = "";
+    [ObservableProperty] public partial IReadOnlyList<HardwareRow> Hardware { get; set; } = [];
+    public ObservableCollection<ProcessItem> Top { get; } = [];
+
+    public HomeViewModel(Action<string> go, Action smartClean)
+    {
+        (_go, _smartClean) = (go, smartClean);
+        Checks = [_disk, _clean, _startup, _privacy];
+        _timer.Tick += async (_, _) => await Update();
+    }
 
     public override async Task ShowAsync()
     {
-        _monitor ??= CreateMonitor();
-        Update();
+        _monitor ??= new SystemMonitor();
+        await Update();
         _timer.Start();
-        await RunAsync("", LoadSummaries);
+        _ = LoadHardware();
+        await Review();
     }
 
     public override void Hide() => _timer.Stop();
 
-    private SystemMonitor CreateMonitor()
-    {
-        _timer.Tick += (_, _) => Update();
-        return new SystemMonitor();
-    }
+    private static DriveInfo WindowsDrive => new(Path.GetPathRoot(Environment.SystemDirectory)!);
 
-    private void Update()
+    private async Task LoadHardware()
     {
-        CpuValue = _monitor!.CpuPercent();
-        Cpu = $"{CpuValue:0} %";
-        var memory = SystemMonitor.Memory();
-        MemoryValue = memory.Percent;
-        Memory = $"{memory.Percent:0} %";
-        MemoryDetail = $"{Format.Bytes(memory.UsedBytes)} de {Format.Bytes(memory.TotalBytes)}";
-        var drive = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!);
-        if (drive.IsReady && drive.TotalSize > 0)
+        var info = await Services.Hardware;
+        Processor = info.Processor;
+        ProcessorDetail = info.Cores > 0 ? $"{info.Cores} núcleos  ·  {info.Threads} hilos" : $"{info.Threads} hilos";
+        Hardware = new HardwareRow[]
         {
-            DiskValue = 100.0 * (drive.TotalSize - drive.TotalFreeSpace) / drive.TotalSize;
-            Disk = $"{DiskValue:0} %";
-            DiskDetail = $"{Format.Bytes(drive.AvailableFreeSpace)} libres en {drive.Name.TrimEnd('\\')}";
+            new("Procesador", info.Processor), new("Memoria", info.Memory), new("Gráfica", info.Graphics),
+            new("Almacenamiento", info.Storage), new("Placa base", info.Board),
+            new("Sistema", $"{info.Windows} (compilación {Environment.OSVersion.Version.Build})"),
+        }.Where(r => r.Text.Length > 0).ToList();
+    }
+
+    private async Task Update()
+    {
+        if (_sampling) return;
+        _sampling = true;
+        try
+        {
+            var samples = await Task.Run(_processes.Sample);
+            ProcessItem.Sync(Top, samples.OrderByDescending(s => s.CpuPercent ?? 0).ThenByDescending(s => s.MemoryBytes).Take(6));
         }
-        var up = TimeSpan.FromMilliseconds(Environment.TickCount64);
-        var upText = up.TotalDays >= 1 ? $"{(int)up.TotalDays} d {up.Hours} h" : $"{up.Hours} h {up.Minutes} min";
-        SystemInfo = $"{WindowsName()}  ·  {Environment.MachineName}  ·  Encendido desde hace {upText}";
+        finally { _sampling = false; }
+        var cpu = _monitor!.CpuPercent();
+        (Cpu, CpuSweep) = ($"{cpu:0} %", cpu * 3.6);
+        var memory = SystemMonitor.Memory();
+        (Memory, MemorySweep) = ($"{memory.Percent:0} %", memory.Percent * 3.6);
+        MemoryFree = $"{Format.Bytes(memory.TotalBytes - memory.UsedBytes)} disponibles";
+        MemoryDetail = $"{Format.Bytes(memory.UsedBytes)} de {Format.Bytes(memory.TotalBytes)}";
+        if (WindowsDrive is { IsReady: true, TotalSize: > 0 } drive)
+        {
+            var used = 100.0 * (drive.TotalSize - drive.TotalFreeSpace) / drive.TotalSize;
+            (Disk, DiskSweep) = ($"{used:0} %", used * 3.6);
+            DiskDetail = $"{Format.Bytes(drive.AvailableFreeSpace)} libres";
+            DiskTotal = $"{drive.Name.TrimEnd('\\')}  ·  {Format.Bytes(drive.TotalSize)} en total";
+        }
+        OnPropertyChanged(nameof(Subtitle));
     }
 
-    private static string WindowsName()
-    {
-        var build = Environment.OSVersion.Version.Build;
-        var version = Services.Registry.Get(Hive.Machine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion") as string;
-        return $"Windows {(build >= 22000 ? "11" : "10")} {version} (compilación {build}, {RuntimeInformation.OSArchitecture})".Replace("  ", " ");
-    }
+    [RelayCommand] private void SmartClean() => _smartClean();
+    [RelayCommand] private Task TrimMemory() => RunAsync("Liberando memoria…", async () => Status = await MemoryTrim.RunAsync());
 
-    private async Task LoadSummaries()
+    [RelayCommand]
+    private Task Review() => RunAsync("", async () =>
     {
-        var bytes = await Task.Run(() => CleanCatalog.All
-            .Where(t => t.SelectedByDefault && (IsAdmin || !t.NeedsAdmin)).Sum(t => Cleaner.Scan(t).Bytes));
-        CleanSummary = bytes < 50 * 1024 * 1024 ? "Hay muy poco que limpiar." : $"Puedes liberar unos {Format.Bytes(bytes)}.";
+        (Headline, Detail, Sweep) = ("Revisando tu PC…", "Disco, archivos sobrantes, arranque y privacidad.", 0);
+        foreach (var check in Checks) check.Reset();
 
-        var startup = await Task.Run(() => Services.Startup.List().Count(e => e.Enabled));
-        StartupSummary = startup switch
+        if (WindowsDrive is { IsReady: true, TotalSize: > 0 } drive)
+            _disk.Set(drive.AvailableFreeSpace > drive.TotalSize / 10, $"{Format.Bytes(drive.AvailableFreeSpace)} libres de {Format.Bytes(drive.TotalSize)}.");
+        Sweep = 90;
+
+        var entries = await Task.Run(() => Services.Startup.List().Count(e => e.Enabled));
+        _startup.Set(entries <= 6, entries switch
         {
             0 => "Ningún programa se abre con Windows.",
             1 => "1 programa se abre con Windows.",
-            _ => $"{startup} programas se abren con Windows.",
-        };
+            _ => $"{entries} programas se abren con Windows.",
+        });
+        Sweep = 180;
 
-        var on = TweakCatalog.Privacy.Count(Services.Tweaks.IsApplied);
-        PrivacySummary = $"{on} de {TweakCatalog.Privacy.Count} protecciones activadas.";
-    }
+        var bytes = await Task.Run(() => CleanCatalog.All
+            .Where(t => t.SelectedByDefault && (IsAdmin || !t.NeedsAdmin)).Sum(t => Cleaner.Scan(t).Bytes));
+        _clean.Set(bytes < 500L * 1024 * 1024, bytes < 1024 * 1024 ? "No hay casi nada que limpiar." : $"Puedes recuperar {Format.Bytes(bytes)}.");
+        Sweep = 270;
 
-    [RelayCommand] private void Open(string key) => go(key);
+        var missing = await Task.Run(async () =>
+        {
+            var count = 0;
+            foreach (var tweak in TweakCatalog.Privacy.Where(t => t.Recommended))
+                if (await Services.Runner.IsAvailableAsync(tweak) && !await Services.Runner.IsAppliedAsync(tweak)) count++;
+            return count;
+        });
+        _privacy.Set(missing == 0, missing == 0 ? "Tienes las protecciones recomendadas."
+            : missing == 1 ? "Falta 1 protección recomendada." : $"Faltan {missing} protecciones recomendadas.");
+
+        var review = Checks.Count(c => c.NeedsReview);
+        Sweep = 360.0 * (Checks.Count - review) / Checks.Count;
+        Headline = review switch { 0 => "Todo en orden", 1 => "1 cosa por revisar", _ => $"{review} cosas por revisar" };
+        Detail = review == 0 ? "No hay nada pendiente en lo que revisa Axentra." : "Pulsa las tarjetas marcadas para ver qué puedes hacer.";
+    });
+
+    [RelayCommand] private void Open(string page) => _go(page);
 }
