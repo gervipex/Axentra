@@ -244,11 +244,19 @@ public static class OpenWindows
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(nint window, int id, uint modifiers, uint key);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(nint window, int id);
 
+    private const int ClickThrough = 0x20 | 0x80000; // transparente para el ratón y por capas
+
+    /// <summary>Mantiene <see cref="LetClicksThrough"/> cuando la ventana cambia de estilo (WM_STYLECHANGING).</summary>
+    public static void KeepClicksThrough(nint which, nint styles)
+    {
+        const int newStyle = 4; // detrás del estilo viejo
+        if ((int)which == ExtendedStyle) Marshal.WriteInt32(styles, newStyle, Marshal.ReadInt32(styles, newStyle) | ClickThrough);
+    }
+
     /// <summary>Los clics pasan a lo que haya debajo.</summary>
     public static void LetClicksThrough(nint window)
     {
-        const long transparent = 0x20, layered = 0x80000;
-        SetStyle(window, ExtendedStyle, (nint)((long)GetStyle(window, ExtendedStyle) | transparent | layered));
+        SetStyle(window, ExtendedStyle, (nint)((long)GetStyle(window, ExtendedStyle) | ClickThrough));
         SetLayeredWindowAttributes(window, 0, 255, 2);
     }
 

@@ -24,9 +24,11 @@ public sealed class GameWindow : Window
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         Background = Brushes.Transparent;
         Content = _numbers;
-        Win32Properties.AddWndProcHookCallback(this, (nint _, uint message, nint w, nint _, ref bool handled) =>
+        Win32Properties.AddWndProcHookCallback(this, (nint _, uint message, nint w, nint l, ref bool handled) =>
         {
-            const uint pressed = 0x312;
+            const uint pressed = 0x312, styleChanging = 0x7C;
+            // Al cambiar de tamaño o de sitio la ventana recupera su estilo normal, que se queda con los clics del juego.
+            if (message == styleChanging) OpenWindows.KeepClicksThrough(w, l);
             if (message != pressed || w != HotKey) return 0;
             handled = true;
             next();

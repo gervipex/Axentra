@@ -120,6 +120,7 @@ jobs:
             [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
             [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
             [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+            [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr window, int index);
             public static void Press(params byte[] keys) {
               foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
               System.Threading.Thread.Sleep(80);
@@ -242,6 +243,7 @@ jobs:
           Write-Host "Sin juego: $([math]::Round(($overlay.TotalProcessorTime.TotalMilliseconds - $idle) / 50, 2)) % de un núcleo, $([math]::Round($idleMemory)) MB"
           $game = Start-Process "$env:RUNNER_TEMP/juego.exe" -ArgumentList '60','40',"$env:RUNNER_TEMP/juego.txt" -PassThru; Start-Sleep 7; Capture 'fps-1'
           if ((Overlay) -eq [IntPtr]::Zero) { Get-Content "$data/registro.txt" -Tail 5; throw 'Los FPS no salen en el juego' }
+          Write-Host "Debajo del ratón: $([W.Api]::At(40, 30)); juego $($game.Id), FPS $($overlay.Id), estilo $([W.Api]::GetWindowLongW((Overlay), -20).ToString('X'))"
           if ([W.Api]::At(40, 30) -ne $game.Id) { throw 'Los números se quedan con los clics' }
           foreach ($n in 2..4) { [W.Api]::Press(0x11, 0x12, 0x46); Start-Sleep 2; Capture "fps-$n" }
           if ((Get-Content "$data/juegos.json" -Raw | ConvertFrom-Json).Design -ne 4) { throw 'El atajo no cambia de diseño' }
