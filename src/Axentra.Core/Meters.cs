@@ -15,7 +15,8 @@ public sealed class CoreMeter
         const int processorPerformance = 8, size = 48; // cinco LARGE_INTEGER y un contador, alineados a 8 bytes
         var now = new (long Idle, long Total)[0];
         NativeInfo.Read(processorPerformance, (data, used) => now = Enumerable.Range(0, used / size).Select(i =>
-            (Marshal.ReadInt64(data, i * size), Marshal.ReadInt64(data, i * size + 8) + Marshal.ReadInt64(data, i * size + 16))).ToArray());
+            (Marshal.ReadInt64(data, i * size), Marshal.ReadInt64(data, i * size + 8) + Marshal.ReadInt64(data, i * size + 16))).ToArray(),
+            size * Environment.ProcessorCount); // Windows solo acepta un múltiplo exacto
         var usage = now.Select((n, i) =>
         {
             if (i >= _previous.Length || n.Total <= _previous[i].Total) return 0;

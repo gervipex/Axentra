@@ -512,6 +512,7 @@ public class TweakRunnerTests : TempFolder
         {
             if (!await runner.IsAvailableAsync(tweak)) { TestContext.Current.SendDiagnosticMessage($"No disponible: {tweak.Id}"); continue; }
             var before = tweak.Settings.Select(s => registry.Get(s.Hive, s.Path, s.Name)).ToList();
+            var alreadyOn = await runner.IsAppliedAsync(tweak);
             try
             {
                 await runner.ApplyAsync(tweak);
@@ -519,7 +520,9 @@ public class TweakRunnerTests : TempFolder
                 await runner.RevertAsync(tweak);
             }
             catch (Exception e) when (e is not Xunit.Sdk.XunitException) { throw new InvalidOperationException($"{tweak.Id}: {e.Message}", e); }
-            Assert.Equal(before, tweak.Settings.Select(s => registry.Get(s.Hive, s.Path, s.Name)));
+            // Apagarlo tiene que notarse siempre, también si ya venía activado de antes.
+            Assert.False(await runner.IsAppliedAsync(tweak), tweak.Id);
+            if (!alreadyOn) Assert.Equal(before, tweak.Settings.Select(s => registry.Get(s.Hive, s.Path, s.Name)));
             Assert.False(runner.HasBackup(tweak), tweak.Id);
         }
     }

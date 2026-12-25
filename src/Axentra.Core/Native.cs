@@ -52,10 +52,10 @@ internal static class NativeInfo
     private static extern int NtQuerySystemInformation(int kind, nint buffer, int size, out int needed);
 
     /// <summary>Lee una tabla del sistema; el tamaño cambia entre llamadas, así que se reintenta con más sitio.</summary>
-    public static void Read(int kind, Action<nint, int> use)
+    public static void Read(int kind, Action<nint, int> use, int firstSize = 1 << 19)
     {
         const int tooSmall = unchecked((int)0xC0000004);
-        for (var size = 1 << 19; size <= 1 << 26; size *= 2)
+        for (var size = firstSize; size <= 1 << 26; size *= 2)
         {
             var buffer = Marshal.AllocHGlobal(size);
             try
