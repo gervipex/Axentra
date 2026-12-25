@@ -231,14 +231,15 @@ jobs:
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
             if ([W.Api]::FindWindowW([NullString]::Value, $name) -ne [IntPtr]::Zero) { throw "No se ha cerrado $name" }
           }
+          # El escritorio de Windows 11 solo enseña ventanas de otros si son de las que admiten transparencia, como hacen esos programas.
           # Un programa de fondos cuelga su ventana del escritorio: la barra y el dock dejan ver ese fondo.
           Set-Content fondo.ps1 @'
             Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-            Add-Type -Namespace F -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetShellWindow(); [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr child, IntPtr parent); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+            Add-Type -Namespace F -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetShellWindow(); [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr child, IntPtr parent); [DllImport("user32.dll")] public static extern int SetWindowLongW(IntPtr window, int index, int value); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
             [F.Api]::SetProcessDPIAware() | Out-Null
-            $form = [System.Windows.Forms.Form]::new(); $form.FormBorderStyle = 'None'; $form.ShowInTaskbar = $false; $form.StartPosition = 'Manual'; $form.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $form = [System.Windows.Forms.Form]::new(); $form.FormBorderStyle = 'None'; $form.ShowInTaskbar = $false; $form.StartPosition = 'Manual'; $form.Opacity = 0.999; $form.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $form.Add_Paint({ param($s, $e) $b = [System.Drawing.Drawing2D.LinearGradientBrush]::new($form.ClientRectangle, [System.Drawing.Color]::FromArgb(150, 40, 10), [System.Drawing.Color]::FromArgb(250, 170, 20), 0.0); $e.Graphics.FillRectangle($b, $form.ClientRectangle); for ($i = 0; $i -lt 2000; $i += 90) { $e.Graphics.FillEllipse([System.Drawing.Brushes]::DarkRed, $i, -20, 50, 50); $e.Graphics.FillEllipse([System.Drawing.Brushes]::Gold, $i, $form.Height - 60, 40, 40) } })
-            $form.Add_Shown({ [F.Api]::SetParent($form.Handle, [F.Api]::GetShellWindow()) | Out-Null; $form.Location = [System.Drawing.Point]::new(0, 0); $form.BringToFront() })
+            $form.Add_Shown({ [F.Api]::SetWindowLongW($form.Handle, -16, 0x56000000) | Out-Null; [F.Api]::SetParent($form.Handle, [F.Api]::GetShellWindow()) | Out-Null; $form.Location = [System.Drawing.Point]::new(0, 0); $form.BringToFront() })
             [System.Windows.Forms.Application]::Run($form)
           '@
           $wall = Start-Process pwsh -ArgumentList '-NoProfile','-WindowStyle','Hidden','-STA','-File','fondo.ps1' -PassThru
