@@ -10,23 +10,27 @@ jobs:
       - shell: pwsh
         run: |
           Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
-          mkdir C:\ax | Out-Null
-          Invoke-WebRequest https://github.com/gervipex/Axentra/releases/download/v0.3.0/Axentra.exe -OutFile C:\ax\Axentra.exe
-          (Get-Item C:\ax\Axentra.exe).VersionInfo.FileVersion
+          Invoke-WebRequest https://github.com/gervipex/Axentra/releases/download/v0.5.0/Instalar-Axentra.exe -OutFile C:\instalar.exe
+          Start-Process C:\instalar.exe -ArgumentList '/VERYSILENT' -Wait
+          $dir = "$env:LOCALAPPDATA\Programs\Axentra"
+          mkdir "$env:LOCALAPPDATA\Axentra" -Force | Out-Null; Set-Content "$env:LOCALAPPDATA\Axentra\dock.json" '{ "Enabled": true }'
+          (Get-Item $dir\Axentra.exe).VersionInfo.FileVersion
           $A = [System.Windows.Automation.AutomationElement]
           function Buttons($p) { $p.Refresh(); $A::FromHandle($p.MainWindowHandle).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.IsEnabled } }
           function Press($p, $name, $last) { $b = @(Buttons $p | Where-Object { $_.Current.Name -eq $name }); Write-Host "$name x$($b.Count)"; if (!$b.Count) { return $false }; $b[$(if ($last) { -1 } else { 0 })].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return $true }
           function Shot($n) { $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = [System.Drawing.Bitmap]::new($s.Width, $s.Height); [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $m = [System.IO.MemoryStream]::new(); $i.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:${n}:$([Convert]::ToBase64String($m.ToArray()))" }
-          $p = Start-Process C:\ax\Axentra.exe -PassThru
+          $p = Start-Process $dir\Axentra.exe -PassThru
           Start-Sleep 12; Shot 'antes'
           if (!(Press $p 'Actualizar' $false)) { throw 'No ofrece la actualización' }
           Start-Sleep 2; Shot 'pregunta'
           Press $p 'Actualizar' $true
           for ($i = 0; $i -lt 60 -and !$p.HasExited; $i++) { Start-Sleep 1 }
-          Start-Sleep 10; Shot 'despues'
+          Start-Sleep 14; Shot 'despues'
           "Cerrada la anterior: $($p.HasExited)"
-          Get-ChildItem C:\ax | Format-Table Name, Length
+          Get-ChildItem $dir | Format-Table Name, Length
           Get-Process Axentra | Format-Table Id, Path
-          $v = (Get-Item C:\ax\Axentra.exe).VersionInfo.FileVersion; $v
+          $v = (Get-Item $dir\Axentra.exe).VersionInfo.FileVersion; $v
           Get-Content "$env:LOCALAPPDATA/Axentra/registro.txt"
-          if (!$v.StartsWith('0.4.0')) { throw 'No se ha actualizado' }
+          if (!$v.StartsWith('0.6.0')) { throw 'No se ha actualizado' }
+          (Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/Axentra_is1).DisplayVersion
+          if (@(Get-Process Axentra).Count -ne 2) { throw 'El dock no ha vuelto' }
