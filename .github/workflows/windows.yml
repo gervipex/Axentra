@@ -58,6 +58,14 @@ jobs:
             [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out int id);
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             public struct Bar { public int Size; public IntPtr Window; public uint Message, Edge; public int L, T, R, B; public IntPtr Param; }
+            [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            public static void Press(params byte[] keys) {
+              foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
+              System.Threading.Thread.Sleep(80);
+              Array.Reverse(keys); foreach (var k in keys) keybd_event(k, 0, 2, UIntPtr.Zero);
+            }
+            public static int Front() { int id; GetWindowThreadProcessId(GetForegroundWindow(), out id); return id; }
             [DllImport("shell32.dll")] public static extern UIntPtr SHAppBarMessage(uint message, ref Bar data);
             public static int At(int x, int y) { int id; GetWindowThreadProcessId(WindowFromPoint(((long)y << 32) | (uint)x), out id); return id; }
             public static bool Hidden() { var b = new Bar(); b.Size = Marshal.SizeOf(b); return (SHAppBarMessage(4, ref b).ToUInt64() & 1) != 0; }
@@ -67,6 +75,10 @@ jobs:
             [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
             $image.Save("$PWD/capturas/$name.png")
           }
+          $data = "$env:LOCALAPPDATA/Axentra"; New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content "$data/dock.json" '{ "Enabled": true }'
+          Set-Content "$data/lanzador.json" '{ "Enabled": true }'
+          Set-Content "$data/teclado.json" '{ "Enabled": true, "Functions": { "120": { "Id": "app", "Path": "C:\\Windows\\System32\\charmap.exe" } } }'
           $before = [W.Api]::Hidden()
           [W.Api]::SetCursorPos(300, 300) | Out-Null
           $dock = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--dock' -PassThru
@@ -80,6 +92,21 @@ jobs:
           $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; Write-Host "Zona libre: $work"
           if ($work.Y -lt 20 -or $work.Bottom -gt $area.Height - 60) { throw 'Las ventanas maximizadas quedarían debajo' }
           [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep 1; [W.Api]::SetCursorPos($x + 4, $area.Height - 45) | Out-Null; Start-Sleep 2; Capture 'dock-raton'
+          # El tamaño cambia sin cerrar el dock.
+          [W.Api]::SetCursorPos(300, 300) | Out-Null
+          $settings = Get-Content "$data/dock.json" | ConvertFrom-Json; $settings.IconSize = 84; $settings | ConvertTo-Json | Set-Content "$data/dock.json"
+          [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 3; Capture 'dock-grande'
+          if ($dock.HasExited -or [W.Api]::At($x, $area.Height - 100) -ne $dock.Id) { throw 'El dock no ha cambiado de tamaño' }
+          # La tecla Windows abre y cierra el lanzador; los atajos y F9 hacen lo suyo.
+          [W.Api]::Press(0x5B); Start-Sleep 4; Capture 'todas-las-apps'
+          if ([W.Api]::Front() -ne $dock.Id) { throw 'La tecla Windows no ha abierto el lanzador' }
+          [W.Api]::Press(0x22); Start-Sleep 1; Capture 'segunda-pagina'
+          [W.Api]::Press(0x5B); Start-Sleep 2
+          if ([W.Api]::Front() -eq $dock.Id) { throw 'La tecla Windows no ha cerrado el lanzador' }
+          [W.Api]::Press(0x78); Start-Sleep 3
+          if (-not (Get-Process charmap -ErrorAction SilentlyContinue)) { throw 'F9 no ha abierto su app' }
+          Stop-Process -Name charmap
+          [W.Api]::Press(0x11, 0x1B); Start-Sleep 3; Capture 'menu-inicio'; [W.Api]::Press(0x1B); Start-Sleep 1
           Start-Process dist/Axentra/Axentra.exe -ArgumentList '--desinstalar' -Wait
           if (-not $dock.WaitForExit(8000)) { throw 'El dock no se ha cerrado' }
           Start-Sleep 2; Capture 'dock-quitado'

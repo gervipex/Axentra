@@ -84,7 +84,7 @@ public partial class UpdateViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            if (DockSettings.Load(Services.DockFile).Enabled) Dock.DockControl.Start();
+            if (Dock.DockControl.IsNeeded) Dock.DockControl.Start();
             IsBusy = false;
             Message = $"Ya está la versión {update.Version}.";
             Services.Log.Write($"Error al actualizar: {e.Message}");

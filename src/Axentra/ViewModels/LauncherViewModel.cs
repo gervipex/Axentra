@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using Axentra.Core;
+using Axentra.Dock;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -22,7 +23,7 @@ public partial class LaunchTile(LaunchItem item, bool pinned) : ObservableObject
 public partial class LauncherViewModel : PageViewModel
 {
     public override string Title => "Lanzador";
-    public override string Subtitle => "Ten a mano los programas y carpetas que más usas.";
+    public override string Subtitle => "Todas tus apps en una pantalla, y tus favoritos a mano.";
 
     private IReadOnlyList<LaunchTile> _all = [];
     public ObservableCollection<LaunchTile> Pinned { get; } = [];
@@ -30,10 +31,33 @@ public partial class LauncherViewModel : PageViewModel
     [ObservableProperty] public partial string Search { get; set; } = "";
     [ObservableProperty] public partial bool HasNoPins { get; set; }
 
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText), nameof(StateDetail), nameof(ActionText))] public partial bool IsOn { get; set; }
+    public string StateText => IsOn ? "Activado" : "Pantalla de apps";
+    public string StateDetail => IsOn ? "La tecla Windows abre todas tus apps. Sigue funcionando al cerrar Axentra."
+        : "Al activarlo, la tecla Windows abre todas tus apps a pantalla completa en lugar del menú Inicio.";
+    public string ActionText => IsOn ? "Desactivar" : "Activar";
+
+    private void LoadState() => IsOn = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled;
+
+    [RelayCommand]
+    private Task Toggle() => RunAsync(IsOn ? "Desactivando…" : "Activando…", async () =>
+    {
+        var on = !IsOn;
+        SharedFile.Change<LauncherSettings>(Services.LauncherFile, s => s.Enabled = on);
+        try { await DockControl.ApplyAsync(); }
+        finally { LoadState(); }
+        Services.Log.Write(on ? "Lanzador activado" : "Lanzador desactivado");
+        Status = on ? "Listo. Pulsa la tecla Windows para probarlo." : "La tecla Windows vuelve a abrir el menú Inicio.";
+    });
+
+    [RelayCommand]
+    private static void OpenNow() => new LaunchpadWindow(canPin: DockControl.IsRunning && DockSettings.Load(Services.DockFile).Enabled).Show();
+
     partial void OnSearchChanged(string value) => Filter();
 
     public override Task ShowAsync() => RunAsync("", async () =>
     {
+        LoadState();
         ShowPins();
         if (_all.Count > 0) return;
         var items = await Task.Run(Launcher.StartMenu);
@@ -88,7 +112,7 @@ public partial class LauncherViewModel : PageViewModel
         Add(folders);
     }
 
-    private static IStorageProvider Storage =>
+    internal static IStorageProvider Storage =>
         Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { } window }
             ? window.StorageProvider : throw new InvalidOperationException("La ventana no está abierta.");
 

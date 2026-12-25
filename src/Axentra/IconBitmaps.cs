@@ -15,6 +15,22 @@ public partial class LazyIcon : ObservableObject
 
     public LazyIcon(Func<IconImage?> read) : this(() => Convert(read())) { }
 
+    /// <summary>Icono grande reducido a 96 píxeles, para que una pantalla llena de ellos no ocupe mucha memoria.</summary>
+    public static LazyIcon ForLauncher(string path) => new(() =>
+    {
+        const int size = 96;
+        // Windows mete los iconos pequeños en un marco al pedirlos como imagen; solo hace falta para las apps de la tienda.
+        var icon = path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal) ? null : IconReader.LargeForPath(path);
+        var bitmap = Convert(icon ?? IconReader.ForShellItem(path, size));
+        if (bitmap is null || bitmap.PixelSize.Width <= size) return bitmap;
+        var small = new RenderTargetBitmap(new PixelSize(size, size));
+        using (bitmap)
+        using (var canvas = small.CreateDrawingContext())
+        using (canvas.PushRenderOptions(new() { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+            canvas.DrawImage(bitmap, new Rect(0, 0, size, size));
+        return small;
+    });
+
     public static LazyIcon FromImageFile(string? file) => new(() =>
     {
         if (file is null) return (Bitmap?)null;

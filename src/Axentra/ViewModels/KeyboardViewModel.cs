@@ -1,4 +1,7 @@
+using System.Collections.ObjectModel;
+using Avalonia.Media;
 using Axentra.Core;
+using Axentra.Dock;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -34,10 +37,57 @@ public partial class KeyItem(KeyInfo key, Action<KeyItem, KeyChoice> changed) : 
     }
 }
 
+public sealed record ActionOption(string Name, KeyAction Action)
+{
+    public Geometry Icon { get; } = Geometry.Parse(Icons.ForAction(Action.Id));
+
+    public static ActionOption For(KeyAction action, string original) => new(action switch
+    {
+        { Id: KeyAction.Original } => original,
+        { Id: KeyAction.OpenApp, Path: { } path } => "Abrir " + Launcher.FromPath(path).Name,
+        _ => KeyActions.Find(action.Id).Name,
+    }, action);
+}
+
+/// <summary>Una tecla y la acción elegida para ella.</summary>
+public partial class ActionKey : ObservableObject
+{
+    private readonly Func<ActionKey, KeyAction, Task> _changed;
+    private readonly string _original;
+    private bool _loading;
+    public int Key { get; }
+    public string Name { get; }
+    public bool CanRemove { get; }
+    public ObservableCollection<ActionOption> Options { get; } = [];
+    [ObservableProperty] public partial ActionOption? Selected { get; set; }
+
+    public ActionKey(int key, string name, bool canRemove, KeyAction action, Func<ActionKey, KeyAction, Task> changed)
+    {
+        (Key, Name, CanRemove, _changed, _original) = (key, name, canRemove, changed, $"Tecla original ({name})");
+        foreach (var info in KeyActions.All) Options.Add(ActionOption.For(new(info.Id), _original));
+        Show(action);
+    }
+
+    public void Show(KeyAction action)
+    {
+        _loading = true;
+        for (var i = Options.Count - 1; i >= 0; i--) if (Options[i].Action.Path is not null) Options.RemoveAt(i);
+        // La app elegida se enseña encima de «Abrir una app…», que sirve para cambiarla.
+        if (action.Path is not null) Options.Insert(Options.Count - 1, ActionOption.For(action, _original));
+        Selected = Options.FirstOrDefault(o => o.Action == action) ?? Options[0];
+        _loading = false;
+    }
+
+    partial void OnSelectedChanged(ActionOption? value)
+    {
+        if (!_loading && value is not null) _ = _changed(this, value.Action);
+    }
+}
+
 public partial class KeyboardViewModel : PageViewModel
 {
     public override string Title => "Teclado";
-    public override string Subtitle => "Cambia o desactiva teclas y quita avisos molestos.";
+    public override string Subtitle => "Decide qué hace cada tecla de función y abre apps con las teclas que no uses.";
 
     private readonly KeyMapService _map = new(Services.Registry);
     public IReadOnlyList<KeyItem> Keys { get; }
@@ -49,8 +99,118 @@ public partial class KeyboardViewModel : PageViewModel
         Items = TweakCatalog.Keyboard.Select(t => new TweakItem(t, s => Status = s)).ToList();
     }
 
+    private bool _loading;
+    public ObservableCollection<ActionKey> Functions { get; } = [];
+    public ObservableCollection<ActionKey> Others { get; } = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RemapText))] public partial bool IsRemapping { get; set; }
+    [ObservableProperty] public partial bool ActionsFirst { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(AddText))] public partial bool IsWaitingForKey { get; set; }
+    [ObservableProperty] public partial bool HasNoOthers { get; set; }
+    public string RemapText => IsRemapping ? "Activado. Sigue funcionando al cerrar Axentra." : "Desactivado: las teclas hacen lo de siempre. Puedes preparar tus cambios antes de activarlo.";
+    public string AddText => IsWaitingForKey ? "Pulsa la tecla… (Esc cancela)" : "Añadir tecla…";
+    private CancellationTokenSource? _capture;
+
+    private void LoadActions()
+    {
+        var settings = SharedFile.Load<KeySettings>(Services.KeysFile);
+        _loading = true;
+        (IsRemapping, ActionsFirst) = (settings.Enabled, settings.ActionsFirst);
+        _loading = false;
+        Functions.Clear();
+        for (var key = KeySettings.F1; key <= KeySettings.F12; key++)
+            Functions.Add(new(key, $"F{key - KeySettings.F1 + 1}", false, settings.Functions.GetValueOrDefault(key) ?? KeyAction.Keep, SetActionAsync));
+        Others.Clear();
+        foreach (var (key, action) in settings.Others)
+            Others.Add(new(key, settings.Names.GetValueOrDefault(key) ?? $"Tecla {key}", true, action, SetActionAsync));
+        HasNoOthers = Others.Count == 0;
+    }
+
+    private static KeySettings Save(Action<KeySettings> change) => SharedFile.Change(Services.KeysFile, change);
+
+    private async Task SetActionAsync(ActionKey key, KeyAction action)
+    {
+        if (action is { Id: KeyAction.OpenApp, Path: null })
+        {
+            var files = await LauncherViewModel.Storage.OpenFilePickerAsync(new() { Title = $"¿Qué abre la tecla {key.Name}?" });
+            if (files.Count == 0 || Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(files[0]) is not { } path)
+            {
+                var saved = SharedFile.Load<KeySettings>(Services.KeysFile);
+                key.Show((key.CanRemove ? saved.Others : saved.Functions).GetValueOrDefault(key.Key) ?? KeyAction.Keep);
+                return;
+            }
+            action = action with { Path = path };
+            // El desplegable no admite cambiar de opción mientras avisa de la anterior.
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => key.Show(action));
+        }
+        try
+        {
+            Save(s => (key.CanRemove ? s.Others : s.Functions)[key.Key] = action);
+            Status = IsRemapping ? $"{key.Name} ya funciona así." : $"{key.Name} guardada. Activa el interruptor de arriba para usarla.";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"No se ha podido guardar: {e.Message}"; }
+    }
+
+    partial void OnIsRemappingChanged(bool value)
+    {
+        if (_loading) return;
+        _ = RunAsync(value ? "Activando…" : "Desactivando…", async () =>
+        {
+            Save(s => s.Enabled = value);
+            try { await DockControl.ApplyAsync(); }
+            finally { LoadActions(); }
+            Services.Log.Write(value ? "Teclas de función activadas" : "Teclas de función desactivadas");
+            Status = value ? "Listo. Ya puedes probar las teclas." : "Las teclas vuelven a hacer lo de siempre.";
+        });
+    }
+
+    [RelayCommand]
+    private void SetMode(string mode)
+    {
+        ActionsFirst = mode == "acciones";
+        Save(s => s.ActionsFirst = ActionsFirst);
+    }
+
+    [RelayCommand]
+    private async Task AddKey()
+    {
+        if (IsWaitingForKey) { _capture?.Cancel(); return; }
+        IsWaitingForKey = true;
+        try
+        {
+            using (var capture = _capture = new CancellationTokenSource(TimeSpan.FromSeconds(12)))
+            {
+                if (await KeyHook.CaptureAsync(capture.Token) is not { } pressed) { Status = "No se ha recibido ninguna tecla. Algunas teclas de marca no llegan a Windows y no se pueden cambiar."; return; }
+                var name = pressed.Name.Length > 0 ? pressed.Name : $"Tecla {pressed.Key}";
+                if (!KeySettings.CanAdd(pressed.Key)) { Status = $"«{name}» no se puede cambiar aquí: hace falta para escribir o moverse, o ya está en la lista de arriba."; return; }
+                Save(s => { s.Names[pressed.Key] = name; s.Others.TryAdd(pressed.Key, KeyAction.Keep); });
+                LoadActions();
+                Status = $"«{name}» añadida. Elige qué quieres que haga.";
+            }
+        }
+        catch (InvalidOperationException e) { Status = e.Message; }
+        finally { (_capture, IsWaitingForKey) = (null, false); }
+    }
+
+    [RelayCommand]
+    private void RemoveKey(ActionKey key)
+    {
+        Save(s => { s.Others.Remove(key.Key); s.Names.Remove(key.Key); });
+        LoadActions();
+    }
+
+    [RelayCommand]
+    private void ResetFunctions()
+    {
+        Save(s => s.Functions = KeySettings.Defaults());
+        LoadActions();
+        Status = "F1 a F12 vuelven a las acciones de fábrica de Axentra.";
+    }
+
+    public override void Hide() => _capture?.Cancel();
+
     public override async Task ShowAsync()
     {
+        LoadActions();
         LoadKeys();
         await Task.WhenAll(Items.Select(i => i.RefreshAsync()));
     }

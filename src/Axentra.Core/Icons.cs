@@ -91,6 +91,33 @@ public static class IconReader
             ? big : At(extraLarge, 48);
     }
 
+    [ComImport, Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IImageFactory { [PreserveSig] int GetImage(long size, int flags, out nint bitmap); }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHCreateItemFromParsingName(string path, nint context, in Guid type, [MarshalAs(UnmanagedType.Interface)] out IImageFactory? item);
+    [DllImport("gdi32.dll")] private static extern int GetDIBits(nint dc, nint bitmap, uint start, uint lines, byte[] bits, ref BitmapHeader header, uint usage);
+
+    /// <summary>Icono de cualquier cosa que el Explorador sepa enseñar, también las apps de la tienda.</summary>
+    public static IconImage? ForShellItem(string path, int size)
+    {
+        const int iconOnly = 4, scaleUp = 0x100; // sin esto, los iconos pequeños salen dentro de un marco
+        if (SHCreateItemFromParsingName(path, 0, typeof(IImageFactory).GUID, out var item) != 0 || item is null ||
+            item.GetImage((long)size << 32 | (uint)size, iconOnly | scaleUp, out var bitmap) != 0) return null;
+        var dc = CreateCompatibleDC(0);
+        try
+        {
+            var header = new BitmapHeader { Size = Marshal.SizeOf<BitmapHeader>(), Width = size, Height = -size, Planes = 1, BitCount = 32 };
+            var pixels = new byte[size * size * 4];
+            return GetDIBits(dc, bitmap, 0, (uint)size, pixels, ref header, 0) == size ? new(size, MakeOpaque(pixels)) : null;
+        }
+        finally
+        {
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+        }
+    }
+
     /// <summary>Icono de una entrada "DisplayIcon", con formato "archivo" o "archivo,número".</summary>
     public static IconImage? ForDisplayIcon(string value)
     {
@@ -110,6 +137,15 @@ public static class IconReader
             : (value.Trim('"'), 0);
     }
 
+    // Los iconos antiguos no tienen transparencia: todo lo pintado se da por opaco.
+    private static byte[] MakeOpaque(byte[] pixels)
+    {
+        if (Enumerable.Range(0, pixels.Length / 4).All(i => pixels[i * 4 + 3] == 0))
+            for (var i = 0; i < pixels.Length; i += 4)
+                if ((pixels[i] | pixels[i + 1] | pixels[i + 2]) != 0) pixels[i + 3] = 255;
+        return pixels;
+    }
+
     private static IconImage? Convert(nint icon, int size = 32)
     {
         if (icon == 0) return null;
@@ -124,11 +160,7 @@ public static class IconReader
             var pixels = new byte[size * size * 4];
             Marshal.Copy(bits, pixels, 0, pixels.Length);
             SelectObject(dc, previous);
-            // Los iconos antiguos no tienen transparencia: todo lo pintado se da por opaco.
-            if (Enumerable.Range(0, size * size).All(i => pixels[i * 4 + 3] == 0))
-                for (var i = 0; i < pixels.Length; i += 4)
-                    if ((pixels[i] | pixels[i + 1] | pixels[i + 2]) != 0) pixels[i + 3] = 255;
-            return drawn ? new(size, pixels) : null;
+            return drawn ? new(size, MakeOpaque(pixels)) : null;
         }
         finally
         {

@@ -6,6 +6,8 @@ public sealed class AppSettings
 {
     public string Theme { get; set; } = "sistema";
     public bool CheckUpdatesOnStart { get; set; } = true;
+    /// <summary>Fondo translúcido en las ventanas de Axentra.</summary>
+    public bool Glass { get; set; } = true;
     public List<string> Pinned { get; set; } = [];
 
     /// <summary>Si el archivo no existe o está dañado se usan los valores normales.</summary>

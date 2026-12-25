@@ -24,9 +24,7 @@ public static class Installation
     {
         try
         {
-            await DockControl.StopAsync();
-            DockSettings.Change(Services.DockFile, s => s.Enabled = false);
-            DockControl.OpensWithWindows = false;
+            await DockControl.DisableAllAsync();
         }
         catch (Exception e) { Services.Log.Write($"Error al preparar la desinstalación: {e.Message}"); }
         done();

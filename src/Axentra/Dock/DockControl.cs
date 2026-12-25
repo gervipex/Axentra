@@ -3,12 +3,51 @@ using Axentra.Core;
 
 namespace Axentra.Dock;
 
-/// <summary>Enciende y apaga el dock desde la ventana de Axentra. El dock es otro proceso, así que sigue al cerrarla.</summary>
+/// <summary>Enciende y apaga la parte de Axentra que sigue al cerrar la ventana: el dock, el lanzador y las teclas. Es otro proceso.</summary>
 public static class DockControl
 {
-    public const string Argument = "--dock";
-    public const string RunningName = "Axentra.Dock.Abierto", QuitName = "Axentra.Dock.Salir";
+    public const string Argument = "--dock", LoginArgument = "--inicio";
+    public const string RunningName = "Axentra.Dock.Abierto", ReloadName = "Axentra.Dock.Releer", QuitName = "Axentra.Dock.Salir";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "Axentra Dock";
+
+    /// <summary>Alguna de las tres cosas está activada.</summary>
+    public static bool IsNeeded => DockSettings.Load(Services.DockFile).Enabled ||
+        SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || SharedFile.Load<KeySettings>(Services.KeysFile).Enabled;
+
+    /// <summary>Lo deja funcionando con las opciones actuales, o cerrado si no hace falta. Si ya está abierto, cambia sin cerrarse.</summary>
+    public static async Task ApplyAsync()
+    {
+        SetLogin();
+        if (!IsNeeded) { await StopAsync(); return; }
+        if (IsRunning && EventWaitHandle.TryOpenExisting(ReloadName, out var reload))
+        {
+            using (reload) reload.Set();
+            return;
+        }
+        Start();
+        for (var i = 0; i < 80 && !IsRunning; i++) await Task.Delay(100);
+        if (!IsRunning) throw new InvalidOperationException("Axentra no ha podido quedarse en segundo plano. Vuelve a intentarlo.");
+    }
+
+    /// <summary>Se abre al entrar en Windows solo si hace falta.</summary>
+    public static void SetLogin()
+    {
+        var dock = DockSettings.Load(Services.DockFile);
+        var needed = dock is { Enabled: true, AtLogin: true } ||
+            SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || SharedFile.Load<KeySettings>(Services.KeysFile).Enabled;
+        if (needed) Services.Registry.Set(Hive.User, RunKey, RunName, $"\"{Environment.ProcessPath}\" {Argument} {LoginArgument}");
+        else Services.Registry.Delete(Hive.User, RunKey, RunName);
+    }
+
+    /// <summary>Lo apaga todo y no vuelve a abrirse.</summary>
+    public static async Task DisableAllAsync()
+    {
+        await StopAsync();
+        DockSettings.Change(Services.DockFile, s => s.Enabled = false);
+        SharedFile.Change<LauncherSettings>(Services.LauncherFile, s => s.Enabled = false);
+        SharedFile.Change<KeySettings>(Services.KeysFile, s => s.Enabled = false);
+        SetLogin();
+    }
 
     public static bool IsRunning
     {
@@ -42,15 +81,5 @@ public static class DockControl
         if (DockSettings.Load(Services.DockFile).TaskbarWasHidden is not { } before) return;
         Taskbar.AutoHide = before;
         DockSettings.Change(Services.DockFile, s => s.TaskbarWasHidden = null);
-    }
-
-    public static bool OpensWithWindows
-    {
-        get => Services.Registry.Get(Hive.User, RunKey, RunName) is string;
-        set
-        {
-            if (value) Services.Registry.Set(Hive.User, RunKey, RunName, $"\"{Environment.ProcessPath}\" {Argument}");
-            else Services.Registry.Delete(Hive.User, RunKey, RunName);
-        }
     }
 }

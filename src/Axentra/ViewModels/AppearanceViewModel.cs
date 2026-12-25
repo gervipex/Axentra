@@ -19,9 +19,6 @@ public partial class AppearanceViewModel : PageViewModel
     public override string Title => "Apariencia";
     public override string Subtitle => "Dale a Windows un aire a Mac. No se modifica ningún archivo de Windows y se quita con un botón.";
 
-    public static int Small => 40;
-    public static int Normal => 48;
-    public static int Large => 60;
     private bool _loading;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText), nameof(ActionText))] public partial bool IsOn { get; set; }
@@ -49,7 +46,7 @@ public partial class AppearanceViewModel : PageViewModel
         _loading = true;
         IsOn = settings.Enabled && DockControl.IsRunning;
         (TopBar, HideTaskbar, Zoom, IconSize) = (settings.TopBar, settings.HideTaskbar, settings.Zoom, settings.IconSize);
-        OpensWithWindows = DockControl.OpensWithWindows;
+        OpensWithWindows = settings.AtLogin;
         IsDark = Desktop.IsDark(Services.Registry);
         HasOldWallpaper = settings.OriginalWallpaper is not null;
         _loading = false;
@@ -60,19 +57,15 @@ public partial class AppearanceViewModel : PageViewModel
     {
         try
         {
-            if (IsOn)
+            var on = !IsOn;
+            DockSettings.Change(Services.DockFile, s => s.Enabled = on);
+            await DockControl.ApplyAsync();
+            if (!on)
             {
-                await DockControl.StopAsync();
-                DockSettings.Change(Services.DockFile, s => s.Enabled = false);
-                DockControl.OpensWithWindows = false;
                 Services.Log.Write("Estilo Mac quitado");
                 Status = "Windows vuelve a estar como antes.";
                 return;
             }
-            DockSettings.Change(Services.DockFile, s => s.Enabled = true);
-            DockControl.Start();
-            for (var i = 0; i < 50 && !DockControl.IsRunning; i++) await Task.Delay(100);
-            DockControl.OpensWithWindows = true;
             Services.Log.Write("Estilo Mac activado");
             Status = "Listo. Puedes cerrar Axentra y el dock seguirá ahí.";
         }
@@ -82,23 +75,24 @@ public partial class AppearanceViewModel : PageViewModel
     partial void OnTopBarChanged(bool value) => Apply(s => s.TopBar = value);
     partial void OnHideTaskbarChanged(bool value) => Apply(s => s.HideTaskbar = value);
     partial void OnZoomChanged(bool value) => Apply(s => s.Zoom = value);
-    [RelayCommand] private void SetSize(string size) { IconSize = int.Parse(size); Apply(s => s.IconSize = IconSize); }
+    partial void OnIconSizeChanged(int value) => Apply(s => s.IconSize = value);
 
-    private void Apply(Action<DockSettings> change)
+    private async void Apply(Action<DockSettings> change)
     {
         if (_loading) return;
-        DockSettings.Change(Services.DockFile, change);
-        // El dock lee las opciones al abrirse.
-        if (IsOn) _ = RunAsync("Aplicando…", async () =>
+        try
         {
-            await DockControl.StopAsync();
-            DockControl.Start();
-        });
+            DockSettings.Change(Services.DockFile, change);
+            if (IsOn) await DockControl.ApplyAsync(); // el dock lo recoge al momento, sin cerrarse
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = $"No se ha podido cambiar: {e.Message}"; }
     }
 
     partial void OnOpensWithWindowsChanged(bool value)
     {
-        if (!_loading) DockControl.OpensWithWindows = value;
+        if (_loading) return;
+        DockSettings.Change(Services.DockFile, s => s.AtLogin = value);
+        DockControl.SetLogin();
     }
 
     [RelayCommand]

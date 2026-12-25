@@ -29,6 +29,21 @@ public static class Icons
     public const string Download = "M10,3 V13 M6,9.5 L10,13.5 L14,9.5 M4,17 H16";
     public const string Globe = "M10,2.5 A7.5,7.5 0 1 1 9.99,2.5 M2.5,10 H17.5 M10,2.5 C6,6.5 6,13.5 10,17.5 C14,13.5 14,6.5 10,2.5";
 
+    private const string Speaker = "M3,7.5 H6 L10,4 V16 L6,12.5 H3 Z";
+    private const string Sun = "M10,6.8 A3.2,3.2 0 1 1 9.99,6.8 M10,2.5 V4 M10,16 V17.5 M2.5,10 H4 M16,10 H17.5 M4.7,4.7 L5.8,5.8 M14.2,14.2 L15.3,15.3 M4.7,15.3 L5.8,14.2 M14.2,5.8 L15.3,4.7";
+
+    public static string ForAction(string id) => id switch
+    {
+        "silenciar" => Speaker + " M13,8 L17,12 M17,8 L13,12", "bajar-volumen" => Speaker + " M13,7.5 C14.5,9 14.5,11 13,12.5",
+        "subir-volumen" => Speaker + " M13,7.5 C14.5,9 14.5,11 13,12.5 M15.5,5.5 C18,8 18,12 15.5,14.5",
+        "reproducir" => "M6,3.5 L16,10 L6,16.5 Z", "anterior" => "M15,4 L7,10 L15,16 Z M5,4 V16", "siguiente" => "M5,4 L13,10 L5,16 Z M15,4 V16",
+        "bajar-brillo" or "subir-brillo" => Sun, "proyectar" or "escritorio" => "M2.5,4 H17.5 V13 H2.5 Z M7,16.5 H13 M10,13 V16.5",
+        "captura" or "recortar" => "M2.5,6 H6 L7.5,4 H12.5 L14,6 H17.5 V16 H2.5 Z M10,8 A2.8,2.8 0 1 1 9.99,8",
+        "bloquear" or "bloquear-windows" => "M4.5,9 H15.5 V17 H4.5 Z M7,9 V6 A3,3 0 0 1 13,6 V9", "panel-tactil" => "M2.5,4 H17.5 V16 H2.5 Z M2.5,12 H17.5 M10,12 V16",
+        "ventanas" => Windows, "buscar" => Search, "explorador" => Folder, "configuracion" => Gear, "tareas" => Pulse, "lanzador" => Grid, "app" => List,
+        "nada" => "M10,2.5 A7.5,7.5 0 1 1 9.99,2.5 M4.8,4.8 L15.2,15.2", _ => Keyboard,
+    };
+
     public static string ForTarget(string id) => id switch
     {
         "bin" => Trash, "thumbs" => Picture, "crash" => Alert, "wu" => Refresh, "delivery" => Download,

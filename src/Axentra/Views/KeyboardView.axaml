@@ -2,9 +2,62 @@
              xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.KeyboardView" x:DataType="vm:KeyboardViewModel">
   <ScrollViewer Padding="0,0,14,0">
     <StackPanel Spacing="12">
+      <Border Classes="card"><StackPanel Spacing="14">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="3"><TextBlock Classes="h2" Text="Reasignar teclas con Axentra"/><TextBlock Classes="muted" Text="{Binding RemapText}"/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding IsRemapping}" AutomationProperties.Name="Reasignar teclas con Axentra"/>
+        </Grid>
+        <Border Height="1" Background="{DynamicResource Line}"/>
+        <TextBlock Classes="group" Text="TECLAS F1 A F12"/>
+        <Border Classes="choices" HorizontalAlignment="Left" Background="{DynamicResource Bg}"><StackPanel Orientation="Horizontal">
+          <Button Classes="choice" Classes.active="{Binding ActionsFirst}" Command="{Binding SetModeCommand}" CommandParameter="acciones">Acciones sin pulsar Fn</Button>
+          <Button Classes="choice" Classes.active="{Binding !ActionsFirst}" Command="{Binding SetModeCommand}" CommandParameter="normales">Teclas F normales</Button>
+        </StackPanel></Border>
+        <TextBlock Classes="muted" Text="Con Ctrl, Alt, Mayús o Windows pulsadas funcionan como siempre: Alt + F4 sigue cerrando ventanas. Ctrl + Alt + Esc cambia de modo. En ventanas abiertas como administrador, Windows no deja cambiarlas."/>
+      </StackPanel></Border>
+      <TextBlock Classes="group" Margin="0,6,0,0" Text="QUÉ HACE CADA TECLA"/>
+      <Border Classes="card" Padding="18,12,2,12">
+        <ItemsControl ItemsSource="{Binding Functions}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:ActionKey">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,5,16,5">
+                <Border Classes="keycap"><TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Name}"/></Border>
+                <ComboBox Grid.Column="1" Height="42" HorizontalAlignment="Stretch" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Name}">
+                  <ComboBox.ItemTemplate><DataTemplate DataType="vm:ActionOption">
+                    <StackPanel Orientation="Horizontal" Spacing="10"><Path Classes="line" Data="{Binding Icon}"/><TextBlock VerticalAlignment="Center" Text="{Binding Name}"/></StackPanel>
+                  </DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Grid.Column="2" IsVisible="{Binding CanRemove}" Command="{Binding $parent[UserControl].((vm:KeyboardViewModel)DataContext).RemoveKeyCommand}" CommandParameter="{Binding}">Quitar</Button>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+      <Button Command="{Binding ResetFunctionsCommand}">Volver a los valores de fábrica de F1 a F12</Button>
+      <TextBlock Classes="group" Margin="0,6,0,0" Text="OTRAS TECLAS"/>
+      <Border Classes="card"><StackPanel Spacing="10">
+        <TextBlock Classes="muted" IsVisible="{Binding HasNoOthers}" Text="Aún no has añadido ninguna. Sirven Insertar, Bloq Despl, la tecla Menú, las teclas multimedia…"/>
+        <ItemsControl ItemsSource="{Binding Others}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:ActionKey">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,5,16,5">
+                <Border Classes="keycap"><TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Name}"/></Border>
+                <ComboBox Grid.Column="1" Height="42" HorizontalAlignment="Stretch" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Name}">
+                  <ComboBox.ItemTemplate><DataTemplate DataType="vm:ActionOption">
+                    <StackPanel Orientation="Horizontal" Spacing="10"><Path Classes="line" Data="{Binding Icon}"/><TextBlock VerticalAlignment="Center" Text="{Binding Name}"/></StackPanel>
+                  </DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Grid.Column="2" IsVisible="{Binding CanRemove}" Command="{Binding $parent[UserControl].((vm:KeyboardViewModel)DataContext).RemoveKeyCommand}" CommandParameter="{Binding}">Quitar</Button>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Focusable="False" Command="{Binding AddKeyCommand}" Content="{Binding AddText}"/>
+      </StackPanel></Border>
       <DockPanel>
         <Button DockPanel.Dock="Right" Command="{Binding ResetKeysCommand}">Restablecer teclas</Button>
-        <TextBlock Classes="group" VerticalAlignment="Bottom" Text="TECLAS"/>
+        <TextBlock Classes="group" VerticalAlignment="Bottom" Text="PARA TODO WINDOWS, AL REINICIAR EL PC"/>
       </DockPanel>
       <TextBlock Classes="muted" IsVisible="{Binding IsNotAdmin}" Text="Para cambiar teclas, reinicia Axentra con permisos."/>
       <Border Classes="list"><ItemsControl ItemsSource="{Binding Keys}">

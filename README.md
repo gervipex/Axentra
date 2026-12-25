@@ -14,15 +14,16 @@ Aplicación de mantenimiento para Windows 11. Sin cuentas y sin enviar datos.
 | Aplicaciones | Desinstala programas y apps de Windows y busca carpetas sobrantes |
 | Arranque | Elige qué programas se abren con Windows |
 | Apariencia | Dock, barra superior y pantalla de apps al estilo Mac, modo claro u oscuro y fondos |
-| Lanzador | Abre tus programas y carpetas favoritos |
-| Teclado | Cambia o desactiva teclas y quita avisos |
-| Ajustes | Tema claro u oscuro, actualizaciones, punto de restauración y deshacer cambios |
+| Lanzador | Todas tus apps a pantalla completa con la tecla Windows, con buscador, páginas y orden a tu gusto; y tus favoritos |
+| Teclado | Elige qué hace cada tecla de F1 a F12, abre apps con otras teclas y quita avisos |
+| Ajustes | Estilo cristal, tema claro u oscuro, actualizaciones, punto de restauración y deshacer cambios |
 
 ## Seguridad
 
 - Antes de cambiar un ajuste se guarda su valor original en `%LocalAppData%\Axentra`. **Ajustes > Deshacer ajustes** los devuelve.
 - La limpieza respeta los temporales de las últimas 24 horas, no sigue enlaces y salta los archivos en uso.
 - Las carpetas sobrantes nunca vienen marcadas y van a la papelera.
+- Con el lanzador o las teclas activados, una parte de Axentra sigue abierta y atiende al teclado. Solo mira si la tecla pulsada es una de las elegidas: no guarda ni envía lo que escribes.
 - Se abre sin permisos de administrador; solo los pide si quieres cambiar algo que los necesita.
 
 ## Compilar

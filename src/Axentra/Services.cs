@@ -20,8 +20,17 @@ public static class Services
     public static ProgramService Programs { get; } = new(Registry);
 
     public static string DockFile { get; } = Path.Combine(DataFolder, "dock.json");
+    public static string LauncherFile { get; } = Path.Combine(DataFolder, "lanzador.json");
+    public static string KeysFile { get; } = Path.Combine(DataFolder, "teclado.json");
     private static readonly string SettingsFile = Path.Combine(DataFolder, "ajustes.json");
     public static AppSettings Settings { get; } = AppSettings.Load(SettingsFile);
+
+    /// <summary>La parte en segundo plano vuelve a leer lo que se ha cambiado desde la ventana.</summary>
+    public static void ReloadLook()
+    {
+        var saved = AppSettings.Load(SettingsFile);
+        (Settings.Glass, Settings.Theme) = (saved.Glass, saved.Theme);
+    }
 
     /// <summary>Devuelve el motivo si no se han podido guardar.</summary>
     public static string? SaveSettings()
