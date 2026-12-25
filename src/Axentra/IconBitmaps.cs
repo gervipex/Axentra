@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using System.Collections.Concurrent;
 using Axentra.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -13,7 +14,22 @@ public partial class LazyIcon : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsMissing))] public partial Bitmap? Image { get; set; }
     public bool IsMissing => Image is null;
 
-    public LazyIcon(Func<IconImage?> read) : this(() => Convert(read())) { }
+    private static readonly BlockingCollection<Action> Pending = StartReader();
+
+    /// <summary>Pedir iconos a Windows es lento: se hace en un hilo aparte para no frenar los clics.</summary>
+    public LazyIcon(Func<IconImage?> read) => Pending.Add(() =>
+    {
+        if (Read(() => Convert(read())) is { } image) Dispatcher.UIThread.Post(() => Image = image, DispatcherPriority.Background);
+    });
+
+    private static BlockingCollection<Action> StartReader()
+    {
+        var pending = new BlockingCollection<Action>();
+        var thread = new Thread(() => { foreach (var read in pending.GetConsumingEnumerable()) read(); }) { IsBackground = true, Name = "Iconos" };
+        if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA); // lo exige el explorador de Windows
+        thread.Start();
+        return pending;
+    }
 
     /// <summary>Icono grande reducido a 96 píxeles, para que una pantalla llena de ellos no ocupe mucha memoria.</summary>
     public static LazyIcon ForLauncher(string path) => new(() =>
@@ -38,11 +54,13 @@ public partial class LazyIcon : ObservableObject
         return Bitmap.DecodeToWidth(stream, 96);
     });
 
-    private LazyIcon(Func<Bitmap?> read) => Dispatcher.UIThread.Post(() =>
+    private LazyIcon(Func<Bitmap?> read) => Dispatcher.UIThread.Post(() => Image = Read(read), DispatcherPriority.Background);
+
+    private static Bitmap? Read(Func<Bitmap?> read)
     {
-        try { Image = read(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException) { } // se queda la inicial
-    }, DispatcherPriority.Background);
+        try { return read(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException) { return null; } // se queda la inicial
+    }
 
     public static Bitmap? Convert(IconImage? icon)
     {
