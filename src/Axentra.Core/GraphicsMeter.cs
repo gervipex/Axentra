@@ -22,7 +22,7 @@ public sealed class GraphicsMeter : IDisposable
     [DllImport("gdi32.dll")] private static extern int D3DKMTQueryAdapterInfo(ref AdapterQuery query);
     [DllImport("gdi32.dll")] private static extern int D3DKMTCloseAdapter(in uint adapter);
 
-    private readonly nint _query, _counter;
+    private readonly nint _query, _counter, _memory;
     private uint _size;
     private nint _buffer;
 
@@ -30,31 +30,41 @@ public sealed class GraphicsMeter : IDisposable
     {
         if (PdhOpenQueryW(null, 0, out _query) != 0) return;
         if (PdhAddEnglishCounterW(_query, @"\GPU Engine(*)\Utilization Percentage", 0, out _counter) != 0) _counter = 0;
-        else PdhCollectQueryData(_query);
+        if (PdhAddEnglishCounterW(_query, @"\GPU Adapter Memory(*)\Dedicated Usage", 0, out _memory) != 0) _memory = 0;
+        PdhCollectQueryData(_query);
     }
 
     /// <summary>Uso en tanto por ciento; null si Windows no lo da.</summary>
     public int? Percent()
     {
+        if (_query == 0 || PdhCollectQueryData(_query) != 0) return null;
+        return Read(_counter) is { } engines ? Busiest(engines) : null;
+    }
+
+    /// <summary>Memoria propia de la tarjeta que se está usando, medida en la última lectura del uso. 0 si no tiene memoria propia.</summary>
+    public long MemoryBytes() => (long)(Read(_memory)?.Select(m => m.Value).DefaultIfEmpty(0).Max() ?? 0);
+
+    private List<(string Name, double Value)>? Read(nint counter)
+    {
         const uint asDouble = 0x200, moreData = 0x800007D2;
-        if (_counter == 0 || PdhCollectQueryData(_query) != 0) return null;
+        if (counter == 0) return null;
         var size = _size;
-        var result = PdhGetFormattedCounterArrayW(_counter, asDouble, ref size, out var count, _buffer);
+        var result = PdhGetFormattedCounterArrayW(counter, asDouble, ref size, out var count, _buffer);
         if (result == moreData)
         {
             Marshal.FreeHGlobal(_buffer);
             _size = size += size / 4; // aparecen y desaparecen programas
             _buffer = Marshal.AllocHGlobal((int)size);
-            result = PdhGetFormattedCounterArrayW(_counter, asDouble, ref size, out count, _buffer);
+            result = PdhGetFormattedCounterArrayW(counter, asDouble, ref size, out count, _buffer);
         }
         if (result != 0) return null;
-        var engines = new List<(string Name, double Value)>();
+        var found = new List<(string Name, double Value)>();
         for (var i = 0; i < count; i++)
         {
             var item = Marshal.PtrToStructure<Item>(_buffer + i * Marshal.SizeOf<Item>());
-            if (item.Status <= 1 && item.Value > 0) engines.Add((Marshal.PtrToStringUni(item.Name) ?? "", item.Value));
+            if (item.Status <= 1 && item.Value > 0) found.Add((Marshal.PtrToStringUni(item.Name) ?? "", item.Value));
         }
-        return Busiest(engines);
+        return found;
     }
 
     /// <summary>Cada programa sale por separado en cada parte de la tarjeta: se suman, y manda la parte más ocupada.</summary>
