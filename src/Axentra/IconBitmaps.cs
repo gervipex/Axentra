@@ -40,7 +40,7 @@ public partial class LazyIcon : ObservableObject
         // Windows mete los iconos pequeños en un marco al pedirlos como imagen; solo hace falta para las apps de la tienda.
         var icon = path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal) ? null : IconReader.LargeForPath(path);
         icon ??= IconReader.ForShellItem(path, size);
-        if (likeMac && MacTile(icon, size) is { } tile) return tile;
+        if (likeMac && (WindowsArt.For(path, size) ?? MacTile(icon, size)) is { } tile) return tile;
         var bitmap = Convert(icon);
         if (bitmap is null || bitmap.PixelSize.Width <= size) return bitmap;
         var small = new RenderTargetBitmap(new PixelSize(size, size));
@@ -61,24 +61,63 @@ public partial class LazyIcon : ObservableObject
         // Al reducir mucho, el método fino se salta píxeles y los bordes salen a dientes: el medio los promedia.
         var isMuchSmaller = Math.Max(shape.Width, shape.Height) > size * 1.5;
         using var options = canvas.PushRenderOptions(new() { BitmapInterpolationMode = isMuchSmaller ? BitmapInterpolationMode.MediumQuality : BitmapInterpolationMode.HighQuality });
-        var box = new Rect(0, 0, size, size).Deflate(size * 0.045);
-        var corner = box.Width * 0.225;
+        var box = TileBox(size);
+        var outline = Shadow(canvas, box);
         var drawn = new Rect(shape.Left, shape.Top, shape.Width, shape.Height);
-        using (canvas.PushClip(new RoundedRect(box, corner)))
+        using (canvas.PushGeometryClip(outline))
         {
             if (shape.Fill == IconFill.Square)
-                canvas.DrawImage(bitmap, drawn.Deflate(shape.Width * 0.01), box);
+                canvas.DrawImage(bitmap, drawn.Deflate(shape.Width * 0.025), box);
             else
             {
-                var (top, bottom) = shape.IsPale ? ("#5B6675", "#343C48") : ("#FFFFFF", "#E3E7ED");
-                canvas.DrawRectangle(new ImmutableLinearGradientBrush([new ImmutableGradientStop(0, Color.Parse(top)), new ImmutableGradientStop(1, Color.Parse(bottom))],
-                    startPoint: new RelativePoint(0, 0, RelativeUnit.Relative), endPoint: new RelativePoint(0, 1, RelativeUnit.Relative)), null, box);
-                var scale = box.Width * 0.72 / Math.Max(shape.Width, shape.Height);
+                // Un círculo de color, como el de WhatsApp o Spotify, sigue hasta los bordes; lo demás va sobre blanco, o sobre oscuro si es blanco.
+                var (top, bottom) = shape.Rim is { } rim ? (Color.FromUInt32(rim), Color.FromUInt32(rim))
+                    : shape.IsPale ? (Color.Parse("#5B6675"), Color.Parse("#2E3540")) : (Colors.White, Color.Parse("#E9ECF1"));
+                canvas.DrawRectangle(Down(top, bottom), null, box);
+                var scale = box.Width * (shape.Rim is null ? 0.7 : 0.88) / Math.Max(shape.Width, shape.Height);
                 canvas.DrawImage(bitmap, drawn, box.CenterRect(new Rect(0, 0, shape.Width * scale, shape.Height * scale)));
             }
         }
-        canvas.DrawRectangle(null, new ImmutablePen(0x14000000u, Math.Max(1, size / 128.0)), box, corner, corner);
+        Finish(canvas, outline, size);
         return tile;
+    }
+
+    /// <summary>Lo que ocupa la base: alrededor queda sitio para la sombra.</summary>
+    public static Rect TileBox(double size) => new(size * 0.06, size * 0.045, size * 0.88, size * 0.88);
+
+    public static IImmutableBrush Down(Color top, Color bottom) => new ImmutableLinearGradientBrush([new ImmutableGradientStop(0, top), new ImmutableGradientStop(1, bottom)],
+        startPoint: new RelativePoint(0, 0, RelativeUnit.Relative), endPoint: new RelativePoint(0, 1, RelativeUnit.Relative));
+
+    /// <summary>Pinta la sombra y devuelve el contorno: un cuadrado cuyos lados se curvan poco a poco hacia las esquinas.</summary>
+    public static Geometry Shadow(DrawingContext canvas, Rect box)
+    {
+        var outline = new StreamGeometry();
+        using (var draw = outline.Open())
+        {
+            // La curva empieza antes que en una esquina redonda corriente y se cierra más: el lado y la esquina se funden.
+            var (reach, pull) = (box.Width * 0.3, box.Width * 0.085);
+            draw.BeginFigure(box.TopLeft + new Point(reach, 0), true);
+            draw.LineTo(box.TopRight + new Point(-reach, 0));
+            draw.CubicBezierTo(box.TopRight + new Point(-pull, 0), box.TopRight + new Point(0, pull), box.TopRight + new Point(0, reach));
+            draw.LineTo(box.BottomRight + new Point(0, -reach));
+            draw.CubicBezierTo(box.BottomRight + new Point(0, -pull), box.BottomRight + new Point(-pull, 0), box.BottomRight + new Point(-reach, 0));
+            draw.LineTo(box.BottomLeft + new Point(reach, 0));
+            draw.CubicBezierTo(box.BottomLeft + new Point(pull, 0), box.BottomLeft + new Point(0, -pull), box.BottomLeft + new Point(0, -reach));
+            draw.LineTo(box.TopLeft + new Point(0, reach));
+            draw.CubicBezierTo(box.TopLeft + new Point(0, pull), box.TopLeft + new Point(pull, 0), box.TopLeft + new Point(reach, 0));
+            draw.EndFigure(true);
+        }
+        var corner = box.Width * 0.24;
+        canvas.DrawRectangle(Brushes.Transparent, null, new RoundedRect(box.Deflate(box.Width * 0.02), corner), new BoxShadows(new BoxShadow { OffsetY = box.Width * 0.022, Blur = box.Width * 0.055, Color = Color.FromUInt32(0x59000000) }));
+        return outline;
+    }
+
+    /// <summary>Un brillo muy fino arriba y el borde.</summary>
+    public static void Finish(DrawingContext canvas, Geometry outline, double size)
+    {
+        canvas.DrawGeometry(null, new ImmutablePen(0x12000000u, Math.Max(1, size / 128)), outline);
+        using (canvas.PushGeometryClip(outline))
+            canvas.DrawGeometry(null, new ImmutablePen(Down(Color.FromUInt32(0x66FFFFFF), Color.FromUInt32(0x00FFFFFF)), Math.Max(1.5, size / 64)), outline);
     }
 
     /// <summary>Icono de un programa en segundo plano: el mejor que traiga, y si no trae, la copia pequeña que guarda Windows.</summary>

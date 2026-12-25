@@ -22,6 +22,8 @@ public class LookTests
         var circle = IconShape.Of(Draw(64, (x, y) => (x - 32) * (x - 32) + (y - 32) * (y - 32) < 900, 250))!;
         Assert.Equal((IconFill.Loose, true), (circle.Fill, circle.IsPale));
         Assert.Equal(IconFill.Loose, IconShape.Of(Draw(64, (x, y) => y is > 10 and < 40, 90))!.Fill);
+        // Un círculo de un solo color presta su color a la base; un cuadrado o una figura alargada, no.
+        Assert.Equal((0xFFFAFAFA, null, null), (circle.Rim, square.Rim, IconShape.Of(Draw(64, (x, y) => y is > 10 and < 40, 90))!.Rim));
         Assert.Null(IconShape.Of(Draw(16, (_, _) => false, 0)));
     }
 

@@ -65,6 +65,33 @@ public static partial class Apps
     [GeneratedRegex(@"^(windows\.|microsoftwindows\.|microsoftcorporationii\.(quickassist|winappruntime)|microsoft\.(windows|screensketch|paint|gethelp|getstarted|people|mspaint|sechealthui|ui\.|vclibs|bing|zune|yourphone|mixedreality|microsoft3dviewer|powerautomatedesktop|desktopappinstaller|storepurchaseapp|wallet|549981c3f5f10|devhome|winget))", RegexOptions.IgnoreCase)]
     private static partial Regex SystemPackages();
 
+    private static readonly Dictionary<string, SystemApp> Known = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["explorer"] = SystemApp.Explorer, ["notepad"] = SystemApp.Notepad, ["calc"] = SystemApp.Calculator, ["mspaint"] = SystemApp.Paint, ["snippingtool"] = SystemApp.Snipping,
+        ["taskmgr"] = SystemApp.TaskManager, ["cmd"] = SystemApp.Terminal, ["powershell"] = SystemApp.Terminal,
+        ["windows.immersivecontrolpanel"] = SystemApp.Settings, ["Microsoft.WindowsCalculator"] = SystemApp.Calculator, ["Microsoft.WindowsNotepad"] = SystemApp.Notepad,
+        ["Microsoft.Windows.Photos"] = SystemApp.Photos, ["Microsoft.WindowsStore"] = SystemApp.Store, ["Microsoft.WindowsTerminal"] = SystemApp.Terminal,
+        ["Microsoft.Paint"] = SystemApp.Paint, ["Microsoft.MSPaint"] = SystemApp.Paint, ["Microsoft.WindowsCamera"] = SystemApp.Camera, ["Microsoft.WindowsAlarms"] = SystemApp.Clock,
+        ["Microsoft.ScreenSketch"] = SystemApp.Snipping,
+    };
+
+    /// <summary>Qué app de Windows abre; null si es de otro o no tiene dibujo propio.</summary>
+    public static SystemApp? WindowsAppOf(string path)
+    {
+        string name;
+        if (PackageFamily.Of(path) is { } family) name = family.Split('_')[0];
+        else
+        {
+            // El acceso a una carpeta no es el Explorador, aunque lo abra él.
+            var target = TargetOf(path);
+            var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (Path.GetFileName(path).Equals("File Explorer.lnk", StringComparison.OrdinalIgnoreCase)) return SystemApp.Explorer;
+            if (windows.Length == 0 || !target.StartsWith(windows + @"\", StringComparison.OrdinalIgnoreCase) || !target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null;
+            name = Path.GetFileNameWithoutExtension(target);
+        }
+        return Known.TryGetValue(name, out var app) ? app : null;
+    }
+
     /// <summary>Viene con Windows: no la ha instalado la persona.</summary>
     public static bool IsSystem(LaunchItem item)
     {
@@ -167,3 +194,5 @@ public sealed class AppRanking
         return name.StartsWith('{') && name.IndexOf('}') is > 0 and var end ? name[(end + 1)..] : name;
     }
 }
+
+public enum SystemApp { Explorer, Settings, Calculator, Notepad, Photos, Store, Terminal, Paint, Camera, Clock, Snipping, TaskManager }

@@ -21,7 +21,7 @@ public static class Artwork
         GradientStops = { new(Color.Parse(from), 0), new(Color.Parse(to), 1) },
     };
 
-    private static void Tile(DrawingContext context, IBrush fill) => context.DrawRectangle(fill, null, new Rect(12, 12, 232, 232), 54, 54);
+    private static void Tile(DrawingContext context, IBrush fill) => context.DrawGeometry(fill, null, LazyIcon.Shadow(context, LazyIcon.TileBox(256)));
 
     public static Bitmap Launchpad() => Draw(256, 256, context =>
     {

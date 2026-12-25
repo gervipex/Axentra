@@ -339,6 +339,7 @@ public sealed class DockWindow : Window
         if (store is not null && StoreNames.Keys.FirstOrDefault(p => PackageFamily.Of(p) == PackageFamily.Of(store)) is { } id) (path, store) = (id, null);
         if (likeMac && store is null)
         {
+            if (WindowsArt.For(path, size) is { } own) return own;
             var icon = path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal) ? IconReader.ForShellItem(path, 256) : IconReader.LargeForPath(path);
             return LazyIcon.MacTile(icon, size) ?? Artwork.Letter(PinName(path));
         }
@@ -357,7 +358,7 @@ public sealed class DockWindow : Window
         var full = await Task.Run(() => RecycleBin.Query().Items > 0);
         if (full == _trashFull) return;
         _trashFull = full;
-        _trash.Image = LazyIcon.Convert(IconReader.RecycleBin(full)) ?? Artwork.Letter(_trash.Title);
+        _trash.Image = _settings.MacIcons ? WindowsArt.Trash(full, 160) : LazyIcon.Convert(IconReader.RecycleBin(full)) ?? Artwork.Letter(_trash.Title);
     }
 
     private static void OpenTrash() => Process.Start(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "shell:RecycleBinFolder")?.Dispose();
