@@ -27,7 +27,8 @@ public partial class AppearanceViewModel : PageViewModel
     public override string Title => "Apariencia";
     public override string Subtitle => "Dale a Windows un aire a Mac, o una barra más pequeña. No se modifica ningún archivo de Windows y se quita con un botón.";
 
-    private bool _loading;
+    // Hasta leer lo guardado no se guarda nada: los controles nacen en su mínimo y lo escribirían encima.
+    private bool _loading = true;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsMac), nameof(IsBar), nameof(MacAction), nameof(BarAction))] public partial bool IsOn { get; set; }
     /// <summary>El estilo puesto, o el último que lo estuvo.</summary>

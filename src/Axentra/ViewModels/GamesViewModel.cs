@@ -18,7 +18,8 @@ public partial class GamesViewModel : PageViewModel
     public override string Title => "Juegos";
     public override string Subtitle => "Los FPS y el uso del PC en letras pequeñas encima del juego.";
 
-    private bool _loading;
+    // Hasta leer lo guardado no se guarda nada: los controles nacen en su mínimo y lo escribirían encima.
+    private bool _loading = true;
 
     public IReadOnlyList<GameChoice> Designs { get; } = [new(1, "Solo FPS"), new(2, "Texto"), new(3, "Línea"), new(4, "Con gráfica")];
     public IReadOnlyList<GameChoice> Places { get; } = new[] { "Arriba a la izquierda", "Arriba en el centro", "Arriba a la derecha", "A la izquierda", "En el centro", "A la derecha", "Abajo a la izquierda", "Abajo en el centro", "Abajo a la derecha" }

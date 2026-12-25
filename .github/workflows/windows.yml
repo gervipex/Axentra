@@ -95,7 +95,7 @@ jobs:
             }
             $texts = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
             $lost = 0
-            foreach ($step in 'Procesos','Inicio','Rendimiento','Limpieza','Privacidad|borde','Inicio|borde','Aplicaciones','Arranque','Apariencia|borde','Lanzador','Teclado|borde','Inicio','Lanzador|borde','Privacidad') {
+            foreach ($step in 'Procesos','Inicio','Rendimiento','Limpieza','Privacidad|borde','Inicio|borde','Aplicaciones','Arranque','Apariencia|borde','Lanzador','Teclado|borde','Inicio','Lanzador|borde','Juegos','Privacidad') {
               $name, $where = $step.Split('|'); $r = $boxes[$name]
               $x = if ($where) { [int]$r.Right - 3 } else { [int]($r.X + $r.Width / 2) }
               [W.Mouse]::SetCursorPos($x, [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep -Milliseconds 60
@@ -106,7 +106,13 @@ jobs:
             }
             Stop-Process $p; $p.WaitForExit(); $lost
           }
+          # Pasar por las secciones no cambia lo elegido en ellas.
+          $kept = "$env:LOCALAPPDATA/Axentra"; New-Item -ItemType Directory -Force $kept | Out-Null
+          Set-Content "$kept/dock.json" '{ "Enabled": false, "IconSize": 72 }'; Set-Content "$kept/juegos.json" '{ "Enabled": false, "Size": 130 }'
           if ((Test-Clicks 'dist/Axentra/Axentra.exe') -gt 0) { throw 'Se pierden clics en el menú' }
+          $sizes = "$((Get-Content "$kept/dock.json" -Raw | ConvertFrom-Json).IconSize) y $((Get-Content "$kept/juegos.json" -Raw | ConvertFrom-Json).Size)"; Write-Host "MEDIDA tamaños después de pasar por las secciones: $sizes"
+          if ($sizes -ne '72 y 130') { throw "Al pasar por las secciones cambian los tamaños elegidos: $sizes" }
+          Remove-Item "$kept/dock.json*", "$kept/juegos.json*"
           # Estilo Mac: se activa, deja pasar los clics por encima del dock y al quitarlo la barra de Windows vuelve.
           Add-Type -Namespace W -Name Api -MemberDefinition @'
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
