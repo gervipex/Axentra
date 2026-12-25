@@ -234,7 +234,7 @@ public sealed class TopBarWindow : Window
     private int Tall => (int)Math.Round(BarHeight * _screen.Scale);
     private void ReserveSpace() => Taskbar.Reserve(_handle, Taskbar.Top, _screen.Area with { Bottom = _screen.Area.Top + Tall });
     // Escondida no ocupa nada: los clics llegan a la ventana maximizada.
-    private void ShowArea(bool all) => OpenWindows.Clip(_handle, all ? new() { Right = _screen.Area.Width, Bottom = Tall } : default);
+    private void ShowArea(bool all) => OpenWindows.Clip(_handle, all ? new() { Right = _screen.Area.Width, Bottom = Tall } : new ScreenRect());
 
     /// <summary>Hay una ventana maximizada: la barra le deja su sitio y sale al parar el ratón en el borde de arriba.</summary>
     public bool IsAway
