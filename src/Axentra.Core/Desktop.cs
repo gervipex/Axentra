@@ -238,6 +238,10 @@ public static class Desktop
         keybd_event(windows, 0, up, 0);
     }
 
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    /// <summary>Píxeles de la pantalla principal.</summary>
+    public static (int Width, int Height) ScreenSize => (GetSystemMetrics(0), GetSystemMetrics(1));
+
     public static string Wallpaper
     {
         get

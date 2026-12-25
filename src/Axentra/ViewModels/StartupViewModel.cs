@@ -102,6 +102,25 @@ public partial class StartupViewModel : PageViewModel
     }
     [ObservableProperty] public partial bool IsEmpty { get; set; }
 
+    [RelayCommand] private Task TurnAllOn() => TurnAsync(true);
+    [RelayCommand] private Task TurnAllOff() => TurnAsync(false);
+
+    private async Task TurnAsync(bool on)
+    {
+        // Los de todos los usuarios necesitan permisos y se cambian uno a uno.
+        var items = Items.Where(i => i.IsOn != on && !i.ShowAdminTag).ToList();
+        var text = on ? "activar" : "desactivar";
+        if (items.Count == 0) { Status = $"No hay programas que se puedan {text} sin permisos."; return; }
+        var choices = items.Select(i => new DialogItem(i.Name)).ToList();
+        if (!await Dialogs.Current.AskAsync($"¿Qué programas quieres {text}?", on ? "Se abrirán solos al encender el PC." : "No se borran: solo dejan de abrirse solos al encender el PC.",
+                on ? "Activar" : "Desactivar", items: choices)) return;
+        var chosen = items.Where((_, i) => choices[i].IsSelected).ToList();
+        foreach (var item in chosen) item.IsOn = on;
+        await Refresh();
+        var done = Items.Count(i => i.IsOn == on && chosen.Any(c => c.Entry.Name == i.Entry.Name && c.Entry.Source == i.Entry.Source));
+        Status = chosen.Count == 0 ? "No has marcado ningún programa." : $"{Format.Count(done, "programa", "programas")} de {chosen.Count} {(on ? "activados" : "desactivados")} y comprobados.";
+    }
+
     public override Task ShowAsync() => Refresh();
 
     [RelayCommand]

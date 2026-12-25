@@ -17,12 +17,14 @@ public static class Glass
     private const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
     // Windows tiene su propio interruptor para los efectos de transparencia y manda sobre este.
-    public static bool IsAllowed => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) && Services.Registry.Get(Core.Hive.User, Personalize, "EnableTransparency") is not 0;
-    public static bool IsWanted => Services.Settings.Glass && IsAllowed;
+    public static bool IsAllowed => Services.Registry.Get(Core.Hive.User, Personalize, "EnableTransparency") is not 0;
+    /// <summary>El cristal que pinta la propia app: no depende de la versión de Windows.</summary>
+    public static bool IsLiquid => Services.Settings.Glass && IsAllowed;
+    public static bool IsWanted => IsLiquid && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
 
     public static bool IsActive(TopLevel window) => IsWanted && window.ActualTransparencyLevel == WindowTransparencyLevel.Transparent;
 
-    /// <summary>La ventana tiene que usar WindowBg y SideBg como fondos; las tarjetas siguen siendo opacas.</summary>
+    /// <summary>La ventana tiene que usar WindowBg y SideBg como fondos; las tarjetas dejan pasar parte de la luz.</summary>
     public static void Attach(Window window)
     {
         window.Opened += (_, _) => Refresh(window);
@@ -45,8 +47,9 @@ public static class Glass
     {
         var active = IsActive(window) && AskWindows(window, true);
         if (!active) AskWindows(window, false);
-        foreach (var (key, source, opacity) in new[] { ("WindowBg", "Bg", 0.68), ("SideBg", "Side", 0.45) })
-            if (window.TryFindResource(source, window.ActualThemeVariant, out var found) && found is ISolidColorBrush brush)
+        var light = window.ActualThemeVariant == ThemeVariant.Light;
+        foreach (var (key, source, opacity) in new[] { ("WindowBg", "Bg", light ? 0.42 : 0.5), ("SideBg", "Card", light ? 0.42 : 0.4), ("Card", "Card", light ? 0.58 : 0.55), ("Hover", "Hover", 0.7), ("Raised", "Raised", 0.7), ("Note", "Note", 0.75) })
+            if (Application.Current!.TryFindResource(source, window.ActualThemeVariant, out var found) && found is ISolidColorBrush brush)
                 window.Resources[key] = new SolidColorBrush(brush.Color, active ? opacity : 1);
     }
 

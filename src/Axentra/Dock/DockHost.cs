@@ -15,7 +15,7 @@ public sealed class DockHost(Action shutdown)
     private LaunchpadWindow? _launchpad;
     private DateTime _keysRead;
     private readonly SemaphoreSlim _turn = new(1);
-    private DateTime _taskbarUntil;
+    private DateTime _taskbarUntil, _wallpaperRead;
     private bool _covered, _hidesTaskbar;
 
     public async void Start(bool atLogin)
@@ -43,6 +43,8 @@ public sealed class DockHost(Action shutdown)
         try
         {
             Services.ReloadLook();
+            await ReadWallpaperAsync();
+            Backdrop.Repaint();
             ViewModels.SettingsViewModel.ApplyTheme(Services.Settings.Theme);
             ReadKeys();
             _router.WindowsKeyOpensLauncher = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled;
@@ -158,8 +160,19 @@ public sealed class DockHost(Action shutdown)
         return true;
     }
 
+    private static Task ReadWallpaperAsync()
+    {
+        var (width, height) = Desktop.ScreenSize;
+        return Backdrop.CheckAsync(new(0, 0, width, height));
+    }
+
     private void Update()
     {
+        if (DateTime.UtcNow - _wallpaperRead > TimeSpan.FromSeconds(3))
+        {
+            _wallpaperRead = DateTime.UtcNow;
+            _ = ReadWallpaperAsync();
+        }
         ReadKeys();
         HideTaskbar();
         if (_dock is null) return;

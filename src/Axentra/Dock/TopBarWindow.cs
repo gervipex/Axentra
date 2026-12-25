@@ -19,6 +19,7 @@ public sealed class TopBarWindow : Window
     private readonly Border _charge = new() { Height = 6, CornerRadius = new(1.5), Margin = new(3, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _batteryButton;
     private BarPanel? _panel;
+    private (string? Title, DateTime At) _closed;
     private nint _handle, _shown = -1;
     private DateTime _slowRead;
 
@@ -32,8 +33,11 @@ public sealed class TopBarWindow : Window
         Topmost = true;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         Classes.Add("topbar");
-        // Opaca: las ventanas maximizadas meten unos píxeles por debajo y se verían.
-        this.Bind(BackgroundProperty, this.GetResourceObservable("BarBg"));
+        Background = Brushes.Transparent;
+        // Tapa del todo lo que hay debajo: las ventanas maximizadas meten ahí unos píxeles y se verían.
+        var glass = new LiquidGlass { FollowsWallpaper = true, Radius = 0, Rim = 0, Strength = 0.22 };
+        glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("BarBg"));
+        glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
 
         var logo = Button(new Image { Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Axentra/Assets/logo.png"))), Width = 18, Height = 18 }, "Menú de Axentra", null);
@@ -56,7 +60,8 @@ public sealed class TopBarWindow : Window
                 PanelButton(_clock, "Calendario", () => new CalendarPanel()),
             },
         };
-        Content = new Panel { Margin = new(8, 0), Children = { left, right } };
+        // Windows no deja que la ventana sea más baja de unos 39 píxeles: lo que sobra se recorta al abrirla.
+        Content = new Panel { Height = BarHeight, VerticalAlignment = VerticalAlignment.Top, Children = { glass, new Panel { Margin = new(8, 0), Children = { left, right } } } };
     }
 
     private static Avalonia.Controls.Shapes.Path Line(string data)
@@ -75,7 +80,7 @@ public sealed class TopBarWindow : Window
 
     private static Button Button(Control content, string tip, Action? action)
     {
-        var button = new Button { Content = content, Background = Brushes.Transparent, Padding = new(9, 3), CornerRadius = new(6), Height = 26, VerticalAlignment = VerticalAlignment.Center };
+        var button = new Button { Content = content, Classes = { "flat" }, Padding = new(10, 2), CornerRadius = new(12), Height = 24, VerticalAlignment = VerticalAlignment.Center };
         ToolTip.SetTip(button, tip);
         Avalonia.Automation.AutomationProperties.SetName(button, tip);
         if (action is not null) button.Click += (_, _) => action();
@@ -88,11 +93,16 @@ public sealed class TopBarWindow : Window
         var button = Button(content, name, null);
         button.Click += (_, _) =>
         {
-            var same = _panel?.Title == name;
+            // Al pulsar el botón el panel pierde el foco y se cierra solo: eso ya es el segundo clic.
+            var same = _panel?.Title == name || _closed.Title == name && DateTime.UtcNow - _closed.At < TimeSpan.FromMilliseconds(400);
             _panel?.Close();
             if (same) return;
             var panel = _panel = create();
-            panel.Closed += (_, _) => { if (_panel == panel) _panel = null; };
+            panel.Closed += (_, _) =>
+            {
+                _closed = (panel.Title, DateTime.UtcNow);
+                if (_panel == panel) _panel = null;
+            };
             var screen = Screens.ScreenFromWindow(this) ?? Screens.All[0];
             var corner = button.PointToScreen(new Point(button.Bounds.Width, 0));
             panel.ShowUnder(corner.X, Position.Y + (int)Math.Round(BarHeight * screen.Scaling), screen.Bounds, screen.Scaling);
@@ -146,15 +156,22 @@ public sealed class TopBarWindow : Window
         _handle = TryGetPlatformHandle()!.Handle;
         OpenWindows.MakePanel(_handle);
         Taskbar.Reserve(_handle, Taskbar.Top, new() { Left = area.X, Right = area.Right, Top = area.Y, Bottom = area.Y + (int)Math.Round(BarHeight * scale) });
+        OpenWindows.Clip(_handle, new() { Right = area.Width, Bottom = (int)Math.Round(BarHeight * scale) });
         Position = new PixelPoint(area.X, area.Y);
+        Backdrop.Changed += FitColors;
+        FitColors();
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        Backdrop.Changed -= FitColors;
         _panel?.Close();
         Taskbar.Release(_handle);
         base.OnClosing(e);
     }
+
+    private void FitColors() =>
+        RequestedThemeVariant = Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), RenderScaling)));
 
     public void Refresh(nint foreground)
     {

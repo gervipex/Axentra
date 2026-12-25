@@ -48,8 +48,11 @@ public partial class TweakItem(Tweak tweak, Action<string> report) : ObservableO
         {
             await Task.Run(() => value ? Services.Runner.ApplyAsync(tweak) : Services.Runner.RevertAsync(tweak));
             Services.Log.Write($"{(value ? "Activado" : "Desactivado")}: {Title}");
-            report(tweak.NeedsSignOut ? "Guardado. Se notará cuando cierres sesión y vuelvas a entrar." : "Guardado.");
-            return true;
+            await RefreshAsync();
+            var done = IsOn == value;
+            report(!done ? $"Windows ha vuelto a cambiar «{Title}» por su cuenta."
+                : tweak.NeedsSignOut ? "Guardado. Se notará cuando cierres sesión y vuelvas a entrar." : "Guardado.");
+            return done;
         }
         catch (Exception e)
         {
@@ -63,5 +66,19 @@ public partial class TweakItem(Tweak tweak, Action<string> report) : ObservableO
             await RefreshAsync();
             IsWorking = false;
         }
+    }
+
+    /// <summary>Cambia varios y cuenta los que han quedado de verdad como se pedía. Los que necesitan permisos se dejan para el final, en una sola pregunta.</summary>
+    public static async Task<string> SetAllAsync(IReadOnlyList<TweakItem> items, bool value)
+    {
+        var (open, locked) = (items.Where(i => !i.ShowAdminTag).ToList(), items.Count(i => i.ShowAdminTag));
+        var done = 0;
+        foreach (var item in open)
+            if (await item.SetAsync(value)) done++;
+        var text = $"{Format.Count(done, "ajuste", "ajustes")} {(value ? "activado" : "desactivado")}{(done == 1 ? "" : "s")} y comprobado{(done == 1 ? "" : "s")}.";
+        if (done < open.Count) text += $" {open.Count - done} sin cambiar: el motivo está en Ajustes, en el registro de cambios.";
+        if (locked == 0) return text;
+        await Permissions.OfferAsync($"{(value ? "Activar" : "Desactivar")} {(locked == 1 ? "el ajuste que falta" : $"los {locked} ajustes que faltan")}");
+        return $"{text} {Format.Count(locked, "necesita", "necesitan")} permisos de administrador.";
     }
 }

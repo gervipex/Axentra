@@ -1,14 +1,18 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:a="using:Axentra" xmlns:d="using:Axentra.Dock" x:Class="Axentra.Dock.LaunchpadWindow" x:DataType="d:LaunchpadModel"
         Title="Todas las apps" WindowDecorations="None" ShowInTaskbar="False" Topmost="True" CanResize="False" WindowState="FullScreen"
-        Foreground="White" RequestedThemeVariant="Dark">
+        Foreground="White" TransparencyLevelHint="Transparent" Background="Transparent" RequestedThemeVariant="Dark">
   <Panel>
-    <Border x:Name="Shade">
-      <Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Offset="0" Color="#142A33"/><GradientStop Offset="0.55" Color="#10141C"/><GradientStop Offset="1" Color="#1D1B33"/></LinearGradientBrush></Border.Background>
-    </Border>
+    <a:LiquidGlass x:Name="Shade" Radius="0" Rim="0" Tint="#0B0F16" Opacity="0">
+      <a:LiquidGlass.Plain><LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Offset="0" Color="#142A33"/><GradientStop Offset="0.55" Color="#10141C"/><GradientStop Offset="1" Color="#1D1B33"/></LinearGradientBrush></a:LiquidGlass.Plain>
+    </a:LiquidGlass>
     <Grid x:Name="Sheet" RowDefinitions="Auto,*,Auto" Margin="60,44,60,92" Opacity="0" RenderTransform="scale(1.12)">
-      <TextBox x:Name="SearchBox" Width="420" HorizontalAlignment="Center" CornerRadius="10" Padding="14,9" PlaceholderText="Buscar apps" Text="{Binding Search}"/>
+      <Panel Width="420" HorizontalAlignment="Center">
+        <a:LiquidGlass Classes="clear" Radius="22" FollowsWallpaper="True"/>
+        <TextBox x:Name="SearchBox" Classes="glass" Padding="18,11" PlaceholderText="Buscar apps" Text="{Binding Search}"/>
+      </Panel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Panel><a:LiquidGlass Classes="clear" Radius="21" FollowsWallpaper="True"/>
         <Button Classes="app round" AutomationProperties.Name="Ajustes de la cuadrícula" ToolTip.Tip="Ajustes de la cuadrícula">
           <Path Classes="line" Stroke="White" Data="{x:Static a:Icons.Gear}"/>
           <Button.Flyout>
@@ -28,8 +32,9 @@
               </StackPanel>
             </Flyout>
           </Button.Flyout>
-        </Button>
-        <Button x:Name="PowerButton" Classes="app round" AutomationProperties.Name="Apagar o reiniciar" ToolTip.Tip="Apagar o reiniciar"><Path Classes="line" Stroke="White" Data="{x:Static a:Icons.Power}"/></Button>
+        </Button></Panel>
+        <Panel><a:LiquidGlass Classes="clear" Radius="21" FollowsWallpaper="True"/>
+        <Button x:Name="PowerButton" Classes="app round" AutomationProperties.Name="Apagar o reiniciar" ToolTip.Tip="Apagar o reiniciar"><Path Classes="line" Stroke="White" Data="{x:Static a:Icons.Power}"/></Button></Panel>
       </StackPanel>
 
       <ItemsControl x:Name="Grid" Grid.Row="1" Margin="0,26,0,12" MaxWidth="1500" ItemsSource="{Binding Apps}">

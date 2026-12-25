@@ -39,10 +39,8 @@ public partial class LaunchpadWindow : Window
             ];
             Grid.Transitions = [new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = new CubicEaseOut() }];
         }
-        Background = Avalonia.Media.Brushes.Transparent;
-        Glass.Attach(this);
+        if (Motion.IsEnabled) Shade.Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(180) }];
         Grid.SizeChanged += (_, e) => _model.GridHeight = e.NewSize.Height;
-        PropertyChanged += (_, e) => { if (e.Property == ActualTransparencyLevelProperty) ShowShade(); };
         _model.PropertyChanged += OnModelChanged;
         PowerButton.Flyout = PowerMenu();
         // Antes que el buscador, que tiene el foco y se quedaría con las flechas.
@@ -54,6 +52,7 @@ public partial class LaunchpadWindow : Window
         Deactivated += (_, _) => Leave();
         _turn.Tick += (_, _) => TurnWhileDragging();
         ShowShade();
+        Shade.Behind = Backdrop.Mist;
     }
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
@@ -71,13 +70,13 @@ public partial class LaunchpadWindow : Window
 
     private int _page;
 
-    // Sin fondo translúcido detrás se vería el escritorio sin desenfocar y costaría leer.
-    private void ShowShade() => Shade.Opacity = Glass.IsActive(this) ? 0.25 + 0.75 * _model.Darkness / 100 : 1;
+    private void ShowShade() => Shade.Strength = 0.15 + 0.85 * _model.Darkness / 100;
 
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
         SearchBox.Focus();
+        Shade.Opacity = 1;
         (Sheet.Opacity, Sheet.RenderTransform) = (1, TransformOperations.Parse("scale(1)"));
         await _model.LoadAsync();
     }
@@ -87,6 +86,7 @@ public partial class LaunchpadWindow : Window
         if (_leaving) return;
         _leaving = true;
         _turn.Stop();
+        Shade.Opacity = 0;
         (Sheet.Opacity, Sheet.RenderTransform) = (0, TransformOperations.Parse("scale(1.12)"));
         if (Motion.IsEnabled) await Task.Delay(180);
         Close();

@@ -18,7 +18,8 @@ public abstract class BarPanel : Window
 {
     private const double Shadow = 14;
     private readonly DispatcherTimer _timer = new();
-    private readonly Border _card;
+    private readonly Panel _card;
+    private readonly LiquidGlass _glass = new() { Radius = 24, Strength = 0.62 };
     protected StackPanel Body { get; } = new() { Spacing = 10 };
 
     protected BarPanel(string title, double width, TimeSpan refresh)
@@ -33,9 +34,10 @@ public abstract class BarPanel : Window
         SizeToContent = SizeToContent.Height;
         Width = width + 2 * Shadow;
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
-        _card = new Border { Margin = new(Shadow, 6, Shadow, Shadow), Padding = new(16), CornerRadius = new(14), BorderThickness = new(1), Child = Body, BoxShadow = BoxShadows.Parse("0 4 12 0 #40000000") };
-        _card.Bind(Border.BackgroundProperty, this.GetResourceObservable("Card"));
-        _card.Bind(Border.BorderBrushProperty, this.GetResourceObservable("Line"));
+        _glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("Card"));
+        _glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
+        Body.Margin = new(18);
+        _card = new Panel { Margin = new(Shadow, 6, Shadow, Shadow), Children = { new Border { CornerRadius = new(24), BoxShadow = BoxShadows.Parse("0 4 12 0 #40000000") }, _glass, Body } };
         Content = _card;
         if (Motion.IsEnabled)
         {
@@ -63,6 +65,15 @@ public abstract class BarPanel : Window
         var width = (int)Math.Round(Width * scale);
         var margin = (int)Math.Round(Shadow * scale);
         Position = new PixelPoint(Math.Clamp(right - width + margin, screen.X, screen.Right - width), top);
+        // Se mira lo que hay debajo justo antes de taparlo.
+        const double tallest = 620;
+        _glass.Behind = Backdrop.Capture(new PixelRect(Position, new PixelSize(width, (int)Math.Min(tallest * scale, screen.Bottom - top))));
+        // Cuanto más se aleja del tema lo de detrás, más se tapa, para que siempre se lea.
+        if (_glass.Behind is { } behind)
+        {
+            var light = behind.LightAt(behind.Area);
+            _glass.Strength = 0.6 + 0.28 * (ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark ? light : 1 - light);
+        }
         Show();
         Activate();
         (_card.Opacity, _card.RenderTransform) = (1, TransformOperations.Parse("translateY(0px)"));
@@ -276,7 +287,7 @@ public sealed class WifiPanel : BarPanel
         Grid.SetColumn(texts, 1);
         var button = new Button
         {
-            Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new(8, 6),
+            Classes = { "flat" }, CornerRadius = new(14), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new(10, 7),
             Content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 12, Children = { signal, texts } },
         };
         Avalonia.Automation.AutomationProperties.SetName(button, network.Name);

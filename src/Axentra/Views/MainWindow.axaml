@@ -6,8 +6,8 @@
   <Panel Background="{DynamicResource WindowBg}">
    <!-- Maximizada, Windows saca los bordes de la ventana de la pantalla: aquí se compensa. -->
    <Panel Margin="{Binding $parent[Window].OffScreenMargin}">
-    <Grid ColumnDefinitions="236,*" IsEnabled="{Binding !Dialogs.IsOpen}">
-      <Border Background="{DynamicResource SideBg}" Padding="12,26,12,14">
+    <Grid ColumnDefinitions="246,*" IsEnabled="{Binding !Dialogs.IsOpen}" Classes.under="{Binding Dialogs.IsOpen}">
+      <Border Background="{DynamicResource SideBg}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1" CornerRadius="24" BoxShadow="{DynamicResource CardShadow}" Margin="10,10,0,10" Padding="12,44,12,12">
         <DockPanel>
           <StackPanel Orientation="Horizontal" Spacing="12" Margin="8,0,0,14" DockPanel.Dock="Top">
             <Image Source="/Assets/logo.png" Width="40" Height="40"/>
@@ -60,7 +60,7 @@
           </ScrollViewer>
         </DockPanel>
       </Border>
-      <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="36,36,22,16" RowSpacing="18">
+      <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="28,26,20,16" RowSpacing="16">
         <StackPanel Spacing="4">
           <TextBlock Classes="h1" Text="{Binding CurrentPage.Title}"/>
           <TextBlock Classes="muted" Text="{Binding CurrentPage.Subtitle}"/>
@@ -75,13 +75,13 @@
     </Grid>
 
     <Border Height="34" VerticalAlignment="Top" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar"/>
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-      <Button Classes="caption" AutomationProperties.Name="Minimizar" WindowDecorationProperties.ElementRole="MinimizeButton" Click="OnMinimize"><Path Data="M0,5 H10"/></Button>
-      <Button Classes="caption" AutomationProperties.Name="Maximizar" WindowDecorationProperties.ElementRole="MaximizeButton" Click="OnMaximize"><Path x:Name="MaximizeIcon"/></Button>
+    <StackPanel Classes="lights" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24,12,0,0" Background="Transparent">
       <Button Classes="caption close" AutomationProperties.Name="Cerrar" WindowDecorationProperties.ElementRole="CloseButton" Click="OnClose"><Path Data="M0,0 L10,10 M10,0 L0,10"/></Button>
+      <Button Classes="caption small" AutomationProperties.Name="Minimizar" WindowDecorationProperties.ElementRole="MinimizeButton" Click="OnMinimize"><Path Data="M0,0 H10"/></Button>
+      <Button Classes="caption large" AutomationProperties.Name="Maximizar" WindowDecorationProperties.ElementRole="MaximizeButton" Click="OnMaximize"><Path x:Name="MaximizeIcon"/></Button>
     </StackPanel>
 
-    <Border Classes="veil" Background="#A0000000" IsVisible="{Binding Dialogs.IsOpen}">
+    <Border Classes="veil" Background="#59000000" IsVisible="{Binding Dialogs.IsOpen}">
       <Border Classes="card dialog" IsVisible="{Binding Dialogs.IsOpen}" Padding="24" MaxWidth="520" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
           <TextBlock Classes="h2" FontSize="18" TextWrapping="Wrap" Text="{Binding Dialogs.Title}"/>

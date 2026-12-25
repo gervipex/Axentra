@@ -20,7 +20,7 @@ public partial class SettingsView : UserControl { public SettingsView() => Initi
 
 public partial class MainWindow : Window
 {
-    private static readonly Geometry Single = Geometry.Parse("M0,0 H10 V10 H0 Z"), Double = Geometry.Parse("M0,2.5 H7.5 V10 H0 Z M2.5,2.5 V0 H10 V7.5 H7.5");
+    private static readonly Geometry Single = Geometry.Parse("M4,0 H10 V6 M6,10 H0 V4"), Double = Geometry.Parse("M6,0 V4 H10 M4,10 V6 H0");
 
     public MainWindow()
     {

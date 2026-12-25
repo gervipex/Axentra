@@ -9,7 +9,7 @@
         </Grid>
         <Border Height="1" Background="{DynamicResource Line}"/>
         <TextBlock Classes="group" Text="TECLAS F1 A F12"/>
-        <Border Classes="choices" HorizontalAlignment="Left" Background="{DynamicResource Bg}"><StackPanel Orientation="Horizontal">
+        <Border Classes="choices" HorizontalAlignment="Left"><StackPanel Orientation="Horizontal">
           <Button Classes="choice" Classes.active="{Binding ActionsFirst}" Command="{Binding SetModeCommand}" CommandParameter="acciones">Acciones sin pulsar Fn</Button>
           <Button Classes="choice" Classes.active="{Binding !ActionsFirst}" Command="{Binding SetModeCommand}" CommandParameter="normales">Teclas F normales</Button>
         </StackPanel></Border>
@@ -34,7 +34,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </Border>
-      <Button Command="{Binding ResetFunctionsCommand}">Volver a los valores de fábrica de F1 a F12</Button>
+      <Button HorizontalAlignment="Center" Command="{Binding ResetFunctionsCommand}">Volver a los valores de fábrica de F1 a F12</Button>
       <TextBlock Classes="group" Margin="0,6,0,0" Text="OTRAS TECLAS"/>
       <Border Classes="card"><StackPanel Spacing="10">
         <TextBlock Classes="muted" IsVisible="{Binding HasNoOthers}" Text="Aún no has añadido ninguna. Sirven Insertar, Bloq Despl, la tecla Menú, las teclas multimedia…"/>
@@ -53,11 +53,11 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Button Focusable="False" Command="{Binding AddKeyCommand}" Content="{Binding AddText}"/>
+        <Button HorizontalAlignment="Center" MinWidth="180" Focusable="False" Command="{Binding AddKeyCommand}" Content="{Binding AddText}"/>
       </StackPanel></Border>
       <DockPanel>
         <Button DockPanel.Dock="Right" Command="{Binding ResetKeysCommand}">Restablecer teclas</Button>
-        <TextBlock Classes="group" VerticalAlignment="Bottom" Text="PARA TODO WINDOWS, AL REINICIAR EL PC"/>
+        <TextBlock Classes="group" VerticalAlignment="Center" Text="PARA TODO WINDOWS, AL REINICIAR EL PC"/>
       </DockPanel>
       <TextBlock Classes="muted" IsVisible="{Binding IsNotAdmin}" Text="Para cambiar teclas, reinicia Axentra con permisos."/>
       <Border Classes="list"><ItemsControl ItemsSource="{Binding Keys}">

@@ -2,17 +2,17 @@
              xmlns:a="using:Axentra" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.LauncherView" x:DataType="vm:LauncherViewModel">
   <ScrollViewer Padding="0,0,14,0">
     <StackPanel Spacing="12">
-      <Border Classes="card banner" Padding="24">
+      <Border Classes="card banner hero">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
           <Border Classes="icon" Width="56" Height="56"><Path Classes="line" Data="{x:Static a:Icons.Grid}"/></Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-            <TextBlock Classes="h2" FontSize="20" Text="{Binding StateText}"/>
+            <TextBlock Classes="title" Text="{Binding StateText}"/>
             <TextBlock Classes="muted" Text="{Binding StateDetail}"/>
           </StackPanel>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <UniformGrid Grid.Column="2" Rows="1" ColumnSpacing="10" VerticalAlignment="Center">
             <Button Command="{Binding OpenNowCommand}">Abrir ahora</Button>
             <Button Classes.primary="{Binding !IsOn}" Classes.danger="{Binding IsOn}" IsEnabled="{Binding IsIdle}" Command="{Binding ToggleCommand}" Content="{Binding ActionText}"/>
-          </StackPanel>
+          </UniformGrid>
         </Grid>
       </Border>
       <TextBlock Classes="group" Margin="0,6,0,0" Text="CÓMO SE USA"/>
@@ -25,19 +25,19 @@
         <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.Gear}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Ajusta la cuadrícula"/><TextBlock Classes="muted" Text="El engranaje de arriba cambia columnas, filas, tamaño, nombres y oscuridad del fondo."/></StackPanel></Grid></Border>
       </StackPanel></Border>
       <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+        <UniformGrid DockPanel.Dock="Right" Rows="1" ColumnSpacing="10">
           <Button Command="{Binding AddFileCommand}">Añadir archivo</Button>
           <Button Command="{Binding AddFolderCommand}">Añadir carpeta</Button>
-        </StackPanel>
-        <TextBlock Classes="group" VerticalAlignment="Bottom" Text="FAVORITOS"/>
+        </UniformGrid>
+        <TextBlock Classes="group" VerticalAlignment="Center" Text="FAVORITOS"/>
       </DockPanel>
       <TextBlock Classes="muted" IsVisible="{Binding HasNoPins}" Text="Todavía no hay favoritos. Pulsa «Añadir» en cualquier programa de abajo."/>
       <ItemsControl ItemsSource="{Binding Pinned}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:LaunchTile">
-            <Button Width="126" Height="104" Margin="0,0,10,10" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="{Binding Path}" Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}">
+            <Button Width="126" Height="104" Margin="0,0,10,10" CornerRadius="20" Background="{DynamicResource Card}"
+                    HorizontalContentAlignment="Center" ToolTip.Tip="{Binding Path}" Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}">
               <Button.ContextMenu><ContextMenu><MenuItem Header="Quitar de favoritos"
                   Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).TogglePinCommand}" CommandParameter="{Binding}"/></ContextMenu></Button.ContextMenu>
               <StackPanel Spacing="8">
@@ -53,7 +53,7 @@
       </ItemsControl>
       <DockPanel Margin="0,8,0,0">
         <TextBox DockPanel.Dock="Right" Width="260" PlaceholderText="Buscar programa" Text="{Binding Search}"/>
-        <TextBlock Classes="group" VerticalAlignment="Bottom" Text="PROGRAMAS"/>
+        <TextBlock Classes="group" VerticalAlignment="Center" Text="PROGRAMAS"/>
       </DockPanel>
       <Border Classes="list"><ItemsControl ItemsSource="{Binding Programs}">
         <ItemsControl.ItemTemplate>

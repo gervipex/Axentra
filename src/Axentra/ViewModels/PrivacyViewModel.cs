@@ -55,24 +55,31 @@ public partial class PrivacyViewModel : PageViewModel
     private Task RestorePoint() => RunAsync("Creando un punto de restauración…", async () => Status = await RestorePoints.CreateAsync());
 
     [RelayCommand]
-    private async Task ApplyRecommended()
+    private Task Check() => RunAsync("Comprobando en Windows…", async () =>
+    {
+        await ShowAsync();
+        var missing = Missing.Select(i => i.Title).ToList();
+        Status = $"Comprobado en Windows a las {DateTime.Now:HH:mm}. " + (missing.Count switch
+        {
+            0 => "Todas las recomendadas están activas.",
+            <= 3 => $"Sin activar: {string.Join(", ", missing)}.",
+            _ => $"{missing.Count} recomendadas están sin activar.",
+        });
+    });
+
+    [RelayCommand]
+    private Task ApplyRecommended() => ChangeAsync(Missing.ToList(), true, "Ya tienes activas todas las recomendadas.",
+        "¿Activar las protecciones recomendadas?", "Puedes quitarlas después con «Desactivar recomendadas».", "Activar");
+
+    [RelayCommand]
+    private Task RemoveRecommended() => ChangeAsync(Items.Where(i => i.IsAvailable && i.IsOn && i.Tweak.Recommended).ToList(), false, "No hay ninguna recomendada activa.",
+        "¿Desactivar las protecciones recomendadas?", "Windows vuelve a estar como antes de activarlas y podrá enviar datos y mostrar sugerencias.", "Desactivar");
+
+    private async Task ChangeAsync(IReadOnlyList<TweakItem> pending, bool value, string nothing, string question, string detail, string accept)
     {
         if (IsBusy) return;
-        var pending = Missing.Where(i => i.CanChange).ToList();
-        if (pending.Count == 0)
-        {
-            Status = Missing.Any() ? "Las que faltan necesitan permisos. Reinicia Axentra con permisos." : "Ya tienes todas las recomendadas.";
-            return;
-        }
-        if (!await Dialogs.Current.AskAsync("¿Aplicar las protecciones recomendadas?",
-                $"Se cambiará lo siguiente: {Format.Count(pending.Count, "ajuste", "ajustes")}. Puedes apagar cualquiera más tarde.", "Aplicar")) return;
-        await RunAsync("Aplicando…", async () =>
-        {
-            var done = 0;
-            foreach (var item in pending)
-                if (await item.SetAsync(true)) done++;
-            Status = done == pending.Count ? $"{Format.Count(done, "protección activada", "protecciones activadas")}."
-                : $"{done} activadas y {pending.Count - done} sin cambiar. Tienes el motivo en Ajustes, en el registro de cambios.";
-        });
+        if (pending.Count == 0) { Status = nothing; return; }
+        if (!await Dialogs.Current.AskAsync(question, $"Se cambiará lo siguiente: {Format.Count(pending.Count, "ajuste", "ajustes")}. {detail}", accept)) return;
+        await RunAsync(value ? "Activando…" : "Desactivando…", async () => Status = await TweakItem.SetAllAsync(pending, value));
     }
 }

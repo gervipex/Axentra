@@ -137,6 +137,15 @@ public partial class PerformanceViewModel : PageViewModel
     [RelayCommand]
     private Task TrimMemory() => RunAsync("Liberando memoria…", async () => Status = await MemoryTrim.RunAsync());
 
+    [RelayCommand]
+    private async Task RemoveAll()
+    {
+        var on = Items.Where(i => i.IsAvailable && i.IsOn).ToList();
+        if (on.Count == 0) { Status = "No hay ningún ajuste activo."; return; }
+        if (!await Dialogs.Current.AskAsync("¿Quitar todos los ajustes?", $"Windows vuelve a estar como antes de activarlos: {Format.Count(on.Count, "ajuste", "ajustes")}.", "Quitar")) return;
+        await RunAsync("Quitando…", async () => Status = await TweakItem.SetAllAsync(on, false));
+    }
+
     private static double[] Push(Queue<double> values, double value)
     {
         values.Enqueue(value);
