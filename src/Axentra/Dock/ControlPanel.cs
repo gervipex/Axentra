@@ -26,11 +26,11 @@ public sealed class ControlTile : Button
         _icon = new() { Data = Geometry.Parse(icon), Width = 20, Height = 20, StrokeThickness = 1.5, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round };
         _circle = new Border { Width = 34, Height = 34, CornerRadius = new(17), Child = _icon };
         _detail.Classes.Add("muted");
-        var title = new TextBlock { Text = name, FontWeight = compact ? FontWeight.Normal : FontWeight.SemiBold, FontSize = compact ? 12 : 13, TextWrapping = TextWrapping.Wrap };
+        var title = new TextBlock { Text = name, FontWeight = compact ? FontWeight.Normal : FontWeight.SemiBold, FontSize = compact ? 11.5 : 13, TextWrapping = TextWrapping.Wrap };
         if (compact)
         {
             title.TextAlignment = TextAlignment.Center;
-            (Height, Padding, VerticalContentAlignment) = (84, new(4, 8), VerticalAlignment.Top);
+            (Height, Padding, VerticalContentAlignment) = (84, new(0, 8), VerticalAlignment.Top);
             Content = new StackPanel { Spacing = 6, Children = { _circle, title } };
         }
         else
@@ -156,7 +156,7 @@ public sealed class ControlPanel : BarPanel
         var right = new Grid { RowDefinitions = new("*,*,*"), Children = { _dark, _captions, _quiet } };
         Grid.SetRow(_captions, 1);
         Grid.SetRow(_quiet, 2);
-        var (first, second) = (Card(new StackPanel { Children = { _network, _bluetooth, _plane } }), Card(right));
+        var (first, second) = (Card(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _network, _bluetooth, _plane } }), Card(right));
         Grid.SetColumn(second, 1);
         pair.Children.AddRange([first, second]);
 

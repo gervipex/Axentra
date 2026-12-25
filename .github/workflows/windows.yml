@@ -167,6 +167,18 @@ jobs:
           $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; Write-Host "Zona libre: $work"
           if ($work.Y -lt 20 -or $work.Bottom -gt $area.Height - 60) { throw 'Las ventanas maximizadas quedarían debajo' }
           [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep 1; [W.Api]::SetCursorPos($x + 4, $area.Height - 45) | Out-Null; Start-Sleep 2; Capture 'dock-raton'
+          # Con las animaciones encendidas los iconos crecen al pasar el ratón.
+          Add-Type -Namespace W -Name Motion -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint action, uint size, IntPtr value, uint how);'
+          [W.Motion]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 0) | Out-Null
+          [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; Capture 'zoom-quieto'
+          [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep -Milliseconds 300; [W.Api]::SetCursorPos($x - 6, $area.Height - 45) | Out-Null; Start-Sleep 1; Capture 'zoom-raton'
+          $strip = [System.Drawing.Bitmap]::new(420, 130 * 40); $pen = [System.Drawing.Graphics]::FromImage($strip); $times = @()
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          foreach ($i in 0..39) {
+            [W.Api]::SetCursorPos($x - 100 + $i * 5, $area.Height - 45) | Out-Null; Start-Sleep -Milliseconds 25
+            $pen.CopyFromScreen($x - 210, $area.Height - 130, 0, 130 * $i, [System.Drawing.Size]::new(420, 130)); $times += $clock.ElapsedMilliseconds
+          }
+          $m = [System.IO.MemoryStream]::new(); $strip.Save($m, [System.Drawing.Imaging.ImageFormat]::Png); Write-Host "Tiempos $($times -join ',')"; Write-Host "IMG:barrido:$([Convert]::ToBase64String($m.ToArray()))"
           Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
           # Maximizada con la barra arriba, los botones se ven enteros y responden al ratón.
           $main = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','ajustes' -PassThru; Start-Sleep 8; $main.Refresh(); $window = $main.MainWindowHandle
