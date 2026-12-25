@@ -139,7 +139,7 @@ public static class Taskbar
 
     /// <summary>Cómo está cada barra, para el registro.</summary>
     public static string Describe() => string.Join("; ", Bars().Select(bar =>
-        $"{OpenWindows.AreaOf(bar)}, {(IsWindowVisible(bar) ? "sacada" : "escondida")}, {(IsClear(bar) ? "transparente" : "a la vista")}, zona {GetWindowRgnBox(bar, out _)}"));
+        $"{(OpenWindows.AreaOf(bar) is { } at ? $"{at.Left},{at.Top} {at.Width}x{at.Height}" : "sin sitio")}, {(IsWindowVisible(bar) ? "sacada" : "escondida")}, {(IsClear(bar) ? "transparente" : "a la vista")}, zona {GetWindowRgnBox(bar, out _)}"));
 
     /// <summary>La barra principal; 0 mientras el Explorador no está abierto.</summary>
     public static nint Handle => FindWindowW("Shell_TrayWnd", null);

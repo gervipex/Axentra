@@ -33,7 +33,7 @@ jobs:
         shell: cmd
         run: |
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
-          cl /nologo /EHsc /O2 tests\juego.cpp /Fe:%RUNNER_TEMP%\juego.exe /Fo:%RUNNER_TEMP%\juego.obj
+          cl /nologo /EHsc /O2 tests\juego.cpp /Fe:%RUNNER_TEMP%\juego.exe /Fo:%RUNNER_TEMP%\juego.obj /link /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup
       - name: Pruebas
         shell: pwsh
         run: |
