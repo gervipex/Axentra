@@ -440,3 +440,87 @@ public class UpdateTests : TempFolder
         Assert.Equal(7, new FileInfo(exe).Length);
     }
 }
+
+public class TweakRunnerTests : TempFolder
+{
+    private sealed class FakeTasks : ITaskStore
+    {
+        public Dictionary<string, bool> States { get; } = [];
+        public Task<bool?> IsEnabledAsync(string p) => Task.FromResult(States.TryGetValue(p, out var on) ? on : (bool?)null);
+        public Task SetEnabledAsync(string p, bool on) { States[p] = on; return Task.CompletedTask; }
+    }
+    private sealed class FakeServices : IServiceControl
+    {
+        public List<string> Calls { get; } = [];
+        public Task StopAsync(string n) { Calls.Add("stop"); return Task.CompletedTask; }
+        public Task StartAsync(string n) { Calls.Add("start"); return Task.CompletedTask; }
+        public Task ConfigureAsync(string n, int s) { Calls.Add($"config {s}"); return Task.CompletedTask; }
+    }
+
+    private readonly FakeRegistry _registry = new();
+    private readonly FakeTasks _tasks = new();
+    private readonly FakeServices _services = new();
+    private TweakRunner Runner() => new(_registry, new(_registry, Path.Combine(Root, "a.json")), _tasks, _services, Path.Combine(Root, "t.json"));
+    private static Tweak Get(string id) => TweakCatalog.Privacy.Single(t => t.Id == id);
+
+    [Fact]
+    public async Task Service_goes_back_to_how_it_started()
+    {
+        var tweak = Get("diagtrack");
+        Assert.False(await Runner().IsAvailableAsync(tweak));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Runner().ApplyAsync(tweak));
+        Assert.Empty(_registry.Values); // no inventa un servicio que no existe
+        var s = tweak.Settings[0];
+        _registry.Set(s.Hive, s.Path, s.Name, 3);
+        await Runner().ApplyAsync(tweak);
+        Assert.True(await Runner().IsAppliedAsync(tweak));
+        await Runner().RevertAsync(tweak);
+        Assert.Equal(3, _registry.Get(s.Hive, s.Path, s.Name));
+        Assert.Equal(["config 4", "stop", "config 3"], _services.Calls);
+    }
+
+    [Fact]
+    public async Task Only_tasks_that_were_on_are_turned_back_on()
+    {
+        var tweak = Get("telemetry-tasks");
+        Assert.False(await Runner().IsAvailableAsync(tweak));
+        _tasks.States[tweak.Tasks![0]] = true;
+        _tasks.States[tweak.Tasks[1]] = false;
+        Assert.False(await Runner().IsAppliedAsync(tweak));
+        await Runner().ApplyAsync(tweak);
+        Assert.True(await Runner().IsAppliedAsync(tweak) && Runner().HasBackup(tweak));
+        await Runner().RevertAsync(tweak);
+        Assert.Equal((true, false), (_tasks.States[tweak.Tasks[0]], _tasks.States[tweak.Tasks[1]]));
+        Assert.False(Runner().HasBackup(tweak));
+    }
+
+    [Fact]
+    public void Task_state_ignores_its_triggers()
+    {
+        Assert.True(WindowsTaskStore.ParseEnabled("<T><LogonTrigger><Enabled>false</Enabled></LogonTrigger><Settings><Hidden>true</Hidden></Settings></T>"));
+        Assert.False(WindowsTaskStore.ParseEnabled("<T><Settings>\n<Enabled>false</Enabled></Settings></T>"));
+    }
+
+    /// <summary>En las máquinas desechables de GitHub: cambia de verdad todos los ajustes y los devuelve.</summary>
+    [Fact]
+    public async Task Every_setting_can_be_applied_and_reverted_on_windows()
+    {
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") Assert.Skip("Solo en GitHub");
+        var registry = new WindowsRegistryStore();
+        var runner = new TweakRunner(registry, new(registry, Path.Combine(Root, "a.json")), new WindowsTaskStore(), new WindowsServiceControl(), Path.Combine(Root, "t.json"));
+        foreach (var tweak in TweakCatalog.All)
+        {
+            if (!await runner.IsAvailableAsync(tweak)) { TestContext.Current.SendDiagnosticMessage($"No disponible: {tweak.Id}"); continue; }
+            var before = tweak.Settings.Select(s => registry.Get(s.Hive, s.Path, s.Name)).ToList();
+            try
+            {
+                await runner.ApplyAsync(tweak);
+                Assert.True(await runner.IsAppliedAsync(tweak), tweak.Id);
+                await runner.RevertAsync(tweak);
+            }
+            catch (Exception e) when (e is not Xunit.Sdk.XunitException) { throw new InvalidOperationException($"{tweak.Id}: {e.Message}", e); }
+            Assert.Equal(before, tweak.Settings.Select(s => registry.Get(s.Hive, s.Path, s.Name)));
+            Assert.False(runner.HasBackup(tweak), tweak.Id);
+        }
+    }
+}

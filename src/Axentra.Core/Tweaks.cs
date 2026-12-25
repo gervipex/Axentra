@@ -6,8 +6,11 @@ namespace Axentra.Core;
 /// <param name="WindowsDefault">Valor de fábrica; null significa que el valor no existe.</param>
 public sealed record RegSetting(Hive Hive, string Path, string Name, object Value, object? WindowsDefault = null);
 
+/// <param name="Service">Servicio que hay que parar al activarlo; su inicio se guarda en Settings.</param>
+/// <param name="Tasks">Tareas programadas que se desactivan.</param>
 public sealed record Tweak(string Id, string Title, string Description, IReadOnlyList<RegSetting> Settings,
-    bool RequiresAdmin = false, bool NeedsSignOut = false)
+    bool RequiresAdmin = false, bool NeedsSignOut = false, string Group = "", bool Recommended = true,
+    string? Service = null, string[]? Tasks = null)
 {
     public bool NeedsAdmin => RequiresAdmin || Settings.Any(s => s.Hive == Hive.Machine);
 }
