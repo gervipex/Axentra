@@ -211,7 +211,7 @@ public partial class PerformanceViewModel : PageViewModel
             return;
         }
         var list = $"La bloquean estas directivas, que suelen dejar otros programas de optimización: {string.Join(", ", found.Blocking)}.{others}";
-        if (!IsAdmin) { await Dialogs.Current.ShowAsync(title, list + "\n\nPara quitarlas, reinicia Axentra con permisos."); return; }
+        if (!IsAdmin) { await Dialogs.Current.ShowAsync(title, list); await Permissions.OfferAsync("Quitarlas"); return; }
         if (!await Dialogs.Current.AskAsync(title, list + "\n\nAxentra guarda una copia y las quita. Después reinicia el PC.", "Quitar el bloqueo")) return;
         await RunAsync("Quitando el bloqueo…", async () =>
         {

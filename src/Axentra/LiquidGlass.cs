@@ -14,7 +14,28 @@ namespace Axentra;
 /// <summary>Lo que se ve a través del cristal: una imagen reducida y la zona de la pantalla que ocupa.</summary>
 public sealed record Backdrop(SKImage Image, PixelRect Area)
 {
-    private static (string Path, DateTime Written, string Style, PixelSize Size)? _read;
+    private static (string Path, DateTime Written, string Style, PixelSize Size, nint Live)? _read;
+    // Pantallas donde pinta el fondo otro programa, con la claridad de arriba y de abajo.
+    private static Dictionary<PixelRect, (double? Top, double? Bottom)> _live = [];
+
+    /// <summary>El fondo de esa pantalla lo pinta otro programa, casi siempre animado: solo sirve dejar que se vea.</summary>
+    public static bool IsLiveOn(PixelRect screen) => _live.ContainsKey(screen);
+
+    private static async Task CheckLiveAsync()
+    {
+        var before = _live;
+        var now = await Task.Run(() => Core.Monitor.All().Select(m => m.Area).Where(a => LiveWallpaper.On(a) != 0).ToDictionary(a => new PixelRect(a.Left, a.Top, a.Width, a.Height), a =>
+        {
+            const int top = 60, tall = 24; // debajo de la barra, y a los lados del dock
+            var old = before.GetValueOrDefault(new(a.Left, a.Top, a.Width, a.Height));
+            return (LiveWallpaper.Light(a with { Top = a.Top + top, Bottom = a.Top + top + tall }) ?? old.Top, LiveWallpaper.Light(a with { Top = a.Bottom - 2 * tall, Bottom = a.Bottom - tall }) ?? old.Bottom);
+        }));
+        // Un fondo animado cambia siempre un poco: solo se repinta si cambia de verdad.
+        static bool Differs(double? a, double? b) => a is null != b is null || Math.Abs((a ?? 0) - (b ?? 0)) > 0.12;
+        if (now.Count == before.Count && now.All(n => before.TryGetValue(n.Key, out var old) && !Differs(old.Top, n.Value.Item1) && !Differs(old.Bottom, n.Value.Item2))) return;
+        _live = now;
+        Changed?.Invoke();
+    }
 
     /// <summary>El fondo de escritorio tal como lo coloca Windows. Null hasta que se lee por primera vez.</summary>
     public static Backdrop? Wallpaper { get; private set; }
@@ -29,22 +50,39 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
     public static async Task CheckAsync(PixelRect screen)
     {
         if (!Glass.IsLiquid) return;
+        await CheckLiveAsync();
+        var live = _live.ContainsKey(screen) ? LiveWallpaper.On(new() { Left = screen.X, Top = screen.Y, Right = screen.Right, Bottom = screen.Bottom }) : 0;
         var path = Desktop.Wallpaper;
         var style = $"{Services.Registry.Get(Hive.User, @"Control Panel\Desktop", "WallpaperStyle")}/{ScreenPicture.DesktopColor:X}";
-        var now = (path, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default, style, screen.Size);
+        var now = (path, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default, style, screen.Size, live);
         if (now == _read) return;
         _read = now;
-        try { (Wallpaper, Mist) = await Task.Run(() => (Place(path, style, screen, 3, 3f), Place(path, style, screen, 8, 9f))); }
+        try
+        {
+            (Wallpaper, Mist) = await Task.Run(() =>
+            {
+                using var picture = live != 0 ? Shot(live, screen) : File.Exists(path) ? SKImage.FromEncodedData(path) : null;
+                var fit = live != 0 ? "2" : style; // la foto ya viene colocada
+                return (Place(picture, fit, screen, 3, 3f), Place(picture, fit, screen, 8, 9f));
+            });
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Services.Log.Write($"Error al leer el fondo de escritorio: {e.Message}"); return; }
         Changed?.Invoke();
     }
 
-    private static Backdrop Place(string path, string style, PixelRect screen, int smaller, float blur)
+    // Una foto del fondo animado, para lo que va muy desenfocado. Una sola ventana puede llenar varias pantallas.
+    private static SKImage? Shot(nint window, PixelRect screen)
+    {
+        if (ScreenPicture.ReadWindow(window) is not { } shot || OpenWindows.AreaOf(window) is not { } area) return null;
+        using var all = SKImage.FromPixelCopy(new SKImageInfo(shot.Width, shot.Height, SKColorType.Bgra8888, SKAlphaType.Opaque), shot.Pixels);
+        return all.Subset(SKRectI.Intersect(new(0, 0, shot.Width, shot.Height), SKRectI.Create(screen.X - area.Left, screen.Y - area.Top, screen.Width, screen.Height))) ?? all.Subset(new(0, 0, shot.Width, shot.Height));
+    }
+
+    private static Backdrop Place(SKImage? picture, string style, PixelRect screen, int smaller, float blur)
     {
         var (width, height) = (Math.Max(1, screen.Width / smaller), Math.Max(1, screen.Height / smaller));
         using var surface = SKSurface.Create(new SKImageInfo(width, height));
         surface.Canvas.Clear(new SKColor(0xFF000000 | ScreenPicture.DesktopColor));
-        using var picture = File.Exists(path) ? SKImage.FromEncodedData(path) : null;
         if (picture is not null)
         {
             var (x, y) = ((float)width / picture.Width, (float)height / picture.Height);
@@ -93,18 +131,21 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
     }
 
     /// <summary>Letras claras u oscuras según el fondo que quede detrás, como en el Mac. Sin cristal, las del tema.</summary>
-    public static ThemeVariant VariantFor(PixelRect zone, PixelRect screen) =>
-        !Glass.IsLiquid || Mist is null ? ThemeVariant.Default : Mist.On(screen).LightAt(zone) < 0.55 ? ThemeVariant.Dark : ThemeVariant.Light;
+    public static ThemeVariant VariantFor(PixelRect zone, PixelRect screen)
+    {
+        if (!Glass.IsLiquid || Mist is null) return ThemeVariant.Default;
+        var seen = _live.TryGetValue(screen, out var light) ? zone.Y < screen.Center.Y ? light.Top : light.Bottom : null;
+        return (seen ?? Mist.On(screen).LightAt(zone)) < 0.55 ? ThemeVariant.Dark : ThemeVariant.Light;
+    }
 
     /// <summary>Lo que hay ahora mismo en un trozo de la pantalla.</summary>
-    public static Backdrop? Capture(PixelRect area)
+    public static Backdrop? Capture(PixelRect area, int smaller = 3, float blur = 4f)
     {
-        const int smaller = 3;
         if (!Glass.IsLiquid) return null;
         var info = new SKImageInfo(Math.Max(1, area.Width / smaller), Math.Max(1, area.Height / smaller), SKColorType.Bgra8888, SKAlphaType.Opaque);
         if (ScreenPicture.Read(new() { Left = area.X, Top = area.Y, Right = area.Right, Bottom = area.Bottom }, info.Width, info.Height) is not { } pixels) return null;
         using var sharp = SKImage.FromPixelCopy(info, pixels);
-        return new(Soften(sharp, 4f), area);
+        return new(Soften(sharp, blur), area);
     }
 
     private static SKImage Soften(SKImage sharp, float blur)
@@ -143,6 +184,8 @@ public sealed class LiquidGlass : Control
 
     /// <summary>Sigue al fondo de escritorio aunque cambie.</summary>
     public bool FollowsWallpaper { get; set; }
+    /// <summary>Con un fondo animado no lo copia: deja ver el de verdad, sin gastar nada en seguirlo.</summary>
+    public bool SeesThrough { get; set; }
     /// <summary>Usa la versión muy desenfocada del fondo.</summary>
     public bool IsMisty { get; set; }
     /// <summary>Tapa más cuanto más se aleja lo de detrás del color del tema, para que siempre se lea.</summary>
@@ -179,18 +222,23 @@ public sealed class LiquidGlass : Control
             return;
         }
         var origin = this.PointToScreen(default);
-        if (FollowsWallpaper && (top as WindowBase)?.Screens.ScreenFromWindow((WindowBase)top) is { } screen) behind = behind.On(screen.Bounds);
+        var isOpen = false;
+        if (FollowsWallpaper && (top as WindowBase)?.Screens.ScreenFromWindow((WindowBase)top) is { } screen)
+        {
+            behind = behind.On(screen.Bounds);
+            isOpen = SeesThrough && Backdrop.IsLiveOn(screen.Bounds);
+        }
         var strength = Strength + (Adapts ? 0.26 * Math.Abs((Tint.R < 128 ? 0 : 1) - behind.Light) : 0);
-        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, Tint));
+        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, Tint, isOpen));
     }
 
-    private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint) : ICustomDrawOperation
+    private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint, bool IsOpen) : ICustomDrawOperation
     {
         // d es la distancia al borde (negativa dentro) y n la dirección hacia fuera.
         private const string Code = """
             uniform shader behind;
             uniform float2 size;
-            uniform float radius, rim, strength, pixel, dark;
+            uniform float radius, rim, strength, pixel, dark, open;
             uniform float3 tint;
 
             float edge(float2 p) {
@@ -220,6 +268,13 @@ public sealed class LiquidGlass : Control
                 float shine = line * (0.22 + 0.78 * pow(abs(light), 1.6)) * mix(0.95, 0.6, dark);
                 float glow = pow(t, 3.0) * (0.10 + 0.16 * max(light, 0.0)) * mix(1.0, 0.55, dark);
                 float shade = pow(t, 4.0) * 0.10 * max(-light, 0.0);
+                if (open > 0.5) {
+                    // Sin imagen que doblar: el tinte y los brillos, y lo demás se ve a través.
+                    float white = clamp((shine + glow) * rim, 0.0, 1.0);
+                    float veil = clamp(strength + 0.10 + pow(t, 3.0) * 0.12, 0.0, 1.0);
+                    float3 through = tint * veil * (1.0 - white) + white;
+                    return half4(half3(through) * alpha, (white + veil * (1.0 - white)) * alpha);
+                }
                 color = color * (1.0 - shade * rim) + (1.0 - color) * clamp((shine + glow) * rim, 0.0, 1.0);
                 color += (1.0 - p.y / size.y) * 0.05 * rim;
                 return half4(half3(clamp(color, 0.0, 1.0)) * alpha, alpha);
@@ -251,7 +306,7 @@ public sealed class LiquidGlass : Control
             using var uniforms = new SKRuntimeEffectUniforms(Effect!)
             {
                 ["size"] = new[] { width, height }, ["radius"] = Math.Min(Radius, Math.Min(width, height) / 2), ["rim"] = Rim, ["strength"] = Strength,
-                ["pixel"] = (float)Scale, ["dark"] = Tint.R < 128 ? 1f : 0f, ["tint"] = new[] { Tint.R / 255f, Tint.G / 255f, Tint.B / 255f },
+                ["pixel"] = (float)Scale, ["dark"] = Tint.R < 128 ? 1f : 0f, ["open"] = IsOpen ? 1f : 0f, ["tint"] = new[] { Tint.R / 255f, Tint.G / 255f, Tint.B / 255f },
             };
             using var children = new SKRuntimeEffectChildren(Effect!) { ["behind"] = behind };
             using var shader = Effect!.ToShader(uniforms, children);

@@ -41,6 +41,7 @@ public partial class MainWindow : Window
         MaximizeIcon.Data = Single;
         Classes.Set("motion", Motion.IsEnabled);
         Opened += (_, _) => FitToScreen();
+        Opened += (_, _) => { if (TryGetPlatformHandle() is { } handle) Core.OpenWindows.ObeyDock(handle.Handle); };
         // El cristal enseña el trozo de fondo que tiene detrás: al mover la ventana cambia.
         PositionChanged += (_, _) => { Backing.InvalidateVisual(); Side.InvalidateVisual(); };
         var wallpaper = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };

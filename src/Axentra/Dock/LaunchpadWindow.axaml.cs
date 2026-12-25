@@ -55,7 +55,9 @@ public partial class LaunchpadWindow : Window
         ShowShade();
         if (screen is not { Area: var area }) return;
         Position = new PixelPoint(area.Left, area.Top); // a pantalla completa ocupa la pantalla en la que nace
-        Shade.Behind = Backdrop.Mist?.On(new(area.Left, area.Top, area.Width, area.Height));
+        var bounds = new PixelRect(area.Left, area.Top, area.Width, area.Height);
+        // Con un fondo animado, lo que se ve ahora mismo.
+        Shade.Behind = (Backdrop.IsLiveOn(bounds) ? Backdrop.Capture(bounds, 8, 9f) : null) ?? Backdrop.Mist?.On(bounds);
     }
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)

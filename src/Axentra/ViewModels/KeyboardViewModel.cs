@@ -281,9 +281,12 @@ public partial class KeyboardViewModel : PageViewModel
     }
 
     [RelayCommand]
-    private void ResetKeys()
+    private static Task GetPermissions() => Permissions.OfferAsync("Cambiar estas teclas");
+
+    [RelayCommand]
+    private async Task ResetKeys()
     {
-        if (!IsAdmin) { Status = "Reinicia Axentra con permisos para cambiar teclas."; return; }
+        if (!IsAdmin) { await Permissions.OfferAsync("Restablecer las teclas"); return; }
         foreach (var key in Keys) _map.Set(key.Key.Code, null);
         LoadKeys();
         Services.Log.Write("Teclas restablecidas");

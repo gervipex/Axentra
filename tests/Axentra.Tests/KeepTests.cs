@@ -119,3 +119,12 @@ public sealed class KeepTests : IDisposable
         Assert.Equal(["b", "a", "c"], LauncherSettings.Reorder(["b"], ["a", "b", "c"]));
     }
 }
+
+public sealed class LiveWallpaperTests
+{
+    [Theory]
+    [InlineData(0, 0, 1920, 1080, true)] [InlineData(0, 0, 3840, 1080, true)] [InlineData(0, 0, 1920, 1040, true)]
+    [InlineData(1920, 0, 3840, 1080, false)] [InlineData(100, 100, 700, 500, false)]
+    public void Only_a_window_that_fills_the_screen_is_a_wallpaper(int left, int top, int right, int bottom, bool fills) =>
+        Assert.Equal(fills, LiveWallpaper.Fills(new() { Left = left, Top = top, Right = right, Bottom = bottom }, new() { Right = 1920, Bottom = 1080 }));
+}

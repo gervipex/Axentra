@@ -71,7 +71,7 @@ public sealed class DockWindow : Window
     private const double LargestZoom = 1.65, LargestInset = 12, Edge = 6, LabelSpace = 44, Separator = 1;
     private DockSettings _settings;
     private readonly Canvas _canvas = new();
-    private readonly LiquidGlass _back = new() { FollowsWallpaper = true, Strength = 0.2 };
+    private readonly LiquidGlass _back = new() { FollowsWallpaper = true, SeesThrough = true, Strength = 0.2 };
     private readonly Border _line = new() { Width = Separator };
     private readonly Border _label = new() { CornerRadius = new(14), Padding = new(14, 5), BorderThickness = new(1), IsVisible = false, IsHitTestVisible = false };
     private readonly TextBlock _labelText = new();

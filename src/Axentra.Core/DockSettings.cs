@@ -7,7 +7,7 @@ public sealed class DockSettings
     public bool TopBar { get; set; } = true;
     /// <summary>En cada pantalla, no solo en la principal.</summary>
     public bool AllScreens { get; set; } = true;
-    /// <summary>Con una ventana maximizada el dock se baja, y vuelve al llevar el ratón abajo.</summary>
+    /// <summary>Con una ventana maximizada el dock y la barra se apartan, y vuelven al llevar el ratón a su borde.</summary>
     public bool HidesForWindows { get; set; } = true;
     /// <summary>Ciudad del tiempo de la barra; null si no se ha elegido.</summary>
     public City? City { get; set; }
