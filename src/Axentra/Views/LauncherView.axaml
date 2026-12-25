@@ -16,11 +16,21 @@
         </Grid>
       </Border>
       <Border Classes="card">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-          <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Mostrar solo las que más uso"/>
-            <TextBlock Classes="muted" Text="Las más usadas salen delante y las herramientas del sistema no salen. El buscador encuentra todas."/></StackPanel>
-          <ToggleSwitch Grid.Column="1" IsChecked="{Binding OnlyUsed}" AutomationProperties.Name="Mostrar solo las que más uso"/>
-        </Grid>
+        <StackPanel Spacing="12">
+          <DockPanel>
+            <Border DockPanel.Dock="Right" Classes="choices"><StackPanel Orientation="Horizontal">
+            <Button Classes="choice" Classes.active="{Binding Shows, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=automatico}" Command="{Binding ShowCommand}" CommandParameter="automatico">Automático</Button>
+            <Button Classes="choice" Classes.active="{Binding Shows, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=instaladas}" Command="{Binding ShowCommand}" CommandParameter="instaladas">Instaladas</Button>
+            <Button Classes="choice" Classes.active="{Binding Shows, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=elegidas}" Command="{Binding ShowCommand}" CommandParameter="elegidas">Elegir yo</Button>
+            <Button Classes="choice" Classes.active="{Binding Shows, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=todas}" Command="{Binding ShowCommand}" CommandParameter="todas">Todas</Button>
+            </StackPanel></Border>
+            <TextBlock Classes="strong" VerticalAlignment="Center" Text="Qué apps salen"/>
+          </DockPanel>
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Margin="12,0,0,0" IsVisible="{Binding IsPicking}" Command="{Binding PickCommand}">Elegir apps</Button>
+            <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding ShowsText}"/>
+          </DockPanel>
+        </StackPanel>
       </Border>
       <DockPanel>
         <UniformGrid DockPanel.Dock="Right" Rows="1" ColumnSpacing="10">
@@ -83,7 +93,7 @@
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,16,16"><Path Classes="line" VerticalAlignment="Top" Data="{x:Static a:Icons.Search}"/><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="strong" Text="Escribe para buscar"/><TextBlock Classes="muted" Text="Intro abre la primera app; Ctrl + Mayús + Intro, como administrador."/></StackPanel></Grid>
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,16,16"><Path Classes="line" VerticalAlignment="Top" Data="{x:Static a:Icons.Windows}"/><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="strong" Text="Cambia de página"/><TextBlock Classes="muted" Text="Con la rueda del ratón, las flechas, Av Pág y Re Pág, o los puntos de abajo."/></StackPanel></Grid>
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,16,16"><Path Classes="line" VerticalAlignment="Top" Data="{x:Static a:Icons.List}"/><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="strong" Text="Ordena a tu gusto"/><TextBlock Classes="muted" Text="Arrastra los iconos. Llévalos al borde de la pantalla para pasarlos a otra página."/></StackPanel></Grid>
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,16,16"><Path Classes="line" VerticalAlignment="Top" Data="{x:Static a:Icons.Shield}"/><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="strong" Text="Solo lo que usas"/><TextBlock Classes="muted" Text="Salen delante las apps que más abres; «Ver todas» y el buscador enseñan el resto. Con el botón derecho también puedes ocultarlas."/></StackPanel></Grid>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,16,16"><Path Classes="line" VerticalAlignment="Top" Data="{x:Static a:Icons.Shield}"/><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="strong" Text="Solo lo que usas"/><TextBlock Classes="muted" Text="Arriba eliges qué apps salen; el buscador encuentra todas. Con el botón derecho también puedes ocultarlas."/></StackPanel></Grid>
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,16,16"><Path Classes="line" VerticalAlignment="Top" Data="{x:Static a:Icons.Gear}"/><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="strong" Text="Ajusta la cuadrícula"/><TextBlock Classes="muted" Text="El engranaje de arriba cambia columnas, filas, tamaño, nombres y oscuridad del fondo."/></StackPanel></Grid>
       </UniformGrid></Border>
     </StackPanel>

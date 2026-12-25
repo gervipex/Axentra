@@ -37,25 +37,54 @@ public partial class LauncherViewModel : PageViewModel
         : "Al activarlo, la tecla Windows abre todas tus apps a pantalla completa en lugar del menú Inicio.";
     public string ActionText => IsOn ? "Desactivar" : "Activar";
 
-    /// <summary>Solo las que más se abren, sin las del sistema.</summary>
-    [ObservableProperty] public partial bool OnlyUsed { get; set; }
+    /// <summary>Qué apps salen al abrirlo.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsText), nameof(IsPicking))] public partial string Shows { get; set; } = LauncherSettings.Automatic;
+    public bool IsPicking => Shows == LauncherSettings.Picked;
+    public string ShowsText => Shows switch
+    {
+        LauncherSettings.Installed => "Todo lo que has instalado, juegos incluidos. No salen las apps que vienen con Windows.",
+        LauncherSettings.Picked => "Solo las que marques. Pulsa «Elegir apps» para cambiarlas.",
+        LauncherSettings.Everything => "Todas, también las del sistema.",
+        _ => "Axentra elige las que más usas y tus juegos. No salen las apps que vienen con Windows.",
+    };
 
-    private bool _loading;
+    [RelayCommand]
+    private async Task Show(string mode)
+    {
+        if (mode == LauncherSettings.Picked && SharedFile.Load<LauncherSettings>(Services.LauncherFile).Chosen.Count == 0 && !await PickAsync()) return;
+        SharedFile.Change<LauncherSettings>(Services.LauncherFile, s => s.Shows = mode);
+        Shows = mode;
+        Status = "Guardado. Ábrelo para verlo.";
+    }
+
+    [RelayCommand] private Task Pick() => PickAsync();
+
+    private async Task<bool> PickAsync()
+    {
+        var settings = SharedFile.Load<LauncherSettings>(Services.LauncherFile);
+        // La primera vez vienen marcadas las que elegiría Axentra.
+        var (all, marked) = await Task.Run(() =>
+        {
+            var apps = Launcher.AllApps();
+            var ranking = new AppRanking(Services.Registry, SharedFile.Load<AppUse>(Services.UseFile), DateTime.UtcNow);
+            var chosen = settings.Chosen.Count > 0 ? LauncherSettings.Picked : LauncherSettings.Automatic;
+            var now = LauncherSettings.Select(chosen, apps, settings.Chosen, ranking.Of, i => IsPinned(i.Path), _ => false).ToHashSet();
+            return (apps.OrderByDescending(now.Contains).ToList(), now);
+        });
+        var items = all.Select(i => new DialogItem(i.Name) { IsSelected = marked.Contains(i) }).ToList();
+        if (!await Dialogs.Current.AskAsync("Elige las apps del lanzador", "Marca las que quieres ver. Las demás no se borran, y el buscador del lanzador las encuentra.", "Guardar", items: items)) return false;
+        var paths = all.Where((_, i) => items[i].IsSelected).Select(i => i.Path).ToList();
+        if (paths.Count == 0) { Status = "No has marcado ninguna app."; return false; }
+        SharedFile.Change<LauncherSettings>(Services.LauncherFile, s => s.Chosen = paths);
+        Status = $"{Format.Count(paths.Count, "app elegida", "apps elegidas")}.";
+        return true;
+    }
 
     private void LoadState()
     {
         var settings = SharedFile.Load<LauncherSettings>(Services.LauncherFile);
         IsOn = settings.Enabled || DockSettings.Load(Services.DockFile) is { Enabled: true, WindowsKey: true };
-        _loading = true;
-        OnlyUsed = settings.OnlyUsed;
-        _loading = false;
-    }
-
-    partial void OnOnlyUsedChanged(bool value)
-    {
-        if (_loading) return;
-        SharedFile.Change<LauncherSettings>(Services.LauncherFile, s => s.OnlyUsed = value);
-        Status = value ? "El lanzador enseña las apps que más usas, sin las del sistema." : "El lanzador enseña todas tus apps.";
+        Shows = settings.Mode;
     }
 
     [RelayCommand]

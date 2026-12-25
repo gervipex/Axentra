@@ -14,12 +14,13 @@ namespace Axentra.Dock;
 
 public partial class LaunchpadWindow : Window
 {
-    private const double DragDistance = 10, EdgeWidth = 70;
+    private const double DragDistance = 16, EdgeWidth = 70;
     private readonly LaunchpadModel _model = new();
     private readonly DispatcherTimer _turn = new() { Interval = TimeSpan.FromMilliseconds(650) };
     private readonly bool _canPin;
     private LaunchpadApp? _pressed;
     private Point _start, _last;
+    private long _pressedAt;
     private bool _dragging, _leaving;
 
     public LaunchpadWindow() : this(0, null) { }
@@ -50,7 +51,7 @@ public partial class LaunchpadWindow : Window
         PointerMoved += (_, e) => OnMove(e.GetPosition(this));
         PointerReleased += OnRelease;
         PointerWheelChanged += (_, e) => _model.Turn(e.Delta.Y + e.Delta.X < 0 ? 1 : -1);
-        Deactivated += (_, _) => Leave();
+        Deactivated += (_, _) => OnLost();
         _turn.Tick += (_, _) => TurnWhileDragging();
         ShowShade();
         if (screen is not { Area: var area }) return;
@@ -86,6 +87,30 @@ public partial class LaunchpadWindow : Window
         await _model.LoadAsync();
     }
 
+    private readonly long _born = Environment.TickCount64;
+    private bool _returned;
+
+    // Si al abrirse sale también el menú Inicio, le quitaría el sitio: se cierra ese y sigue el lanzador.
+    private async void OnLost()
+    {
+        if (_leaving) return;
+        if (!_returned && Environment.TickCount64 - _born < 1500)
+        {
+            await Task.Delay(80);
+            if (IsActive) return;
+            if (KeySender.IsStartOpen)
+            {
+                _returned = true;
+                Services.Log.Write("El menú Inicio ha salido junto al lanzador y se ha cerrado");
+                KeySender.CloseStart();
+                await Task.Delay(150);
+                if (!_leaving) Activate();
+                return;
+            }
+        }
+        Leave();
+    }
+
     public async void Leave()
     {
         if (_leaving) return;
@@ -117,7 +142,7 @@ public partial class LaunchpadWindow : Window
     // Los botones y el buscador se quedan con sus propias pulsaciones; aquí llegan los iconos y el fondo.
     private void OnPress(object? sender, PointerPressedEventArgs e)
     {
-        (_pressed, _start) = (AppAt(e.Source), e.GetPosition(this));
+        (_pressed, _start, _pressedAt) = (AppAt(e.Source), e.GetPosition(this), Environment.TickCount64);
         if (_pressed is null) { Leave(); return; }
         if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed) { OpenMenu(_pressed, (Control)e.Source!); _pressed = null; return; }
         e.Pointer.Capture(this); // al reordenar, el icono pulsado deja de estar debajo del ratón
@@ -130,7 +155,8 @@ public partial class LaunchpadWindow : Window
         if (!_dragging)
         {
             // Mientras se busca no se ven todas y ordenar no tendría sentido.
-            if (_model.IsSearching || Point.Distance(at, _start) < DragDistance) return;
+            // Un clic rápido en el panel táctil mueve algo el puntero: para ordenar hay que mantener pulsado.
+            if (_model.IsSearching || Point.Distance(at, _start) < DragDistance || Environment.TickCount64 - _pressedAt < 220) return;
             _dragging = _pressed.IsMoving = Ghost.IsVisible = true;
             Ghost.Source = _pressed.Icon.Image;
             Ghost.Width = Ghost.Height = _model.IconSide * 1.1;

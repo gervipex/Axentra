@@ -50,13 +50,29 @@ public static partial class Apps
         path.StartsWith(TaskbarFolder, StringComparison.OrdinalIgnoreCase) && Path.GetFileName(path) is var name &&
         menu.FirstOrDefault(i => Path.GetFileName(i.Path).Equals(name, StringComparison.OrdinalIgnoreCase)) is { } same ? same.Path : path;
 
-    [GeneratedRegex(@"\b(uninstall(er)?|desinstala(r|dor)|read ?me|l[ée]eme|help|ayuda|manual|user'?s? guide|gu[ií]a de(l)? usuario|documentation|documentaci[oó]n|licen[sc]e|licencia|release notes|notas de la versi[oó]n|changelog|what'?s new|novedades|web ?site|sitio web|p[aá]gina web|home ?page|faqs?|samples?|ejemplos|command prompt|s[ií]mbolo del sistema|crash report\w*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(uninstall(er)?|desinstala(r|dor)|read ?me|l[ée]eme|help|ayuda|manual|user'?s? guide|gu[ií]a de(l)? usuario|documentation|documentaci[oó]n|licen[sc]e|licencia|release notes|notas de la versi[oó]n|changelog|what'?s new|novedades|web ?site|sitio web|p[aá]gina web|home ?page|faqs?|samples?|ejemplos|command prompt|s[ií]mbolo del sistema|administrative tools|herramientas administrativas|windows tools|herramientas de windows|control panel|panel de control|registry editor|editor del registro|crash report\w*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Extras();
 
-    [GeneratedRegex(@"\\(Administrative Tools|Herramientas administrativas|Windows Administrative Tools|Herramientas administrativas de Windows|Windows Kits|Windows PowerShell)\\", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\\(Administrative Tools|Herramientas administrativas|Windows Administrative Tools|Herramientas administrativas de Windows|Windows Kits|Windows PowerShell|Windows System|Sistema de Windows|Accessibility|Accesibilidad)\\", RegexOptions.IgnoreCase)]
     private static partial Regex SystemFolders();
 
     private static readonly HashSet<string> Documents = new([".txt", ".htm", ".html", ".pdf", ".chm", ".rtf", ".md", ".log", ".ini", ".doc", ".docx", ".msc", ".hlp", ".xml"], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Los juegos de Steam y Epic se guardan como direcciones propias.</summary>
+    public static bool IsGame(LaunchItem item) => item.Path.EndsWith(".url", StringComparison.OrdinalIgnoreCase);
+
+    // Las que vienen con Windows y no se eligen: Configuración, Tienda, Recortes, Paint… Outlook, Office, Xbox y Edge no están, que hay quien trabaja con ellas.
+    [GeneratedRegex(@"^(windows\.|microsoftwindows\.|microsoftcorporationii\.(quickassist|winappruntime)|microsoft\.(windows|screensketch|paint|gethelp|getstarted|people|mspaint|sechealthui|ui\.|vclibs|bing|zune|yourphone|mixedreality|microsoft3dviewer|powerautomatedesktop|desktopappinstaller|storepurchaseapp|wallet|549981c3f5f10|devhome|winget))", RegexOptions.IgnoreCase)]
+    private static partial Regex SystemPackages();
+
+    /// <summary>Viene con Windows: no la ha instalado la persona.</summary>
+    public static bool IsSystem(LaunchItem item)
+    {
+        if (PackageFamily.Of(item.Path) is { } family) return SystemPackages().IsMatch(family);
+        if (SystemFolders().IsMatch(item.Path)) return true;
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        return windows.Length > 0 && TargetOf(item.Path).StartsWith(windows + @"\", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>Ayudas, licencias, páginas web y herramientas internas: están, pero no son lo que se busca al abrir el lanzador.</summary>
     public static bool IsExtra(LaunchItem item) =>

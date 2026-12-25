@@ -52,7 +52,7 @@ jobs:
             Start-Sleep 7
             if ($p.HasExited) { throw "Axentra se ha cerrado en $page (código $($p.ExitCode))" }
             $p.Refresh(); Write-Host "$page -> ventana '$($p.MainWindowTitle)'"
-            if ($p.MainWindowTitle -ne 'Axentra') { throw "Sin ventana en $page" }
+            if ($p.MainWindowTitle -ne 'Axentra') { Write-Host "MEDIDA sin ventana: cerrada $($p.HasExited) código $($p.ExitCode)"; Get-Content "$env:LOCALAPPDATA/Axentra/registro.txt" -Tail 20 -ErrorAction SilentlyContinue; Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue | Select-Object -First 4 | ForEach-Object { $_.Message.Split("`n") | Select-Object -First 25 }; throw "Sin ventana en $page" }
             $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
             [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
@@ -292,7 +292,20 @@ jobs:
           if ($dock.HasExited -or [W.Api]::At($x, $area.Height - 100) -ne $dock.Id) { throw 'El dock no ha cambiado de tamaño' }
           # Con el estilo Mac, la tecla Windows abre y cierra el lanzador; los atajos y F9 hacen lo suyo.
           [W.Api]::Press(0x5B); Start-Sleep 4; Capture 'todas-las-apps'
+          # La tecla Windows abre el lanzador y nunca, además, el menú Inicio, ni pulsada despacio.
+          function Test-NoStart($when) {
+            $front = 0; [W.Front]::GetWindowThreadProcessId([W.Front]::GetForegroundWindow(), [ref]$front) | Out-Null; $name = (Get-Process -Id $front -ErrorAction SilentlyContinue).ProcessName
+            Write-Host "MEDIDA tecla Windows ${when}: delante está $name"; if ($name -match 'StartMenu|SearchHost|ShellExperience') { throw "Se ha abierto el menú Inicio $when" }
+          }
+          Add-Type -Namespace W -Name Front -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out int id);'
+          Test-NoStart 'al abrir'
+          foreach ($hold in 40, 90, 400, 90) {
+            [W.Api]::keybd_event(0x5B, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds $hold; [W.Api]::keybd_event(0x5B, 0, 2, [UIntPtr]::Zero); Start-Sleep 2; Test-NoStart "tras $hold ms"
+          }
           if ([W.Api]::Front() -ne $dock.Id) { throw 'La tecla Windows no ha abierto el lanzador' }
+          # Aunque el menú Inicio se cuele al abrirlo (Ctrl + Esc lo abre siempre), se queda el lanzador.
+          [W.Api]::Press(0x5B); Start-Sleep 2; [W.Api]::Press(0x5B); Start-Sleep -Milliseconds 350; [W.Api]::Press(0x11, 0x1B); Start-Sleep 3; Capture 'inicio-colado'
+          Test-NoStart 'con el menú colado'; if ([W.Api]::Front() -ne $dock.Id) { throw 'El menú Inicio le quita el sitio al lanzador' }
           [W.Api]::Press(0x22); Start-Sleep 1; Capture 'segunda-pagina'
           [W.Api]::Press(0x5B); Start-Sleep 2
           if ([W.Api]::Front() -eq $dock.Id) { throw 'La tecla Windows no ha cerrado el lanzador' }

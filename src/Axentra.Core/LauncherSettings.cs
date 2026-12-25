@@ -16,9 +16,15 @@ public sealed class LauncherSettings
     /// <summary>Rutas en el orden elegido. Las que no están van detrás, por nombre.</summary>
     public List<string> Order { get; set; } = [];
     public List<string> Hidden { get; set; } = [];
-    /// <summary>Enseña solo las que se usan, con las más usadas delante.</summary>
+    public const string Automatic = "automatico", Installed = "instaladas", Picked = "elegidas", Everything = "todas";
+    /// <summary>Qué apps enseña: una de las cuatro de arriba. Vacío si se guardó antes de la 0.8.2.</summary>
+    public string Shows { get; set; } = "";
+    /// <summary>Hasta la 0.8.1 solo se elegía entre las usadas y todas.</summary>
     public bool OnlyUsed { get; set; } = true;
-    /// <summary>Como <see cref="Order"/>, para cuando se ven solo las que se usan.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string Mode => Shows is Automatic or Installed or Picked or Everything ? Shows : OnlyUsed ? Automatic : Everything;
+    /// <summary>Las elegidas a mano, para <see cref="Picked"/>.</summary>
+    public List<string> Chosen { get; set; } = [];
+    /// <summary>Como <see cref="Order"/>, para cuando no se ven todas.</summary>
     public List<string> UsedOrder { get; set; } = [];
 
     /// <summary>
@@ -29,6 +35,19 @@ public sealed class LauncherSettings
         var real = items.Where(i => isChosen(i) || !isExtra(i)).Select(i => (Item: i, Use: use(i), Chosen: isChosen(i))).ToList();
         var used = real.Where(r => r.Use >= 0.5 || r.Chosen).OrderByDescending(r => r.Chosen && r.Use < 0.5 ? 0.5 : r.Use).Take(most).Select(r => r.Item).ToList();
         return used.Count >= 6 ? used : real.OrderByDescending(r => r.Use).Select(r => r.Item).ToList();
+    }
+
+    /// <summary>Las apps que tocan según lo elegido.</summary>
+    /// <param name="isFavorite">Marcada con la estrella: sale aunque sea del sistema.</param>
+    /// <param name="isInDock">Puesta en el dock: cuenta como usada, pero no hace salir a las del sistema.</param>
+    public static IReadOnlyList<LaunchItem> Select(string mode, IReadOnlyList<LaunchItem> items, IReadOnlyList<string> chosen, Func<LaunchItem, double> use, Func<LaunchItem, bool> isFavorite, Func<LaunchItem, bool> isInDock)
+    {
+        const int most = 40;
+        if (mode == Everything) return items;
+        if (mode == Picked && items.Where(i => chosen.Contains(i.Path, StringComparer.OrdinalIgnoreCase)).ToList() is { Count: > 0 } picked) return picked;
+        var own = items.Where(i => isFavorite(i) || !Apps.IsSystem(i)).ToList();
+        return mode == Installed ? own.Where(i => isFavorite(i) || !Apps.IsExtra(i)).OrderByDescending(use).ToList()
+            : Used(own, use, Apps.IsExtra, i => isFavorite(i) || isInDock(i) || Apps.IsGame(i), most);
     }
 
     /// <summary>Quien no había tocado la cuadrícula pasa a la nueva; quien la eligió se queda con la suya.</summary>

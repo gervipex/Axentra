@@ -218,3 +218,39 @@ public sealed class TrayTests
         Assert.Equal(["Panel", "Servicio"], found.Select(a => a.Name));
     }
 }
+
+public sealed class LauncherChoiceTests
+{
+    private static readonly LaunchItem Settings = new("Configuración", StoreApps.Prefix + "windows.immersivecontrolpanel_cw5n1h2txyewy!App"), Snip = new("Recortes", StoreApps.Prefix + "Microsoft.ScreenSketch_8wekyb3d8bbwe!App"),
+        Outlook = new("Outlook", StoreApps.Prefix + "Microsoft.OutlookForWindows_8wekyb3d8bbwe!App"), WhatsApp = new("WhatsApp", StoreApps.Prefix + "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"), Game = new("Un juego", @"C:\menu\Un juego.url");
+    private static readonly LaunchItem[] All = [Settings, Snip, Outlook, WhatsApp, Game, .. Enumerable.Range(1, 6).Select(i => new LaunchItem($"App {i}", $@"C:\p\{i}.exe"))];
+
+    private static IReadOnlyList<LaunchItem> Select(string mode, params string[] chosen) => LauncherSettings.Select(mode, All, chosen, i => i == Settings ? 90 : i == Game || i == Outlook ? 0 : 5, _ => false, i => i == Snip);
+
+    [Fact]
+    public void Automatic_leaves_out_windows_apps_and_keeps_games()
+    {
+        var shown = Select(LauncherSettings.Automatic);
+        Assert.DoesNotContain(Settings, shown);
+        Assert.DoesNotContain(Snip, shown);
+        Assert.DoesNotContain(Outlook, shown); // no se usa
+        Assert.Contains(Game, shown);
+        Assert.Contains(WhatsApp, shown);
+    }
+
+    [Fact]
+    public void Installed_picked_and_everything()
+    {
+        Assert.Equal(All.Length - 2, Select(LauncherSettings.Installed).Count);
+        Assert.Equal([Snip], Select(LauncherSettings.Picked, Snip.Path));
+        Assert.Equal(All, Select(LauncherSettings.Everything));
+    }
+
+    [Fact]
+    public void Older_choice_is_kept()
+    {
+        Assert.Equal(LauncherSettings.Everything, new LauncherSettings { OnlyUsed = false }.Mode);
+        Assert.Equal(LauncherSettings.Automatic, new LauncherSettings().Mode);
+        Assert.Equal(LauncherSettings.Picked, new LauncherSettings { OnlyUsed = false, Shows = LauncherSettings.Picked }.Mode);
+    }
+}

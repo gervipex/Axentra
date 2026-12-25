@@ -247,10 +247,18 @@ public sealed class DockHost(Action shutdown)
         _router.Keys = SharedFile.Load<KeySettings>(Services.KeysFile);
     }
 
+    private bool _muted;
+
     // Se ejecuta en el hilo del teclado: decide y deja el trabajo para otro.
     private bool OnKey(int key, bool down, string name)
     {
         var (outcome, action) = _router.Handle(key, down, KeyHook.AnyModifier, KeyHook.CtrlAlt);
+        if (key is 0x5B or 0x5C)
+        {
+            // En otro hilo: tiene que llegar a Windows después de la propia tecla.
+            if (down && !_muted && _router.WindowsKeyOpensLauncher && outcome == KeyOutcome.Pass) Task.Run(KeySender.MuteWindowsKey);
+            _muted = down;
+        }
         switch (outcome)
         {
             case KeyOutcome.Pass: return false;

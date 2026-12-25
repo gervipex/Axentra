@@ -12,12 +12,6 @@
         <Path Classes="line" Stroke="#D9FFFFFF" HorizontalAlignment="Left" Margin="8,0,0,0" RenderTransform="scale(0.75)" Data="{x:Static a:Icons.Search}"/>
         <TextBox x:Name="SearchBox" Classes="glass" MinHeight="0" Padding="34,6,12,6" PlaceholderText="Buscar" AutomationProperties.Name="Buscar apps" Text="{Binding Search}"/>
       </Panel>
-      <Border HorizontalAlignment="Left" VerticalAlignment="Top" Height="34" CornerRadius="9" Background="#24FFFFFF" BorderBrush="#38FFFFFF" BorderThickness="1" Padding="2">
-        <UniformGrid Rows="1" ColumnSpacing="2">
-          <Button Classes="view" Classes.on="{Binding OnlyUsed}" Command="{Binding ShowUsedCommand}">Las que uso</Button>
-          <Button Classes="view" Classes.on="{Binding !OnlyUsed}" Command="{Binding ShowAllCommand}">Ver todas</Button>
-        </UniformGrid>
-      </Border>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,0,0" Spacing="4">
         <Panel>
         <Button Classes="app round" AutomationProperties.Name="Ajustes de la cuadrícula" ToolTip.Tip="Ajustes de la cuadrícula">

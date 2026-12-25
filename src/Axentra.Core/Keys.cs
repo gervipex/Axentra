@@ -162,11 +162,24 @@ public static class KeySender
         SendInput((uint)all.Length, all, Marshal.SizeOf<Input>());
     }
 
+    private const byte Nothing = 0xE8; // Windows no le da ningún uso
+
+    /// <summary>
+    /// Con la tecla Windows pulsada, basta otra pulsación para que no abra el menú Inicio al soltarla. Se hace al empezar:
+    /// si el PC va cargado, Windows no espera a Axentra al soltarla y abriría los dos.
+    /// </summary>
+    public static void MuteWindowsKey() => Press(Nothing);
+
+    /// <summary>El menú Inicio o su buscador están delante.</summary>
+    public static bool IsStartOpen => ProcessService.PathOf(OpenWindows.ProcessOf(OpenWindows.Foreground)) is { } path &&
+        Path.GetFileNameWithoutExtension(path) is "StartMenuExperienceHost" or "SearchHost" or "SearchApp";
+    public static void CloseStart() => Press(0x1B);
+
     /// <summary>Suelta la tecla Windows sin que se abra el menú Inicio: antes pulsa una tecla que no existe.</summary>
     public static void ReleaseWindowsKey(byte key)
     {
-        const byte dummy = 0xFF;
-        Input[] all = [Make(dummy, false), Make(dummy, true), Make(key, true)];
+        const byte control = 0xA2; // por si una versión de Windows no cuenta la que no tiene uso
+        Input[] all = [Make(Nothing, false), Make(Nothing, true), Make(control, false), Make(control, true), Make(key, true)];
         SendInput((uint)all.Length, all, Marshal.SizeOf<Input>());
     }
 }
