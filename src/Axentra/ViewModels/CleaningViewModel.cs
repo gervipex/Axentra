@@ -11,6 +11,7 @@ public partial class CleanItem : ObservableObject
     public CleanItem(CleanTarget target, Action changed)
     {
         (Target, _changed) = (target, changed);
+        Icon = Avalonia.Media.Geometry.Parse(Icons.ForTarget(target.Id));
         IsSelected = target.SelectedByDefault && CanClean;
     }
 
@@ -19,6 +20,7 @@ public partial class CleanItem : ObservableObject
     public string Description => Target.Description;
     public bool CanClean => !Target.NeedsAdmin || Shell.IsAdmin;
     public bool ShowAdminTag => !CanClean;
+    public Avalonia.Media.Geometry Icon { get; }
     public long Bytes { get; private set; }
 
     [ObservableProperty] public partial bool IsSelected { get; set; }
@@ -33,36 +35,63 @@ public partial class CleanItem : ObservableObject
     }
 }
 
+public sealed record CleanGroup(string Label, IReadOnlyList<CleanItem> Items);
+
 public partial class CleaningViewModel : PageViewModel
 {
     public override string Title => "Limpieza";
-    public override string Subtitle => "Borra archivos que ya no hacen falta. Nunca toca Documentos, Descargas ni Escritorio.";
+    public override string Subtitle => "Restos que Windows y tus programas van dejando. Nunca toca Documentos, Descargas ni Escritorio.";
 
     public IReadOnlyList<CleanItem> Items { get; }
-    [ObservableProperty] public partial string Total { get; set; } = "";
+    public IReadOnlyList<CleanGroup> Groups { get; }
+    [ObservableProperty] public partial string Headline { get; set; } = "Listo para analizar";
+    [ObservableProperty] public partial string Detail { get; set; } = "Pulsa Analizar para ver cuánto espacio puedes recuperar.";
+    /// <summary>Parte del anillo pintada, en grados.</summary>
+    [ObservableProperty] public partial double Sweep { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanClean))] public partial long TotalBytes { get; set; }
+    public bool CanClean => IsIdle && TotalBytes > 0;
     private bool _scanned;
 
-    public CleaningViewModel() => Items = CleanCatalog.All.Select(t => new CleanItem(t, UpdateTotal)).ToList();
-
-    public override Task ShowAsync() => _scanned ? Task.CompletedTask : Scan();
+    public CleaningViewModel()
+    {
+        Items = CleanCatalog.All.Select(t => new CleanItem(t, UpdateTotal)).ToList();
+        Groups = Items.GroupBy(i => i.Target.Group).Select(g => new CleanGroup(g.Key.ToUpperInvariant(), g.ToList())).ToList();
+        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(IsIdle)) OnPropertyChanged(nameof(CanClean)); };
+    }
 
     private void UpdateTotal()
     {
-        if (Items is null) return; // aún se están creando las filas
-        Total = Format.Bytes(Items.Where(i => i.IsSelected).Sum(i => i.Bytes));
+        if (!_scanned) return;
+        TotalBytes = Items.Where(i => i.IsSelected).Sum(i => i.Bytes);
+        Headline = Format.Bytes(TotalBytes);
+        Detail = TotalBytes > 0 ? "Es lo que puedes recuperar con lo que has marcado."
+            : Items.Any(i => i.Bytes > 0) ? "Marca algo de la lista para limpiarlo." : "No queda nada que limpiar.";
     }
 
     [RelayCommand]
-    private Task Scan() => RunAsync("Buscando qué se puede limpiar…", ScanItems);
+    private void Select(string which)
+    {
+        foreach (var item in Items.Where(i => i.CanClean))
+            item.IsSelected = which switch { "todo" => true, "nada" => false, _ => item.Target.SelectedByDefault };
+    }
+
+    [RelayCommand]
+    private Task Scan() => RunAsync("", ScanItems);
 
     private async Task ScanItems()
     {
-        foreach (var item in Items.Where(i => i.CanClean))
+        var targets = Items.Where(i => i.CanClean).ToList();
+        Sweep = 0;
+        for (var i = 0; i < targets.Count; i++)
         {
+            var item = targets[i];
+            Headline = "Analizando…";
+            Detail = item.Title;
             item.SetScan(await Task.Run(() => Cleaner.Scan(item.Target)));
-            UpdateTotal();
+            Sweep = 360.0 * (i + 1) / targets.Count;
         }
         _scanned = true;
+        UpdateTotal();
     }
 
     [RelayCommand]
@@ -72,7 +101,7 @@ public partial class CleaningViewModel : PageViewModel
         var selected = Items.Where(i => i.IsSelected && i.CanClean && i.Bytes > 0).ToList();
         if (selected.Count == 0) { Status = "No hay nada que limpiar en lo que has marcado."; return; }
         var list = string.Join("\n", selected.Select(i => $"•  {i.Title}: {i.Size}"));
-        if (!await Dialogs.Current.AskAsync($"¿Borrar {Total}?", $"{list}\n\nEstos archivos no van a la papelera.", "Borrar", danger: true)) return;
+        if (!await Dialogs.Current.AskAsync($"¿Borrar {Headline}?", $"{list}\n\nEstos archivos no van a la papelera.", "Borrar", danger: true)) return;
 
         await RunAsync("Limpiando…", async () =>
         {

@@ -8,8 +8,6 @@ namespace Axentra.ViewModels;
 public partial class UpdateViewModel : ObservableObject
 {
     private static readonly Version Installed = typeof(UpdateViewModel).Assembly.GetName().Version!;
-    // La marca existe solo si se ha apagado la comprobación automática.
-    private static readonly string OffFile = Path.Combine(Services.DataFolder, "sin-buscar-actualizaciones");
 
     // Va después de los campos estáticos que usa el constructor.
     public static UpdateViewModel Current { get; } = new();
@@ -21,21 +19,13 @@ public partial class UpdateViewModel : ObservableObject
     [ObservableProperty] public partial string Message { get; set; } = "";
     [ObservableProperty] public partial string Status { get; set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsIdle))] public partial bool IsBusy { get; set; }
-    [ObservableProperty] public partial bool ChecksOnStart { get; set; } = !File.Exists(OffFile);
+    [ObservableProperty] public partial bool ChecksOnStart { get; set; } = Services.Settings.CheckUpdatesOnStart;
     public bool IsIdle => !IsBusy;
 
     partial void OnChecksOnStartChanged(bool value)
     {
-        try
-        {
-            if (value) File.Delete(OffFile);
-            else
-            {
-                Directory.CreateDirectory(Services.DataFolder);
-                File.WriteAllText(OffFile, "");
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"No se ha podido guardar: {e.Message}"; }
+        Services.Settings.CheckUpdatesOnStart = value;
+        Status = Services.SaveSettings() ?? "";
     }
 
     public async Task StartAsync()

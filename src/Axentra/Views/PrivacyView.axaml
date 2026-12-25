@@ -3,6 +3,6 @@
              x:Class="Axentra.Views.PrivacyView" x:DataType="vm:PrivacyViewModel">
   <Grid RowDefinitions="Auto,*" RowSpacing="14">
     <Button HorizontalAlignment="Left" Command="{Binding EnableAllCommand}">Activar todas</Button>
-    <ScrollViewer Grid.Row="1"><Border Classes="list" VerticalAlignment="Top"><ItemsControl ItemsSource="{Binding Items}"/></Border></ScrollViewer>
+    <ScrollViewer Grid.Row="1" Padding="0,0,14,0"><Border Classes="list" VerticalAlignment="Top"><ItemsControl ItemsSource="{Binding Items}"/></Border></ScrollViewer>
   </Grid>
 </UserControl>

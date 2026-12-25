@@ -1,26 +1,58 @@
 <Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Axentra.ViewModels" xmlns:v="using:Axentra.Views" xmlns:c="using:Axentra.Controls"
-             x:Class="Axentra.App" RequestedThemeVariant="Dark">
+             x:Class="Axentra.App">
   <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Bg" Color="#F4F5F7"/>
+          <SolidColorBrush x:Key="Side" Color="#E9EDF1"/>
+          <SolidColorBrush x:Key="Card" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="Raised" Color="#EEF0F4"/>
+          <SolidColorBrush x:Key="Line" Color="#E1E5EA"/>
+          <SolidColorBrush x:Key="Ink" Color="#15191E"/>
+          <SolidColorBrush x:Key="Muted" Color="#5A6370"/>
+          <SolidColorBrush x:Key="Accent" Color="#19796B"/>
+          <SolidColorBrush x:Key="Danger" Color="#B3261E"/>
+          <SolidColorBrush x:Key="DangerBg" Color="#FBE9E7"/>
+          <SolidColorBrush x:Key="Note" Color="#DCEEEE"/>
+          <SolidColorBrush x:Key="NoteLine" Color="#BFDFDD"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Bg" Color="#0F1216"/>
+          <SolidColorBrush x:Key="Side" Color="#14181D"/>
+          <SolidColorBrush x:Key="Card" Color="#181C22"/>
+          <SolidColorBrush x:Key="Raised" Color="#232932"/>
+          <SolidColorBrush x:Key="Line" Color="#282F38"/>
+          <SolidColorBrush x:Key="Ink" Color="#EEF1F5"/>
+          <SolidColorBrush x:Key="Muted" Color="#9AA4B1"/>
+          <SolidColorBrush x:Key="Accent" Color="#55C7B3"/>
+          <SolidColorBrush x:Key="Danger" Color="#FF9A8B"/>
+          <SolidColorBrush x:Key="DangerBg" Color="#3A2021"/>
+          <SolidColorBrush x:Key="Note" Color="#13262A"/>
+          <SolidColorBrush x:Key="NoteLine" Color="#1F3F42"/>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
     <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Segoe UI, $Default</FontFamily>
-    <SolidColorBrush x:Key="Bg" Color="#141311"/>
-    <SolidColorBrush x:Key="Side" Color="#1B1A17"/>
-    <SolidColorBrush x:Key="Card" Color="#1F1E1A"/>
-    <SolidColorBrush x:Key="Raised" Color="#2B2924"/>
-    <SolidColorBrush x:Key="Line" Color="#34312B"/>
-    <SolidColorBrush x:Key="Ink" Color="#F3EFE6"/>
-    <SolidColorBrush x:Key="Muted" Color="#ABA595"/>
-    <SolidColorBrush x:Key="Accent" Color="#F2A93B"/>
-    <SolidColorBrush x:Key="AccentInk" Color="#1A1408"/>
-    <SolidColorBrush x:Key="Danger" Color="#FF9A8B"/>
-    <SolidColorBrush x:Key="DangerBg" Color="#3D211D"/>
-    <Color x:Key="SystemAccentColor">#F2A93B</Color>
-    <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#F2A93B"/>
-    <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#F7BC63"/>
-    <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#1A1408"/>
-    <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#1A1408"/>
-    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#1A1408"/>
-    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#1A1408"/>
+    <LinearGradientBrush x:Key="Brand" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Offset="0" Color="#3DB8A5"/><GradientStop Offset="1" Color="#6E8FE8"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="BrandHover" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Offset="0" Color="#5CC9B8"/><GradientStop Offset="1" Color="#8AA6F0"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="BrandInk" Color="#0B1A20"/>
+    <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="Brand"/>
+    <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="BrandHover"/>
+    <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="Brand"/>
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="Brand"/>
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="BrandHover"/>
+    <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed" ResourceKey="Brand"/>
+    <StaticResource x:Key="CheckBoxCheckGlyphForegroundChecked" ResourceKey="BrandInk"/>
+    <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" ResourceKey="BrandInk"/>
+    <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" ResourceKey="BrandInk"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="Transparent"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="Transparent"/>
+    </ResourceDictionary>
   </Application.Resources>
 
   <Application.DataTemplates>
@@ -31,6 +63,9 @@
     <DataTemplate DataType="vm:PrivacyViewModel"><v:PrivacyView/></DataTemplate>
     <DataTemplate DataType="vm:ApplicationsViewModel"><v:ApplicationsView/></DataTemplate>
     <DataTemplate DataType="vm:StartupViewModel"><v:StartupView/></DataTemplate>
+    <DataTemplate DataType="vm:LauncherViewModel"><v:LauncherView/></DataTemplate>
+    <DataTemplate DataType="vm:KeyboardViewModel"><v:KeyboardView/></DataTemplate>
+    <DataTemplate DataType="vm:SettingsViewModel"><v:SettingsView/></DataTemplate>
     <DataTemplate DataType="vm:AboutViewModel"><v:AboutView/></DataTemplate>
     <DataTemplate DataType="vm:TweakItem">
       <Border Classes="row">
@@ -48,53 +83,64 @@
   </Application.DataTemplates>
 
   <Application.Styles>
-    <FluentTheme/>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#19796B"/>
+        <ColorPaletteResources x:Key="Dark" Accent="#55C7B3"/>
+      </FluentTheme.Palettes>
+    </FluentTheme>
     <Style Selector="TextBlock.h1"><Setter Property="FontSize" Value="26"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="TextBlock.strong"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style Selector="TextBlock.muted">
-      <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <Style Selector="TextBlock.figure"><Setter Property="FontSize" Value="30"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="Border.card">
-      <Setter Property="Background" Value="{StaticResource Card}"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="18"/>
+      <Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="BorderBrush" Value="{DynamicResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="14"/><Setter Property="Padding" Value="18"/>
     </Style>
     <Style Selector="Border.list">
-      <Setter Property="Background" Value="{StaticResource Card}"/><Setter Property="CornerRadius" Value="12"/><Setter Property="ClipToBounds" Value="True"/>
+      <Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="BorderBrush" Value="{DynamicResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="14"/><Setter Property="ClipToBounds" Value="True"/>
     </Style>
     <Style Selector="Border.row">
-      <Setter Property="Padding" Value="18,12"/><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="0,0,0,1"/>
+      <Setter Property="Padding" Value="18,12"/><Setter Property="BorderBrush" Value="{DynamicResource Line}"/><Setter Property="BorderThickness" Value="0,0,0,1"/>
     </Style>
     <Style Selector="Border.tag">
-      <Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="8,4"/>
+      <Setter Property="Background" Value="{DynamicResource Raised}"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="8,4"/>
       <Setter Property="Margin" Value="12,0"/><Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
-    <Style Selector="Border.tag > TextBlock"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
+    <Style Selector="Border.tag > TextBlock"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
 
     <Style Selector="Button">
-      <Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,8"/><Setter Property="Background" Value="{StaticResource Raised}"/>
+      <Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,8"/><Setter Property="Background" Value="{DynamicResource Raised}"/>
     </Style>
-    <Style Selector="Button.accent"><Setter Property="Background" Value="{StaticResource Accent}"/><Setter Property="Foreground" Value="{StaticResource AccentInk}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-    <Style Selector="Button.accent:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#F7BC63"/><Setter Property="Foreground" Value="{StaticResource AccentInk}"/></Style>
-    <Style Selector="Button.accent:pressed /template/ ContentPresenter"><Setter Property="Background" Value="#DB9530"/><Setter Property="Foreground" Value="{StaticResource AccentInk}"/></Style>
-    <Style Selector="Button.danger"><Setter Property="Background" Value="{StaticResource DangerBg}"/><Setter Property="Foreground" Value="{StaticResource Danger}"/></Style>
-    <Style Selector="Button.danger:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#552C26"/><Setter Property="Foreground" Value="{StaticResource Danger}"/></Style>
+    <Style Selector="Button.primary"><Setter Property="Background" Value="{StaticResource Brand}"/><Setter Property="Foreground" Value="{StaticResource BrandInk}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource BrandHover}"/><Setter Property="Foreground" Value="{StaticResource BrandInk}"/></Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource Brand}"/><Setter Property="Foreground" Value="{StaticResource BrandInk}"/></Style>
+    <Style Selector="Button.primary:disabled /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource Brand}"/><Setter Property="Foreground" Value="{StaticResource BrandInk}"/></Style>
+    <Style Selector="Button.primary:disabled"><Setter Property="Opacity" Value="0.45"/></Style>
+    <Style Selector="Button.danger"><Setter Property="Background" Value="{DynamicResource DangerBg}"/><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource DangerBg}"/><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
     <Style Selector="Button.nav">
       <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
-      <Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="12,9"/><Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="12,9"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     </Style>
-    <Style Selector="Button.nav.active"><Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.nav.active"><Setter Property="Background" Value="{DynamicResource Raised}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="Button.nav:disabled /template/ ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
-    <Style Selector="Button.nav Path"><Setter Property="Stroke" Value="{StaticResource Muted}"/></Style>
-    <Style Selector="Button.nav.active Path"><Setter Property="Stroke" Value="{StaticResource Accent}"/></Style>
-    <Style Selector="Button.choice"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Padding" Value="12,6"/></Style>
-    <Style Selector="Button.choice.active"><Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="Foreground" Value="{StaticResource Ink}"/></Style>
-    <Style Selector="Border.choices"><Setter Property="Background" Value="{StaticResource Card}"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="3"/></Style>
+    <Style Selector="Button.nav Path"><Setter Property="Stroke" Value="{DynamicResource Muted}"/></Style>
+    <Style Selector="Button.nav.active Path"><Setter Property="Stroke" Value="{DynamicResource Accent}"/></Style>
+    <Style Selector="Button.choice"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Padding" Value="12,6"/></Style>
+    <Style Selector="Button.choice.active"><Setter Property="Background" Value="{DynamicResource Raised}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
+    <Style Selector="Border.choices"><Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="3"/></Style>
     <Style Selector="ToggleSwitch"><Setter Property="OnContent" Value=""/><Setter Property="OffContent" Value=""/><Setter Property="MinWidth" Value="0"/></Style>
-    <Style Selector="ProgressBar"><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="6"/><Setter Property="CornerRadius" Value="3"/><Setter Property="Background" Value="{StaticResource Line}"/><Setter Property="Foreground" Value="{StaticResource Accent}"/></Style>
+    <Style Selector="TextBlock.group"><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
+    <Style Selector="Path.line"><Setter Property="Width" Value="20"/><Setter Property="Height" Value="20"/><Setter Property="Stroke" Value="{DynamicResource Accent}"/><Setter Property="StrokeThickness" Value="1.5"/><Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/></Style>
+    <Style Selector="Border.icon"><Setter Property="Width" Value="38"/><Setter Property="Height" Value="38"/><Setter Property="CornerRadius" Value="9"/><Setter Property="Background" Value="{DynamicResource Raised}"/></Style>
+    <Style Selector="Border.bar"><Setter Property="Width" Value="4"/><Setter Property="Height" Value="20"/><Setter Property="CornerRadius" Value="2"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Background" Value="{StaticResource Brand}"/></Style>
+    <Style Selector="ProgressBar"><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="6"/><Setter Property="CornerRadius" Value="3"/><Setter Property="Background" Value="{DynamicResource Line}"/><Setter Property="Foreground" Value="{StaticResource Brand}"/></Style>
     <Style Selector="ListBox"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/></Style>
     <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Focusable" Value="False"/></Style>
     <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
-    <Style Selector="c|LineChart"><Setter Property="Stroke" Value="{StaticResource Accent}"/><Setter Property="GridBrush" Value="{StaticResource Line}"/><Setter Property="TextBrush" Value="{StaticResource Muted}"/><Setter Property="Height" Value="130"/></Style>
+    <Style Selector="c|LineChart"><Setter Property="Stroke" Value="{DynamicResource Accent}"/><Setter Property="GridBrush" Value="{DynamicResource Line}"/><Setter Property="TextBrush" Value="{DynamicResource Muted}"/><Setter Property="Height" Value="130"/></Style>
   </Application.Styles>
 </Application>

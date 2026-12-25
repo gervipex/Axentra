@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.KeyboardView" x:DataType="vm:KeyboardViewModel">
+  <ScrollViewer Padding="0,0,14,0">
+    <StackPanel Spacing="12">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Command="{Binding ResetKeysCommand}">Restablecer teclas</Button>
+        <TextBlock Classes="group" VerticalAlignment="Bottom" Text="TECLAS"/>
+      </DockPanel>
+      <TextBlock Classes="muted" IsVisible="{Binding IsNotAdmin}" Text="Para cambiar teclas, reinicia Axentra con permisos."/>
+      <Border Classes="list"><ItemsControl ItemsSource="{Binding Keys}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:KeyItem">
+            <Border Classes="row">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="strong" VerticalAlignment="Center" Text="{Binding Name}"/>
+                <ComboBox Grid.Column="1" Width="170" ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" IsEnabled="{Binding CanChange}"
+                          PlaceholderText="Otro cambio" AutomationProperties.Name="{Binding Name}">
+                  <ComboBox.ItemTemplate><DataTemplate DataType="vm:KeyChoice"><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl></Border>
+      <TextBlock Classes="group" Margin="0,8,0,0" Text="COMPORTAMIENTO"/>
+      <Border Classes="list"><ItemsControl ItemsSource="{Binding Items}"/></Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

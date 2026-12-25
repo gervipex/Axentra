@@ -1,0 +1,39 @@
+using System.Diagnostics;
+
+namespace Axentra.Core;
+
+public sealed record LaunchItem(string Name, string Path);
+
+public static class Launcher
+{
+    /// <summary>Accesos directos del menú Inicio, sin repetidos ni desinstaladores.</summary>
+    public static IReadOnlyList<LaunchItem> StartMenu() => Scan(
+        Environment.GetFolderPath(Environment.SpecialFolder.Programs), Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms));
+
+    public static IReadOnlyList<LaunchItem> Scan(params string[] folders)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        return folders.Where(Directory.Exists)
+            .SelectMany(f => Directory.EnumerateFiles(f, "*.lnk", options))
+            .Select(FromPath)
+            .Where(i => !i.Name.Contains("uninstall", StringComparison.OrdinalIgnoreCase) && !i.Name.Contains("desinstalar", StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    public static LaunchItem FromPath(string path)
+    {
+        var name = Directory.Exists(path) ? Path.GetFileName(Path.TrimEndingDirectorySeparator(path)) : Path.GetFileNameWithoutExtension(path);
+        return new(name.Length == 0 ? path : name, path);
+    }
+
+    public static void Open(LaunchItem item)
+    {
+        if (!Path.Exists(item.Path)) throw new FileNotFoundException($"{item.Name} ya no está en su sitio.");
+        // Desde una Axentra con permisos, el Explorador abre el programa con los permisos normales.
+        var info = Shell.IsAdmin
+            ? new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"\"{item.Path}\"")
+            : new ProcessStartInfo(item.Path) { UseShellExecute = true };
+        Process.Start(info)?.Dispose();
+    }
+}
