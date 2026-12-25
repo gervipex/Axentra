@@ -34,7 +34,7 @@ internal static class TaskScheduler
     private static T? Try<T>(Func<T?> action) where T : struct
     {
         try { return action(); }
-        catch (Exception e) when (e is TargetInvocationException or COMException or IOException or UnauthorizedAccessException or TypeLoadException or MissingMethodException or PlatformNotSupportedException or NotSupportedException) { return null; }
+        catch (Exception e) when (e is TargetInvocationException or COMException or IOException or UnauthorizedAccessException or TypeLoadException or MissingMethodException or PlatformNotSupportedException or NotSupportedException or NotImplementedException) { return null; }
     }
 }
 

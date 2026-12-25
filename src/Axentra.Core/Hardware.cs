@@ -29,14 +29,14 @@ public sealed record HardwareInfo(string Processor, int Cores, int Threads, doub
     public static async Task<HardwareInfo> ReadAsync(IRegistryStore registry, string? file = null)
     {
         string Text(string path, string name) => (registry.Get(Hive.Machine, path, name) as string)?.Trim() ?? "";
-        const string cpu = @"HARDWARE\DESCRIPTION\System\CentralProcessor\0", bios = @"HARDWARE\DESCRIPTION\System\BIOS";
+        const string cpu = @"HARDWARE\DESCRIPTION\System\CentralProcessor\0", bios = @"HARDWARE\DESCRIPTION\System\BIOS", graphics = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\000";
         var ghz = registry.Get(Hive.Machine, cpu, "~MHz") is int mhz ? mhz / 1000.0 : 0;
         var basic = new HardwareInfo(Text(cpu, "ProcessorNameString"), 0, Environment.ProcessorCount, ghz,
             Format.Bytes(SystemMonitor.Memory().TotalBytes), "", "", $"{Text(bios, "BaseBoardManufacturer")} {Text(bios, "BaseBoardProduct")}".Trim(), WindowsName(registry));
         try
         {
             // Preguntar las piezas a Windows cuesta varios segundos de procesador y casi nunca cambian.
-            var key = $"{basic.Processor}|{basic.Memory}|{basic.Board}|{basic.Windows}";
+            var key = $"{basic.Processor}|{basic.Memory}|{basic.Board}|{basic.Windows}|{string.Join("+", Enumerable.Range(0, 4).Select(i => Text(graphics + i, "DriverDesc")))}";
             if (file is not null && SharedFile.Load<Known>(file) is { Pieces.Length: > 0 } known && known.Key == key && (DateTime.UtcNow - known.Read).TotalDays is >= 0 and < 7) return basic.With(known.Pieces);
             var result = await Shell.PowerShellAsync(Script, 40);
             if (result.ExitCode != 0) return basic;
