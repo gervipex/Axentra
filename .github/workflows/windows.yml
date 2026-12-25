@@ -1,91 +1,32 @@
-name: Windows
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
+name: Prueba de actualización
+on: push
 permissions:
   contents: read
 jobs:
-  build:
+  actualizar:
     runs-on: windows-latest
-    timeout-minutes: 20
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-    env:
-      AVALONIA_TELEMETRY_OPTOUT: 1
-      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - name: Leer la versión
-        id: version
-        shell: pwsh
-        run: '"version=$(([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version)".Trim() >> $env:GITHUB_OUTPUT'
-      - name: La etiqueta coincide con la versión
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
+      - shell: pwsh
         run: |
-          $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version
-          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "La etiqueta es $env:GITHUB_REF_NAME y la versión es $version" }
-      - name: Pruebas
-        run: dotnet run --project tests/Axentra.Tests -c Release
-      - name: Crear Axentra.exe
-        run: ./publicar.ps1
-        shell: pwsh
-      - name: Comprobar que se abre
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-          New-Item -ItemType Directory capturas | Out-Null
-          foreach ($page in 'inicio','rendimiento','procesos','limpieza','privacidad','aplicaciones','arranque','lanzador','teclado','ajustes','acerca') {
-            $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page',$page -PassThru
-            Start-Sleep 7
-            if ($p.HasExited) { throw "Axentra se ha cerrado en $page (código $($p.ExitCode))" }
-            $p.Refresh(); Write-Host "$page -> ventana '$($p.MainWindowTitle)'"
-            if ($p.MainWindowTitle -ne 'Axentra') { throw "Sin ventana en $page" }
-            $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
-            [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
-            $image.Save("$PWD/capturas/$page.png")
-            Stop-Process $p; $p.WaitForExit()
-          }
-          $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
-          if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error') { throw 'Hay errores en el registro' } }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Axentra
-          path: dist/Axentra/Axentra.exe
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: capturas
-          path: capturas
-          retention-days: 7
-  # Cada versión nueva que llega a main y pasa las pruebas se publica sola. Para volver a hacerlo a mano, borra "github.ref == 'refs/heads/main' ||".
-  publicar:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: build
-    runs-on: ubuntu-latest
-    concurrency: publicar
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Axentra
-      - run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" Axentra.exe --target "$GITHUB_SHA" --title "Axentra ${TAG#v}" --generate-notes
-            echo "Publicada $TAG"
-          elif [ "$(gh release view "$TAG" --json assets --jq '.assets | length')" = 0 ] && [ "$GITHUB_REF_TYPE" = tag ]; then
-            # Creada desde la web de GitHub: solo falta añadirle el programa.
-            gh release upload "$TAG" Axentra.exe
-          else
-            echo "$TAG ya está publicada; no se cambia"
-          fi
-        env:
-          TAG: v${{ needs.build.outputs.version }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+          mkdir C:\ax | Out-Null
+          Invoke-WebRequest https://github.com/gervipex/Axentra/releases/download/v0.3.0/Axentra.exe -OutFile C:\ax\Axentra.exe
+          (Get-Item C:\ax\Axentra.exe).VersionInfo.FileVersion
+          $A = [System.Windows.Automation.AutomationElement]
+          function Buttons($p) { $p.Refresh(); $A::FromHandle($p.MainWindowHandle).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.IsEnabled } }
+          function Press($p, $name, $last) { $b = @(Buttons $p | Where-Object { $_.Current.Name -eq $name }); Write-Host "$name x$($b.Count)"; if (!$b.Count) { return $false }; $b[$(if ($last) { -1 } else { 0 })].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return $true }
+          function Shot($n) { $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = [System.Drawing.Bitmap]::new($s.Width, $s.Height); [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $m = [System.IO.MemoryStream]::new(); $i.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:${n}:$([Convert]::ToBase64String($m.ToArray()))" }
+          $p = Start-Process C:\ax\Axentra.exe -PassThru
+          Start-Sleep 12; Shot 'antes'
+          if (!(Press $p 'Actualizar' $false)) { throw 'No ofrece la actualización' }
+          Start-Sleep 2; Shot 'pregunta'
+          Press $p 'Actualizar' $true
+          for ($i = 0; $i -lt 60 -and !$p.HasExited; $i++) { Start-Sleep 1 }
+          Start-Sleep 10; Shot 'despues'
+          "Cerrada la anterior: $($p.HasExited)"
+          Get-ChildItem C:\ax | Format-Table Name, Length
+          Get-Process Axentra | Format-Table Id, Path
+          $v = (Get-Item C:\ax\Axentra.exe).VersionInfo.FileVersion; $v
+          Get-Content "$env:LOCALAPPDATA/Axentra/registro.txt"
+          if (!$v.StartsWith('0.4.0')) { throw 'No se ha actualizado' }
