@@ -12,6 +12,7 @@ public static class Icons
     public const string Power = "M10,2.5 V9.5 M6,5 A7,7 0 1 0 14,5";
     public const string Grid = "M3,3 H8.5 V8.5 H3 Z M11.5,3 H17 V8.5 H11.5 Z M3,11.5 H8.5 V17 H3 Z M11.5,11.5 H17 V17 H11.5 Z";
     public const string Keyboard = "M2.5,5 H17.5 V15 H2.5 Z M5.5,8 H6 M8.5,8 H9 M11.5,8 H12 M14.5,8 H15 M6.5,12 H13.5";
+    public const string Screen = "M2.5,3.5 H17.5 V16.5 H2.5 Z M2.5,6 H17.5 M6,13.5 H14";
     public const string Gear = "M10,6.8 A3.2,3.2 0 1 1 9.99,6.8 M10,2.5 V4.5 M10,15.5 V17.5 M2.5,10 H4.5 M15.5,10 H17.5 M4.7,4.7 L6.1,6.1 M13.9,13.9 L15.3,15.3 M4.7,15.3 L6.1,13.9 M13.9,6.1 L15.3,4.7";
     public const string Drive = "M4.5,4 H15.5 L17.5,11 V16 H2.5 V11 Z M2.5,11 H17.5 M14,13.5 H14.5";
     public const string Search = "M8.5,3 A5.5,5.5 0 1 1 8.49,3 M12.5,12.5 L17,17";

@@ -49,7 +49,7 @@ public static class LiveSettings
         }
     }
 
-    private static void Broadcast(string area)
+    internal static void Broadcast(string area)
     {
         const nint everyone = 0xFFFF;
         const uint settingChange = 0x1A, abortIfHung = 2;

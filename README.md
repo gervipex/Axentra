@@ -1,8 +1,8 @@
 # Axentra
 
-Aplicación de mantenimiento para Windows 11. Funciona sin instalación, sin cuentas y sin enviar datos.
+Aplicación de mantenimiento para Windows 11. Sin cuentas y sin enviar datos.
 
-**[Descargar la última versión](https://github.com/gervipex/Axentra/releases/latest)**
+**[Descargar el instalador](https://github.com/gervipex/Axentra/releases/latest/download/Instalar-Axentra.exe)** (no pide permisos de administrador) o **[solo el programa](https://github.com/gervipex/Axentra/releases/latest/download/Axentra.exe)**, que funciona sin instalar.
 
 | Sección | Qué hace |
 |---|---|
@@ -13,6 +13,7 @@ Aplicación de mantenimiento para Windows 11. Funciona sin instalación, sin cue
 | Privacidad | 26 ajustes contra la telemetría y la publicidad, que se pueden deshacer uno a uno |
 | Aplicaciones | Desinstala programas y apps de Windows y busca carpetas sobrantes |
 | Arranque | Elige qué programas se abren con Windows |
+| Apariencia | Dock, barra superior y pantalla de apps al estilo Mac, modo claro u oscuro y fondos |
 | Lanzador | Abre tus programas y carpetas favoritos |
 | Teclado | Cambia o desactiva teclas y quita avisos |
 | Ajustes | Tema claro u oscuro, actualizaciones, punto de restauración y deshacer cambios |

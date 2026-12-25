@@ -19,6 +19,7 @@ public static class Services
     public static StartupService Startup { get; } = StartupService.ForThisPc(Registry);
     public static ProgramService Programs { get; } = new(Registry);
 
+    public static string DockFile { get; } = Path.Combine(DataFolder, "dock.json");
     private static readonly string SettingsFile = Path.Combine(DataFolder, "ajustes.json");
     public static AppSettings Settings { get; } = AppSettings.Load(SettingsFile);
 
