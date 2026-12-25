@@ -213,8 +213,16 @@ public static class OpenWindows
 
     /// <summary>Un juego o un vídeo ocupa toda la pantalla y no hay que taparlo.</summary>
     public static bool CoversScreen(nint window, ScreenRect screen) =>
-        window != 0 && !IsDesktop(window) && GetWindowRect(window, out var area) &&
+        window != 0 && !IsDesktop(window) && !IsFramedAndMaximized(window) && GetWindowRect(window, out var area) &&
         area.Left <= screen.Left && area.Top <= screen.Top && area.Right >= screen.Right && area.Bottom >= screen.Bottom;
+
+    // Una ventana normal maximizada también llena la pantalla cuando la barra se aparta. Los juegos y los vídeos no tienen marco.
+    private static bool IsFramedAndMaximized(nint window)
+    {
+        const int normalStyle = -16;
+        const long caption = 0xC00000, sizeable = 0x40000;
+        return IsZoomed(window) && (long)GetStyle(window, normalStyle) is var style && ((style & caption) == caption || (style & sizeable) != 0);
+    }
 
     /// <summary>Sigue cubriéndola aunque se esté usando otra pantalla.</summary>
     public static bool StillCovers(nint window, ScreenRect screen) => IsWindowVisible(window) && !IsIconic(window) && CoversScreen(window, screen);
