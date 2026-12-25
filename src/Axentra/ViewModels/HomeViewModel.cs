@@ -45,6 +45,7 @@ public partial class HomeViewModel : PageViewModel
     [ObservableProperty] public partial string Detail { get; set; } = "";
     [ObservableProperty] public partial double Sweep { get; set; }
     [ObservableProperty] public partial string Cpu { get; set; } = "—";
+    [ObservableProperty] public partial string OwnUse { get; set; } = "";
     [ObservableProperty] public partial double CpuSweep { get; set; }
     [ObservableProperty] public partial string Memory { get; set; } = "—";
     [ObservableProperty] public partial string MemoryDetail { get; set; } = "";
@@ -71,7 +72,9 @@ public partial class HomeViewModel : PageViewModel
         _monitor ??= new SystemMonitor();
         _timer.Start();
         await Update();
-        _ = LoadHardware();
+        // Primero la ventana; lo que hace trabajar al PC espera a que se vea.
+        await Task.Delay(600);
+        await LoadHardware();
         await Review();
     }
 
@@ -99,6 +102,8 @@ public partial class HomeViewModel : PageViewModel
         try
         {
             var samples = await Task.Run(_processes.Sample);
+            var own = samples.Where(s => s.Name.StartsWith("Axentra", StringComparison.OrdinalIgnoreCase)).ToList();
+            OwnUse = $"Axentra: {own.Sum(s => s.CpuPercent ?? 0):0.0} % de procesador y {Format.Bytes(own.Sum(s => s.MemoryBytes))} de memoria, con el dock incluido.";
             ProcessItem.Sync(Top, samples.OrderByDescending(s => s.CpuPercent ?? 0).ThenByDescending(s => s.MemoryBytes).Take(6));
         }
         finally { _sampling = false; }
@@ -156,8 +161,8 @@ public partial class HomeViewModel : PageViewModel
         });
         Sweep = 180;
 
-        var bytes = await Task.Run(() => CleanCatalog.All
-            .Where(t => t.SelectedByDefault && (IsAdmin || !t.NeedsAdmin)).Sum(t => Cleaner.Scan(t).Bytes));
+        // Recorre miles de archivos: cede el paso a todo lo demás.
+        var bytes = await Quiet.RunAsync(() => CleanCatalog.All.Where(t => t.SelectedByDefault && (IsAdmin || !t.NeedsAdmin)).Sum(t => Cleaner.Scan(t).Bytes));
         _clean.Set(bytes < 500L * 1024 * 1024, bytes < 1024 * 1024 ? "No hay casi nada que limpiar." : $"Puedes recuperar {Format.Bytes(bytes)}.");
         Sweep = 270;
 

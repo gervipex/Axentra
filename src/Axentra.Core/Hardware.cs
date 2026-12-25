@@ -5,9 +5,17 @@ namespace Axentra.Core;
 /// <summary>Piezas del PC. Un texto vacío significa que Windows no lo ha dicho.</summary>
 public sealed record HardwareInfo(string Processor, int Cores, int Threads, double BaseGhz, string Memory, string Graphics, string Storage, string Board, string Windows)
 {
-    private sealed record Module(long Capacity, int Type, int Speed);
-    private sealed record Disk(string? Name, string? Media, string? Bus, long Size);
-    private sealed record Raw(int Cores, List<Module>? Memory, List<string?>? Graphics, List<Disk>? Disks);
+    internal sealed record Module(long Capacity, int Type, int Speed);
+    internal sealed record Disk(string? Name, string? Media, string? Bus, long Size);
+    internal sealed record Raw(int Cores, List<Module>? Memory, List<string?>? Graphics, List<Disk>? Disks);
+
+    /// <summary>Lo leído otro día, y de qué PC era.</summary>
+    internal sealed class Known
+    {
+        public string Key { get; set; } = "";
+        public DateTime Read { get; set; }
+        public string Pieces { get; set; } = "";
+    }
 
     private const string Script = """
         ConvertTo-Json -Compress -Depth 4 -InputObject @{
@@ -18,7 +26,7 @@ public sealed record HardwareInfo(string Processor, int Cores, int Threads, doub
         }
         """;
 
-    public static async Task<HardwareInfo> ReadAsync(IRegistryStore registry)
+    public static async Task<HardwareInfo> ReadAsync(IRegistryStore registry, string? file = null)
     {
         string Text(string path, string name) => (registry.Get(Hive.Machine, path, name) as string)?.Trim() ?? "";
         const string cpu = @"HARDWARE\DESCRIPTION\System\CentralProcessor\0", bios = @"HARDWARE\DESCRIPTION\System\BIOS";
@@ -27,16 +35,22 @@ public sealed record HardwareInfo(string Processor, int Cores, int Threads, doub
             Format.Bytes(SystemMonitor.Memory().TotalBytes), "", "", $"{Text(bios, "BaseBoardManufacturer")} {Text(bios, "BaseBoardProduct")}".Trim(), WindowsName(registry));
         try
         {
+            // Preguntar las piezas a Windows cuesta varios segundos de procesador y casi nunca cambian.
+            var key = $"{basic.Processor}|{basic.Memory}|{basic.Board}|{basic.Windows}";
+            if (file is not null && SharedFile.Load<Known>(file) is { Pieces.Length: > 0 } known && known.Key == key && (DateTime.UtcNow - known.Read).TotalDays is >= 0 and < 7) return basic.With(known.Pieces);
             var result = await Shell.PowerShellAsync(Script, 40);
-            return result.ExitCode == 0 ? basic.With(result.Output) : basic;
+            if (result.ExitCode != 0) return basic;
+            var read = basic.With(result.Output);
+            if (file is not null) SharedFile.Change<Known>(file, k => (k.Key, k.Read, k.Pieces) = (key, DateTime.UtcNow, result.Output.Trim()));
+            return read;
         }
         // Sin PowerShell se enseña lo básico; no es motivo para molestar.
-        catch (Exception e) when (e is TimeoutException or JsonException or InvalidOperationException or System.ComponentModel.Win32Exception) { return basic; }
+        catch (Exception e) when (e is TimeoutException or JsonException or InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { return basic; }
     }
 
     public HardwareInfo With(string json)
     {
-        if (string.IsNullOrWhiteSpace(json) || JsonSerializer.Deserialize<Raw>(json) is not { } raw) return this;
+        if (string.IsNullOrWhiteSpace(json) || Json.Read<Raw>(json) is not { } raw) return this;
         var modules = raw.Memory ?? [];
         var memory = new List<string> { Memory };
         if (modules.Count > 0)

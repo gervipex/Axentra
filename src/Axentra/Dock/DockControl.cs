@@ -35,15 +35,23 @@ public static class DockControl
         var dock = DockSettings.Load(Services.DockFile);
         var needed = dock is { Enabled: true, AtLogin: true } ||
             SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || SharedFile.Load<KeySettings>(Services.KeysFile).Enabled || GameSettings.Load(Services.GameFile).Enabled;
-        if (needed) Services.Registry.Set(Hive.User, RunKey, RunName, $"\"{Environment.ProcessPath}\" {Argument} {LoginArgument}");
-        else Services.Registry.Delete(Hive.User, RunKey, RunName);
+        if (!needed) RemoveLogin();
+        // Windows hace esperar a los programas de su lista de inicio; una tarea sale enseguida. Si no se puede crear, se usa la lista.
+        else if (LogonTask.Set(RunName, Environment.ProcessPath!, $"{Argument} {LoginArgument}")) Services.Registry.Delete(Hive.User, RunKey, RunName);
+        else Services.Registry.Set(Hive.User, RunKey, RunName, $"\"{Environment.ProcessPath}\" {Argument} {LoginArgument}");
     }
 
     /// <summary>Lo cierra y ya no se abre con Windows. Las opciones se quedan: si se vuelve a instalar Axentra, todo sigue como estaba.</summary>
     public static async Task RemoveAsync()
     {
         try { await StopAsync(); }
-        finally { Services.Registry.Delete(Hive.User, RunKey, RunName); }
+        finally { RemoveLogin(); }
+    }
+
+    private static void RemoveLogin()
+    {
+        LogonTask.Remove(RunName);
+        Services.Registry.Delete(Hive.User, RunKey, RunName);
     }
 
     public static bool IsRunning
@@ -71,6 +79,15 @@ public static class DockControl
         for (var i = 0; i < 50 && IsRunning; i++) await Task.Delay(100);
         if (IsRunning) throw new InvalidOperationException("El dock no se ha cerrado. Cierra «Axentra» desde el Administrador de tareas.");
         RestoreTaskbar();
+    }
+
+    /// <summary>
+    /// Al apagar el PC la barra de Windows se queda escondiéndose sola: así al encender no sale un momento antes que el dock.
+    /// Si Axentra no llegara a abrirse, aparece al llevar el ratón abajo.
+    /// </summary>
+    public static void LeaveTaskbar()
+    {
+        if (!Desktop.IsShuttingDown || DockSettings.Load(Services.DockFile) is not { Enabled: true, AtLogin: true }) RestoreTaskbar();
     }
 
     public static void RestoreTaskbar()

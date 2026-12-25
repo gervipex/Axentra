@@ -140,7 +140,7 @@ public static partial class WindowsApps
         "Microsoft.MixedReality.Portal", "Microsoft.Microsoft3DViewer", "Microsoft.3DBuilder", "king.com.", "McAfee",
     ];
 
-    private sealed record Raw(string? Name, string? PackageFullName, string? InstallLocation, string? Version);
+    internal sealed record Raw(string? Name, string? PackageFullName, string? InstallLocation, string? Version);
 
     public static async Task<IReadOnlyList<WindowsApp>> ListAsync()
     {
@@ -153,7 +153,7 @@ public static partial class WindowsApps
 
     public static IReadOnlyList<WindowsApp> Parse(string json) =>
         string.IsNullOrWhiteSpace(json) ? [] :
-        (JsonSerializer.Deserialize<List<Raw>>(json) ?? [])
+        (Json.Read<List<Raw>>(json) ?? [])
             .Where(r => r.Name is { Length: > 0 } && r.PackageFullName is not null && FullNamePattern().IsMatch(r.PackageFullName))
             .Where(r => Titles.ContainsKey(r.Name!) || !Protected.Any(p => r.Name!.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
             .Select(Describe)

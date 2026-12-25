@@ -18,7 +18,7 @@ public sealed record Tweak(string Id, string Title, string Description, IReadOnl
 /// <summary>Aplica ajustes del registro guardando antes el valor original de cada uno.</summary>
 public sealed class TweakService(IRegistryStore registry, string backupFile)
 {
-    private sealed record Saved(string Kind, string? Value);
+    internal sealed record Saved(string Kind, string? Value);
 
     private static string Key(RegSetting s) => $"{s.Hive}|{s.Path}|{s.Name}";
 
@@ -95,5 +95,5 @@ public sealed class TweakService(IRegistryStore registry, string backupFile)
         SharedFile.Read<Dictionary<string, Saved>>(backupFile) ?? [];
 
     private void Save(Dictionary<string, Saved> backup) =>
-        SharedFile.Write(backupFile, JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true }));
+        SharedFile.Write(backupFile, Json.Write(backup));
 }

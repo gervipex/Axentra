@@ -108,6 +108,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <TextBlock Classes="muted" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding OwnUse}"/>
           </StackPanel>
         </Border>
       </Grid>

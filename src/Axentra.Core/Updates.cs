@@ -13,10 +13,10 @@ public sealed class UpdateService(HttpClient http, string repository)
     private const string AssetName = "Axentra.exe";
     private const long MaxBytes = 500L * 1024 * 1024;
 
-    private sealed record Asset([property: JsonPropertyName("name")] string? Name,
+    internal sealed record Asset([property: JsonPropertyName("name")] string? Name,
         [property: JsonPropertyName("browser_download_url")] string? Url,
         [property: JsonPropertyName("digest")] string? Digest, [property: JsonPropertyName("size")] long Size);
-    private sealed record Release([property: JsonPropertyName("tag_name")] string? Tag,
+    internal sealed record Release([property: JsonPropertyName("tag_name")] string? Tag,
         [property: JsonPropertyName("assets")] List<Asset>? Assets);
 
     public static UpdateService Create(string repository, Version current)
@@ -40,7 +40,7 @@ public sealed class UpdateService(HttpClient http, string repository)
 
     public AvailableUpdate? Parse(string json, Version current)
     {
-        var release = JsonSerializer.Deserialize<Release>(json);
+        var release = Json.Read<Release>(json);
         if (!Version.TryParse(release?.Tag?.TrimStart('v'), out var version) || version.Build < 0 || version <= Normalize(current)) return null;
         var asset = release!.Assets?.FirstOrDefault(a => a.Name == AssetName);
         // Sin huella no hay forma de saber si la descarga ha llegado entera.

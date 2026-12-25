@@ -8,7 +8,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       version: ${{ steps.version.outputs.version }}
     env:
@@ -304,6 +304,34 @@ jobs:
           if (logman query 'Axentra FPS' -ets 2>$null | Select-String 'Axentra FPS') { throw 'Queda la escucha de los FPS' }
           $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
           if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error') { throw 'Hay errores en el registro' } }
+      - name: Medir lo que tarda y lo que gasta, comparado con la versión publicada
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
+          $data = "$env:LOCALAPPDATA/Axentra"; $old = "$env:RUNNER_TEMP/anterior"; New-Item -ItemType Directory -Force $old | Out-Null
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern Axentra.exe --dir $old
+          Add-Type -Namespace M -Name Api -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string type, string title); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window); [DllImport("kernel32.dll")] public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);'
+          function Busy { $i = 0L; $k = 0L; $u = 0L; [M.Api]::GetSystemTimes([ref]$i, [ref]$k, [ref]$u) | Out-Null; ($k + $u - $i) / 10000 }
+          function Measure-Once($exe, $arguments, $title) {
+            $before = Busy; $clock = [Diagnostics.Stopwatch]::StartNew(); $p = Start-Process $exe -ArgumentList $arguments -PassThru
+            while (($w = [M.Api]::FindWindowW([NullString]::Value, $title)) -eq [IntPtr]::Zero -or -not [M.Api]::IsWindowVisible($w)) { if ($clock.ElapsedMilliseconds -gt 30000) { break }; Start-Sleep -Milliseconds 5 }
+            $shown = $clock.ElapsedMilliseconds; while ($clock.ElapsedMilliseconds -lt 15000) { Start-Sleep -Milliseconds 50 }
+            $all = (Busy) - $before; $p.Refresh(); $r = [pscustomobject]@{ Sale = $shown; Cpu = $p.TotalProcessorTime.TotalMilliseconds; CpuPc = $all; MB = $p.PrivateMemorySize64 / 1MB; Fisica = $p.WorkingSet64 / 1MB }
+            $cpu = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh(); $r | Add-Member Reposo (($p.TotalProcessorTime.TotalMilliseconds - $cpu) / 100)
+            Stop-Process $p -Force; $p.WaitForExit(); Start-Sleep 2; $r
+          }
+          foreach ($what in @(@('ventana', @('--page','inicio'), 'Axentra'), @('dock', @('--dock'), 'Barra de Axentra'))) {
+            Set-Content "$data/dock.json" "{ `"Enabled`": $(($what[0] -eq 'dock').ToString().ToLower()), `"HasTaskbarPins`": true, `"Pinned`": [`"C:\\Windows\\explorer.exe`"] }"; Remove-Item "$data/teclado.json", "$data/lanzador.json", "$data/*.copia" -ErrorAction SilentlyContinue
+            foreach ($version in @(@('publicada', "$old/Axentra.exe"), @('nueva', 'dist/Axentra/Axentra.exe'))) {
+              Measure-Once $version[1] $what[1] $what[2] | Out-Null
+              $runs = 1..3 | ForEach-Object { Measure-Once $version[1] $what[1] $what[2] }
+              $text = 'Sale','Cpu','CpuPc','MB','Fisica','Reposo' | ForEach-Object { "$_ $([math]::Round((($runs.$_ | Measure-Object -Average).Average), 1))" }
+              Write-Host "MEDIDA $($what[0]) $($version[0]): $($text -join ', '), tamaño $([math]::Round((Get-Item $version[1]).Length / 1MB))"
+            }
+          }
+          Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Actualizar desde la versión publicada conserva los ajustes
         shell: pwsh
         env:
@@ -337,8 +365,9 @@ jobs:
           Open-Close 'apariencia'; Test-Kept 'Con la versión publicada'
           Move-Item "$app/Axentra.exe" "$app/Axentra.exe.anterior"; Copy-Item dist/Axentra/Axentra.exe "$app/Axentra.exe"
           Open-Close 'apariencia','lanzador','teclado','ajustes'; Test-Kept 'Después de actualizar'
+          Get-ScheduledTask 'Axentra Dock' | Select-Object TaskName, State | Out-Host
           Start-Process "$app/Axentra.exe" -ArgumentList '--desinstalar' -Wait; Test-Kept 'Después de desinstalar'
-          if ((Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Run).'Axentra Dock') { throw 'Sigue en el arranque de Windows' }
+          if ((Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Run).'Axentra Dock' -or (Get-ScheduledTask 'Axentra Dock' -ErrorAction SilentlyContinue)) { throw 'Sigue en el arranque de Windows' }
           Remove-Item "$data/*.json", "$data/*.copia" -ErrorAction SilentlyContinue
       - name: Crear y probar el instalador
         shell: pwsh
