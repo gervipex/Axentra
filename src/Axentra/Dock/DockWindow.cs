@@ -27,11 +27,14 @@ public sealed class DockIcon : Canvas
         Children.Add(_dot);
         Background = Brushes.Transparent;
         Cursor = new Cursor(StandardCursorType.Hand);
-        Avalonia.Automation.AutomationProperties.SetName(this, title);
     }
 
     public string Key { get; }
-    public string Title { get; }
+    public string Title
+    {
+        get;
+        set => Avalonia.Automation.AutomationProperties.SetName(this, field = value);
+    }
     /// <summary>Lo que se abre al pulsarlo; null en los iconos propios del dock.</summary>
     public string? Path { get; }
     public bool IsPinned { get; init; }
@@ -106,7 +109,7 @@ public sealed class DockWindow : Window
     private readonly Core.Monitor _screen;
     private ScreenRect ScreenArea => _screen.Area;
 
-    public DockWindow(DockSettings settings, Core.Monitor screen, Action toggleLaunchpad)
+    public DockWindow(DockSettings settings, Core.Monitor screen, Action openApps, Action search)
     {
         (_settings, _screen) = (settings, screen);
         _size = settings.ShownIcon;
@@ -134,8 +137,8 @@ public sealed class DockWindow : Window
         Content = _canvas;
 
         var isBar = settings.IsBar;
-        _launchpad = new DockIcon("launchpad", "Todas las apps", null, isBar ? null : Artwork.Launchpad()) { Custom = toggleLaunchpad };
-        _search = new DockIcon("search", "Buscar una app", null, null) { Custom = toggleLaunchpad };
+        _launchpad = new DockIcon("launchpad", "Todas las apps", null, isBar ? null : Artwork.Launchpad()) { Custom = openApps };
+        _search = new DockIcon("search", "Buscar una app", null, null) { Custom = search };
         if (isBar)
         {
             _launchpad.Draw(BarDrawing.Start, "Accent");
@@ -192,6 +195,12 @@ public sealed class DockWindow : Window
             (_isLow, _isCalled) = (value, false);
             Animate();
         }
+    }
+
+    /// <summary>Sin el lanzador, sus botones abren el menú Inicio y el buscador de Windows.</summary>
+    public bool HasLauncher
+    {
+        set => (_launchpad.Title, _search.Title) = value ? ("Todas las apps", "Buscar una app") : ("Menú Inicio", "Buscar en Windows");
     }
 
     /// <summary>El lanzador ocupa la pantalla: el dock se baja del todo, y no sale al llevar el ratón al borde.</summary>

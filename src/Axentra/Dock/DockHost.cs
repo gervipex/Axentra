@@ -129,13 +129,14 @@ public sealed class DockHost(Action shutdown)
             if (surface is not null) surface.Dock.Apply(settings);
             else
             {
-                _surfaces.Add(surface = new(screen, new DockWindow(settings, screen, ToggleLaunchpad)));
+                _surfaces.Add(surface = new(screen, new DockWindow(settings, screen, OpenApps, SearchApps)));
                 surface.Dock.Show();
             }
+            surface.Dock.HasLauncher = _router.WindowsKeyOpensLauncher;
             if (!settings.TopBar && !settings.IsBar) { surface.Bar?.Close(); surface.Bar = null; }
             else if (surface.Bar is null)
             {
-                surface.Bar = new TopBarWindow(screen, _weather, settings.IsBar, ToggleLaunchpad, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
+                surface.Bar = new TopBarWindow(screen, _weather, settings.IsBar, SearchApps, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
                 surface.Bar.Show();
                 if (settings.IsBar) surface.Dock.Raise();
             }
@@ -383,6 +384,16 @@ public sealed class DockHost(Action shutdown)
     private void FreeMemory()
     {
         if (_launchpad is null) _ = Task.Run(() => GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true));
+    }
+
+    // Con el lanzador desactivado, los botones abren lo de Windows, como su tecla.
+    private void OpenApps() => OpenLauncherOr(0x5B);
+    private void SearchApps() => OpenLauncherOr(0x5B, (byte)'S');
+
+    private void OpenLauncherOr(params byte[] keys)
+    {
+        if (_router.WindowsKeyOpensLauncher) ToggleLaunchpad();
+        else Task.Run(() => KeySender.Press(keys));
     }
 
     private void ToggleLaunchpad()

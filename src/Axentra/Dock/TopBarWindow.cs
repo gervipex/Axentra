@@ -77,7 +77,7 @@ public sealed class TopBarWindow : Window
     private readonly Core.Monitor _screen;
 
     /// <param name="atBottom">Es la barra de cristal: abajo, más alta y con las apps en medio, que las pone el dock.</param>
-    public TopBarWindow(Core.Monitor screen, Weather weather, bool atBottom, Action toggleLaunchpad, Action close, Action showTaskbar)
+    public TopBarWindow(Core.Monitor screen, Weather weather, bool atBottom, Action openSearch, Action close, Action showTaskbar)
     {
         (_screen, _weather, _atBottom) = (screen, weather, atBottom);
         Position = new PixelPoint(screen.Area.Left, screen.Area.Top);
@@ -111,7 +111,7 @@ public sealed class TopBarWindow : Window
         foreach (var hidden in new[] { _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;
         var networkButton = PanelButton(_network, "Red", () => new WifiPanel());
         sky.HorizontalAlignment = HorizontalAlignment.Left;
-        var search = Button(new BarGlyph(BarDrawing.Search), "Buscar una app", toggleLaunchpad);
+        var search = Button(new BarGlyph(BarDrawing.Search), "Buscar", openSearch);
         search.IsVisible = !atBottom; // ya está junto a las apps
         var right = new StackPanel
         {

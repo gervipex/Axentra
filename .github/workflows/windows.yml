@@ -346,6 +346,25 @@ jobs:
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
           }
           [W.Api]::Press(0x5B); Start-Sleep 3; Capture 'barra-pequena-lanzador'; [W.Api]::Press(0x5B); Start-Sleep 2
+          # Con el lanzador desactivado, la tecla y los botones abren lo de Windows y nunca el lanzador, con los dos estilos.
+          function Test-Start($when) {
+            $front = 0; [W.Front]::GetWindowThreadProcessId([W.Front]::GetForegroundWindow(), [ref]$front) | Out-Null; $name = (Get-Process -Id $front -ErrorAction SilentlyContinue).ProcessName
+            Write-Host "MEDIDA sin lanzador, ${when}: delante está $name"; if ($name -notmatch 'StartMenu|SearchHost|SearchApp|ShellExperience') { throw "Sin el lanzador no sale lo de Windows con $when" }
+            [W.Api]::Press(0x1B); Start-Sleep 2
+          }
+          function Click-At($left, $top) { [W.Api]::SetCursorPos($left, $top) | Out-Null; Start-Sleep 1; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 3 }
+          Set-Content "$data/lanzador.json" '{ "Enabled": false }'
+          foreach ($style in 'barra','mac') {
+            $settings = Get-Content "$data/dock.json" | ConvertFrom-Json; $settings.Style = $style; $settings | Add-Member WindowsKey $false -Force; $settings | ConvertTo-Json | Set-Content "$data/dock.json"
+            [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 5
+            $half = [int](Dock-Size).Split('x')[0] / 2
+            [W.Api]::Press(0x5B); Start-Sleep 3; Capture "sin-lanzador-tecla-$style"; Test-Start "la tecla y $style"
+            if ($style -eq 'barra') {
+              Click-At ($x - $half + 19) ($area.Height - 18); Capture 'sin-lanzador-inicio-barra'; Test-Start 'el botón de la barra'
+              Click-At ($x - $half + 50) ($area.Height - 18); Capture 'sin-lanzador-buscar-barra'; Test-Start 'la lupa de la barra'
+            } else { Click-At ($x - $half + 50) ($area.Height - 60); Capture 'sin-lanzador-inicio-mac'; Test-Start 'el botón del dock' }
+            [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
+          }
           Start-Process dist/Axentra/Axentra.exe -ArgumentList '--desinstalar' -Wait
           if (-not $dock.WaitForExit(8000)) { throw 'El dock no se ha cerrado' }
           Start-Sleep 2; Capture 'dock-quitado'

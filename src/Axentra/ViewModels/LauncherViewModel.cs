@@ -34,7 +34,7 @@ public partial class LauncherViewModel : PageViewModel
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText), nameof(StateDetail), nameof(ActionText))] public partial bool IsOn { get; set; }
     public string StateText => IsOn ? "Activado" : "Pantalla de apps";
     public string StateDetail => IsOn ? "La tecla Windows abre todas tus apps. Sigue funcionando al cerrar Axentra."
-        : "Al activarlo, la tecla Windows abre todas tus apps a pantalla completa en lugar del menú Inicio.";
+        : "Al activarlo, la tecla Windows abre todas tus apps a pantalla completa en lugar del menú Inicio, y también los botones del dock y de la barra.";
     public string ActionText => IsOn ? "Desactivar" : "Activar";
 
     /// <summary>Qué apps salen al abrirlo.</summary>
@@ -95,7 +95,7 @@ public partial class LauncherViewModel : PageViewModel
         try { await DockControl.ApplyAsync(); }
         finally { LoadState(); }
         Services.Log.Write(on ? "Lanzador activado" : "Lanzador desactivado");
-        Status = on ? "Listo. Pulsa la tecla Windows para probarlo." : "La tecla Windows vuelve a abrir el menú Inicio.";
+        Status = on ? "Listo. Pulsa la tecla Windows para probarlo." : "La tecla Windows y los botones del dock y de la barra vuelven a abrir el menú Inicio.";
     });
 
     [RelayCommand]
