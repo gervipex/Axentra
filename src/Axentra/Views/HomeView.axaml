@@ -29,7 +29,7 @@
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
             <Panel Width="84" Height="84">
               <Ellipse Stroke="{DynamicResource Raised}" StrokeThickness="8"/>
-              <Arc Classes="ring" Stroke="{DynamicResource Accent}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding CpuSweep}"/>
+              <Arc Classes="ring" Stroke="{DynamicResource Accent}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding CpuSweep}" Classes.live="{Binding IsSettled}"/>
               <TextBlock Classes="h2" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Cpu}"/>
             </Panel>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="Procesador"/>
@@ -40,7 +40,7 @@
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
             <Panel Width="84" Height="84">
               <Ellipse Stroke="{DynamicResource Raised}" StrokeThickness="8"/>
-              <Arc Classes="ring" Stroke="{DynamicResource Blue}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding GraphicsSweep}"/>
+              <Arc Classes="ring" Stroke="{DynamicResource Blue}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding GraphicsSweep}" Classes.live="{Binding IsSettled}"/>
               <TextBlock Classes="h2" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Graphics}"/>
             </Panel>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="Tarjeta gráfica"/>
@@ -51,7 +51,7 @@
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
             <Panel Width="84" Height="84">
               <Ellipse Stroke="{DynamicResource Raised}" StrokeThickness="8"/>
-              <Arc Classes="ring" Stroke="{DynamicResource Violet}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding MemorySweep}"/>
+              <Arc Classes="ring" Stroke="{DynamicResource Violet}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding MemorySweep}" Classes.live="{Binding IsSettled}"/>
               <TextBlock Classes="h2" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Memory}"/>
             </Panel>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="Memoria"/>
@@ -62,7 +62,7 @@
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
             <Panel Width="84" Height="84">
               <Ellipse Stroke="{DynamicResource Raised}" StrokeThickness="8"/>
-              <Arc Classes="ring" Stroke="{DynamicResource Amber}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding DiskSweep}"/>
+              <Arc Classes="ring" Stroke="{DynamicResource Amber}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding DiskSweep}" Classes.live="{Binding IsSettled}"/>
               <TextBlock Classes="h2" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Disk}"/>
             </Panel>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="Disco"/>

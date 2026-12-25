@@ -362,8 +362,9 @@
         <Style Selector="CalendarDayButton:inactive"><Setter Property="Opacity" Value="0.4"/></Style>
 
     <!-- Movimiento: solo si Windows tiene activados los efectos de animación. -->
-    <Style Selector="Window.motion Arc.ring"><Setter Property="Transitions"><Transitions><DoubleTransition Property="SweepAngle" Duration="0:0:0.7" Easing="CubicEaseOut"/></Transitions></Setter></Style>
-    <Style Selector="Window.motion Arc.spin[IsVisible=True]"><Style.Animations><Animation Duration="0:0:1.1" IterationCount="INFINITE"><KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360"/></KeyFrame></Animation></Style.Animations></Style>
+    <!-- Solo al aparecer: moverlos en cada lectura tendría la ventana dibujándose sin parar. -->
+    <Style Selector="Window.motion Arc.ring:not(.live)"><Setter Property="Transitions"><Transitions><DoubleTransition Property="SweepAngle" Duration="0:0:0.7" Easing="CubicEaseOut"/></Transitions></Setter></Style>
+    <Style Selector="Window.motion Arc.spin[IsVisible=True]"><Style.Animations><Animation Duration="0:0:1.1" IterationCount="INFINITE"><Animation.Easing><c:StepEasing/></Animation.Easing><KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360"/></KeyFrame></Animation></Style.Animations></Style>
     <Style Selector="Window.motion Border.row, Window.motion Border.lift"><Setter Property="Transitions"><Transitions><BrushTransition Property="Background" Duration="0:0:0.14"/><BrushTransition Property="BorderBrush" Duration="0:0:0.14"/><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut"/></Transitions></Setter></Style>
     <Style Selector="Window.motion Button /template/ Border#Shape"><Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut"/></Transitions></Setter></Style>
     <Style Selector="Window.motion Button.lift:pointerover /template/ Border#Shape, Window.motion Border.lift:pointerover"><Setter Property="RenderTransform" Value="translateY(-3px)"/></Style>
