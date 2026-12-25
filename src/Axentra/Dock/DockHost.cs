@@ -247,13 +247,15 @@ public sealed class DockHost(Action shutdown)
         _asking = ThreadPool.RegisterWaitForSingleObject(_asked, (_, _) => Dispatcher.UIThread.Post(ToggleLaunchpad), null, Timeout.Infinite, false);
     }
 
-    private void OnFront(nint window)
+    private bool _replacing;
+
+    private async void OnFront(nint window)
     {
         var before = _before;
         if (window == 0) return;
         if (!KeySender.IsStart(window)) { _before = window; return; }
         // Si se ha oído alguna tecla, como Ctrl + Esc o Windows + S, o el ratón está en la barra de Windows, se ha abierto a propósito.
-        if (_hook is null || _launchpad is not null || Environment.TickCount64 - _hook.LastKey < 1500) return;
+        if (_replacing || _hook is null || _launchpad is not null || Environment.TickCount64 - _hook.LastKey < 1500) return;
         var (x, y, isPressed) = Core.Monitor.Pointer;
         const int taskbar = 60;
         if (isPressed || !_hidesTaskbar && Core.Monitor.All().Any(m => x >= m.Area.Left && x < m.Area.Right && y < m.Area.Bottom && y >= m.Area.Bottom - taskbar * m.Scale)) return;
@@ -264,8 +266,19 @@ public sealed class DockHost(Action shutdown)
             SetHook(false);
             SetHook(true);
         }
-        KeySender.CloseStart();
-        DispatcherTimer.RunOnce(() => { if (_launchpad is null) ToggleLaunchpad(); }, TimeSpan.FromMilliseconds(120));
+        _replacing = true;
+        try
+        {
+            // Mientras se está abriendo no hace caso de Escape: se insiste hasta que se va.
+            for (var i = 0; i < 20 && KeySender.IsStartOpen; i++)
+            {
+                await Task.Delay(120);
+                if (KeySender.IsStartOpen) KeySender.CloseStart();
+                await Task.Delay(60);
+            }
+            if (_launchpad is null) ToggleLaunchpad();
+        }
+        finally { _replacing = false; }
     }
 
     private void CloseDock()

@@ -333,7 +333,7 @@ jobs:
           [W.Api]::Press(0x5B); Start-Sleep 2
           if ([W.Api]::Front() -eq $dock.Id) { throw 'La tecla Windows no ha cerrado el lanzador' }
           # Una pulsación que no llega a Axentra, como con una ventana con permisos delante: sale el menú Inicio y en su lugar tiene que quedar el lanzador.
-          $mark = [UIntPtr]::new(0x4158454E); [W.Api]::keybd_event(0x5B, 0, 0, $mark); Start-Sleep -Milliseconds 80; [W.Api]::keybd_event(0x5B, 0, 2, $mark); Start-Sleep 4; Capture 'tecla-perdida'
+          $mark = [UIntPtr]::new(0x4158454E); [W.Api]::keybd_event(0x5B, 0, 0, $mark); Start-Sleep -Milliseconds 80; [W.Api]::keybd_event(0x5B, 0, 2, $mark); Start-Sleep 4; Capture 'tecla-perdida'; Get-Content "$data/registro.txt" -Tail 3
           Test-NoStart 'con la pulsación perdida'; if ([W.Api]::Front() -ne $dock.Id) { throw 'Una pulsación perdida de la tecla Windows no abre el lanzador' }
           [W.Api]::Press(0x5B); Start-Sleep 2
           [W.Api]::Press(0x78); Start-Sleep 3
