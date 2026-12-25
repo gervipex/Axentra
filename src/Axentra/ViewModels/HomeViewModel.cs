@@ -83,7 +83,7 @@ public partial class HomeViewModel : PageViewModel
         await Task.Delay(1000);
         IsSettled = true;
         await LoadHardware();
-        await Review();
+        await Review(again: _reviewed);
     }
 
     // Minimizada no hay nada que enseñar.
@@ -144,28 +144,40 @@ public partial class HomeViewModel : PageViewModel
     /// <summary>Va aparte de IsBusy para que los demás botones respondan mientras se revisa.</summary>
     [ObservableProperty] public partial bool IsReviewing { get; set; }
 
-    [RelayCommand]
-    private async Task Review()
+    [RelayCommand] private Task Review() => Review(again: false);
+
+    private bool _checking, _reviewed;
+    private (long Bytes, DateTime At) _leftovers;
+
+    /// <param name="again">Al volver a Inicio lo que ya se sabe sigue a la vista y solo cambia si ha cambiado.</param>
+    private async Task Review(bool again)
     {
-        if (IsReviewing) return;
-        IsReviewing = true;
-        try { await CheckAll(); }
+        if (_checking) return;
+        (_checking, IsReviewing) = (true, !again);
+        try
+        {
+            await CheckAll(again);
+            _reviewed = true;
+        }
         catch (Exception e)
         {
             Services.Log.Write($"Error al revisar el PC: {e.Message}");
             (Headline, Detail) = ("No se ha podido terminar la revisión", e.Message);
         }
-        finally { IsReviewing = false; }
+        finally { (_checking, IsReviewing) = (false, false); }
     }
 
-    private async Task CheckAll()
+    private async Task CheckAll(bool again)
     {
-        (Headline, Detail, Sweep) = ("Revisando tu PC…", "Disco, archivos sobrantes, arranque y privacidad.", 0);
-        foreach (var check in Checks) check.Reset();
+        if (!again)
+        {
+            (Headline, Detail, Sweep) = ("Revisando tu PC…", "Disco, archivos sobrantes, arranque y privacidad.", 0);
+            foreach (var check in Checks) check.Reset();
+        }
 
         if (WindowsDrive is { IsReady: true, TotalSize: > 0 } drive)
             _disk.Set(drive.AvailableFreeSpace > drive.TotalSize / 10, $"{Format.Bytes(drive.AvailableFreeSpace)} libres de {Format.Bytes(drive.TotalSize)}.");
-        Sweep = 90;
+        if (!again) Sweep = 90;
 
         var entries = await Task.Run(() => Services.Startup.List().Count(e => e.Enabled));
         _startup.Set(entries <= 6, entries switch
@@ -174,12 +186,14 @@ public partial class HomeViewModel : PageViewModel
             1 => "1 programa se abre con Windows.",
             _ => $"{entries} programas se abren con Windows.",
         });
-        Sweep = 180;
+        if (!again) Sweep = 180;
 
-        // Recorre miles de archivos: cede el paso a todo lo demás.
-        var bytes = await Quiet.RunAsync(() => CleanCatalog.All.Where(t => t.SelectedByDefault && (IsAdmin || !t.NeedsAdmin)).Sum(t => Cleaner.Scan(t).Bytes));
+        // Recorre miles de archivos: cede el paso a todo lo demás, y al volver solo se repite si se ha limpiado algo o ha pasado un rato.
+        if (!again || _leftovers.At < CleaningViewModel.Cleaned || DateTime.UtcNow - _leftovers.At > TimeSpan.FromMinutes(10))
+            _leftovers = (await Quiet.RunAsync(() => CleanCatalog.All.Where(t => t.SelectedByDefault && (IsAdmin || !t.NeedsAdmin)).Sum(t => Cleaner.Scan(t).Bytes)), DateTime.UtcNow);
+        var bytes = _leftovers.Bytes;
         _clean.Set(bytes < 500L * 1024 * 1024, bytes < 1024 * 1024 ? "No hay casi nada que limpiar." : $"Puedes recuperar {Format.Bytes(bytes)}.");
-        Sweep = 270;
+        if (!again) Sweep = 270;
 
         var missing = await Task.Run(async () =>
         {
@@ -197,5 +211,6 @@ public partial class HomeViewModel : PageViewModel
         Detail = review == 0 ? "No hay nada pendiente en lo que revisa Axentra." : "Pulsa las tarjetas marcadas para ver qué puedes hacer.";
     }
 
-    [RelayCommand] private void Open(string page) => _go(page);
+    // Limpieza se abre ya buscando: quien pulsa «Archivos sobrantes» quiere ver cuáles son.
+    [RelayCommand] private void Open(string page) => (page == "limpieza" ? _smartClean : () => _go(page))();
 }
