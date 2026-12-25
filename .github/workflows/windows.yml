@@ -67,6 +67,38 @@ jobs:
           foreach ($i in 1..40) { Start-Sleep 1; if (-not (Find-Name 'Tienes activas todas las recomendadas.') -and (Find-Name 'Desactivar recomendadas').Current.IsEnabled) { break } }
           if ((Advertising) -eq 0) { throw 'No se han desactivado las recomendadas' }
           Stop-Process $p; $p.WaitForExit()
+          # Clics seguidos y rápidos en el menú, en el centro y en el borde: ninguno se pierde aunque la pantalla siga cargando.
+          Add-Type -Namespace W -Name Mouse -MemberDefinition @'
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+          '@
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          function Test-Clicks($exe) {
+            $p = Start-Process $exe -ArgumentList '--page','inicio' -PassThru
+            do { Start-Sleep -Milliseconds 100; $p.Refresh() } until ($p.MainWindowTitle -eq 'Axentra')
+            Start-Sleep -Milliseconds 700
+            $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+            $names = [System.Windows.Automation.AutomationElement]::NameProperty
+            $subtitles = @{ Rendimiento = 'Procesador, memoria*'; Procesos = 'Todo lo que se*'; Limpieza = 'Restos que*'; Privacidad = 'Apaga la tele*'; Aplicaciones = 'Desinstala programas*'; Arranque = 'Programas que se abren*'; Apariencia = 'Dale a Windows*'; Lanzador = 'Todas tus apps*'; Teclado = 'Decide qu*'; Inicio = '*encendido desde*' }
+            $boxes = @{}
+            foreach ($name in $subtitles.Keys) {
+              $both = [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new($names, $name), [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))
+              $boxes[$name] = $root.FindFirst('Descendants', $both).Current.BoundingRectangle
+            }
+            $texts = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+            $lost = 0
+            foreach ($step in 'Procesos','Inicio','Rendimiento','Limpieza','Privacidad|borde','Inicio|borde','Aplicaciones','Arranque','Apariencia|borde','Lanzador','Teclado|borde','Inicio','Lanzador|borde','Privacidad') {
+              $name, $where = $step.Split('|'); $r = $boxes[$name]
+              $x = if ($where) { [int]$r.Right - 3 } else { [int]($r.X + $r.Width / 2) }
+              [W.Mouse]::SetCursorPos($x, [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep -Milliseconds 60
+              [W.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 170; [W.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+              $clock = [Diagnostics.Stopwatch]::StartNew(); $seen = $false
+              while (-not $seen -and $clock.ElapsedMilliseconds -lt 2500) { foreach ($t in $root.FindAll('Children', $texts)) { if ($t.Current.Name -like $subtitles[$name]) { $seen = $true } } }
+              Write-Host "Clic en ${step}: $(if ($seen) { "$($clock.ElapsedMilliseconds) ms" } else { $lost++; 'PERDIDO' })"
+            }
+            Stop-Process $p; $p.WaitForExit(); $lost
+          }
+          if ((Test-Clicks 'dist/Axentra/Axentra.exe') -gt 0) { throw 'Se pierden clics en el menú' }
           # Estilo Mac: se activa, deja pasar los clics por encima del dock y al quitarlo la barra de Windows vuelve.
           Add-Type -Namespace W -Name Api -MemberDefinition @'
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();

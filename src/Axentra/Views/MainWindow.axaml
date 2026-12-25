@@ -4,19 +4,19 @@
         WindowStartupLocation="CenterScreen" ExtendClientAreaToDecorationsHint="True"
         WindowDrawnDecorations.TitleBarDecorations="None" Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}">
   <Panel>
-   <a:LiquidGlass x:Name="Backing" Radius="0" Rim="0" Strength="0.56" Adapts="True" FollowsWallpaper="True" IsMisty="True" Plain="{DynamicResource Bg}"/>
+   <a:LiquidGlass x:Name="Backing" Radius="0" Rim="0" Strength="0.7" Adapts="True" FollowsWallpaper="True" IsMisty="True" Plain="{DynamicResource Bg}"/>
    <!-- Maximizada, Windows saca los bordes de la ventana de la pantalla: aquí se compensa. -->
    <Panel Margin="{Binding $parent[Window].OffScreenMargin}">
     <Grid ColumnDefinitions="246,*" IsEnabled="{Binding !Dialogs.IsOpen}" Classes.under="{Binding Dialogs.IsOpen}">
-      <Border CornerRadius="24" BoxShadow="{DynamicResource CardShadow}" Margin="10,10,0,10"/>
-      <a:LiquidGlass x:Name="Side" Radius="24" Strength="0.54" Adapts="True" FollowsWallpaper="True" Plain="{DynamicResource Side}" Margin="10,10,0,10"/>
-      <Border Margin="10,10,0,10" Padding="12,44,12,12">
+      <Border CornerRadius="16" BoxShadow="{DynamicResource CardShadow}" Margin="10,10,0,10"/>
+      <a:LiquidGlass x:Name="Side" Radius="16" Strength="0.58" Adapts="True" FollowsWallpaper="True" Plain="{DynamicResource Side}" Margin="10,10,0,10"/>
+      <Border Margin="10,10,0,10" Padding="12,22,12,12">
         <DockPanel>
           <StackPanel Orientation="Horizontal" Spacing="12" Margin="8,0,0,14" DockPanel.Dock="Top">
             <Image Source="/Assets/logo.png" Width="40" Height="40"/>
             <StackPanel VerticalAlignment="Center"><TextBlock Classes="h2" Text="Axentra"/><TextBlock Classes="muted" FontSize="12" Text="Cuidado de tu PC"/></StackPanel>
           </StackPanel>
-          <Border DockPanel.Dock="Bottom" Classes="card" Padding="14" Background="{DynamicResource Note}" BorderBrush="{DynamicResource NoteLine}">
+          <Border DockPanel.Dock="Bottom" Classes="card about" Padding="14" Background="{DynamicResource Note}" BorderBrush="{DynamicResource NoteLine}">
             <StackPanel Spacing="6">
               <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="line" Data="M10,2.5 L16.5,5 V10 C16.5,14 13.5,16.5 10,17.5 C6.5,16.5 3.5,14 3.5,10 V5 Z"/><TextBlock Classes="strong" VerticalAlignment="Center" Text="Sin telemetría"/></StackPanel>
               <TextBlock Classes="muted" FontSize="12" Text="Sin cuentas y sin enviar tus datos. Todo ocurre en tu equipo."/>
@@ -34,7 +34,7 @@
               <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsEnabled="{Binding Update.IsIdle}" Command="{Binding Update.InstallCommand}">Actualizar</Button>
             </StackPanel>
           </Border>
-          <ScrollViewer>
+          <ScrollViewer VerticalScrollBarVisibility="Hidden">
             <ItemsControl ItemsSource="{Binding Groups}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="vm:NavGroup">
@@ -43,7 +43,6 @@
                     <ItemsControl ItemsSource="{Binding Items}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="vm:NavItem">
-                          <Panel>
                           <Button Classes="nav" Classes.active="{Binding IsActive}" AutomationProperties.Name="{Binding Label}"
                                   Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NavigateCommand}" CommandParameter="{Binding}">
                             <StackPanel Orientation="Horizontal" Spacing="12">
@@ -51,8 +50,6 @@
                               <TextBlock VerticalAlignment="Center" Text="{Binding Label}"/>
                             </StackPanel>
                           </Button>
-                          <Border Classes="bar" IsVisible="{Binding IsActive}"/>
-                          </Panel>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -63,7 +60,7 @@
           </ScrollViewer>
         </DockPanel>
       </Border>
-      <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="28,26,20,16" RowSpacing="16">
+      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="28,30,20,8" RowSpacing="14">
         <StackPanel Spacing="4">
           <TextBlock Classes="h1" Text="{Binding CurrentPage.Title}"/>
           <TextBlock Classes="muted" Text="{Binding CurrentPage.Subtitle}"/>
@@ -71,6 +68,7 @@
         <TransitioningContentControl Grid.Row="1" Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
           <TransitioningContentControl.PageTransition><a:RiseTransition/></TransitioningContentControl.PageTransition>
         </TransitioningContentControl>
+        <TextBlock Grid.Row="2" Classes="muted" FontSize="11" HorizontalAlignment="Right" Margin="0,-6,14,0" Text="{x:Static vm:MainViewModel.VersionText}"/>
         <Border Grid.Row="1" Classes="toast" ZIndex="2" IsVisible="{Binding CurrentPage.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
           <TextBlock TextWrapping="Wrap" Text="{Binding CurrentPage.Status}" AutomationProperties.LiveSetting="Polite"/>
         </Border>
@@ -78,10 +76,10 @@
     </Grid>
 
     <Border Height="34" VerticalAlignment="Top" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar"/>
-    <StackPanel Classes="lights" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24,12,0,0" Background="Transparent">
-      <Button Classes="caption close" AutomationProperties.Name="Cerrar" WindowDecorationProperties.ElementRole="CloseButton" Click="OnClose"><Path Data="M0,0 L10,10 M10,0 L0,10"/></Button>
+    <StackPanel Classes="lights" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,18,0" Background="Transparent">
       <Button Classes="caption small" AutomationProperties.Name="Minimizar" WindowDecorationProperties.ElementRole="MinimizeButton" Click="OnMinimize"><Path Data="M0,0 H10"/></Button>
       <Button Classes="caption large" AutomationProperties.Name="Maximizar" WindowDecorationProperties.ElementRole="MaximizeButton" Click="OnMaximize"><Path x:Name="MaximizeIcon"/></Button>
+      <Button Classes="caption close" AutomationProperties.Name="Cerrar" WindowDecorationProperties.ElementRole="CloseButton" Click="OnClose"><Path Data="M0,0 L10,10 M10,0 L0,10"/></Button>
     </StackPanel>
 
     <Border Classes="veil" Background="#59000000" IsVisible="{Binding Dialogs.IsOpen}">

@@ -20,7 +20,7 @@
         </UniformGrid>
       </Grid>
     </Border>
-    <ScrollViewer Grid.Row="1" Padding="0,0,14,0">
+    <ScrollViewer Classes="page" Grid.Row="1" Padding="0,0,14,34">
       <ItemsControl ItemsSource="{Binding Groups}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:TweakGroup">

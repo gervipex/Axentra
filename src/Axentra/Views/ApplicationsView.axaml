@@ -29,7 +29,7 @@
             <Border Classes="row">
               <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
                 <CheckBox MinWidth="0" Margin="0,0,10,0" IsVisible="{Binding CanSelect}" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}"/>
-                <Border Grid.Column="1" Width="36" Height="36" CornerRadius="11" Background="{DynamicResource Raised}" Margin="0,0,14,0">
+                <Border Grid.Column="1" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource Raised}" Margin="0,0,14,0">
                   <Panel><TextBlock IsVisible="{Binding Icon.IsMissing}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Initial}"/>
                     <Image Width="26" Height="26" Source="{Binding Icon.Image}"/></Panel></Border>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="{Binding Name}"/><TextBlock Classes="muted" Text="{Binding Detail}"/></StackPanel>

@@ -6,7 +6,7 @@ namespace Axentra.ViewModels;
 public partial class AboutViewModel : PageViewModel
 {
     public override string Title => "Acerca de";
-    public override string Subtitle => $"Axentra {typeof(AboutViewModel).Assembly.GetName().Version?.ToString(3)}";
+    public override string Subtitle => MainViewModel.VersionText;
 
     [RelayCommand]
     private static void OpenCode() =>

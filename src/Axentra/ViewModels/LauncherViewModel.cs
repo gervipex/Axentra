@@ -17,7 +17,7 @@ public partial class LaunchTile(LaunchItem item, bool pinned) : ObservableObject
     public string Initial => Name[..1].ToUpperInvariant();
     public LazyIcon Icon { get; } = new(() => IconReader.ForPath(item.Path));
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PinLabel))] public partial bool IsPinned { get; set; } = pinned;
-    public string PinLabel => IsPinned ? "Quitar" : "Añadir";
+    public string PinLabel => IsPinned ? "Quitar de favoritos" : "Añadir a favoritos";
 }
 
 public partial class LauncherViewModel : PageViewModel
@@ -75,10 +75,19 @@ public partial class LauncherViewModel : PageViewModel
         foreach (var tile in _all) tile.IsPinned = IsPinned(tile.Path);
     }
 
-    private void Filter()
+    private int _filter;
+
+    // Las filas entran por tandas: entre una y otra la ventana sigue atendiendo los clics.
+    private async void Filter()
     {
+        var turn = ++_filter;
         Programs.Clear();
-        foreach (var tile in _all.Where(t => t.Name.Contains(Search.Trim(), StringComparison.CurrentCultureIgnoreCase))) Programs.Add(tile);
+        foreach (var batch in _all.Where(t => t.Name.Contains(Search.Trim(), StringComparison.CurrentCultureIgnoreCase)).Chunk(20))
+        {
+            foreach (var tile in batch) Programs.Add(tile);
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
+            if (turn != _filter) return;
+        }
     }
 
     [RelayCommand]

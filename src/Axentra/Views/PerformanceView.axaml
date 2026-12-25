@@ -1,15 +1,15 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
              x:Class="Axentra.Views.PerformanceView" x:DataType="vm:PerformanceViewModel">
-  <ScrollViewer Padding="0,0,14,0">
+  <ScrollViewer Classes="page" Padding="0,0,14,34">
     <StackPanel Spacing="18">
       <Border Classes="card">
         <Grid ColumnDefinitions="*,220" ColumnSpacing="24">
           <StackPanel Spacing="8">
-            <TextBlock Classes="group" Text="PROCESADOR"/>
+            <TextBlock Classes="group" Text="Procesador"/>
             <DockPanel><TextBlock Classes="figure" DockPanel.Dock="Right" Margin="0,-14,0,0" Foreground="{DynamicResource Accent}" Text="{Binding Cpu}"/><TextBlock Classes="strong" Text="{Binding Processor}"/></DockPanel>
             <c:LineChart Values="{Binding CpuValues}"/>
-            <TextBlock Classes="group" Text="USO POR NÚCLEO LÓGICO"/>
+            <TextBlock Classes="group" Text="Uso por núcleo lógico"/>
             <ItemsControl ItemsSource="{Binding Cores}">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
@@ -27,16 +27,16 @@
       <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
         <Border Classes="card">
           <StackPanel Spacing="8">
-            <TextBlock Classes="group" Text="MEMORIA"/>
+            <TextBlock Classes="group" Text="Memoria"/>
             <DockPanel><TextBlock Classes="figure" DockPanel.Dock="Right" Margin="0,-14,0,0" Foreground="{DynamicResource Violet}" Text="{Binding Memory}"/><TextBlock Classes="strong" Text="{Binding MemoryDetail}"/></DockPanel>
             <c:LineChart Values="{Binding MemoryValues}" Stroke="{DynamicResource Violet}"/>
             <UniformGrid Columns="2"><StackPanel Margin="0,0,8,10"><TextBlock Classes="muted" FontSize="12" Text="Disponible"/><TextBlock Classes="strong" Text="{Binding Available}"/></StackPanel><StackPanel Margin="0,0,8,10"><TextBlock Classes="muted" FontSize="12" Text="Confirmada"/><TextBlock Classes="strong" Text="{Binding Committed}"/></StackPanel><StackPanel Margin="0,0,8,10"><TextBlock Classes="muted" FontSize="12" Text="Caché del sistema"/><TextBlock Classes="strong" Text="{Binding Cache}"/></StackPanel><StackPanel Margin="0,0,8,10"><TextBlock Classes="muted" FontSize="12" Text="Núcleo paginada / no paginada"/><TextBlock Classes="strong" Text="{Binding Kernel}"/></StackPanel></UniformGrid>
-            <Button IsEnabled="{Binding IsIdle}" Command="{Binding TrimMemoryCommand}" HorizontalAlignment="Center" MinWidth="180" ToolTip.Tip="Pide a los programas la memoria que no usan. Windows ya lo hace solo cuando hace falta.">Liberar RAM</Button>
+            <Button IsEnabled="{Binding IsIdle}" Command="{Binding TrimMemoryCommand}" HorizontalAlignment="Center" ToolTip.Tip="Pide a los programas la memoria que no usan. Windows ya lo hace solo cuando hace falta.">Liberar RAM</Button>
           </StackPanel>
         </Border>
         <Border Grid.Column="1" Classes="card">
           <StackPanel Spacing="8">
-            <TextBlock Classes="group" Text="RED"/>
+            <TextBlock Classes="group" Text="Red"/>
             <TextBlock Classes="strong" Text="Tráfico de todas las conexiones"/>
             <DockPanel><TextBlock Classes="strong" DockPanel.Dock="Right" Text="{Binding Down}"/><TextBlock Classes="muted" Text="↓  Descarga"/></DockPanel>
             <c:LineChart Height="96" IsRate="True" Values="{Binding DownValues}" Stroke="{DynamicResource Blue}"/>
@@ -47,7 +47,7 @@
       </Grid>
       <Border Classes="card">
         <StackPanel Spacing="12">
-          <TextBlock Classes="group" Text="DISCOS"/>
+          <TextBlock Classes="group" Text="Discos"/>
           <ItemsControl ItemsSource="{Binding Disks}">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:DiskItem">

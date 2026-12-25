@@ -16,6 +16,8 @@ public sealed record NavGroup(string Label, IReadOnlyList<NavItem> Items);
 
 public partial class MainViewModel : ObservableObject
 {
+    public static string VersionText { get; } = $"Axentra {typeof(MainViewModel).Assembly.GetName().Version?.ToString(3)}";
+
     private readonly CleaningViewModel _cleaning = new();
     public IReadOnlyList<NavGroup> Groups { get; }
     public UpdateViewModel Update => UpdateViewModel.Current;
@@ -28,26 +30,26 @@ public partial class MainViewModel : ObservableObject
     {
         Groups =
         [
-            new("GENERAL",
+            new("General",
             [
                 new("inicio", "Inicio", Icons.Home, new HomeViewModel(Go, SmartClean)),
                 new("rendimiento", "Rendimiento", Icons.Pulse, new PerformanceViewModel()),
                 new("procesos", "Procesos", Icons.Windows, new ProcessesViewModel()),
             ]),
-            new("MANTENIMIENTO",
+            new("Mantenimiento",
             [
                 new("limpieza", "Limpieza", Icons.Trash, _cleaning),
                 new("privacidad", "Privacidad", Icons.Shield, new PrivacyViewModel()),
                 new("aplicaciones", "Aplicaciones", Icons.List, new ApplicationsViewModel()),
                 new("arranque", "Arranque", Icons.Power, new StartupViewModel()),
             ]),
-            new("PERSONALIZACIÓN",
+            new("Personalización",
             [
                 new("apariencia", "Apariencia", Icons.Screen, new AppearanceViewModel()),
                 new("lanzador", "Lanzador", Icons.Grid, new LauncherViewModel()),
                 new("teclado", "Teclado", Icons.Keyboard, new KeyboardViewModel()),
             ]),
-            new("AXENTRA",
+            new("Axentra",
             [
                 new("ajustes", "Ajustes", Icons.Gear, new SettingsViewModel()),
                 new("acerca", "Acerca de", Icons.Info, new AboutViewModel()),
@@ -78,15 +80,22 @@ public partial class MainViewModel : ObservableObject
         NavigateCommand.Execute(item);
     }
 
+    // No espera a que la pantalla termine de cargar: si esperase, el menú quedaría apagado mientras tanto y se perderían clics.
     [RelayCommand]
-    private async Task Navigate(NavItem item)
+    private void Navigate(NavItem item)
     {
         if (CurrentPage == item.Page) return;
         CurrentPage?.Hide();
         foreach (var other in Groups.SelectMany(g => g.Items)) other.IsActive = other == item;
         CurrentPage = item.Page;
         Permissions.Page = item.Key;
-        await item.Page.ShowAsync();
+        _ = ShowAsync(item.Page);
+    }
+
+    private static async Task ShowAsync(PageViewModel page)
+    {
+        try { await page.ShowAsync(); }
+        catch (Exception e) { Services.Log.Write($"Error al abrir {page.Title}: {e.Message}"); }
     }
 
     [RelayCommand]
