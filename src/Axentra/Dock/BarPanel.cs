@@ -19,7 +19,7 @@ public abstract class BarPanel : Window
     private const double Shadow = 14;
     private readonly DispatcherTimer _timer = new();
     private readonly Panel _card;
-    private readonly LiquidGlass _glass = new() { Radius = 24, Strength = 0.62 };
+    private readonly LiquidGlass _glass = new() { Radius = 24, Strength = 0.6, Adapts = true };
     protected StackPanel Body { get; } = new() { Spacing = 10 };
 
     protected BarPanel(string title, double width, TimeSpan refresh)
@@ -68,12 +68,6 @@ public abstract class BarPanel : Window
         // Se mira lo que hay debajo justo antes de taparlo.
         const double tallest = 620;
         _glass.Behind = Backdrop.Capture(new PixelRect(Position, new PixelSize(width, (int)Math.Min(tallest * scale, screen.Bottom - top))));
-        // Cuanto más se aleja del tema lo de detrás, más se tapa, para que siempre se lea.
-        if (_glass.Behind is { } behind)
-        {
-            var light = behind.LightAt(behind.Area);
-            _glass.Strength = 0.6 + 0.28 * (ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark ? light : 1 - light);
-        }
         Show();
         Activate();
         (_card.Opacity, _card.RenderTransform) = (1, TransformOperations.Parse("translateY(0px)"));

@@ -28,6 +28,18 @@ public partial class MainWindow : Window
         MaximizeIcon.Data = Single;
         Classes.Set("motion", Motion.IsEnabled);
         Opened += (_, _) => FitToScreen();
+        // El cristal enseña el trozo de fondo que tiene detrás: al mover la ventana cambia.
+        PositionChanged += (_, _) => { Backing.InvalidateVisual(); Side.InvalidateVisual(); };
+        var wallpaper = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        wallpaper.Tick += (_, _) => ReadWallpaper();
+        Opened += (_, _) => { ReadWallpaper(); wallpaper.Start(); };
+        Closed += (_, _) => wallpaper.Stop();
+    }
+
+    private static void ReadWallpaper()
+    {
+        var (width, height) = Core.Desktop.ScreenSize;
+        _ = Backdrop.CheckAsync(new(0, 0, width, height));
     }
 
     // En portátiles con poca pantalla la ventana nace más pequeña para que la barra de título siempre se vea.

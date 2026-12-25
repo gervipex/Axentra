@@ -62,18 +62,26 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
         return new(Soften(sharp, blur), screen);
     }
 
+    /// <summary>Claridad media de toda la imagen, de 0 a 1.</summary>
+    public double Light { get; } = LightOf(Image, new(0, 0, Image.Width, Image.Height));
+
     /// <summary>Claridad media de una zona de la pantalla, de 0 a 1.</summary>
     public double LightAt(PixelRect zone)
     {
-        using var pixels = SKBitmap.FromImage(Image);
         int Clamp(double value, int most) => Math.Clamp((int)value, 0, most);
         var (x, y) = ((double)Image.Width / Area.Width, (double)Image.Height / Area.Height);
         var (left, right) = (Clamp((zone.X - Area.X) * x, Image.Width - 1), Clamp((zone.Right - Area.X) * x, Image.Width));
         var (top, bottom) = (Clamp((zone.Y - Area.Y) * y, Image.Height - 1), Clamp((zone.Bottom - Area.Y) * y, Image.Height));
+        return LightOf(Image, new(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top)));
+    }
+
+    private static double LightOf(SKImage image, PixelRect zone)
+    {
+        using var pixels = SKBitmap.FromImage(image);
         double sum = 0;
         var count = 0;
-        for (var row = top; row < Math.Max(bottom, top + 1); row++)
-            for (var column = left; column < Math.Max(right, left + 1); column++, count++)
+        for (var row = zone.Y; row < zone.Bottom; row += 2)
+            for (var column = zone.X; column < zone.Right; column += 2, count++)
             {
                 var color = pixels.GetPixel(column, row);
                 sum += (0.3 * color.Red + 0.59 * color.Green + 0.11 * color.Blue) / 255;
@@ -132,6 +140,10 @@ public sealed class LiquidGlass : Control
 
     /// <summary>Sigue al fondo de escritorio aunque cambie.</summary>
     public bool FollowsWallpaper { get; set; }
+    /// <summary>Usa la versión muy desenfocada del fondo.</summary>
+    public bool IsMisty { get; set; }
+    /// <summary>Tapa más cuanto más se aleja lo de detrás del color del tema, para que siempre se lea.</summary>
+    public bool Adapts { get; set; }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -149,7 +161,7 @@ public sealed class LiquidGlass : Control
 
     private void Follow() => Dispatcher.UIThread.Post(() =>
     {
-        Behind = Backdrop.Wallpaper;
+        Behind = IsMisty ? Backdrop.Mist : Backdrop.Wallpaper;
         InvalidateVisual();
     });
 
@@ -163,7 +175,8 @@ public sealed class LiquidGlass : Control
             context.DrawRectangle(Plain, null, area, radius, radius);
             return;
         }
-        context.Custom(new Lens(area, this.PointToScreen(default), top.RenderScaling, behind, (float)Radius, (float)Rim, (float)Strength, Tint));
+        var strength = Strength + (Adapts ? 0.26 * Math.Abs((Tint.R < 128 ? 0 : 1) - behind.Light) : 0);
+        context.Custom(new Lens(area, this.PointToScreen(default), top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, Tint));
     }
 
     private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint) : ICustomDrawOperation

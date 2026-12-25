@@ -11,7 +11,7 @@
           <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#19796B"/>
           <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#19796B"/>
           <SolidColorBrush x:Key="Bg" Color="#F4F5F7"/>
-          <SolidColorBrush x:Key="Side" Color="#E9EDF1"/>
+          <SolidColorBrush x:Key="Side" Color="#FFFFFF"/>
           <SolidColorBrush x:Key="Card" Color="#FFFFFF"/>
           <SolidColorBrush x:Key="Raised" Color="#EEF0F4"/>
           <SolidColorBrush x:Key="Line" Color="#E1E5EA"/>
@@ -248,7 +248,7 @@
     <Style Selector="Button.caption:focus-visible Path"><Setter Property="Opacity" Value="1"/></Style>
     <Style Selector="Button.nav">
       <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
-      <Setter Property="Padding" Value="12,0"/><Setter Property="MinHeight" Value="36"/><Setter Property="CornerRadius" Value="13"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+      <Setter Property="Padding" Value="12,0"/><Setter Property="MinHeight" Value="36"/><Setter Property="CornerRadius" Value="13"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     </Style>
     <Style Selector="Button.nav.active"><Setter Property="Background" Value="{DynamicResource GlassButton}"/><Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="Button.nav Path"><Setter Property="Stroke" Value="{DynamicResource Muted}"/></Style>
