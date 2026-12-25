@@ -340,12 +340,19 @@ jobs:
           foreach ($at in 200, $x, ($area.Width - 60)) { if ([W.Api]::At($at, $area.Height - 18) -ne $dock.Id) { throw "La barra pequeña no llega de lado a lado: falta en $at" } }
           if ([W.Api]::At($x, 10) -eq $dock.Id) { throw 'La barra de arriba sigue con la barra pequeña' }
           [W.Api]::SetCursorPos($x, $area.Height - 18) | Out-Null; Start-Sleep 1; Capture 'barra-pequena-raton'; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
-          foreach ($name in 'Calendario','Centro de control') {
-            $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name))
-            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture "barra-pequena-$($name -replace ' ')"
-            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
+          # Los iconos siguen a la vista con cada panel abierto y después de cerrarlo.
+          $half = [int](Dock-Size).Split('x')[0] / 2
+          function Test-Icons($name) {
+            $was = [System.Drawing.Bitmap]::new("$PWD/capturas/barra-pequena.png"); $now = [System.Drawing.Bitmap]::new("$PWD/capturas/$name.png"); $same = 0; $all = 0
+            for ($i = [int]($x - $half + 6); $i -lt $x + $half - 6; $i += 2) { for ($j = $area.Height - 28; $j -lt $area.Height - 8; $j += 2) { $a = $was.GetPixel($i, $j); $b = $now.GetPixel($i, $j); $all++; if ([Math]::Abs($a.R - $b.R) + [Math]::Abs($a.G - $b.G) + [Math]::Abs($a.B - $b.B) -lt 40) { $same++ } } }
+            $was.Dispose(); $now.Dispose(); Write-Host "MEDIDA iconos con ${name}: $same de $all puntos iguales"; if ($same -lt $all * 0.95) { throw "Los iconos de la barra desaparecen con $name" }
           }
-          [W.Api]::Press(0x5B); Start-Sleep 3; Capture 'barra-pequena-lanzador'; [W.Api]::Press(0x5B); Start-Sleep 2
+          foreach ($name in 'Calendario','Centro de control','Apps en segundo plano') {
+            $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name))
+            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture "barra-pequena-$($name -replace ' ')"; Test-Icons "barra-pequena-$($name -replace ' ')"
+            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1; Capture 'barra-pequena-despues'; Test-Icons 'barra-pequena-despues'
+          }
+          [W.Api]::Press(0x5B); Start-Sleep 3; Capture 'barra-pequena-lanzador'; [W.Api]::Press(0x5B); Start-Sleep 2; Capture 'barra-pequena-despues'; Test-Icons 'barra-pequena-despues'
           # Con el lanzador desactivado, la tecla y los botones abren lo de Windows y nunca el lanzador, con los dos estilos.
           function Test-Start($when) {
             $front = 0; [W.Front]::GetWindowThreadProcessId([W.Front]::GetForegroundWindow(), [ref]$front) | Out-Null; $name = (Get-Process -Id $front -ErrorAction SilentlyContinue).ProcessName

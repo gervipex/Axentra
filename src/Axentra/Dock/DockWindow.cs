@@ -261,7 +261,9 @@ public sealed class DockWindow : Window
     /// <summary>Alto de pantalla que ocupa en reposo.</summary>
     public double TakenHeight => _settings.IsBar ? DockSettings.BarTall : _settings.ShownIcon + 2 * InsetFor(_settings.ShownIcon) + 2 * Edge;
 
-    /// <summary>Por encima de la barra de cristal, que es otra ventana.</summary>
+    /// <summary>Los iconos no se esconden detrás de la barra de cristal, que es otra ventana y pasa delante al abrir un panel.</summary>
+    public void StayAbove(TopBarWindow bar) => OpenWindows.KeepAbove(_handle, bar.TryGetPlatformHandle()!.Handle);
+
     public void Raise() => OpenWindows.Raise(_handle);
 
     public void SetVisible(bool visible)

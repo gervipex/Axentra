@@ -357,6 +357,14 @@ public static class OpenWindows
 
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
 
+    /// <summary>Windows la deja siempre por encima de la otra, también cuando se pulsa la otra. Se cierra con ella.</summary>
+    public static void KeepAbove(nint window, nint other)
+    {
+        const int owner = -8;
+        SetStyle(window, owner, other);
+        Raise(window);
+    }
+
     /// <summary>La pone por encima de las demás sin darle el foco.</summary>
     public static void Raise(nint window)
     {
