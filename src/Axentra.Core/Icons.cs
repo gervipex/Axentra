@@ -37,12 +37,20 @@ public static class IconReader
     [DllImport("gdi32.dll")] private static extern bool DeleteObject(nint obj);
     [DllImport("gdi32.dll")] private static extern nint CreateDIBSection(nint dc, ref BitmapHeader header, uint usage, out nint bits, nint section, uint offset);
 
+    // SHGetFileInfo falla a veces si se le llama desde varios hilos a la vez.
+    private static readonly Lock Gate = new();
+
+    private static bool Read(string path, ref FileInfoData info, uint flags)
+    {
+        lock (Gate) return SHGetFileInfoW(path, 0, ref info, (uint)Marshal.SizeOf<FileInfoData>(), flags) != 0;
+    }
+
     /// <summary>Icono que el Explorador enseña para un archivo o carpeta.</summary>
     public static IconImage? ForPath(string path)
     {
         const uint icon = 0x100, large = 0;
         var info = new FileInfoData();
-        return SHGetFileInfoW(path, 0, ref info, (uint)Marshal.SizeOf<FileInfoData>(), icon | large) == 0 ? null : Convert(info.Icon);
+        return Read(path, ref info, icon | large) ? Convert(info.Icon) : null;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -63,7 +71,7 @@ public static class IconReader
     {
         const uint systemIndex = 0x4000;
         var info = new FileInfoData();
-        return SHGetFileInfoW(path, 0, ref info, (uint)Marshal.SizeOf<FileInfoData>(), systemIndex) == 0 ? null : FromSystemList(info.Index, huge);
+        return Read(path, ref info, systemIndex) ? FromSystemList(info.Index, huge) : null;
     }
 
     public static IconImage? RecycleBin(bool full)
@@ -76,11 +84,11 @@ public static class IconReader
     private static IconImage? FromSystemList(int index, bool huge = true)
     {
         const int extraLarge = 2, jumbo = 4; // 48 y 256 píxeles
-        IconImage? Read(int kind, int size) =>
+        IconImage? At(int kind, int size) =>
             SHGetImageList(kind, new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950"), out var list) == 0 ? Convert(ImageList_GetIcon(list, index, 1), size) : null;
         // Si el programa no trae icono de 256, Windows deja el pequeño en una esquina.
-        return huge && Read(jumbo, 256) is { } big && Enumerable.Range(0, 256 * 256).Any(i => (i % 256 >= 64 || i / 256 >= 64) && big.Pixels[i * 4 + 3] != 0)
-            ? big : Read(extraLarge, 48);
+        return huge && At(jumbo, 256) is { } big && Enumerable.Range(0, 256 * 256).Any(i => (i % 256 >= 64 || i / 256 >= 64) && big.Pixels[i * 4 + 3] != 0)
+            ? big : At(extraLarge, 48);
     }
 
     /// <summary>Icono de una entrada "DisplayIcon", con formato "archivo" o "archivo,número".</summary>
