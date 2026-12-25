@@ -5,6 +5,8 @@ public sealed class DockSettings
 {
     public bool Enabled { get; set; }
     public bool TopBar { get; set; } = true;
+    /// <summary>En cada pantalla, no solo en la principal.</summary>
+    public bool AllScreens { get; set; } = true;
     public bool HideTaskbar { get; set; } = true;
     public bool Zoom { get; set; } = true;
     /// <summary>Todos los iconos del dock y del lanzador con la misma forma redondeada.</summary>

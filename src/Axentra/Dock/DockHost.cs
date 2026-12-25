@@ -10,14 +10,30 @@ public sealed class DockHost(Action shutdown)
     private readonly KeyRouter _router = new();
     private KeyHook? _hook;
     private Mutex? _running;
-    private DockWindow? _dock;
-    private TopBarWindow? _bar;
+    private readonly List<Surface> _surfaces = [];
+    private IReadOnlyList<Core.Monitor> _screens = [];
     private LaunchpadWindow? _launchpad;
     private DateTime _keysRead;
     private readonly SemaphoreSlim _turn = new(1);
     private DateTime _taskbarUntil, _wallpaperRead;
     private readonly BarReader _barReader = new();
-    private bool _covered, _hidesTaskbar, _reading;
+    private bool _hidesTaskbar, _reading;
+
+    /// <summary>El dock y la barra de una pantalla.</summary>
+    private sealed class Surface(Core.Monitor screen, DockWindow dock)
+    {
+        public Core.Monitor Screen { get; } = screen;
+        public DockWindow Dock { get; } = dock;
+        public TopBarWindow? Bar { get; set; }
+        /// <summary>Juego o vídeo que la ocupa entera; 0 si no hay.</summary>
+        public nint Cover { get; set; }
+
+        public void Close()
+        {
+            Dock.Close();
+            Bar?.Close();
+        }
+    }
 
     public async void Start(bool atLogin)
     {
@@ -68,24 +84,44 @@ public sealed class DockHost(Action shutdown)
             }
             _hidesTaskbar = settings.HideTaskbar;
             HideTaskbar();
-            if (!settings.TopBar) { _bar?.Close(); _bar = null; }
-            else if (_bar is null)
-            {
-                _bar = new TopBarWindow(ToggleLaunchpad, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
-                _bar.Show();
-            }
-            if (_dock is not null) { _dock.Apply(settings); return; }
-            _dock = new DockWindow(settings, ToggleLaunchpad);
-            _dock.Show();
+            Place(settings);
             HideTaskbar();
         }
         finally { _turn.Release(); }
     }
 
+    // Las pantallas que siguen igual conservan sus ventanas.
+    private void Place(DockSettings settings)
+    {
+        _screens = Core.Monitor.All();
+        var screens = _screens.Where(m => settings.AllScreens || m.IsPrimary).ToList();
+        foreach (var gone in _surfaces.Where(s => !screens.Contains(s.Screen)).ToList())
+        {
+            gone.Close();
+            _surfaces.Remove(gone);
+        }
+        foreach (var screen in screens)
+        {
+            var surface = _surfaces.FirstOrDefault(s => s.Screen == screen);
+            if (surface is not null) surface.Dock.Apply(settings);
+            else
+            {
+                _surfaces.Add(surface = new(screen, new DockWindow(settings, screen, ToggleLaunchpad)));
+                surface.Dock.Show();
+            }
+            if (!settings.TopBar) { surface.Bar?.Close(); surface.Bar = null; }
+            else if (surface.Bar is null)
+            {
+                surface.Bar = new TopBarWindow(screen, ToggleLaunchpad, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
+                surface.Bar.Show();
+            }
+        }
+    }
+
     // Windows la vuelve a enseñar por su cuenta, por ejemplo al abrir el menú Inicio.
     private void HideTaskbar()
     {
-        if (_hidesTaskbar && _dock is not null && DateTime.UtcNow > _taskbarUntil) Taskbar.IsShown = false;
+        if (_hidesTaskbar && _surfaces.Count > 0 && DateTime.UtcNow > _taskbarUntil) Taskbar.IsShown = false;
     }
 
     private void ShowTaskbarForAWhile()
@@ -93,7 +129,7 @@ public sealed class DockHost(Action shutdown)
         _taskbarUntil = DateTime.UtcNow.AddSeconds(20);
         Taskbar.IsShown = true;
         Taskbar.AutoHide = false;
-        DispatcherTimer.RunOnce(() => { if (_hidesTaskbar && _dock is not null) Taskbar.AutoHide = true; }, TimeSpan.FromSeconds(20));
+        DispatcherTimer.RunOnce(() => { if (_hidesTaskbar && _surfaces.Count > 0) Taskbar.AutoHide = true; }, TimeSpan.FromSeconds(20));
     }
 
     private void SetHook(bool wanted)
@@ -108,11 +144,16 @@ public sealed class DockHost(Action shutdown)
 
     private void CloseDock()
     {
-        _dock?.Close();
-        _bar?.Close();
-        (_dock, _bar, _hidesTaskbar) = (null, null, false);
+        CloseSurfaces();
+        _hidesTaskbar = false;
         DockControl.RestoreTaskbar();
         if (!DockControl.IsNeeded) Quit();
+    }
+
+    private void CloseSurfaces()
+    {
+        foreach (var surface in _surfaces) surface.Close();
+        _surfaces.Clear();
     }
 
     private static List<string> FirstPins()
@@ -178,28 +219,38 @@ public sealed class DockHost(Action shutdown)
         }
         ReadKeys();
         HideTaskbar();
-        if (_dock is null) return;
+        if (_surfaces.Count == 0) return;
+        // Se ha conectado, quitado o cambiado una pantalla.
+        if (_turn.CurrentCount > 0 && Core.Monitor.All() is { Count: > 0 } screens && !screens.SequenceEqual(_screens)) _ = ReloadAsync();
         var foreground = OpenWindows.Foreground;
-        var covered = OpenWindows.ProcessOf(foreground) != Environment.ProcessId && OpenWindows.CoversScreen(foreground, _dock.ScreenArea);
-        if (covered != _covered)
-        {
-            _covered = covered;
-            _dock.SetVisible(!covered);
-            if (_bar is not null) _bar.IsVisible = !covered;
-        }
-        if (covered) return;
-        if (_reading) return;
+        foreach (var surface in _surfaces) Uncover(surface, foreground);
+        if (_surfaces.All(s => s.Cover != 0) || _reading) return;
         _reading = true;
         try
         {
             // Preguntar a Windows tarda a ratos: en este hilo cortaría la animación.
             var (windows, state) = await Task.Run(() => (OpenWindows.List().Where(w => w.ProcessId != Environment.ProcessId).ToList(), _barReader.Read(foreground)));
             if (_running is null) return;
-            _dock?.Refresh(windows);
-            _bar?.Refresh(state);
+            foreach (var surface in _surfaces)
+            {
+                surface.Dock.Refresh(windows);
+                surface.Bar?.Refresh(state);
+            }
         }
         catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al actualizar el dock: {e.Message}"); }
         finally { _reading = false; }
+    }
+
+    private static void Uncover(Surface surface, nint foreground)
+    {
+        var area = surface.Screen.Area;
+        var before = surface.Cover;
+        if (OpenWindows.ProcessOf(foreground) != Environment.ProcessId && OpenWindows.CoversScreen(foreground, area)) surface.Cover = foreground;
+        // Al usar otra pantalla el juego sigue en la suya.
+        else if (before != 0 && (!OpenWindows.IsDesktop(foreground) && OpenWindows.AreaOf(foreground) is { } used && surface.Screen.Holds(used) || !OpenWindows.StillCovers(before, area))) surface.Cover = 0;
+        if (surface.Cover != 0 == (before != 0)) return;
+        surface.Dock.SetVisible(surface.Cover == 0);
+        if (surface.Bar is not null) surface.Bar.IsVisible = surface.Cover == 0;
     }
 
     /// <summary>Devuelve a Windows la memoria que usó el lanzador.</summary>
@@ -211,7 +262,7 @@ public sealed class DockHost(Action shutdown)
     private void ToggleLaunchpad()
     {
         if (_launchpad is not null) { _launchpad.Leave(); return; }
-        _launchpad = new LaunchpadWindow(_dock?.TakenHeight ?? 0);
+        _launchpad = new LaunchpadWindow(_surfaces.FirstOrDefault()?.Dock.TakenHeight ?? 0, Core.Monitor.WithPointer());
         _launchpad.Closed += (_, _) =>
         {
             _launchpad = null;
@@ -219,7 +270,7 @@ public sealed class DockHost(Action shutdown)
         };
         _launchpad.Show();
         _launchpad.Activate();
-        _dock?.Raise(); // como en el Mac, el dock sigue a la vista
+        foreach (var surface in _surfaces) surface.Dock.Raise(); // como en el Mac, el dock sigue a la vista
     }
 
     private void Quit()
@@ -229,8 +280,7 @@ public sealed class DockHost(Action shutdown)
         _hidesTaskbar = false;
         _hook?.Dispose();
         _launchpad?.Close();
-        _dock?.Close();
-        _bar?.Close();
+        CloseSurfaces();
         DockControl.RestoreTaskbar();
         _running.ReleaseMutex();
         _running.Dispose();

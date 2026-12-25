@@ -331,7 +331,7 @@
     <Style Selector="Button.key.now"><Setter Property="BorderThickness" Value="2"/></Style>
     <Style Selector="Button.key.down"><Setter Property="Background" Value="{DynamicResource PrimaryBg}"/><Setter Property="Foreground" Value="{DynamicResource PrimaryInk}"/><Setter Property="RenderTransform" Value="scale(0.92)"/></Style>
     <Style Selector="Button.key.down Path.line"><Setter Property="Stroke" Value="{DynamicResource PrimaryInk}"/></Style>
-    <Style Selector="Button.action"><Setter Property="MinWidth" Value="0"/><Setter Property="MinHeight" Value="38"/><Setter Property="Padding" Value="9,3"/><Setter Property="CornerRadius" Value="10"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
+    <Style Selector="Button.action"><Setter Property="MinWidth" Value="0"/><Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="MinHeight" Value="38"/><Setter Property="Padding" Value="9,3"/><Setter Property="CornerRadius" Value="10"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
     <Style Selector="Window.motion Button.key"><Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" Easing="CubicEaseOut"/></Transitions></Setter></Style>
     <Style Selector="Border.row:pointerover"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
     <Style Selector="ListBox.pick ListBoxItem:selected Border.row"><Setter Property="Background" Value="{DynamicResource Note}"/></Style>

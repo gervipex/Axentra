@@ -71,8 +71,12 @@ public sealed class TopBarWindow : Window
     private (string? Title, DateTime At) _closed;
     private nint _handle;
 
-    public TopBarWindow(Action toggleLaunchpad, Action close, Action showTaskbar)
+    private readonly Core.Monitor _screen;
+
+    public TopBarWindow(Core.Monitor screen, Action toggleLaunchpad, Action close, Action showTaskbar)
     {
+        _screen = screen;
+        Position = new PixelPoint(screen.Area.Left, screen.Area.Top);
         Title = "Barra de Axentra";
         WindowDecorations = WindowDecorations.None;
         CanResize = false;
@@ -162,9 +166,8 @@ public sealed class TopBarWindow : Window
                 _closed = (panel.Title, DateTime.UtcNow);
                 if (_panel == panel) _panel = null;
             };
-            var screen = Screens.ScreenFromWindow(this) ?? Screens.All[0];
             var corner = button.PointToScreen(new Point(button.Bounds.Width, 0));
-            panel.ShowUnder(corner.X, Position.Y + (int)Math.Round(BarHeight * screen.Scaling), screen.Bounds, screen.Scaling);
+            panel.ShowUnder(corner.X, Position.Y + (int)Math.Round(BarHeight * _screen.Scale), Bounds(_screen), _screen.Scale);
         };
         return button;
     }
@@ -209,8 +212,7 @@ public sealed class TopBarWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        var screen = Screens.Primary ?? Screens.All[0];
-        var (area, scale) = (screen.Bounds, screen.Scaling);
+        var (area, scale) = (Bounds(_screen), _screen.Scale);
         (Width, Height) = (area.Width / scale, BarHeight);
         _handle = TryGetPlatformHandle()!.Handle;
         OpenWindows.MakePanel(_handle);
@@ -230,7 +232,9 @@ public sealed class TopBarWindow : Window
     }
 
     private void FitColors() =>
-        RequestedThemeVariant = Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), RenderScaling)));
+        RequestedThemeVariant = Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), _screen.Scale)), Bounds(_screen));
+
+    private static new PixelRect Bounds(Core.Monitor screen) => new(screen.Area.Left, screen.Area.Top, screen.Area.Width, screen.Area.Height);
 
     public void Refresh(BarState state)
     {

@@ -12,6 +12,39 @@ public struct ScreenRect
     public readonly int Height => Bottom - Top;
 }
 
+/// <summary>Una pantalla encendida, en píxeles del escritorio.</summary>
+public sealed record Monitor(ScreenRect Area, double Scale, bool IsPrimary)
+{
+    [StructLayout(LayoutKind.Sequential)] private struct Info { public int Size; public ScreenRect Area, Work; public uint Flags; }
+    [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
+    private delegate bool Visit(nint monitor, nint dc, nint area, nint param);
+    [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(nint dc, nint clip, Visit visit, nint param);
+    [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(nint monitor, ref Info info);
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(nint monitor, int kind, out uint x, out uint y);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
+
+    /// <summary>Todas las encendidas, con la principal delante. Dos que enseñan lo mismo cuentan como una.</summary>
+    public static IReadOnlyList<Monitor> All()
+    {
+        var found = new List<Monitor>();
+        EnumDisplayMonitors(0, 0, (handle, _, _, _) =>
+        {
+            var info = new Info { Size = Marshal.SizeOf<Info>() };
+            if (GetMonitorInfoW(handle, ref info)) found.Add(new(info.Area, GetDpiForMonitor(handle, 0, out var dpi, out _) == 0 ? dpi / 96.0 : 1, (info.Flags & 1) != 0));
+            return true;
+        }, 0);
+        return found.Distinct().OrderByDescending(m => m.IsPrimary).ToList();
+    }
+
+    public bool Contains(int x, int y) => x >= Area.Left && x < Area.Right && y >= Area.Top && y < Area.Bottom;
+
+    /// <summary>En la que está la mayor parte de una ventana.</summary>
+    public bool Holds(ScreenRect window) => Contains((window.Left + window.Right) / 2, (window.Top + window.Bottom) / 2);
+
+    /// <summary>En la que está el ratón.</summary>
+    public static Monitor? WithPointer() => All() is var all && GetCursorPos(out var at) ? all.FirstOrDefault(m => m.Contains(at.X, at.Y)) ?? all.FirstOrDefault() : all.FirstOrDefault();
+}
+
 /// <summary>La barra de tareas de Windows y las zonas reservadas de la pantalla.</summary>
 public static class Taskbar
 {
@@ -167,7 +200,7 @@ public static class OpenWindows
         return text.ToString();
     }
 
-    private static bool IsDesktop(nint window) => ClassOf(window) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "#32769";
+    public static bool IsDesktop(nint window) => ClassOf(window) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "#32769";
 
     public static int ProcessOf(nint window)
     {
@@ -179,6 +212,12 @@ public static class OpenWindows
     public static bool CoversScreen(nint window, ScreenRect screen) =>
         window != 0 && !IsDesktop(window) && GetWindowRect(window, out var area) &&
         area.Left <= screen.Left && area.Top <= screen.Top && area.Right >= screen.Right && area.Bottom >= screen.Bottom;
+
+    /// <summary>Sigue cubriéndola aunque se esté usando otra pantalla.</summary>
+    public static bool StillCovers(nint window, ScreenRect screen) => IsWindowVisible(window) && !IsIconic(window) && CoversScreen(window, screen);
+
+    /// <summary>Sitio de la ventana en la pantalla.</summary>
+    public static ScreenRect? AreaOf(nint window) => GetWindowRect(window, out var area) ? area : null;
 
     public static void Activate(nint window)
     {

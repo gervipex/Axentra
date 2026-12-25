@@ -20,6 +20,8 @@ public partial class KeyboardView : UserControl
     public KeyboardView()
     {
         InitializeComponent();
+        // En ventanas estrechas los nombres no caben en seis columnas.
+        Choices.SizeChanged += (_, e) => { if (Choices.ItemsPanelRoot is Avalonia.Controls.Primitives.UniformGrid grid) grid.Columns = e.NewSize.Width < 780 ? 4 : 6; };
         // Al elegir una tecla, lo que puede hacer sale debajo del dibujo y tiene que verse.
         Choices.PropertyChanged += (_, e) =>
         {
