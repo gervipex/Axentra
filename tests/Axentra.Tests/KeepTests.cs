@@ -47,13 +47,15 @@ public sealed class KeepTests : IDisposable
     }
 
     [Fact]
-    public async Task A_busy_file_is_waited_for_and_never_replaced_by_defaults()
+    public void A_busy_file_is_waited_for_and_never_replaced_by_defaults()
     {
         DockSettings.Change(DockFile, s => (s.Enabled, s.IconSize) = (true, 64));
         var busy = new FileStream(DockFile, FileMode.Open, FileAccess.Read, FileShare.None);
-        var release = Task.Run(async () => { await Task.Delay(200); busy.Dispose(); }, TestContext.Current.CancellationToken);
+        // Un hilo propio: con todas las pruebas a la vez, el de Task.Run puede tardar segundos en empezar.
+        var release = new Thread(() => { Thread.Sleep(200); busy.Dispose(); });
+        release.Start();
         Assert.Equal(64, DockSettings.Change(DockFile, s => s.Zoom = false).IconSize);
-        await release;
+        release.Join();
 
         using (new FileStream(DockFile, FileMode.Open, FileAccess.Read, FileShare.None))
         {
