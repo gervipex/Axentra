@@ -10,6 +10,10 @@ public static class Launcher
     public static IReadOnlyList<LaunchItem> StartMenu() => Scan(
         Environment.GetFolderPath(Environment.SpecialFolder.Programs), Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms));
 
+    /// <summary>El menú Inicio y las apps de la tienda.</summary>
+    public static IReadOnlyList<LaunchItem> AllApps() => StartMenu().Concat(StoreApps.List())
+        .DistinctBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
     public static IReadOnlyList<LaunchItem> Scan(params string[] folders)
     {
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
@@ -27,12 +31,19 @@ public static class Launcher
         return new(name.Length == 0 ? path : name, path);
     }
 
-    public static void Open(LaunchItem item)
+    private static string Explorer => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+
+    public static void Open(LaunchItem item, bool asAdmin = false)
     {
+        if (item.Path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal))
+        {
+            Process.Start(new ProcessStartInfo(Explorer, $"\"{item.Path}\""))?.Dispose();
+            return;
+        }
         if (!Path.Exists(item.Path)) throw new FileNotFoundException($"{item.Name} ya no está en su sitio.");
         // Desde una Axentra con permisos, el Explorador abre el programa con los permisos normales.
-        var info = Shell.IsAdmin
-            ? new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"\"{item.Path}\"")
+        var info = asAdmin ? new ProcessStartInfo(item.Path) { UseShellExecute = true, Verb = "runas" }
+            : Shell.IsAdmin ? new ProcessStartInfo(Explorer, $"\"{item.Path}\"")
             : new ProcessStartInfo(item.Path) { UseShellExecute = true };
         Process.Start(info)?.Dispose();
     }

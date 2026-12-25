@@ -20,6 +20,8 @@ public static class Services
     public static ProgramService Programs { get; } = new(Registry);
 
     public static string DockFile { get; } = Path.Combine(DataFolder, "dock.json");
+    public static string LauncherFile { get; } = Path.Combine(DataFolder, "lanzador.json");
+    public static string KeysFile { get; } = Path.Combine(DataFolder, "teclado.json");
     private static readonly string SettingsFile = Path.Combine(DataFolder, "ajustes.json");
     public static AppSettings Settings { get; } = AppSettings.Load(SettingsFile);
 

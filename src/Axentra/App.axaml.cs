@@ -32,12 +32,13 @@ public class App : Application
             if ((desktop.Args ?? []).Contains(DockControl.Argument))
             {
                 desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
-                new DockHost(() => desktop.Shutdown()).Start();
+                new DockHost(() => desktop.Shutdown()).Start(atLogin: desktop.Args!.Contains(DockControl.LoginArgument));
                 base.OnFrameworkInitializationCompleted();
                 return;
             }
             var main = new MainViewModel();
             desktop.MainWindow = new MainWindow { DataContext = main };
+            Glass.Attach(desktop.MainWindow);
             // "--page limpieza" abre directamente una sección.
             var index = Array.IndexOf(desktop.Args ?? [], "--page");
             main.Start(index >= 0 && index + 1 < desktop.Args!.Length ? desktop.Args[index + 1] : null);

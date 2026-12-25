@@ -1,31 +1,69 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="using:Axentra.Dock" x:Class="Axentra.Dock.LaunchpadWindow" x:DataType="d:LaunchpadModel"
+        xmlns:a="using:Axentra" xmlns:d="using:Axentra.Dock" x:Class="Axentra.Dock.LaunchpadWindow" x:DataType="d:LaunchpadModel"
         Title="Todas las apps" WindowDecorations="None" ShowInTaskbar="False" Topmost="True" CanResize="False" WindowState="FullScreen"
-        TransparencyLevelHint="AcrylicBlur, Transparent" Background="#C0141A24" Foreground="White" RequestedThemeVariant="Dark">
-  <Grid x:Name="Sheet" RowDefinitions="Auto,*" Margin="60,54,60,96" Opacity="0" RenderTransform="scale(1.12)">
-    <TextBox x:Name="SearchBox" Width="340" HorizontalAlignment="Center" CornerRadius="10" Padding="14,9" PlaceholderText="Buscar" Text="{Binding Search}"/>
-    <ScrollViewer Grid.Row="1" Margin="0,34,0,0">
-      <StackPanel>
-        <ItemsControl ItemsSource="{Binding Apps}" MaxWidth="1180" HorizontalAlignment="Center">
-          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate DataType="d:LaunchpadApp">
-              <Button Classes="app" Width="140" Height="128" Margin="4" Click="OnOpen" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
-                <StackPanel Spacing="10">
-                  <Panel Width="60" Height="60">
-                    <Border CornerRadius="14" Background="{StaticResource Brand}" IsVisible="{Binding Icon.IsMissing}">
-                      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="26" FontWeight="SemiBold" Text="{Binding Initial}"/>
-                    </Border>
-                    <Image Source="{Binding Icon.Image}" RenderOptions.BitmapInterpolationMode="HighQuality"/>
-                  </Panel>
-                  <TextBlock MaxWidth="122" TextAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
-                </StackPanel>
-              </Button>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <TextBlock IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="0,40" Text="No hay ninguna app con ese nombre."/>
+        Foreground="White" RequestedThemeVariant="Dark">
+  <Panel>
+    <Border x:Name="Shade" Background="#10141C"/>
+    <Grid x:Name="Sheet" RowDefinitions="Auto,*,Auto" Margin="60,44,60,92" Opacity="0" RenderTransform="scale(1.12)">
+      <TextBox x:Name="SearchBox" Width="420" HorizontalAlignment="Center" CornerRadius="10" Padding="14,9" PlaceholderText="Buscar apps" Text="{Binding Search}"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Classes="app round" AutomationProperties.Name="Ajustes de la cuadrícula" ToolTip.Tip="Ajustes de la cuadrícula">
+          <Path Classes="line" Stroke="White" Data="{x:Static a:Icons.Gear}"/>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+              <StackPanel Width="280" Spacing="12" Margin="6">
+                <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding Columns}"/><TextBlock Text="Columnas"/></DockPanel>
+                <Slider Minimum="4" Maximum="12" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Columns}" AutomationProperties.Name="Columnas"/>
+                <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding Rows}"/><TextBlock Text="Filas"/></DockPanel>
+                <Slider Minimum="3" Maximum="8" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Rows}" AutomationProperties.Name="Filas"/>
+                <TextBlock Text="Tamaño de los iconos"/>
+                <Slider Minimum="40" Maximum="96" TickFrequency="4" IsSnapToTickEnabled="True" Value="{Binding IconSize}" AutomationProperties.Name="Tamaño de los iconos"/>
+                <TextBlock Text="Oscuridad del fondo"/>
+                <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Darkness}" AutomationProperties.Name="Oscuridad del fondo"/>
+                <DockPanel><ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding ShowNames}" AutomationProperties.Name="Mostrar los nombres"/><TextBlock VerticalAlignment="Center" Text="Mostrar los nombres"/></DockPanel>
+                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding SortByNameCommand}">Ordenar por nombre</Button>
+                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding HasHidden}" Command="{Binding ShowHiddenCommand}" Content="{Binding HiddenText}"/>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button x:Name="PowerButton" Classes="app round" AutomationProperties.Name="Apagar o reiniciar" ToolTip.Tip="Apagar o reiniciar"><Path Classes="line" Stroke="White" Data="{x:Static a:Icons.Power}"/></Button>
       </StackPanel>
-    </ScrollViewer>
-  </Grid>
+
+      <ItemsControl x:Name="Grid" Grid.Row="1" Margin="0,26,0,12" MaxWidth="1500" ItemsSource="{Binding Apps}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><UniformGrid Columns="{Binding Columns}" Rows="{Binding Rows}"/></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="d:LaunchpadApp">
+            <Border Classes="launch" Classes.moving="{Binding IsMoving}" ToolTip.Tip="{Binding Name}" ToolTip.ShowDelay="900" AutomationProperties.Name="{Binding Name}">
+              <StackPanel Spacing="9" VerticalAlignment="Center">
+                <Panel HorizontalAlignment="Center" Width="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconSize}" Height="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconSize}">
+                  <Border CornerRadius="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconCorner}" Background="{StaticResource Brand}" IsVisible="{Binding Icon.IsMissing}">
+                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="26" FontWeight="SemiBold" Text="{Binding Initial}"/>
+                  </Border>
+                  <Image Source="{Binding Icon.Image}" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                </Panel>
+                <TextBlock IsVisible="{Binding $parent[Window].((d:LaunchpadModel)DataContext).ShowNames}" MaxHeight="36" Margin="6,0" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Grid.Row="1" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="No hay ninguna app con ese nombre."/>
+
+      <ItemsControl Grid.Row="2" HorizontalAlignment="Center" ItemsSource="{Binding Dots}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="d:LaunchpadDot">
+            <Button Classes="app" Padding="8" AutomationProperties.Name="{Binding Name}" Command="{Binding $parent[Window].((d:LaunchpadModel)DataContext).GoToCommand}" CommandParameter="{Binding}">
+              <Ellipse Classes="dot" Classes.active="{Binding IsActive}" Width="8" Height="8"/>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Grid.Row="2" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Opacity="0.75" Text="Ctrl + Esc: menú Inicio de Windows"/>
+    </Grid>
+    <Canvas IsHitTestVisible="False"><Image x:Name="Ghost" IsVisible="False" Opacity="0.9" RenderOptions.BitmapInterpolationMode="HighQuality"/></Canvas>
+  </Panel>
 </Window>

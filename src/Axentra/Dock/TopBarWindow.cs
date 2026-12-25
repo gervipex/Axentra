@@ -19,7 +19,7 @@ public sealed class TopBarWindow : Window
     private nint _handle, _shown = -1;
     private DateTime _slowRead;
 
-    public TopBarWindow(Action toggleLaunchpad)
+    public TopBarWindow(Action toggleLaunchpad, Action close)
     {
         Title = "Barra de Axentra";
         WindowDecorations = WindowDecorations.None;
@@ -33,7 +33,7 @@ public sealed class TopBarWindow : Window
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
 
         var logo = Button(new Image { Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Axentra/Assets/logo.png"))), Width = 18, Height = 18 }, "Menú de Axentra", null);
-        logo.Flyout = Menu();
+        logo.Flyout = Menu(close);
         _network = Line("M2.5,7.5 C7,3.5 13,3.5 17.5,7.5 M5,10.5 C8,8 12,8 15,10.5 M7.5,13.3 C9,12.2 11,12.2 12.5,13.3 M10,16 V16.3");
         var volume = Line("M3,7.5 H6 L10,4 V16 L6,12.5 H3 Z M13,7.5 C14.5,9 14.5,11 13,12.5 M15.5,5.5 C18,8 18,12 15.5,14.5");
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { logo, _app } };
@@ -66,7 +66,7 @@ public sealed class TopBarWindow : Window
         return button;
     }
 
-    private static MenuFlyout Menu()
+    private static MenuFlyout Menu(Action close)
     {
         static MenuItem Item(string text, Action? action)
         {
@@ -95,8 +95,8 @@ public sealed class TopBarWindow : Window
                 Item("Quitar el estilo Mac", () =>
                 {
                     DockSettings.Change(Services.DockFile, s => s.Enabled = false);
-                    DockControl.OpensWithWindows = false;
-                    if (EventWaitHandle.TryOpenExisting(DockControl.QuitName, out var quit)) using (quit) quit.Set();
+                    DockControl.SetLogin();
+                    close();
                 }),
             },
         };

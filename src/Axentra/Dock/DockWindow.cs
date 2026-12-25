@@ -71,7 +71,7 @@ public sealed class DockWindow : Window
     private bool _animating, _menuOpen;
     private long _frame;
     private bool? _trashFull;
-    private DateTime _trashRead;
+    private DateTime _trashRead, _pinsRead;
     private nint _handle;
 
     public ScreenRect ScreenArea { get; private set; }
@@ -89,7 +89,7 @@ public sealed class DockWindow : Window
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         Background = Brushes.Transparent;
 
-        _back.Bind(Border.BackgroundProperty, this.GetResourceObservable("DockBg"));
+        _back.Bind(Border.BackgroundProperty, this.GetResourceObservable(Glass.IsWanted ? "DockGlass" : "DockBg"));
         _back.Bind(Border.BorderBrushProperty, this.GetResourceObservable("Line"));
         _line.Bind(Border.BackgroundProperty, this.GetResourceObservable("Off"));
         _label.Bind(Border.BackgroundProperty, this.GetResourceObservable("DockBg"));
@@ -140,6 +140,8 @@ public sealed class DockWindow : Window
 
     public void Refresh(IReadOnlyList<OpenWindow> windows)
     {
+        var written = File.GetLastWriteTimeUtc(Services.DockFile);
+        if (written != _pinsRead) (_pinsRead, _settings.Pinned) = (written, DockSettings.Load(Services.DockFile).Pinned);
         // Los accesos directos se comparan por el programa que abren.
         var groups = windows.GroupBy(w => w.StoreFolder ?? w.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         var wanted = new List<(string Key, string Title, string Path, string? Store, bool Pinned)>();
@@ -247,6 +249,13 @@ public sealed class DockWindow : Window
         _menuOpen = true;
         menu.Open(icon);
     }
+
+    /// <summary>Las ventanas del dock vuelven a leer lo que hay fijado.</summary>
+    public static void AddPin(string path) => DockSettings.Change(Services.DockFile, s =>
+    {
+        s.Pinned ??= [];
+        if (!s.Pinned.Contains(path, StringComparer.OrdinalIgnoreCase)) s.Pinned.Add(path);
+    });
 
     private void Pin(Action<List<string>> change) =>
         _settings.Pinned = DockSettings.Change(Services.DockFile, s => change(s.Pinned ??= [])).Pinned;

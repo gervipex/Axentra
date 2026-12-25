@@ -3,17 +3,20 @@ using Axentra.Core;
 
 namespace Axentra.Dock;
 
-/// <summary>Proceso del dock: abre sus ventanas, mira qué hay abierto y lo devuelve todo al salir.</summary>
+/// <summary>Lo que sigue al cerrar la ventana de Axentra: dock, lanzador y teclas. Al salir lo devuelve todo.</summary>
 public sealed class DockHost(Action shutdown)
 {
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private readonly KeyRouter _router = new();
+    private KeyHook? _hook;
     private Mutex? _running;
     private DockWindow? _dock;
     private TopBarWindow? _bar;
     private LaunchpadWindow? _launchpad;
+    private DateTime _keysRead;
     private bool _covered;
 
-    public async void Start()
+    public async void Start(bool atLogin)
     {
         _running = new Mutex(true, DockControl.RunningName, out var first);
         if (!first) { shutdown(); return; }
@@ -22,6 +25,21 @@ public sealed class DockHost(Action shutdown)
         // Al apagar el PC también se devuelve la barra de Windows.
         AppDomain.CurrentDomain.ProcessExit += (_, _) => DockControl.RestoreTaskbar();
 
+        ReadKeys();
+        if (_router.Keys.Enabled || _router.WindowsKeyOpensLauncher)
+            try { _hook = new KeyHook(OnKey); }
+            catch (InvalidOperationException e) { Services.Log.Write($"Error en las teclas: {e.Message}"); }
+
+        var settings = DockSettings.Load(Services.DockFile);
+        if (settings.Enabled && (settings.AtLogin || !atLogin)) await OpenDockAsync();
+        _timer.Tick += (_, _) => Update();
+        _timer.Start();
+        Update();
+        await LaunchpadModel.PreloadAsync();
+    }
+
+    private async Task OpenDockAsync()
+    {
         var settings = DockSettings.Change(Services.DockFile, s =>
         {
             s.Pinned ??= FirstPins();
@@ -34,14 +52,20 @@ public sealed class DockHost(Action shutdown)
         }
         if (settings.TopBar)
         {
-            _bar = new TopBarWindow(ToggleLaunchpad);
+            _bar = new TopBarWindow(ToggleLaunchpad, CloseDock);
             _bar.Show();
         }
         _dock = new DockWindow(settings, ToggleLaunchpad);
         _dock.Show();
-        _timer.Tick += (_, _) => Update();
-        _timer.Start();
-        Update();
+    }
+
+    private void CloseDock()
+    {
+        _dock?.Close();
+        _bar?.Close();
+        (_dock, _bar) = (null, null);
+        DockControl.RestoreTaskbar();
+        if (!DockControl.IsNeeded) Quit();
     }
 
     private static List<string> FirstPins()
@@ -52,8 +76,50 @@ public sealed class DockHost(Action shutdown)
         return [explorer, .. Services.Settings.Pinned, .. usual.Select(n => menu.FirstOrDefault(i => i.Name == n)?.Path).OfType<string>().Except(Services.Settings.Pinned).Take(6)];
     }
 
+    /// <summary>La ventana de Axentra puede cambiar las teclas mientras esto está abierto.</summary>
+    private void ReadKeys()
+    {
+        var written = File.GetLastWriteTimeUtc(Services.KeysFile);
+        if (written == _keysRead) return;
+        _keysRead = written;
+        _router.Keys = SharedFile.Load<KeySettings>(Services.KeysFile);
+        _router.WindowsKeyOpensLauncher = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled;
+    }
+
+    // Se ejecuta en el hilo del teclado: decide y deja el trabajo para otro.
+    private bool OnKey(int key, bool down, string name)
+    {
+        var (outcome, action) = _router.Handle(key, down, KeyHook.AnyModifier, KeyHook.CtrlAlt);
+        switch (outcome)
+        {
+            case KeyOutcome.Pass: return false;
+            case KeyOutcome.OpenLauncher:
+                KeySender.ReleaseWindowsKey((byte)key);
+                Dispatcher.UIThread.Post(ToggleLaunchpad);
+                break;
+            case KeyOutcome.SwitchMode:
+                Task.Run(() => SharedFile.Change<KeySettings>(Services.KeysFile, s => s.ActionsFirst = !s.ActionsFirst));
+                break;
+            case KeyOutcome.Run when action!.Id == KeyAction.LockWindowsKey:
+                _router.WindowsKeyLocked = !_router.WindowsKeyLocked;
+                break;
+            case KeyOutcome.Run when action!.Id == KeyAction.Launcher:
+                Dispatcher.UIThread.Post(ToggleLaunchpad);
+                break;
+            case KeyOutcome.Run:
+                Task.Run(() =>
+                {
+                    try { KeyActions.Run(action!); }
+                    catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { Services.Log.Write($"Error con la tecla {name}: {e.Message}"); }
+                });
+                break;
+        }
+        return true;
+    }
+
     private void Update()
     {
+        ReadKeys();
         if (_dock is null) return;
         var foreground = OpenWindows.Foreground;
         var covered = OpenWindows.ProcessOf(foreground) != Environment.ProcessId && OpenWindows.CoversScreen(foreground, _dock.ScreenArea);
@@ -71,7 +137,7 @@ public sealed class DockHost(Action shutdown)
     private void ToggleLaunchpad()
     {
         if (_launchpad is not null) { _launchpad.Leave(); return; }
-        _launchpad = new LaunchpadWindow();
+        _launchpad = new LaunchpadWindow(canPin: _dock is not null);
         _launchpad.Closed += (_, _) => _launchpad = null;
         _launchpad.Show();
         _launchpad.Activate();
@@ -80,6 +146,7 @@ public sealed class DockHost(Action shutdown)
     private void Quit()
     {
         _timer.Stop();
+        _hook?.Dispose();
         _launchpad?.Close();
         _dock?.Close();
         _bar?.Close();

@@ -49,7 +49,7 @@ public partial class AppearanceViewModel : PageViewModel
         _loading = true;
         IsOn = settings.Enabled && DockControl.IsRunning;
         (TopBar, HideTaskbar, Zoom, IconSize) = (settings.TopBar, settings.HideTaskbar, settings.Zoom, settings.IconSize);
-        OpensWithWindows = DockControl.OpensWithWindows;
+        OpensWithWindows = settings.AtLogin;
         IsDark = Desktop.IsDark(Services.Registry);
         HasOldWallpaper = settings.OriginalWallpaper is not null;
         _loading = false;
@@ -60,19 +60,15 @@ public partial class AppearanceViewModel : PageViewModel
     {
         try
         {
-            if (IsOn)
+            var on = !IsOn;
+            DockSettings.Change(Services.DockFile, s => s.Enabled = on);
+            await DockControl.ApplyAsync();
+            if (!on)
             {
-                await DockControl.StopAsync();
-                DockSettings.Change(Services.DockFile, s => s.Enabled = false);
-                DockControl.OpensWithWindows = false;
                 Services.Log.Write("Estilo Mac quitado");
                 Status = "Windows vuelve a estar como antes.";
                 return;
             }
-            DockSettings.Change(Services.DockFile, s => s.Enabled = true);
-            DockControl.Start();
-            for (var i = 0; i < 50 && !DockControl.IsRunning; i++) await Task.Delay(100);
-            DockControl.OpensWithWindows = true;
             Services.Log.Write("Estilo Mac activado");
             Status = "Listo. Puedes cerrar Axentra y el dock seguirá ahí.";
         }
@@ -89,16 +85,14 @@ public partial class AppearanceViewModel : PageViewModel
         if (_loading) return;
         DockSettings.Change(Services.DockFile, change);
         // El dock lee las opciones al abrirse.
-        if (IsOn) _ = RunAsync("Aplicando…", async () =>
-        {
-            await DockControl.StopAsync();
-            DockControl.Start();
-        });
+        if (IsOn) _ = RunAsync("Aplicando…", DockControl.ApplyAsync);
     }
 
     partial void OnOpensWithWindowsChanged(bool value)
     {
-        if (!_loading) DockControl.OpensWithWindows = value;
+        if (_loading) return;
+        DockSettings.Change(Services.DockFile, s => s.AtLogin = value);
+        DockControl.SetLogin();
     }
 
     [RelayCommand]

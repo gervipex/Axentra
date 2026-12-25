@@ -2,10 +2,10 @@
         xmlns:a="using:Axentra" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.MainWindow" x:DataType="vm:MainViewModel"
         Title="Axentra" Icon="/Assets/axentra.ico" Width="1240" Height="860" MinWidth="940" MinHeight="600"
         WindowStartupLocation="CenterScreen" ExtendClientAreaToDecorationsHint="True"
-        WindowDrawnDecorations.TitleBarDecorations="MinimizeButton,MaximizeButton,CloseButton" Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}">
+        WindowDrawnDecorations.TitleBarDecorations="MinimizeButton,MaximizeButton,CloseButton" Background="{DynamicResource WindowBg}" Foreground="{DynamicResource Ink}">
   <Panel>
     <Grid ColumnDefinitions="236,*" IsEnabled="{Binding !Dialogs.IsOpen}">
-      <Border Background="{DynamicResource Side}" Padding="12,26,12,14">
+      <Border Background="{DynamicResource SideBg}" Padding="12,26,12,14">
         <DockPanel>
           <StackPanel Orientation="Horizontal" Spacing="12" Margin="8,0,0,14" DockPanel.Dock="Top">
             <Image Source="/Assets/logo.png" Width="40" Height="40"/>

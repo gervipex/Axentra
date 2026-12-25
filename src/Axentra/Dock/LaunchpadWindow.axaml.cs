@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
@@ -6,69 +6,71 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Transformation;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Axentra.Core;
-using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Axentra.Dock;
 
-public sealed class LaunchpadApp(LaunchItem item)
-{
-    public LaunchItem Item { get; } = item;
-    public string Name => Item.Name;
-    public string Initial => Name[..1].ToUpperInvariant();
-    public LazyIcon Icon { get; } = new(() => IconReader.LargeForPath(item.Path, huge: false));
-}
-
-public partial class LaunchpadModel : ObservableObject
-{
-    // Se guarda entre aperturas para que la segunda vez salga al instante.
-    private static IReadOnlyList<LaunchpadApp> _all = [];
-    public ObservableCollection<LaunchpadApp> Apps { get; } = [];
-    [ObservableProperty] public partial string Search { get; set; } = "";
-    [ObservableProperty] public partial bool IsEmpty { get; set; }
-
-    partial void OnSearchChanged(string value) => Filter();
-
-    public async Task LoadAsync()
-    {
-        if (_all.Count > 0) Filter();
-        var items = await Task.Run(Core.Launcher.StartMenu);
-        if (_all.Select(a => a.Item).SequenceEqual(items)) return;
-        _all = items.Select(i => new LaunchpadApp(i)).ToList();
-        Filter();
-    }
-
-    private void Filter()
-    {
-        Apps.Clear();
-        foreach (var app in _all.Where(a => a.Name.Contains(Search.Trim(), StringComparison.CurrentCultureIgnoreCase))) Apps.Add(app);
-        IsEmpty = Apps.Count == 0 && _all.Count > 0;
-    }
-}
-
 public partial class LaunchpadWindow : Window
 {
+    private const double DragDistance = 10, EdgeWidth = 70;
     private readonly LaunchpadModel _model = new();
-    private bool _leaving;
+    private readonly DispatcherTimer _turn = new() { Interval = TimeSpan.FromMilliseconds(650) };
+    private readonly bool _canPin;
+    private LaunchpadApp? _pressed;
+    private Point _start, _last;
+    private bool _dragging, _leaving;
 
-    public LaunchpadWindow()
+    public LaunchpadWindow() : this(false) { }
+
+    /// <param name="canPin">El dock está puesto y se le pueden añadir apps.</param>
+    public LaunchpadWindow(bool canPin)
     {
+        _canPin = canPin;
         InitializeComponent();
         DataContext = _model;
         if (Motion.IsEnabled)
+        {
             Sheet.Transitions =
             [
-                new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(200), Easing = new CubicEaseOut() },
-                new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(260), Easing = new CubicEaseOut() },
+                new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(180), Easing = new CubicEaseOut() },
+                new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(240), Easing = new CubicEaseOut() },
             ];
-        KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape) Leave();
-            else if (e.Key == Key.Enter && _model.Apps.Count > 0) Open(_model.Apps[0]);
-        };
-        PointerPressed += (_, _) => Leave(); // los iconos y el buscador se quedan con sus propias pulsaciones
+            Grid.Transitions = [new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = new CubicEaseOut() }];
+        }
+        Glass.Prepare(this);
+        PropertyChanged += (_, e) => { if (e.Property == ActualTransparencyLevelProperty) ShowShade(); };
+        _model.PropertyChanged += OnModelChanged;
+        PowerButton.Flyout = PowerMenu();
+        // Antes que el buscador, que tiene el foco y se quedaría con las flechas.
+        AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
+        PointerPressed += OnPress;
+        PointerMoved += (_, e) => OnMove(e.GetPosition(this));
+        PointerReleased += OnRelease;
+        PointerWheelChanged += (_, e) => _model.Turn(e.Delta.Y + e.Delta.X < 0 ? 1 : -1);
         Deactivated += (_, _) => Leave();
+        _turn.Tick += (_, _) => TurnWhileDragging();
+        ShowShade();
     }
+
+    private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LaunchpadModel.Darkness)) ShowShade();
+        if (e.PropertyName != nameof(LaunchpadModel.Page) || !Motion.IsEnabled) return;
+        // La página nueva entra un poco desde el lado.
+        var transitions = Grid.Transitions;
+        Grid.Transitions = null;
+        Grid.RenderTransform = TransformOperations.Parse($"translateX({(_model.Page > _page ? 60 : -60)}px)");
+        _page = _model.Page;
+        Grid.Transitions = transitions;
+        Dispatcher.UIThread.Post(() => Grid.RenderTransform = TransformOperations.Parse("translateX(0px)"), DispatcherPriority.Loaded);
+    }
+
+    private int _page;
+
+    // Sin fondo translúcido detrás se vería el escritorio sin desenfocar y costaría leer.
+    private void ShowShade() => Shade.Opacity = Glass.IsActive(this) ? 0.25 + 0.75 * _model.Darkness / 100 : 1;
 
     protected override async void OnOpened(EventArgs e)
     {
@@ -82,22 +84,124 @@ public partial class LaunchpadWindow : Window
     {
         if (_leaving) return;
         _leaving = true;
+        _turn.Stop();
         (Sheet.Opacity, Sheet.RenderTransform) = (0, TransformOperations.Parse("scale(1.12)"));
         if (Motion.IsEnabled) await Task.Delay(180);
         Close();
     }
 
-    private void OnOpen(object? sender, RoutedEventArgs e)
+    private void OnKey(object? sender, KeyEventArgs e)
     {
-        if (sender is Control { DataContext: LaunchpadApp app }) Open(app);
+        var turn = e.Key switch { Key.PageDown => 1, Key.PageUp => -1, Key.Right when !_model.IsSearching => 1, Key.Left when !_model.IsSearching => -1, _ => 0 };
+        if (turn != 0) _model.Turn(turn);
+        else if (e.Key == Key.Escape) Leave();
+        else if (e.Key == Key.Enter && _model.Apps.Count > 0 && e.Source is TextBox) Open(_model.Apps[0], e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift));
+        else return;
+        e.Handled = true;
     }
 
-    private void Open(LaunchpadApp app)
+    private static LaunchpadApp? AppAt(object? source)
+    {
+        for (var visual = source as Visual; visual is not null; visual = visual.GetVisualParent())
+            if (visual is Border { DataContext: LaunchpadApp app } border && border.Classes.Contains("launch")) return app;
+        return null;
+    }
+
+    // Los botones y el buscador se quedan con sus propias pulsaciones; aquí llegan los iconos y el fondo.
+    private void OnPress(object? sender, PointerPressedEventArgs e)
+    {
+        (_pressed, _start) = (AppAt(e.Source), e.GetPosition(this));
+        if (_pressed is null) { Leave(); return; }
+        if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed) { OpenMenu(_pressed, (Control)e.Source!); _pressed = null; return; }
+        e.Pointer.Capture(this); // al reordenar, el icono pulsado deja de estar debajo del ratón
+    }
+
+    private void OnMove(Point at)
+    {
+        _last = at;
+        if (_pressed is null) return;
+        if (!_dragging)
+        {
+            // Mientras se busca no se ven todas y ordenar no tendría sentido.
+            if (_model.IsSearching || Point.Distance(at, _start) < DragDistance) return;
+            _dragging = _pressed.IsMoving = Ghost.IsVisible = true;
+            Ghost.Source = _pressed.Icon.Image;
+            Ghost.Width = Ghost.Height = _model.IconSize * 1.1;
+        }
+        Canvas.SetLeft(Ghost, at.X - Ghost.Width / 2);
+        Canvas.SetTop(Ghost, at.Y - Ghost.Height / 2);
+        var edge = at.X < EdgeWidth || at.X > Bounds.Width - EdgeWidth;
+        if (edge != _turn.IsEnabled) _turn.IsEnabled = edge;
+        if (edge || this.TranslatePoint(at, Grid) is not { } inside || inside.X < 0 || inside.Y < 0 || inside.X >= Grid.Bounds.Width || inside.Y >= Grid.Bounds.Height) return;
+        var column = (int)(inside.X / (Grid.Bounds.Width / _model.Columns));
+        var row = (int)(inside.Y / (Grid.Bounds.Height / _model.Rows));
+        _model.Place(_pressed, row * _model.Columns + column);
+    }
+
+    private void TurnWhileDragging()
+    {
+        var before = _model.Page;
+        _model.Turn(_last.X < EdgeWidth ? -1 : 1);
+        if (_model.Page != before) _model.Place(_pressed!, _last.X < EdgeWidth ? _model.Columns * _model.Rows - 1 : 0);
+    }
+
+    private void OnRelease(object? sender, PointerReleasedEventArgs e)
+    {
+        e.Pointer.Capture(null);
+        var app = _pressed;
+        _pressed = null;
+        if (app is null) return;
+        if (!_dragging) { Open(app); return; }
+        _turn.Stop();
+        _dragging = app.IsMoving = Ghost.IsVisible = false;
+        _model.SaveOrder();
+    }
+
+    private void OpenMenu(LaunchpadApp app, Control over)
+    {
+        var menu = new ContextMenu();
+        void Add(string text, Action action)
+        {
+            var item = new MenuItem { Header = text };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+        }
+        var fromStore = app.Item.Path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal);
+        Add("Abrir", () => Open(app));
+        if (!fromStore) Add("Abrir como administrador", () => Open(app, asAdmin: true));
+        if (!fromStore && _canPin) Add("Añadir al dock", () => DockWindow.AddPin(app.Item.Path));
+        Add("Mover al principio", () => _model.MoveFirst(app));
+        Add("Ocultar", () => _model.Hide(app));
+        menu.Open(over);
+    }
+
+    private static MenuFlyout PowerMenu()
+    {
+        static MenuItem Item(string text, Action? action, params MenuItem[] inside)
+        {
+            var item = new MenuItem { Header = text };
+            if (action is not null) item.Click += (_, _) => action();
+            foreach (var other in inside) item.Items.Add(other);
+            return item;
+        }
+        return new MenuFlyout
+        {
+            Placement = PlacementMode.BottomEdgeAlignedRight,
+            Items =
+            {
+                Item("Bloquear", Desktop.Lock), Item("Suspender", Desktop.Sleep),
+                Item("Reiniciar", null, Item("Sí, reiniciar ahora", () => Desktop.PowerOff(restart: true))),
+                Item("Apagar", null, Item("Sí, apagar ahora", () => Desktop.PowerOff(restart: false))),
+            },
+        };
+    }
+
+    private void Open(LaunchpadApp app, bool asAdmin = false)
     {
         _ = Task.Run(() =>
         {
-            try { Core.Launcher.Open(app.Item); }
-            catch (Exception e) when (e is FileNotFoundException or System.ComponentModel.Win32Exception) { Services.Log.Write($"Error al abrir {app.Name}: {e.Message}"); }
+            try { Core.Launcher.Open(app.Item, asAdmin); }
+            catch (Exception e) when (e is FileNotFoundException or Win32Exception) { Services.Log.Write($"Error al abrir {app.Name}: {e.Message}"); }
         });
         Leave();
     }

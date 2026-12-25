@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Axentra.Core;
 
 /// <summary>Estilo Mac. Lo comparten la ventana de Axentra y el dock, que es otro proceso.</summary>
@@ -17,28 +15,11 @@ public sealed class DockSettings
     /// <summary>Fondo anterior; null si Axentra no lo ha cambiado.</summary>
     public string? OriginalWallpaper { get; set; }
 
-    public static DockSettings Load(string file)
-    {
-        try { return File.Exists(file) ? JsonSerializer.Deserialize<DockSettings>(File.ReadAllText(file)) ?? new() : new(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
-    }
+    /// <summary>Aparece al entrar en Windows, si está activado.</summary>
+    public bool AtLogin { get; set; } = true;
 
-    /// <summary>Lee, cambia y guarda de una vez, para no pisar lo que haya escrito el otro proceso.</summary>
-    public static DockSettings Change(string file, Action<DockSettings> change)
-    {
-        using var turn = new Mutex(false, "Axentra.Dock.Ajustes");
-        try { turn.WaitOne(3000); } catch (AbandonedMutexException) { }
-        try
-        {
-            var settings = Load(file);
-            change(settings);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(file + ".tmp", file, overwrite: true);
-            return settings;
-        }
-        finally { turn.ReleaseMutex(); }
-    }
+    public static DockSettings Load(string file) => SharedFile.Load<DockSettings>(file);
+    public static DockSettings Change(string file, Action<DockSettings> change) => SharedFile.Change(file, change);
 }
 
 /// <summary>Tamaño y sitio de los iconos del dock, sin dibujar nada.</summary>
