@@ -222,19 +222,22 @@ jobs:
           # Al llevar el ratón al borde de abajo no sale la barra de Windows.
           $tray = [W.Api]::FindWindowW('Shell_TrayWnd', [NullString]::Value)
           [W.Api]::SetCursorPos(60, $area.Height - 1) | Out-Null; Start-Sleep 2; Capture 'borde'
-          if ([W.Api]::IsWindowVisible($tray)) { throw 'La barra de Windows sigue saliendo' }
+          # Si Windows insiste, la barra queda sacada pero transparente: lo que cuenta es que se vea el mismo fondo que con ella escondida.
+          function Test-NoBar($name) {
+            $shot = [System.Drawing.Bitmap]::new("$PWD/capturas/$name.png"); $clean = [System.Drawing.Bitmap]::new("$PWD/capturas/dock.png")
+            $same = @(0..60 | Where-Object { $a = $shot.GetPixel(20 + $_ * 4, $area.Height - 24); $b = $clean.GetPixel(20 + $_ * 4, $area.Height - 24); [Math]::Abs($a.R - $b.R) + [Math]::Abs($a.G - $b.G) + [Math]::Abs($a.B - $b.B) -lt 12 }).Count; $shot.Dispose(); $clean.Dispose()
+            Write-Host "MEDIDA ${name}: $same de 61 puntos como el fondo"
+            if ($same -lt 55) { throw "La barra de Windows se ve en $name" }
+          }
+          Test-NoBar 'borde'
           # Con dos pantallas Windows la saca al abrir y cerrar ventanas. Aquí se hace lo mismo: una vez, y después sin parar.
           Add-Type -Namespace B -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how); [DllImport("user32.dll")] public static extern int SetWindowRgn(IntPtr window, IntPtr zone, bool redraw); [DllImport("user32.dll")] public static extern int GetWindowRgnBox(IntPtr window, int[] box);'
           [B.Api]::ShowWindow($tray, 8) | Out-Null; Start-Sleep -Milliseconds 300
-          if ([W.Api]::IsWindowVisible($tray)) { throw 'La barra de Windows no se esconde enseguida' }
+          Capture 'barra-sacada'; Test-NoBar 'barra-sacada'
           foreach ($i in 1..60) { [B.Api]::ShowWindow($tray, 8) | Out-Null; [B.Api]::SetWindowRgn($tray, [IntPtr]::Zero, $true) | Out-Null; Start-Sleep -Milliseconds 50 }
           Capture 'barra-insistente'
           if (-not [W.Api]::IsWindowVisible($tray)) { throw 'La prueba no ha conseguido que Windows insista' }
-          # Sin nuestra zona vacía, que Windows borra con dos pantallas, tiene que verse el mismo fondo que con la barra escondida.
-          $shot = [System.Drawing.Bitmap]::new("$PWD/capturas/barra-insistente.png"); $clean = [System.Drawing.Bitmap]::new("$PWD/capturas/borde.png")
-          $same = @(0..60 | Where-Object { $a = $shot.GetPixel(20 + $_ * 4, $area.Height - 24); $b = $clean.GetPixel(20 + $_ * 4, $area.Height - 24); [Math]::Abs($a.R - $b.R) + [Math]::Abs($a.G - $b.G) + [Math]::Abs($a.B - $b.B) -lt 12 }).Count; $shot.Dispose(); $clean.Dispose()
-          Write-Host "MEDIDA barra insistente: $same de 61 puntos como el fondo, zona $([B.Api]::GetWindowRgnBox($tray, [int[]]::new(4)))"
-          if ($same -lt 55) { throw 'La barra de Windows se queda a la vista' }
+          Test-NoBar 'barra-insistente' # sin nuestra zona vacía, que Windows borra con dos pantallas
           # Cada botón de arriba abre su panel debajo.
           foreach ($name in 'El tiempo','Red','Volumen','Calendario','Centro de control') {
             $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name))
@@ -293,7 +296,17 @@ jobs:
           [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 3; Capture 'dock-grande'
           if ($dock.HasExited -or [W.Api]::At($x, $area.Height - 100) -ne $dock.Id) { throw 'El dock no ha cambiado de tamaño' }
           # Con el estilo Mac, la tecla Windows abre y cierra el lanzador; los atajos y F9 hacen lo suyo.
-          [W.Api]::Press(0x5B); Start-Sleep 4; Capture 'todas-las-apps'
+          # El dock mide lo mismo antes, durante y después del lanzador, y al activarlo o quitarlo.
+          function Dock-Size { $box = [int[]]::new(4); [B.Api]::GetWindowRgnBox([W.Api]::FindWindowW([NullString]::Value, 'Dock de Axentra'), $box) | Out-Null; "$($box[2] - $box[0])x$($box[3] - $box[1])" }
+          $sizes = @(Dock-Size)
+          foreach ($on in $false, $true) {
+            $launcher = if (Test-Path "$data/lanzador.json") { Get-Content "$data/lanzador.json" | ConvertFrom-Json } else { [pscustomobject]@{} }
+            $launcher | Add-Member Enabled $on -Force; $launcher | ConvertTo-Json | Set-Content "$data/lanzador.json"
+            [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 3; $sizes += Dock-Size
+          }
+          [W.Api]::Press(0x5B); Start-Sleep 4; Capture 'todas-las-apps'; $sizes += Dock-Size
+          Write-Host "MEDIDA tamaño del dock con el lanzador: $($sizes -join ', ')"
+          if (($sizes | Sort-Object -Unique).Count -ne 1) { throw 'El dock cambia de tamaño con el lanzador' }
           # La tecla Windows abre el lanzador y nunca, además, el menú Inicio, ni pulsada despacio.
           function Test-NoStart($when) {
             $front = 0; [W.Front]::GetWindowThreadProcessId([W.Front]::GetForegroundWindow(), [ref]$front) | Out-Null; $name = (Get-Process -Id $front -ErrorAction SilentlyContinue).ProcessName

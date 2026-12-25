@@ -83,7 +83,7 @@ public partial class LauncherViewModel : PageViewModel
     private void LoadState()
     {
         var settings = SharedFile.Load<LauncherSettings>(Services.LauncherFile);
-        IsOn = settings.Enabled || DockSettings.Load(Services.DockFile) is { Enabled: true, WindowsKey: true };
+        IsOn = DockControl.HasLauncher;
         Shows = settings.Mode;
     }
 
@@ -91,8 +91,7 @@ public partial class LauncherViewModel : PageViewModel
     private Task Toggle() => RunAsync(IsOn ? "Desactivando…" : "Activando…", async () =>
     {
         var on = !IsOn;
-        SharedFile.Change<LauncherSettings>(Services.LauncherFile, s => s.Enabled = on);
-        DockSettings.Change(Services.DockFile, s => s.WindowsKey = on);
+        DockControl.Save(DockSettings.Load(Services.DockFile).Enabled, on);
         try { await DockControl.ApplyAsync(); }
         finally { LoadState(); }
         Services.Log.Write(on ? "Lanzador activado" : "Lanzador desactivado");

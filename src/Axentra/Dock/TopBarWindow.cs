@@ -191,6 +191,12 @@ public sealed class TopBarWindow : Window
             item.Items.Add(Item(yes, action));
             return item;
         }
+        void Remove(bool keepsLauncher)
+        {
+            DockControl.Save(macStyle: false, launcher: keepsLauncher);
+            DockControl.SetLogin();
+            close();
+        }
         return new MenuFlyout
         {
             Items =
@@ -204,12 +210,7 @@ public sealed class TopBarWindow : Window
                 Confirm("Apagar", "Sí, apagar ahora", () => Desktop.PowerOff(restart: false)),
                 new Separator(),
                 Item("Ver la barra de Windows 20 segundos", showTaskbar),
-                Item("Quitar el estilo Mac", () =>
-                {
-                    DockSettings.Change(Services.DockFile, s => s.Enabled = false);
-                    DockControl.SetLogin();
-                    close();
-                }),
+                new MenuItem { Header = "Quitar el estilo Mac", Items = { Item("Y desactivar el lanzador", () => Remove(false)), Item("Y dejar el lanzador", () => Remove(true)) } },
             },
         };
     }

@@ -71,16 +71,24 @@ public partial class AppearanceViewModel : PageViewModel
         try
         {
             var on = !IsOn;
-            DockSettings.Change(Services.DockFile, s => s.Enabled = on);
+            // El lanzador viene con el estilo Mac; al quitarlo se pregunta, porque también sirve sin él.
+            var launcher = on;
+            if (!on && DockControl.HasLauncher)
+            {
+                var also = new DialogItem("Desactivar también el lanzador") { IsSelected = true };
+                if (!await Dialogs.Current.AskAsync("¿Quitar el estilo Mac?", "Vuelve la barra de Windows. Si dejas el lanzador, la tecla Windows lo sigue abriendo.", "Quitar", items: [also])) return;
+                launcher = !also.IsSelected;
+            }
+            DockControl.Save(on, launcher);
             await DockControl.ApplyAsync();
             if (!on)
             {
                 Services.Log.Write("Estilo Mac quitado");
-                Status = "Windows vuelve a estar como antes.";
+                Status = launcher ? "Estilo Mac quitado. El lanzador sigue activado." : "Windows vuelve a estar como antes.";
                 return;
             }
             Services.Log.Write("Estilo Mac activado");
-            Status = "Listo. Puedes cerrar Axentra y el dock seguirá ahí.";
+            Status = "Listo, con el lanzador en la tecla Windows. Puedes cerrar Axentra y el dock seguirá ahí.";
         }
         finally { Load(); }
     });
@@ -103,7 +111,13 @@ public partial class AppearanceViewModel : PageViewModel
     partial void OnHideTaskbarChanged(bool value) => Apply(s => s.HideTaskbar = value);
     partial void OnZoomChanged(bool value) => Apply(s => s.Zoom = value);
     partial void OnMacIconsChanged(bool value) => Apply(s => s.MacIcons = value);
-    partial void OnWindowsKeyChanged(bool value) => Apply(s => s.WindowsKey = value);
+    partial void OnWindowsKeyChanged(bool value)
+    {
+        if (_loading) return;
+        // Es el mismo lanzador de su página: si no, uno diría activado y el otro no.
+        SharedFile.Change<LauncherSettings>(Services.LauncherFile, s => s.Enabled = value);
+        Apply(s => s.WindowsKey = value);
+    }
     partial void OnIconSizeChanged(int value) => Apply(s => s.IconSize = value);
 
     private async void Apply(Action<DockSettings> change)

@@ -29,6 +29,16 @@ public static class DockControl
         if (!IsRunning) throw new InvalidOperationException("Axentra no ha podido quedarse en segundo plano. Vuelve a intentarlo.");
     }
 
+    /// <summary>La tecla Windows abre el lanzador, con el estilo Mac o sin él.</summary>
+    public static bool HasLauncher => SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || DockSettings.Load(Services.DockFile) is { Enabled: true, WindowsKey: true };
+
+    /// <summary>Guarda si está el estilo Mac y si está el lanzador, sin tocar nada más de lo elegido.</summary>
+    public static void Save(bool macStyle, bool launcher)
+    {
+        DockSettings.Change(Services.DockFile, s => (s.Enabled, s.WindowsKey) = (macStyle, launcher));
+        SharedFile.Change<LauncherSettings>(Services.LauncherFile, s => s.Enabled = launcher);
+    }
+
     /// <summary>Se abre al entrar en Windows solo si hace falta.</summary>
     public static void SetLogin()
     {

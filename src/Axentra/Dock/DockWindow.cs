@@ -386,6 +386,20 @@ public sealed class DockWindow : Window
         Animate();
     }
 
+    /// <summary>
+    /// Vuelve a su tamaño si el ratón ya no está encima. Al abrirse otra ventana delante, como la del lanzador, Windows no siempre avisa de que ha salido,
+    /// y el dock se quedaría agrandado.
+    /// </summary>
+    public void Settle()
+    {
+        if (_goal == 0 || _menuOpen) return;
+        var (x, y, _) = Core.Monitor.Pointer;
+        var half = (int)Math.Round((_back.Width / 2 + 20) * _screen.Scale);
+        var middle = (ScreenArea.Left + ScreenArea.Right) / 2;
+        var top = ScreenArea.Bottom - (int)Math.Round((_size * _zoom + 2 * Inset + Edge) * _screen.Scale);
+        if (x < middle - half || x > middle + half || y < top || y >= ScreenArea.Bottom) Leave();
+    }
+
     private void Animate()
     {
         if (_animating) return;

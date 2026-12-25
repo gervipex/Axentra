@@ -318,6 +318,7 @@ public sealed class DockHost(Action shutdown)
             foreach (var surface in _surfaces)
             {
                 surface.Dock.Refresh(windows);
+                surface.Dock.Settle();
                 surface.Bar?.Refresh(state);
             }
         }
