@@ -25,12 +25,18 @@ jobs:
       - name: Comprobar que se abre
         shell: pwsh
         run: |
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          New-Item -ItemType Directory capturas | Out-Null
           foreach ($page in 'inicio','rendimiento','procesos','limpieza','privacidad','aplicaciones','arranque','acerca') {
             $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page',$page -PassThru
             Start-Sleep 7
             if ($p.HasExited) { throw "Axentra se ha cerrado en $page (código $($p.ExitCode))" }
             $p.Refresh(); Write-Host "$page -> ventana '$($p.MainWindowTitle)'"
             if ($p.MainWindowTitle -ne 'Axentra') { throw "Sin ventana en $page" }
+            $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
+            [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+            $image.Save("$PWD/capturas/$page.png")
             Stop-Process $p; $p.WaitForExit()
           }
           $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
@@ -39,3 +45,9 @@ jobs:
         with:
           name: Axentra
           path: dist/Axentra/Axentra.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas
+          path: capturas
+          retention-days: 7

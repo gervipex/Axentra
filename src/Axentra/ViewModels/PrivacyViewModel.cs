@@ -24,9 +24,9 @@ public partial class PrivacyViewModel : PageViewModel
         var pending = Items.Where(i => i.CanChange && !i.IsOn).ToList();
         if (pending.Count == 0) { Status = "Ya está activado todo lo que se puede cambiar ahora."; return; }
         if (!await Dialogs.Current.AskAsync("¿Activar todas las protecciones?",
-                $"Se cambiarán {pending.Count} ajustes. Puedes apagar cualquiera más tarde.", "Activar todas")) return;
+                $"Se cambiará lo siguiente: {Format.Count(pending.Count, "ajuste", "ajustes")}. Puedes apagar cualquiera más tarde.", "Activar todas")) return;
         foreach (var item in pending) item.IsOn = true;
         var failed = pending.Count(i => !Services.Tweaks.IsApplied(TweakCatalog.Privacy.First(t => t.Title == i.Title)));
-        Status = failed == 0 ? $"{pending.Count} protecciones activadas." : $"{pending.Count - failed} activadas y {failed} sin cambiar.";
+        Status = failed == 0 ? $"{Format.Count(pending.Count, "protección activada", "protecciones activadas")}." : $"{pending.Count - failed} activadas y {failed} sin cambiar.";
     }
 }

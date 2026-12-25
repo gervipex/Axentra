@@ -2,6 +2,8 @@ namespace Axentra.Core;
 
 public static class Format
 {
+    public static string Count(int n, string singular, string plural) => $"{n} {(n == 1 ? singular : plural)}";
+
     public static string Bytes(long bytes)
     {
         string[] units = ["B", "KB", "MB", "GB", "TB"];

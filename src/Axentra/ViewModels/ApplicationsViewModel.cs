@@ -155,7 +155,7 @@ public partial class ApplicationsViewModel : PageViewModel
                 moved++;
                 Services.Log.Write($"Carpeta enviada a la papelera: {folder}");
             }
-        Status = moved == chosen.Count ? $"{moved} carpetas enviadas a la papelera."
+        Status = moved == chosen.Count ? $"{Format.Count(moved, "carpeta enviada", "carpetas enviadas")} a la papelera."
             : $"{moved} de {chosen.Count} carpetas enviadas a la papelera. El resto está en uso o necesita permisos.";
     }
 }

@@ -85,11 +85,11 @@ public partial class CleaningViewModel : PageViewModel
                 var result = await CleanOne(item.Target);
                 bytes += result.Bytes;
                 skipped += result.Skipped;
-                Services.Log.Write($"Limpieza de {item.Title}: {Format.Bytes(result.Bytes)}, {result.Files} archivos, {result.Skipped} en uso");
+                Services.Log.Write($"Limpieza de {item.Title}: {Format.Bytes(result.Bytes)}, {Format.Count(result.Files, "archivo", "archivos")}, {result.Skipped} en uso");
             }
             await ScanItems();
             Status = $"Has liberado {Format.Bytes(bytes)}."
-                + (skipped > 0 ? $" {skipped} archivos estaban en uso y siguen ahí." : "")
+                + (skipped > 0 ? $" {Format.Count(skipped, "archivo estaba en uso y sigue", "archivos estaban en uso y siguen")} ahí." : "")
                 + (blocked.Count > 0 ? $" Cierra el navegador para limpiar: {string.Join(", ", blocked)}." : "");
         });
     }

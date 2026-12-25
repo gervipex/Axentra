@@ -33,13 +33,13 @@ public partial class AboutViewModel : PageViewModel
         var pending = changed.Where(t => IsAdmin || !t.NeedsAdmin).ToList();
         if (pending.Count == 0) { Status = "Los ajustes cambiados necesitan permisos. Reinicia Axentra como administrador."; return; }
         if (!await Dialogs.Current.AskAsync("¿Deshacer los ajustes?",
-                $"{pending.Count} ajustes de Privacidad y Rendimiento vuelven a como estaban.", "Deshacer")) return;
+                $"Privacidad y Rendimiento vuelven a como estaban antes de usar Axentra ({Format.Count(pending.Count, "ajuste", "ajustes")}).", "Deshacer")) return;
         await RunAsync("Deshaciendo…", () =>
         {
             foreach (var tweak in pending) Services.Tweaks.Revert(tweak);
             Services.Log.Write($"Ajustes deshechos: {pending.Count}");
             Status = pending.Count == changed.Count ? "Todo ha vuelto a como estaba."
-                : $"{pending.Count} deshechos. Los otros {changed.Count - pending.Count} necesitan permisos de administrador.";
+                : $"Hecho, menos {Format.Count(changed.Count - pending.Count, "ajuste que necesita", "ajustes que necesitan")} permisos de administrador.";
             return Task.CompletedTask;
         });
     }
