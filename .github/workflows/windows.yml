@@ -49,9 +49,26 @@ jobs:
             $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
             [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
             $image.Save("$PWD/capturas/$page.png")
-            if ($page -in 'inicio','apariencia') { $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:${page}:$([Convert]::ToBase64String($m.ToArray()))" }
+            if ($page -in 'inicio','apariencia','limpieza','teclado') { $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:${page}:$([Convert]::ToBase64String($m.ToArray()))" }
             Stop-Process $p; $p.WaitForExit()
           }
+          # Privacidad: el botón activa todas las recomendadas, Windows lo confirma y el otro botón las quita.
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','privacidad' -PassThru; Start-Sleep 10; $p.Refresh()
+          $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+          function Find-Name($name) { $root.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)) }
+          function Press-Name($name) { (Find-Name $name).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1 }
+          function Advertising { (Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/AdvertisingInfo -ErrorAction SilentlyContinue).Enabled }
+          Press-Name 'Activar recomendadas'; Press-Name 'Activar'
+          foreach ($i in 1..40) { if (Find-Name 'Tienes activas todas las recomendadas.') { break }; Start-Sleep 1 }
+          if (-not (Find-Name 'Tienes activas todas las recomendadas.') -or (Advertising) -ne 0) { throw 'No se han activado todas las recomendadas' }
+          Start-Sleep 2; Press-Name 'Comprobar en Windows'; Start-Sleep 4
+          $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/privacidad-activada.png")
+          $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:privacidad_activada:$([Convert]::ToBase64String($m.ToArray()))"
+          Press-Name 'Desactivar recomendadas'; Press-Name 'Desactivar'
+          foreach ($i in 1..40) { Start-Sleep 1; if (-not (Find-Name 'Tienes activas todas las recomendadas.') -and (Find-Name 'Desactivar recomendadas').Current.IsEnabled) { break } }
+          if ((Advertising) -eq 0) { throw 'No se han desactivado las recomendadas' }
+          Stop-Process $p; $p.WaitForExit()
           # Estilo Mac: se activa, deja pasar los clics por encima del dock y al quitarlo la barra de Windows vuelve.
           Add-Type -Namespace W -Name Api -MemberDefinition @'
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();

@@ -16,7 +16,7 @@ Aplicación de mantenimiento para Windows 11. Sin cuentas y sin enviar datos.
 | Apariencia | Dock, barra superior y pantalla de apps al estilo Mac, modo claro u oscuro y fondos |
 | Lanzador | Todas tus apps a pantalla completa con la tecla Windows, con buscador, páginas y orden a tu gusto; y tus favoritos |
 | Teclado | Elige qué hace cada tecla de F1 a F12, abre apps con otras teclas y quita avisos |
-| Ajustes | Estilo cristal, tema claro u oscuro, actualizaciones, punto de restauración y deshacer cambios |
+| Ajustes | Cristal líquido, tema claro u oscuro, actualizaciones, punto de restauración y deshacer cambios |
 
 ## Seguridad
 
