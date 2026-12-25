@@ -2,6 +2,8 @@
 
 Aplicación de mantenimiento para Windows 11. Funciona sin instalación, sin cuentas y sin enviar datos.
 
+**[Descargar la última versión](https://github.com/gervipex/Axentra/releases/latest)**
+
 | Sección | Qué hace |
 |---|---|
 | Inicio | Uso de CPU, memoria y disco, y resumen de lo que puedes revisar |
@@ -31,3 +33,8 @@ dotnet run --project tests/Axentra.Tests   # pruebas
 `Axentra.exe --software` evita la tarjeta gráfica si la ventana sale en negro.
 
 `src/Axentra.Core` contiene la lógica y `src/Axentra` la interfaz (Avalonia).
+
+## Publicar una versión
+
+Cambia `Version` en `Directory.Build.props` y sube una etiqueta con el mismo número, por ejemplo `v0.3.0`.
+GitHub pasa las pruebas, crea `Axentra.exe` y publica la versión. Las apps instaladas avisan al abrirse.

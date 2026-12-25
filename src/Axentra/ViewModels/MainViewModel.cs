@@ -17,6 +17,7 @@ public sealed record NavGroup(string Label, IReadOnlyList<NavItem> Items);
 public partial class MainViewModel : ObservableObject
 {
     public IReadOnlyList<NavGroup> Groups { get; }
+    public UpdateViewModel Update => UpdateViewModel.Current;
     public Dialogs Dialogs => Dialogs.Current;
     public bool IsNotAdmin => PageViewModel.IsNotAdmin;
 
@@ -46,7 +47,11 @@ public partial class MainViewModel : ObservableObject
         ];
     }
 
-    public void Start(string? page) => Go(page ?? "inicio");
+    public void Start(string? page)
+    {
+        Go(page ?? "inicio");
+        _ = Update.StartAsync();
+    }
 
     private void Go(string key)
     {

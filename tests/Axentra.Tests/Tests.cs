@@ -1,3 +1,5 @@
+using System.Net;
+using System.Security.Cryptography;
 using Axentra.Core;
 using Xunit;
 
@@ -297,5 +299,77 @@ public class WindowsIntegrationTests
         Assert.InRange(new SystemMonitor().CpuPercent(), 0, 100);
         Assert.InRange(SystemMonitor.Memory().Percent, 1, 100);
         Assert.Contains(new ProcessService().Sample(), p => p.Id == Environment.ProcessId);
+    }
+}
+
+public class UpdateTests : TempFolder
+{
+    private sealed class FakeHttp(HttpStatusCode code, byte[] body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken t) =>
+            Task.FromResult(new HttpResponseMessage(code) { Content = new ByteArrayContent(body) });
+    }
+
+    private const string Good = "https://github.com/a/b/releases/download/v0.3.0/Axentra.exe";
+    private static readonly byte[] Body = [1, 2, 3];
+    private static readonly string Hash = Convert.ToHexString(SHA256.HashData(Body));
+    private static UpdateService Service(HttpStatusCode code = HttpStatusCode.OK) => new(new HttpClient(new FakeHttp(code, Body)), "a/b");
+    private static string Json(string tag, string url = Good, string digest = "sha256:aa") =>
+        $$"""{"tag_name":"{{tag}}","assets":[{"name":"otro.zip"},{"name":"Axentra.exe","size":3,"digest":"{{digest}}","browser_download_url":"{{url}}"}]}""";
+
+    [Theory]
+    [InlineData("v0.3.0", true)] [InlineData("v0.10.0", true)] [InlineData("v0.2.0", false)] [InlineData("v0.1.9", false)] [InlineData("prueba", false)]
+    public void Offers_only_newer_versions(string tag, bool offered) =>
+        Assert.Equal(offered, Service().Parse(Json(tag), new Version(0, 2, 0, 0)) is not null);
+
+    [Fact]
+    public void Rejects_other_addresses_and_missing_fingerprints()
+    {
+        var current = new Version(0, 2, 0, 0);
+        Assert.Null(Service().Parse(Json("v0.3.0", "https://example.com/Axentra.exe"), current));
+        Assert.Null(Service().Parse(Json("v0.3.0", digest: ""), current));
+    }
+
+    [Fact]
+    public async Task Private_or_empty_repository_is_explained() =>
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service(HttpStatusCode.NotFound).CheckAsync(new Version(0, 2, 0)));
+
+    [Fact]
+    public async Task Keeps_a_good_download_and_deletes_a_bad_one()
+    {
+        var file = Path.Combine(Root, "x");
+        await Service().DownloadAsync(new(new(0, 3, 0), Good, Hash, 3), file);
+        Assert.Equal(Body, File.ReadAllBytes(file));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Service().DownloadAsync(new(new(0, 3, 0), Good, "00", 3), file));
+        Assert.False(File.Exists(file));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Service().DownloadAsync(new(new(0, 3, 0), Good, Hash, 2), file));
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
+    public async Task Replaces_a_program_that_is_running()
+    {
+        var source = Path.Combine(Environment.SystemDirectory, "ping.exe");
+        if (!OperatingSystem.IsWindows() || !File.Exists(source)) Assert.Skip("Solo Windows");
+        var exe = Path.Combine(Root, "app.exe");
+        File.Copy(source, exe);
+        using var running = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+        try
+        {
+            File.WriteAllBytes(UpdateService.NewFile(exe), Body);
+            UpdateService.Swap(exe);
+            Assert.Equal(Body, File.ReadAllBytes(exe));
+        }
+        finally { running.Kill(); running.WaitForExit(); }
+        await UpdateService.RemoveOldAsync(exe);
+        Assert.Equal([exe], Directory.GetFiles(Root));
+    }
+
+    [Fact]
+    public void Failed_swap_keeps_the_current_version()
+    {
+        var exe = Touch("app.exe", 7);
+        Assert.Throws<FileNotFoundException>(() => UpdateService.Swap(exe));
+        Assert.Equal(7, new FileInfo(exe).Length);
     }
 }

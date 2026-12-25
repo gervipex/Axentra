@@ -9,6 +9,8 @@ public partial class AboutViewModel : PageViewModel
     public override string Title => "Acerca de";
     public override string Subtitle => $"Axentra {typeof(AboutViewModel).Assembly.GetName().Version?.ToString(3)}";
 
+    public UpdateViewModel Update => UpdateViewModel.Current;
+
     [RelayCommand]
     private Task RestorePoint() => RunAsync("Creando un punto de restauración…", async () =>
     {
