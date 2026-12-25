@@ -34,6 +34,7 @@
           <SolidColorBrush x:Key="DangerBg" Color="#FBE9E7"/>
           <SolidColorBrush x:Key="Note" Color="#DCEEEE"/>
           <SolidColorBrush x:Key="NoteLine" Color="#BFDFDD"/>
+          <SolidColorBrush x:Key="BannerRim" Color="#BFDFDD"/>
           <SolidColorBrush x:Key="Hover" Color="#F7F9FB"/>
           <SolidColorBrush x:Key="Off" Color="#D3D9E1"/>
           <SolidColorBrush x:Key="Warn" Color="#8A5200"/>
@@ -49,6 +50,27 @@
           <SolidColorBrush x:Key="Blue" Color="#2A62D0"/>
           <SolidColorBrush x:Key="Rose" Color="#B52A5C"/>
           <SolidColorBrush x:Key="Amber" Color="#9A5B00"/>
+          <!-- Los que llevan Glass delante sustituyen a los suyos con el estilo cristal encendido. -->
+          <SolidColorBrush x:Key="Rim" Color="#1A0F1D2B"/>
+          <SolidColorBrush x:Key="ButtonRim" Color="#290F1D2B"/>
+          <SolidColorBrush x:Key="PrimaryRim" Color="#1F000000"/>
+          <BoxShadows x:Key="ButtonShadow">0 0 0 0 Transparent</BoxShadows>
+          <SolidColorBrush x:Key="DialogBg" Color="#F2F7F9FC"/>
+          <LinearGradientBrush x:Key="GlassCard" StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Offset="0" Color="#B8FFFFFF"/><GradientStop Offset="0.5" Color="#80FFFFFF"/><GradientStop Offset="1" Color="#A6FFFFFF"/></LinearGradientBrush>
+          <LinearGradientBrush x:Key="GlassRim" StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Offset="0" Color="#FFFFFFFF"/><GradientStop Offset="0.35" Color="#8CFFFFFF"/><GradientStop Offset="0.65" Color="#66FFFFFF"/><GradientStop Offset="1" Color="#F2FFFFFF"/></LinearGradientBrush>
+          <LinearGradientBrush x:Key="GlassButtonRim" StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Offset="0" Color="#FFFFFFFF"/><GradientStop Offset="0.5" Color="#40405A78"/><GradientStop Offset="1" Color="#FFFFFFFF"/></LinearGradientBrush>
+          <LinearGradientBrush x:Key="GlassPrimaryRim" StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Offset="0" Color="#A6FFFFFF"/><GradientStop Offset="0.5" Color="#26FFFFFF"/><GradientStop Offset="1" Color="#73FFFFFF"/></LinearGradientBrush>
+          <BoxShadows x:Key="GlassCardShadow">0 8 24 0 #1A2A4060, inset 0 1.5 1 0 #CCFFFFFF, inset 0 -8 16 0 #1FFFFFFF</BoxShadows>
+          <BoxShadows x:Key="GlassButtonShadow">0 2 6 0 #1F2A4060, inset 0 1.5 1 0 #B3FFFFFF, inset 0 -4 7 0 #33FFFFFF</BoxShadows>
+          <LinearGradientBrush x:Key="GlassButtonBg" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#D9FFFFFF"/><GradientStop Offset="0.5" Color="#8CFFFFFF"/><GradientStop Offset="1" Color="#BFFFFFFF"/></LinearGradientBrush>
+          <SolidColorBrush x:Key="GlassMuted" Color="#3A4452"/>
+          <LinearGradientBrush x:Key="GlassNav" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#EB2A9584"/><GradientStop Offset="0.5" Color="#EB17705F"/><GradientStop Offset="1" Color="#EB1F8575"/></LinearGradientBrush>
+          <SolidColorBrush x:Key="GlassButtonOver" Color="#F2FFFFFF"/>
+          <LinearGradientBrush x:Key="GlassPrimaryBg" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#EB2A9584"/><GradientStop Offset="0.5" Color="#EB17705F"/><GradientStop Offset="1" Color="#EB1F8575"/></LinearGradientBrush>
+          <SolidColorBrush x:Key="GlassRaised" Color="#8CFFFFFF"/>
+          <SolidColorBrush x:Key="GlassNote" Color="#8CD2ECEA"/>
+          <SolidColorBrush x:Key="GlassHover" Color="#80FFFFFF"/>
+          <SolidColorBrush x:Key="GlassDialogBg" Color="#D9F7F9FC"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <LinearGradientBrush x:Key="NavSolid" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#2A9483"/><GradientStop Offset="1" Color="#1F7D6E"/></LinearGradientBrush>
@@ -80,6 +102,7 @@
           <SolidColorBrush x:Key="DangerBg" Color="#3A2021"/>
           <SolidColorBrush x:Key="Note" Color="#13262A"/>
           <SolidColorBrush x:Key="NoteLine" Color="#1F3F42"/>
+          <SolidColorBrush x:Key="BannerRim" Color="#1F3F42"/>
           <SolidColorBrush x:Key="Hover" Color="#1D222A"/>
           <SolidColorBrush x:Key="Off" Color="#3A434F"/>
           <SolidColorBrush x:Key="Warn" Color="#F5C06A"/>
@@ -95,6 +118,26 @@
           <SolidColorBrush x:Key="Blue" Color="#7FA8FA"/>
           <SolidColorBrush x:Key="Rose" Color="#F48BA8"/>
           <SolidColorBrush x:Key="Amber" Color="#F2B658"/>
+          <SolidColorBrush x:Key="Rim" Color="#1FFFFFFF"/>
+          <SolidColorBrush x:Key="ButtonRim" Color="#2EFFFFFF"/>
+          <SolidColorBrush x:Key="PrimaryRim" Color="#1F000000"/>
+          <BoxShadows x:Key="ButtonShadow">0 0 0 0 Transparent</BoxShadows>
+          <SolidColorBrush x:Key="DialogBg" Color="#F21C2129"/>
+          <LinearGradientBrush x:Key="GlassCard" StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Offset="0" Color="#2EFFFFFF"/><GradientStop Offset="0.5" Color="#12FFFFFF"/><GradientStop Offset="1" Color="#1FFFFFFF"/></LinearGradientBrush>
+          <LinearGradientBrush x:Key="GlassRim" StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Offset="0" Color="#8CFFFFFF"/><GradientStop Offset="0.35" Color="#26FFFFFF"/><GradientStop Offset="0.65" Color="#1AFFFFFF"/><GradientStop Offset="1" Color="#59FFFFFF"/></LinearGradientBrush>
+          <LinearGradientBrush x:Key="GlassButtonRim" StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Offset="0" Color="#8CFFFFFF"/><GradientStop Offset="0.5" Color="#26FFFFFF"/><GradientStop Offset="1" Color="#66FFFFFF"/></LinearGradientBrush>
+          <LinearGradientBrush x:Key="GlassPrimaryRim" StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Offset="0" Color="#D9FFFFFF"/><GradientStop Offset="0.5" Color="#40FFFFFF"/><GradientStop Offset="1" Color="#99FFFFFF"/></LinearGradientBrush>
+          <BoxShadows x:Key="GlassCardShadow">0 8 24 0 #40000000, inset 0 1.5 1 0 #33FFFFFF, inset 0 -8 16 0 #0DFFFFFF</BoxShadows>
+          <BoxShadows x:Key="GlassButtonShadow">0 2 6 0 #40000000, inset 0 1.5 1 0 #4DFFFFFF, inset 0 -4 7 0 #1AFFFFFF</BoxShadows>
+          <LinearGradientBrush x:Key="GlassButtonBg" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#40FFFFFF"/><GradientStop Offset="0.5" Color="#1FFFFFFF"/><GradientStop Offset="1" Color="#33FFFFFF"/></LinearGradientBrush>
+          <SolidColorBrush x:Key="GlassMuted" Color="#CDD5DF"/>
+          <LinearGradientBrush x:Key="GlassNav" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#D933A08E"/><GradientStop Offset="0.5" Color="#D91A7566"/><GradientStop Offset="1" Color="#D9258A79"/></LinearGradientBrush>
+          <SolidColorBrush x:Key="GlassButtonOver" Color="#52FFFFFF"/>
+          <LinearGradientBrush x:Key="GlassPrimaryBg" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#EB76DDCB"/><GradientStop Offset="0.5" Color="#EB48B5A2"/><GradientStop Offset="1" Color="#EB5CCDB9"/></LinearGradientBrush>
+          <SolidColorBrush x:Key="GlassRaised" Color="#26FFFFFF"/>
+          <SolidColorBrush x:Key="GlassNote" Color="#3355C7B3"/>
+          <SolidColorBrush x:Key="GlassHover" Color="#1FFFFFFF"/>
+          <SolidColorBrush x:Key="GlassDialogBg" Color="#D91C2129"/>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Segoe UI, $Default</FontFamily>
@@ -112,7 +155,7 @@
         <ControlTemplate TargetType="Button">
           <!-- El hundido y la subida mueven solo la forma: la zona de clic se queda quieta y no se pierde ninguno. -->
           <Panel Background="Transparent">
-          <Border x:Name="Shape" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+          <Border x:Name="Shape" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" BoxShadow="{DynamicResource ButtonShadow}">
             <ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
                               HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
           </Border>
@@ -184,11 +227,11 @@
     </Style>
     <Style Selector="TextBlock.figure"><Setter Property="FontSize" Value="30"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="Border.card">
-      <Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="BorderBrush" Value="{DynamicResource CardEdge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="14"/><Setter Property="Padding" Value="18"/><Setter Property="BoxShadow" Value="{DynamicResource CardShadow}"/>
+      <Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="BorderBrush" Value="{DynamicResource Rim}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="14"/><Setter Property="Padding" Value="18"/><Setter Property="BoxShadow" Value="{DynamicResource CardShadow}"/>
     </Style>
     <Style Selector="Border.hero"><Setter Property="Padding" Value="20"/><Setter Property="MinHeight" Value="112"/></Style>
     <Style Selector="Border.list">
-      <Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="BorderBrush" Value="{DynamicResource CardEdge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="14"/><Setter Property="ClipToBounds" Value="True"/>
+      <Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="BorderBrush" Value="{DynamicResource Rim}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="14"/><Setter Property="BoxShadow" Value="{DynamicResource CardShadow}"/><Setter Property="ClipToBounds" Value="True"/>
     </Style>
     <Style Selector="Border.row"><Setter Property="Padding" Value="16,12"/><Setter Property="BorderBrush" Value="{DynamicResource CardEdge}"/><Setter Property="BorderThickness" Value="0,0,0,1"/></Style>
     <Style Selector="Border.tag">
@@ -197,18 +240,19 @@
     </Style>
     <Style Selector="Border.tag > TextBlock"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
 
-    <Style Selector="Button"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="16,0"/><Setter Property="MinHeight" Value="34"/><Setter Property="MinWidth" Value="112"/><Setter Property="Background" Value="{DynamicResource ButtonBg}"/><Setter Property="BorderBrush" Value="{DynamicResource Edge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style Selector="Button"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="16,0"/><Setter Property="MinHeight" Value="34"/><Setter Property="MinWidth" Value="112"/><Setter Property="Background" Value="{DynamicResource ButtonBg}"/><Setter Property="BorderBrush" Value="{DynamicResource ButtonRim}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
     <Style Selector="Button:pointerover /template/ Border#Shape"><Setter Property="Background" Value="{DynamicResource ButtonOver}"/></Style>
     <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.45"/></Style>
     <Style Selector="Border.hero Button"><Setter Property="MinWidth" Value="150"/></Style>
     <Style Selector="Button.square, Border.row Button.square, Border.hero Button.square"><Setter Property="Width" Value="34"/><Setter Property="MinWidth" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="0"/></Style>
     <Style Selector="Button.wide"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="Padding" Value="8,0"/></Style>
 
-    <Style Selector="Button.primary"><Setter Property="Background" Value="{DynamicResource PrimaryBg}"/><Setter Property="BorderBrush" Value="#1F000000"/><Setter Property="Foreground" Value="{DynamicResource PrimaryInk}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.primary"><Setter Property="Background" Value="{DynamicResource PrimaryBg}"/><Setter Property="BorderBrush" Value="{DynamicResource PrimaryRim}"/><Setter Property="Foreground" Value="{DynamicResource PrimaryInk}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="Button.primary:pointerover /template/ Border#Shape"><Setter Property="Background" Value="{DynamicResource PrimaryOver}"/></Style>
     <Style Selector="Button.danger"><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
     <Style Selector="Button.danger:pointerover /template/ Border#Shape"><Setter Property="Background" Value="{DynamicResource DangerBg}"/></Style>
     <!-- Sin forma hasta que se pasa el ratón. -->
+    <Style Selector="Button.flat /template/ Border#Shape, Button.app /template/ Border#Shape, Button.nav:not(.active) /template/ Border#Shape, Button.head /template/ Border#Shape, Button.view /template/ Border#Shape, Button.choice:not(.active) /template/ Border#Shape, CalendarItem /template/ Button /template/ Border#Shape, Button.key.fixed /template/ Border#Shape"><Setter Property="BoxShadow" Value="0 0 0 0 Transparent"/></Style>
     <Style Selector="Button.flat, Button.app, Button.nav, Button.head, Button.choice"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
     <Style Selector="Button.flat:pointerover /template/ Border#Shape, Button.nav:pointerover /template/ Border#Shape, Button.choice:pointerover /template/ Border#Shape"><Setter Property="Background" Value="{DynamicResource Pressable}"/></Style>
     <Style Selector="Button.head:pointerover /template/ Border#Shape"><Setter Property="Background" Value="Transparent"/></Style>
@@ -236,7 +280,7 @@
     <Style Selector="Button.star.on Path"><Setter Property="Stroke" Value="{DynamicResource Amber}"/><Setter Property="Fill" Value="{DynamicResource Amber}"/></Style>
     <Style Selector="Window.short Border.about"><Setter Property="IsVisible" Value="False"/></Style>
     <Style Selector="Window.short Button.nav"><Setter Property="MinHeight" Value="32"/></Style>
-    <Style Selector="ComboBox"><Setter Property="Background" Value="{DynamicResource ButtonBg}"/><Setter Property="BorderBrush" Value="{DynamicResource Edge}"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="12,0,0,0"/><Setter Property="MinHeight" Value="36"/></Style>
+    <Style Selector="ComboBox"><Setter Property="Background" Value="{DynamicResource ButtonBg}"/><Setter Property="BorderBrush" Value="{DynamicResource ButtonRim}"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="12,0,0,0"/><Setter Property="MinHeight" Value="36"/></Style>
     <Style Selector="ComboBoxItem"><Setter Property="CornerRadius" Value="6"/><Setter Property="Margin" Value="6,1"/></Style>
     <Style Selector="Button.caption">
       <Setter Property="Width" Value="24"/><Setter Property="MinWidth" Value="0"/><Setter Property="MinHeight" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="0"/><Setter Property="Focusable" Value="False"/><Setter Property="Foreground" Value="#99000000"/>
@@ -253,7 +297,7 @@
     <Style Selector="Button.caption.close"><Setter Property="Background" Value="#FF5F57"/></Style>
     <Style Selector="Button.caption.small"><Setter Property="Background" Value="#FEBC2E"/></Style>
     <Style Selector="Button.caption.large"><Setter Property="Background" Value="#28C840"/></Style>
-    <Style Selector="Button.caption Path"><Setter Property="Width" Value="6"/><Setter Property="Height" Value="6"/><Setter Property="Stretch" Value="Uniform"/><Setter Property="Stroke" Value="#99000000"/><Setter Property="StrokeThickness" Value="1.3"/><Setter Property="Opacity" Value="0"/></Style>
+    <Style Selector="Button.caption Path"><Setter Property="Width" Value="6"/><Setter Property="Height" Value="6"/><Setter Property="Stretch" Value="Uniform"/><Setter Property="Stroke" Value="#B3000000"/><Setter Property="StrokeThickness" Value="1.3"/><Setter Property="StrokeLineCap" Value="Round"/><Setter Property="Opacity" Value="0.7"/></Style>
     <Style Selector="StackPanel.lights:pointerover Path"><Setter Property="Opacity" Value="1"/></Style>
     <Style Selector="Button.caption:focus-visible Path"><Setter Property="Opacity" Value="1"/></Style>
     <Style Selector="Button.nav">
@@ -303,16 +347,19 @@
     <Style Selector="Path.line"><Setter Property="Width" Value="20"/><Setter Property="Height" Value="20"/><Setter Property="Stroke" Value="{DynamicResource Accent}"/><Setter Property="StrokeThickness" Value="1.5"/><Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/></Style>
     <Style Selector="Border.icon"><Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Background" Value="{DynamicResource Raised}"/></Style>
     <Style Selector="ProgressBar"><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="6"/><Setter Property="CornerRadius" Value="3"/><Setter Property="Background" Value="{DynamicResource Line}"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Style>
-    <Style Selector="TextBox"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="12,0"/><Setter Property="MinHeight" Value="34"/><Setter Property="Background" Value="{DynamicResource ButtonBg}"/><Setter Property="BorderBrush" Value="{DynamicResource Edge}"/><Setter Property="PlaceholderForeground" Value="{DynamicResource Muted}"/></Style>
+    <Style Selector="TextBox"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="12,0"/><Setter Property="MinHeight" Value="34"/><Setter Property="Background" Value="{DynamicResource ButtonBg}"/><Setter Property="BorderBrush" Value="{DynamicResource ButtonRim}"/><Setter Property="PlaceholderForeground" Value="{DynamicResource Muted}"/></Style>
     <Style Selector="ListBox"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/></Style>
     <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Focusable" Value="False"/></Style>
     <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
     <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
     <Style Selector="Button.head"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="6,4"/><Setter Property="HorizontalAlignment" Value="Right"/></Style>
-    <Style Selector="Border.chip"><Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="12,7"/><Setter Property="BorderBrush" Value="{DynamicResource CardEdge}"/><Setter Property="BorderThickness" Value="1"/></Style>
+    <Style Selector="Border.chip.small"><Setter Property="Padding" Value="9,5"/><Setter Property="BoxShadow" Value="{DynamicResource ButtonShadow}"/></Style>
+    <Style Selector="Border.chip.small Path.line"><Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="Stretch" Value="Uniform"/></Style>
+    <Style Selector="Border.chip.small TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style Selector="Border.chip"><Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="12,7"/><Setter Property="BorderBrush" Value="{DynamicResource Rim}"/><Setter Property="BorderThickness" Value="1"/></Style>
     <Style Selector="TextBlock.number"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextAlignment" Value="Right"/></Style>
-    <Style Selector="Border.banner"><Setter Property="BorderBrush" Value="{DynamicResource NoteLine}"/><Setter Property="Background" Value="{DynamicResource Note}"/></Style>
+    <Style Selector="Border.banner"><Setter Property="BorderBrush" Value="{DynamicResource BannerRim}"/><Setter Property="Background" Value="{DynamicResource Note}"/></Style>
     <Style Selector="c|LineChart"><Setter Property="Stroke" Value="{DynamicResource Accent}"/><Setter Property="GridBrush" Value="{DynamicResource Line}"/><Setter Property="TextBrush" Value="{DynamicResource Muted}"/><Setter Property="Height" Value="130"/></Style>
 
 
@@ -323,9 +370,10 @@
     <Style Selector="Border.state.review"><Setter Property="Background" Value="{DynamicResource WarnBg}"/></Style>
     <Style Selector="Border.state.review > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Warn}"/></Style>
     <Style Selector="Button.tile">
-      <Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="BorderBrush" Value="{DynamicResource CardEdge}"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="BorderBrush" Value="{DynamicResource Rim}"/><Setter Property="BorderThickness" Value="1"/>
       <Setter Property="MinWidth" Value="0"/><Setter Property="CornerRadius" Value="14"/><Setter Property="Padding" Value="18"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Top"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     </Style>
+    <Style Selector="Button.tile /template/ Border#Shape"><Setter Property="BoxShadow" Value="{DynamicResource CardShadow}"/></Style>
     <Style Selector="Button.tile:pointerover /template/ Border#Shape"><Setter Property="Background" Value="{DynamicResource Hover}"/><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Style>
     <!-- El teclado de la pantalla: las teclas suben con el ratón y se hunden al pulsarlas. -->
     <Style Selector="Border.board"><Setter Property="Background" Value="{DynamicResource Groove}"/><Setter Property="CornerRadius" Value="18"/><Setter Property="Padding" Value="14"/></Style>
@@ -346,7 +394,7 @@
     </Style>
     <Style Selector="Border.toast > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Bg}"/></Style>
 
-    <Style Selector="Border.dialog"><Setter Property="Background" Value="{DynamicResource PanelBg}"/><Setter Property="CornerRadius" Value="16"/><Setter Property="BoxShadow" Value="0 20 60 0 #59000000"/></Style>
+    <Style Selector="Border.dialog"><Setter Property="Background" Value="{DynamicResource DialogBg}"/><Setter Property="CornerRadius" Value="16"/><Setter Property="BoxShadow" Value="0 20 60 0 #59000000"/></Style>
     <Style Selector="ScrollViewer.page"><Setter Property="OpacityMask"><LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0.955" Color="#FF000000"/><GradientStop Offset="1" Color="#00000000"/></LinearGradientBrush></Setter></Style>
     <Style Selector="Grid.under"><Setter Property="Effect" Value="blur(14)"/></Style>
     <Style Selector="MenuFlyoutPresenter, ContextMenu, FlyoutPresenter"><Setter Property="Background" Value="{DynamicResource PanelBg}"/><Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="6"/></Style>

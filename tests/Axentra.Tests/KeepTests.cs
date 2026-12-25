@@ -159,3 +159,49 @@ public sealed class StartTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => Quiet.RunAsync<int>(() => throw new InvalidOperationException()));
     }
 }
+
+public sealed class BatteryTests
+{
+    private const uint System = 0x80000000, ShortTerm = 0x20000000, Relative = 0x40000000;
+
+    [Fact]
+    public void Health_compares_with_the_factory_capacity()
+    {
+        var battery = BatteryHealth.Sum([new() { Capabilities = System, Designed = 52000, Full = 45240, Cycles = 312 }]);
+        Assert.Equal((87, 312), (battery!.Percent, battery.Cycles));
+        Assert.Equal(100, BatteryHealth.Sum([new() { Capabilities = System, Designed = 50000, Full = 51500 }])!.Percent);
+    }
+
+    [Fact]
+    public void Desktop_with_a_ups_has_no_battery() => Assert.Null(BatteryHealth.Sum(
+        [new() { Capabilities = System | ShortTerm, Designed = 9000, Full = 9000 }, new() { Capabilities = System | Relative, Designed = 100, Full = 100 }, new() { Capabilities = System, Designed = uint.MaxValue, Full = uint.MaxValue }]));
+
+    [Fact]
+    public void Windows_answers_without_a_battery()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Solo en Windows");
+        BatteryHealth.Read();
+    }
+}
+
+public sealed class LoginTimeTests
+{
+    private static readonly DateTime Login = new(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void Splits_what_windows_and_axentra_took()
+    {
+        var time = LoginTime.Of(Login, Login.AddSeconds(3), Login.AddSeconds(3.5))!;
+        Assert.Equal((3.5, 0.5), (time.Total, time.Own));
+    }
+
+    [Fact]
+    public void Opening_the_dock_later_is_not_a_login() => Assert.Null(LoginTime.Of(Login, Login.AddHours(2), Login.AddHours(2).AddSeconds(1)));
+
+    [Fact]
+    public void Windows_tells_when_the_session_began()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Solo en Windows");
+        LoginTime.Now();
+    }
+}

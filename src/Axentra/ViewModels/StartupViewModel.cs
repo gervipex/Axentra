@@ -91,6 +91,8 @@ public partial class StartupViewModel : PageViewModel
 
     public ObservableCollection<StartupItem> Items { get; } = [];
     [ObservableProperty] public partial string Count { get; set; } = "";
+    /// <summary>Lo que tardó el dock en salir al encender; vacío si aún no se ha medido.</summary>
+    [ObservableProperty] public partial string LoginTook { get; set; } = "";
 
     private void Report(string status)
     {
@@ -155,6 +157,7 @@ public partial class StartupViewModel : PageViewModel
     private Task Refresh() => RunAsync("Leyendo programas de inicio…", async () =>
     {
         var entries = await Task.Run(Services.Startup.List);
+        LoginTook = await Task.Run(() => SharedFile.Load<LoginTime>(Services.LoginFile)) is { Total: > 0 } time ? time.Describe() : "";
         Items.Clear();
         foreach (var entry in entries) Items.Add(new(entry, Report));
         IsEmpty = Items.Count == 0;

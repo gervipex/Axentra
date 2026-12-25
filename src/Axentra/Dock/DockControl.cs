@@ -41,6 +41,12 @@ public static class DockControl
         else Services.Registry.Set(Hive.User, RunKey, RunName, $"\"{Environment.ProcessPath}\" {Argument} {LoginArgument}");
     }
 
+    /// <summary>Si viene de una versión que usaba la lista de inicio de Windows, que es más lenta, pasa a la tarea.</summary>
+    public static void UpgradeLogin()
+    {
+        if (Services.Registry.Get(Hive.User, RunKey, RunName) is not null) SetLogin();
+    }
+
     /// <summary>Lo cierra y ya no se abre con Windows. Las opciones se quedan: si se vuelve a instalar Axentra, todo sigue como estaba.</summary>
     public static async Task RemoveAsync()
     {

@@ -51,12 +51,15 @@ public partial class ProcessesViewModel : PageViewModel
     private readonly SystemMonitor _monitor = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private IReadOnlyList<ProcessSample> _samples = [];
+    private GraphicsMeter? _graphics;
     private bool _refreshing;
 
     public ObservableCollection<ProcessItem> Items { get; } = [];
     [ObservableProperty] public partial string Search { get; set; } = "";
     [ObservableProperty] public partial string Count { get; set; } = "—";
     [ObservableProperty] public partial string Cpu { get; set; } = "—";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGraphics))] public partial string Graphics { get; set; } = "";
+    public bool HasGraphics => Graphics.Length > 0;
     [ObservableProperty] public partial string Memory { get; set; } = "—";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanOpen), nameof(CanEnd))] public partial ProcessItem? Selected { get; set; }
     public bool CanOpen => Selected?.Sample.Path is not null;
@@ -101,7 +104,8 @@ public partial class ProcessesViewModel : PageViewModel
         _refreshing = true;
         try
         {
-            _samples = await Task.Run(_service.Sample);
+            (_samples, var graphics) = await Task.Run(() => (_service.Sample(), (_graphics ??= new()).Percent()));
+            Graphics = graphics is { } percent ? $"{percent} %" : "";
             Rebuild();
             Count = $"{_samples.Count}";
             Cpu = $"{_monitor.CpuPercent():0} %";

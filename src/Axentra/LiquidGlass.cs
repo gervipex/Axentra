@@ -57,17 +57,55 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
         var now = (path, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default, style, screen.Size, live);
         if (now == _read) return;
         _read = now;
+        var empty = false;
         try
         {
             (Wallpaper, Mist) = await Task.Run(() =>
             {
-                using var picture = live != 0 ? Shot(live, screen) : File.Exists(path) ? SKImage.FromEncodedData(path) : null;
-                var fit = live != 0 ? "2" : style; // la foto ya viene colocada
+                // Muchos fondos animados entregan su foto en negro: entonces sirve lo que se ve en la pantalla, y si no, la imagen de Windows.
+                var shot = live == 0 ? null : HasDetail(Shot(live, screen)) ?? HasDetail(Seen(screen));
+                empty = live != 0 && shot is null;
+                using var picture = shot ?? (File.Exists(path) ? SKImage.FromEncodedData(path) : null);
+                var fit = shot is not null ? "2" : style; // la foto ya viene colocada
                 return (Place(picture, fit, screen, 3, 3f), Place(picture, fit, screen, 8, 9f));
             });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Services.Log.Write($"Error al leer el fondo de escritorio: {e.Message}"); return; }
+        // Al encender el PC el fondo animado puede no haber pintado nada todavía: se vuelve a mirar unas veces.
+        _tries = empty ? _tries + 1 : 0;
+        if (empty && _tries < 10) _read = default;
         Changed?.Invoke();
+    }
+
+    private static int _tries;
+
+    /// <summary>Ventana que no debe salir en la foto de la pantalla, porque es la que lleva el cristal.</summary>
+    public static nint Own { get; set; }
+
+    private static SKImage? Seen(PixelRect screen)
+    {
+        const int part = 4, frame = 60;
+        if (Own != 0 && OpenWindows.HideFromCapture(Own, true)) Thread.Sleep(frame); // Windows lo aplica al dibujar otra vez
+        try
+        {
+            var info = new SKImageInfo(Math.Max(1, screen.Width / part), Math.Max(1, screen.Height / part), SKColorType.Bgra8888, SKAlphaType.Opaque);
+            return ScreenPicture.Read(new() { Left = screen.X, Top = screen.Y, Right = screen.Right, Bottom = screen.Bottom }, info.Width, info.Height) is { } pixels ? SKImage.FromPixelCopy(info, pixels) : null;
+        }
+        finally { if (Own != 0) OpenWindows.HideFromCapture(Own, false); }
+    }
+
+    /// <summary>La misma imagen, o null si es toda de un color.</summary>
+    public static SKImage? HasDetail(SKImage? image)
+    {
+        if (image is null) return null;
+        const int side = 24;
+        using var small = SKSurface.Create(new SKImageInfo(side, side, SKColorType.Bgra8888, SKAlphaType.Opaque));
+        small.Canvas.DrawImage(image, SKRect.Create(side, side), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+        using var pixels = SKBitmap.FromImage(small.Snapshot());
+        var lights = Enumerable.Range(0, side * side).Select(i => pixels.GetPixel(i % side, i / side)).Select(c => 0.3 * c.Red + 0.59 * c.Green + 0.11 * c.Blue).ToList();
+        if (lights.Max() - lights.Min() > 12) return image;
+        image.Dispose();
+        return null;
     }
 
     // Una foto del fondo animado, para lo que va muy desenfocado. Una sola ventana puede llenar varias pantallas.

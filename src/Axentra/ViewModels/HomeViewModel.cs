@@ -60,6 +60,13 @@ public partial class HomeViewModel : PageViewModel
     [ObservableProperty] public partial double GraphicsSweep { get; set; }
     [ObservableProperty] public partial string GraphicsName { get; set; } = "";
     [ObservableProperty] public partial string GraphicsDetail { get; set; } = "";
+    /// <summary>Solo en equipos con batería propia.</summary>
+    [ObservableProperty] public partial bool HasBattery { get; set; }
+    [ObservableProperty] public partial string Battery { get; set; } = "";
+    [ObservableProperty] public partial double BatterySweep { get; set; }
+    [ObservableProperty] public partial string BatteryState { get; set; } = "";
+    [ObservableProperty] public partial string BatteryDetail { get; set; } = "";
+    [ObservableProperty] public partial string BatteryCharge { get; set; } = "";
     [ObservableProperty] public partial string Processor { get; set; } = "";
     [ObservableProperty] public partial string ProcessorDetail { get; set; } = "";
     [ObservableProperty] public partial string MemoryFree { get; set; } = "";
@@ -82,6 +89,7 @@ public partial class HomeViewModel : PageViewModel
         // Primero la ventana; lo que hace trabajar al PC espera a que se vea.
         await Task.Delay(1000);
         IsSettled = true;
+        await LoadBattery();
         await LoadHardware();
         await Review(again: _reviewed);
     }
@@ -93,6 +101,23 @@ public partial class HomeViewModel : PageViewModel
     public override void Hide() => _timer.Stop();
 
     private static DriveInfo WindowsDrive => new(Path.GetPathRoot(Environment.SystemDirectory)!);
+
+    private async Task LoadBattery()
+    {
+        // Windows contesta otra cosa cuando el PC solo tiene un SAI o no dice cuánto guarda la batería.
+        if (await Task.Run(BatteryHealth.Read) is not { } battery) { HasBattery = false; return; }
+        (Battery, BatterySweep) = ($"{battery.Percent} %", battery.Percent * 3.6);
+        BatteryState = battery.Percent switch { >= 80 => "En buen estado", >= 60 => "Gastada: dura menos que nueva", _ => "Muy gastada: conviene cambiarla" };
+        BatteryDetail = $"Guarda {battery.Full / 1000.0:0.0} de los {battery.Design / 1000.0:0.0} Wh que tenía nueva" + (battery.Cycles > 0 ? $"  ·  {Format.Count(battery.Cycles, "ciclo", "ciclos")} de carga" : "");
+        HasBattery = true;
+        ShowCharge();
+    }
+
+    private void ShowCharge()
+    {
+        if (!HasBattery || Desktop.Battery() is not { } now) return;
+        BatteryCharge = $"Carga: {now.Percent} %" + (now.Charging ? "  ·  enchufado" : Desktop.BatteryLeft() is { } left ? $"  ·  quedan unas {(int)left.TotalHours} h {left.Minutes} min" : "  ·  sin enchufar");
+    }
 
     private async Task LoadHardware()
     {
@@ -135,6 +160,7 @@ public partial class HomeViewModel : PageViewModel
             DiskDetail = $"{Format.Bytes(drive.AvailableFreeSpace)} libres";
             DiskTotal = $"{drive.Name.TrimEnd('\\')}  ·  {Format.Bytes(drive.TotalSize)} en total";
         }
+        ShowCharge();
         OnPropertyChanged(nameof(Subtitle));
     }
 

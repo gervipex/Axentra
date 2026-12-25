@@ -90,8 +90,27 @@ public static class Taskbar
         {
             const int hide = 0, showWithoutFocus = 8;
             foreach (var bar in Bars())
+            {
+                if (value) SetWindowRgn(bar, 0, true);
                 if (IsWindowVisible(bar) != value) ShowWindowAsync(bar, value ? showWithoutFocus : hide);
+            }
+            if (!value) Blank();
         }
+    }
+
+    [DllImport("user32.dll")] private static extern int SetWindowRgn(nint window, nint region, bool redraw);
+    [DllImport("user32.dll")] private static extern int GetWindowRgnBox(nint window, out ScreenRect box);
+    [DllImport("gdi32.dll")] private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
+
+    /// <summary>
+    /// Deja las barras sin nada que enseñar ni pulsar. Con varias pantallas Windows las vuelve a sacar al abrir o cerrar ventanas:
+    /// así no se ven aunque lo haga, y no hay que esconderlas una y otra vez. Se deshace al ponerlas a la vista.
+    /// </summary>
+    public static void Blank()
+    {
+        const int empty = 1;
+        foreach (var bar in Bars())
+            if (GetWindowRgnBox(bar, out _) != empty) SetWindowRgn(bar, CreateRectRgn(0, 0, 0, 0), true);
     }
 
     /// <summary>La barra principal; 0 mientras el Explorador no está abierto.</summary>
@@ -103,6 +122,29 @@ public static class Taskbar
         foreach (var type in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
             for (var bar = FindWindowExW(0, 0, type, null); bar != 0; bar = FindWindowExW(0, bar, type, null)) bars.Add(bar);
         return bars;
+    }
+
+    /// <summary>
+    /// Avisa en cuanto Windows enseña una de sus barras, para esconderla antes de que se vea: al abrir o cerrar ventanas en otra pantalla la saca por su cuenta.
+    /// Hay que crearlo en un hilo que atienda mensajes, y otra vez si se reinicia el Explorador.
+    /// </summary>
+    public sealed class Watch : IDisposable
+    {
+        private delegate void Heard(nint hook, uint what, nint window, int part, int child, uint thread, uint time);
+        [DllImport("user32.dll")] private static extern nint SetWinEventHook(uint first, uint last, nint module, Heard heard, int process, uint thread, uint how);
+        [DllImport("user32.dll")] private static extern bool UnhookWinEvent(nint hook);
+
+        private readonly Heard _heard; // Windows no la guarda: sin esto se perdería
+        private readonly nint _hook;
+
+        public Watch(nint bar, Action shown)
+        {
+            const uint objectShown = 0x8002, fromOutside = 0;
+            _heard = (_, _, window, part, child, _, _) => { if (part == 0 && child == 0 && Bars().Contains(window)) shown(); };
+            _hook = SetWinEventHook(objectShown, objectShown, 0, _heard, OpenWindows.ProcessOf(bar), 0, fromOutside);
+        }
+
+        public void Dispose() => UnhookWinEvent(_hook);
     }
 
     /// <summary>Reserva un borde de la pantalla para que las ventanas maximizadas no lo tapen.</summary>
@@ -206,7 +248,7 @@ public static class OpenWindows
         return text.ToString();
     }
 
-    public static bool IsDesktop(nint window) => ClassOf(window) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "#32769";
+    public static bool IsDesktop(nint window) => ClassOf(window) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "#32769";
 
     public static int ProcessOf(nint window)
     {
@@ -220,8 +262,19 @@ public static class OpenWindows
 
     /// <summary>Un juego o un vídeo ocupa toda la pantalla y no hay que taparlo.</summary>
     public static bool CoversScreen(nint window, ScreenRect screen) =>
-        window != 0 && !IsDesktop(GetAncestor(window, Root)) && !IsFramedAndMaximized(window) && GetWindowRect(window, out var area) &&
+        window != 0 && !IsDesktop(GetAncestor(window, Root)) && !IsShellOrOverlay(window) && !IsFramedAndMaximized(window) && GetWindowRect(window, out var area) &&
         area.Left <= screen.Left && area.Top <= screen.Top && area.Right >= screen.Right && area.Bottom >= screen.Bottom;
+
+    [DllImport("user32.dll")] private static extern nint GetShellWindow();
+
+    // El Explorador, los programas de fondos y los de adornos abren ventanas del tamaño de la pantalla que no son juegos: dejan pasar el ratón, no se activan o no se ven.
+    private static bool IsShellOrOverlay(nint window)
+    {
+        const int extended = -20;
+        const long clickThrough = 0x20, noActivate = 0x8000000;
+        return ProcessOf(window) == ProcessOf(GetShellWindow()) && GetShellWindow() != 0 || ((long)GetStyle(window, extended) & (clickThrough | noActivate)) != 0 ||
+            DwmGetWindowAttribute(window, Cloaked, out var hidden, 4) == 0 && hidden != 0;
+    }
 
     // Una ventana normal maximizada también llena la pantalla cuando la barra se aparta. Los juegos y los vídeos no tienen marco.
     private static bool IsFramedAndMaximized(nint window)
@@ -248,6 +301,10 @@ public static class OpenWindows
         if (IsIconic(window) && !ShowWindowAsync(window, restore)) PostMessageW(window, SystemCommand, restoreCommand, 0);
         SetForegroundWindow(window);
     }
+
+    [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(nint window, uint how);
+    /// <summary>La ventana se sigue viendo, pero no sale en las fotos de la pantalla. Solo se usa mientras Axentra hace la suya.</summary>
+    public static bool HideFromCapture(nint window, bool hidden) => SetWindowDisplayAffinity(window, hidden ? 0x11u : 0);
 
     private const uint SystemCommand = 0x112;
     [DllImport("user32.dll")] private static extern bool ChangeWindowMessageFilterEx(nint window, uint message, uint action, nint result);

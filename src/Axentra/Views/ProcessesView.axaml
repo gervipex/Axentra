@@ -1,8 +1,11 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.ProcessesView" x:DataType="vm:ProcessesViewModel">
+             xmlns:a="using:Axentra" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.ProcessesView" x:DataType="vm:ProcessesViewModel">
   <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12" Margin="0,0,14,0">
-    <StackPanel Orientation="Horizontal" Spacing="10">
-      <Border Classes="chip"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="muted" VerticalAlignment="Center" Text="Procesos"/><TextBlock Classes="strong" Foreground="{DynamicResource Ink}" Text="{Binding Count}"/></StackPanel></Border><Border Classes="chip"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="muted" VerticalAlignment="Center" Text="CPU"/><TextBlock Classes="strong" Foreground="{DynamicResource Accent}" Text="{Binding Cpu}"/></StackPanel></Border><Border Classes="chip"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="muted" VerticalAlignment="Center" Text="RAM"/><TextBlock Classes="strong" Foreground="{DynamicResource Violet}" Text="{Binding Memory}"/></StackPanel></Border>
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Border Classes="chip small" ToolTip.Tip="Procesos abiertos" AutomationProperties.Name="Procesos abiertos"><StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="line" Stroke="{DynamicResource Muted}" Data="{x:Static a:Icons.Windows}"/><TextBlock Text="{Binding Count}"/></StackPanel></Border>
+      <Border Classes="chip small" ToolTip.Tip="Procesador" AutomationProperties.Name="Procesador"><StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="line" Stroke="{DynamicResource Accent}" Data="{x:Static a:Icons.Chip}"/><TextBlock Text="{Binding Cpu}"/></StackPanel></Border>
+      <Border Classes="chip small" ToolTip.Tip="Tarjeta gráfica" AutomationProperties.Name="Tarjeta gráfica" IsVisible="{Binding HasGraphics}"><StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="line" Stroke="{DynamicResource Blue}" Data="{x:Static a:Icons.Graphics}"/><TextBlock Text="{Binding Graphics}"/></StackPanel></Border>
+      <Border Classes="chip small" ToolTip.Tip="Memoria" AutomationProperties.Name="Memoria"><StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="line" Stroke="{DynamicResource Violet}" Data="{x:Static a:Icons.Memory}"/><TextBlock Text="{Binding Memory}"/></StackPanel></Border>
     </StackPanel>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="14">
       <TextBox PlaceholderText="Buscar por nombre o PID" Text="{Binding Search}"/>

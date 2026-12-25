@@ -21,6 +21,8 @@ public static class Icons
     public const string Code = "M7,4 L2.5,10 L7,16 M13,4 L17.5,10 L13,16";
     public const string Chip = "M5.5,5.5 H14.5 V14.5 H5.5 Z M8,2.5 V5.5 M12,2.5 V5.5 M8,14.5 V17.5 M12,14.5 V17.5 M2.5,8 H5.5 M2.5,12 H5.5 M14.5,8 H17.5 M14.5,12 H17.5";
     public const string Memory = "M2.5,6 H17.5 V13 H2.5 Z M6,8.5 V10.5 M10,8.5 V10.5 M14,8.5 V10.5 M5,13 V15.5 M10,13 V15.5 M15,13 V15.5";
+    public const string Graphics = "M2.5,5.5 H17.5 V13.5 H2.5 Z M9,9.5 A2.3,2.3 0 1 1 8.99,9.5 M12.5,8 H15 M12.5,11 H15 M5,13.5 V16 H11 V13.5 M2.5,3.5 V16.5";
+    public const string Battery = "M4,6 H14 A1.5,1.5 0 0 1 15.5,7.5 V12.5 A1.5,1.5 0 0 1 14,14 H4 A1.5,1.5 0 0 1 2.5,12.5 V7.5 A1.5,1.5 0 0 1 4,6 M17.5,8.5 V11.5 M5.5,8.8 V11.2 M8.5,8.8 V11.2";
     public const string Info = "M10,2.5 A7.5,7.5 0 1 1 9.99,2.5 M10,9 V14 M10,6 V6.5";
     public const string Folder = "M2.5,5 H8 L9.5,7 H17.5 V16 H2.5 Z";
     public const string Picture = "M3,4 H17 V16 H3 Z M3,14 L8,9.5 L11.5,13 L13.5,11 L17,14 M13,7 V7.5";

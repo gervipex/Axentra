@@ -65,7 +65,9 @@ public sealed class DockHost(Action shutdown)
         try
         {
             Services.ReloadLook();
-            await ReadWallpaperAsync();
+            // Al entrar en Windows el dock no espera al fondo, que puede tardar: el cristal se pinta en cuanto se lee.
+            if (atLogin) _ = ReadWallpaperAsync();
+            else await ReadWallpaperAsync();
             Backdrop.Repaint();
             ViewModels.SettingsViewModel.ApplyTheme(Services.Settings.Theme);
             ReadKeys();
@@ -85,7 +87,10 @@ public sealed class DockHost(Action shutdown)
             if (_hidesTaskbar && (_taskbar = Taskbar.Handle) != 0 && FoldTaskbar()) await Task.Delay(500); // tarda en soltar su sitio
             HideTaskbar();
             Place(settings);
+            _taskbar = Taskbar.Handle;
+            ListenTaskbar();
             HideTaskbar();
+            if (atLogin) Dispatcher.UIThread.Post(() => Task.Run(NoteLogin), DispatcherPriority.Background); // cuando ya está dibujado
             _weather.Show(settings.TopBar ? settings.City : null);
             // Los nombres de las apps de la tienda tardan; con el dock ya a la vista no se nota.
             if (DockWindow.StoreNames.Count == 0)
@@ -95,6 +100,12 @@ public sealed class DockHost(Action shutdown)
             }
         }
         finally { _turn.Release(); }
+    }
+
+    private static void NoteLogin()
+    {
+        if (LoginTime.Now() is { } time) SharedFile.Change<LoginTime>(Services.LoginFile, s => (s.At, s.Total, s.Own) = (time.At, time.Total, time.Own));
+        DockControl.UpgradeLogin();
     }
 
     // Las pantallas que siguen igual conservan sus ventanas.
@@ -142,6 +153,7 @@ public sealed class DockHost(Action shutdown)
         var now = Taskbar.Handle;
         if (now == _taskbar || _surfaces.Count == 0) return;
         _taskbar = now;
+        ListenTaskbar();
         if (now == 0) return;
         if (_hidesTaskbar) FoldTaskbar();
         foreach (var surface in _surfaces)
@@ -151,10 +163,37 @@ public sealed class DockHost(Action shutdown)
         }
     }
 
-    // Windows la vuelve a enseñar por su cuenta, por ejemplo al abrir el menú Inicio.
+    private Taskbar.Watch? _listener;
+    private nint _listened;
+    private DateTime _burst;
+    private int _hidden;
+
+    private void ListenTaskbar()
+    {
+        var wanted = _hidesTaskbar && _surfaces.Count > 0 ? _taskbar : 0;
+        if (wanted == _listened) return;
+        _listener?.Dispose();
+        (_listener, _listened) = (wanted == 0 ? null : new(wanted, OnTaskbarShown), wanted);
+    }
+
+    private void OnTaskbarShown()
+    {
+        if (DateTime.UtcNow - _burst > TimeSpan.FromSeconds(4)) (_burst, _hidden) = (DateTime.UtcNow, 0);
+        if (++_hidden == Insists) Services.Log.Write("Windows vuelve a sacar su barra una y otra vez: se deja vacía en lugar de esconderla");
+        if (_hidden >= Insists) _restUntil = DateTime.UtcNow.AddMinutes(1);
+        HideTaskbar();
+    }
+
+    private const int Insists = 6;
+    private DateTime _restUntil;
+
+    // Windows la vuelve a enseñar por su cuenta, por ejemplo al abrir el menú Inicio o al cerrar una ventana en otra pantalla.
+    // Si insiste no se pelea con él, que pondría lento el PC: vacía tampoco se ve.
     private void HideTaskbar()
     {
-        if (_hidesTaskbar && _surfaces.Count > 0 && DateTime.UtcNow > _taskbarUntil) Taskbar.IsShown = false;
+        if (!_hidesTaskbar || _surfaces.Count == 0 || DateTime.UtcNow <= _taskbarUntil) return;
+        if (DateTime.UtcNow < _restUntil) Taskbar.Blank();
+        else Taskbar.IsShown = false;
     }
 
     private void ShowTaskbarForAWhile()
@@ -180,6 +219,7 @@ public sealed class DockHost(Action shutdown)
         CloseSurfaces();
         _weather.Show(null);
         _hidesTaskbar = false;
+        ListenTaskbar();
         DockControl.RestoreTaskbar();
         if (!DockControl.IsNeeded) Quit();
     }
@@ -349,6 +389,7 @@ public sealed class DockHost(Action shutdown)
         if (_running is null) return;
         _timer.Stop();
         _hidesTaskbar = false;
+        ListenTaskbar();
         _hook?.Dispose();
         _game.Apply(new());
         _launchpad?.Close();

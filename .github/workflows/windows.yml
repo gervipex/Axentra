@@ -223,6 +223,16 @@ jobs:
           $tray = [W.Api]::FindWindowW('Shell_TrayWnd', [NullString]::Value)
           [W.Api]::SetCursorPos(60, $area.Height - 1) | Out-Null; Start-Sleep 2; Capture 'borde'
           if ([W.Api]::IsWindowVisible($tray)) { throw 'La barra de Windows sigue saliendo' }
+          # Con dos pantallas Windows la saca al abrir y cerrar ventanas. Aquí se hace lo mismo: una vez, y después sin parar.
+          Add-Type -Namespace B -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how); [DllImport("user32.dll")] public static extern int GetWindowRgnBox(IntPtr window, int[] box);'
+          [B.Api]::ShowWindow($tray, 8) | Out-Null; Start-Sleep -Milliseconds 300
+          if ([W.Api]::IsWindowVisible($tray)) { throw 'La barra de Windows no se esconde enseguida' }
+          foreach ($i in 1..60) { [B.Api]::ShowWindow($tray, 8) | Out-Null; Start-Sleep -Milliseconds 50 }
+          Capture 'barra-insistente'
+          if (-not [W.Api]::IsWindowVisible($tray)) { throw 'La prueba no ha conseguido que Windows insista' }
+          $shot = [System.Drawing.Bitmap]::new("$PWD/capturas/barra-insistente.png"); $colors = 0..60 | ForEach-Object { $shot.GetPixel(20 + $_ * 4, $area.Height - 24).ToArgb() } | Sort-Object -Unique; $shot.Dispose()
+          Write-Host "MEDIDA barra insistente: zona $([B.Api]::GetWindowRgnBox($tray, [int[]]::new(4))), colores en su sitio $($colors.Count)"
+          if ([W.Api]::At(60, $area.Height - 10) -eq (Get-Process explorer | Select-Object -First 1).Id -and [B.Api]::GetWindowRgnBox($tray, [int[]]::new(4)) -ne 1) { throw 'La barra de Windows se queda a la vista' }
           # Cada botón de arriba abre su panel debajo.
           foreach ($name in 'El tiempo','Red','Volumen','Calendario','Centro de control') {
             $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name))
@@ -327,7 +337,7 @@ jobs:
             $cpu = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh(); $r | Add-Member Reposo (($p.TotalProcessorTime.TotalMilliseconds - $cpu) / 100)
             Stop-Process $p -Force; $p.WaitForExit(); Start-Sleep 2; $r
           }
-          foreach ($what in @(@('ventana', @('--page','inicio'), 'Axentra'), @('dock', @('--dock'), 'Barra de Axentra'))) {
+          foreach ($what in @(@('ventana', @('--page','inicio'), 'Axentra'), @('dock', @('--dock','--inicio'), 'Barra de Axentra'))) {
             Set-Content "$data/dock.json" "{ `"Enabled`": $(($what[0] -eq 'dock').ToString().ToLower()), `"HasTaskbarPins`": true, `"Pinned`": [`"C:\\Windows\\explorer.exe`"] }"; Remove-Item "$data/teclado.json", "$data/lanzador.json", "$data/juegos.json", "$data/*.copia" -ErrorAction SilentlyContinue
             foreach ($version in @(@('publicada', "$old/Axentra.exe"), @('nueva', 'dist/Axentra/Axentra.exe'))) {
               Measure-Once $version[1] $what[1] $what[2] | Out-Null
