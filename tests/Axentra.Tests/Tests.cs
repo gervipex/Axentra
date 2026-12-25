@@ -160,6 +160,21 @@ public class StartupTests
     }
 
     [Theory]
+    [InlineData("SecurityHealth", @"%windir%\system32\SecurityHealthSystray.exe", StartupNeed.Essential)]
+    [InlineData("RtkAudUService", @"""C:\Windows\System32\RtkAudUService64.exe"" -background", StartupNeed.Essential)]
+    [InlineData("OneDrive", @"""C:\Users\a\AppData\Local\Microsoft\OneDrive\OneDrive.exe"" /background", StartupNeed.Keep)]
+    [InlineData("Rainmeter.lnk", @"C:\Menu\Rainmeter.lnk", StartupNeed.Keep)]
+    [InlineData("Wallpaper Engine", @"""D:\Steam\steamapps\common\wallpaper_engine\wallpaper64.exe""", StartupNeed.Keep)]
+    [InlineData("Steam", @"""C:\Program Files (x86)\Steam\steam.exe"" -silent", StartupNeed.Optional)]
+    [InlineData("MicrosoftEdgeAutoLaunch_0A1B", @"""C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"" --no-startup-window", StartupNeed.Optional)]
+    [InlineData("com.squirrel.Teams.Teams", @"C:\Teams\Update.exe --processStart ""Teams.exe""", StartupNeed.Optional)]
+    [InlineData("Arranque", @"C:\Discord\Update.exe --processStart Discord.exe", StartupNeed.Optional)]
+    [InlineData("Mi programa", @"""D:\Steam\otra\contabilidad.exe""", StartupNeed.Unknown)]
+    [InlineData("Presetmaker", @"C:\Presetmaker\preset.exe", StartupNeed.Unknown)]
+    public void Knows_what_a_startup_program_is_for(string name, string command, StartupNeed need) =>
+        Assert.Equal(need, StartupAdvice.For(name, command, ProgramService.ParseCommand(command).File).Need);
+
+    [Theory]
     [InlineData(2, true)] [InlineData(6, true)] [InlineData(3, false)] [InlineData(7, false)]
     public void Reads_states_written_by_windows(byte first, bool enabled) =>
         Assert.Equal(enabled, StartupService.IsEnabled(new byte[] { first, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }));

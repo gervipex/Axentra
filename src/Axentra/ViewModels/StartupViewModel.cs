@@ -18,7 +18,9 @@ public partial class StartupItem : ObservableObject
         var (description, company) = ReadVersion(File);
         // Los intérpretes se describen a sí mismos, no a lo que abren.
         Name = description.Length > 0 && !Hosts.Contains(Path.GetFileNameWithoutExtension(File)) ? description : ShortName(entry.Name);
-        Detail = (company.Length > 0 ? company + "  ·  " : "") + (entry.NeedsAdmin ? "Todos los usuarios" : "Solo para ti");
+        (Need, Reason) = StartupAdvice.For(entry.Name, entry.Command, File, description);
+        Detail = string.Join("  ·  ", new[] { company, entry.NeedsAdmin ? "Todos los usuarios" : "Solo para ti" }.Where(t => t.Length > 0));
+        Advice = Need switch { StartupNeed.Essential => $"Hace falta: {Reason}.", StartupNeed.Keep => $"Conviene: {Reason}.", StartupNeed.Optional => $"Se puede apagar: {Reason}.", _ => "" };
         Icon = new(() => File.Length > 0 && !File.StartsWith(@"\\") && System.IO.File.Exists(File) ? IconReader.ForPath(File) : null);
         Load(entry.Enabled);
     }
@@ -26,6 +28,10 @@ public partial class StartupItem : ObservableObject
     public StartupEntry Entry { get; }
     public string Name { get; }
     public string Detail { get; }
+    public StartupNeed Need { get; }
+    public string Reason { get; }
+    /// <summary>Si conviene que se abra solo; vacío si Axentra no lo conoce.</summary>
+    public string Advice { get; }
     public string Initial => Name.Length == 0 ? "?" : Name[..1].ToUpperInvariant();
     public LazyIcon Icon { get; }
     /// <summary>Programa o acceso directo que se abre; vacío si no se ha podido saber.</summary>
@@ -104,6 +110,28 @@ public partial class StartupViewModel : PageViewModel
 
     [RelayCommand] private Task TurnAllOn() => TurnAsync(true);
     [RelayCommand] private Task TurnAllOff() => TurnAsync(false);
+
+    /// <summary>Propone apagar lo que no hace falta y encender lo importante. Lo que no conoce no lo toca.</summary>
+    [RelayCommand]
+    private async Task Automatic()
+    {
+        var items = Items.Where(i => i.Need == StartupNeed.Optional && i.IsOn || i.Need == StartupNeed.Essential && !i.IsOn).OrderBy(i => i.IsOn).ToList();
+        var unknown = Items.Count(i => i.Need == StartupNeed.Unknown && i.IsOn);
+        var rest = unknown == 0 ? "" : $" {Format.Count(unknown, "programa que Axentra no conoce se queda", "programas que Axentra no conoce se quedan")} como está{(unknown == 1 ? "" : "n")}.";
+        if (items.Count == 0) { Status = "Ya está como conviene: no hay nada que apagar ni encender." + rest; return; }
+        var choices = items.Select(i => new DialogItem($"{(i.IsOn ? "Apagar" : "Encender")} {i.Name}: {i.Reason}") { IsSelected = true }).ToList();
+        if (!await Dialogs.Current.AskAsync("Dejar solo lo que hace falta", $"No se borra nada, y puedes volver a encenderlos aquí. Quita la marca de los que quieras dejar igual.{rest}", "Aplicar", items: choices)) return;
+        var chosen = items.Where((_, i) => choices[i].IsSelected).ToList();
+        if (chosen.Count == 0) { Status = "No has marcado ningún programa."; return; }
+        // Los de todos los usuarios necesitan permisos: se hace primero lo que se puede.
+        var (blocked, ready) = (chosen.Where(i => i.ShowAdminTag).ToList(), chosen.Where(i => !i.ShowAdminTag).ToList());
+        var wanted = ready.Select(i => (i.Entry, On: !i.IsOn)).ToList();
+        foreach (var item in ready) item.IsOn = !item.IsOn;
+        await Refresh();
+        var done = wanted.Count(w => Items.Any(i => i.IsOn == w.On && i.Entry.Name == w.Entry.Name && i.Entry.Source == w.Entry.Source));
+        if (ready.Count > 0) Status = $"{Format.Count(done, "programa", "programas")} de {ready.Count} {(ready.Count == 1 ? "cambiado y comprobado" : "cambiados y comprobados")}. Lo notarás la próxima vez que enciendas el PC.";
+        if (blocked.Count > 0) await Permissions.OfferAsync($"Cambiar {string.Join(", ", blocked.Select(i => i.Name))}, que se {(blocked.Count == 1 ? "abre" : "abren")} para todos los usuarios,");
+    }
 
     private async Task TurnAsync(bool on)
     {

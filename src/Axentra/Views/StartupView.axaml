@@ -4,6 +4,7 @@
     <DockPanel Margin="0,0,14,0">
       <Button Classes="square" DockPanel.Dock="Right" IsEnabled="{Binding IsIdle}" Command="{Binding RefreshCommand}" ToolTip.Tip="Actualizar" AutomationProperties.Name="Actualizar"><Path Classes="line" Data="M16.5,8 A7,7 0 0 0 4,6 M4,3 V6.5 H7.5 M3.5,12 A7,7 0 0 0 16,14 M16,17 V13.5 H12.5"/></Button>
       <UniformGrid DockPanel.Dock="Right" Rows="1" ColumnSpacing="10" Margin="0,0,10,0">
+        <Button Classes="primary" IsEnabled="{Binding IsIdle}" Command="{Binding AutomaticCommand}" ToolTip.Tip="Deja encendido lo que hace falta y propone apagar lo demás">Automático</Button>
         <Button IsEnabled="{Binding IsIdle}" Command="{Binding TurnAllOnCommand}">Activar varios</Button>
         <Button IsEnabled="{Binding IsIdle}" Command="{Binding TurnAllOffCommand}">Desactivar varios</Button>
       </UniformGrid>
@@ -18,7 +19,7 @@
               <Grid ColumnDefinitions="Auto,5*,6*,Auto,Auto,Auto" ColumnSpacing="14">
                 <Border Classes="icon"><Panel><TextBlock IsVisible="{Binding Icon.IsMissing}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Initial}"/>
                   <Image Width="26" Height="26" Source="{Binding Icon.Image}"/></Panel></Border>
-                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="{Binding Name}"/><TextBlock Classes="muted" Text="{Binding Detail}"/></StackPanel>
+                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="{Binding Name}"/><TextBlock Classes="muted" Text="{Binding Detail}"/><TextBlock Classes="muted" IsVisible="{Binding Advice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Text="{Binding Advice}"/></StackPanel>
                 <TextBlock Grid.Column="2" Classes="muted" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                            Text="{Binding Command}" ToolTip.Tip="{Binding Command}"/>
                 <Border Grid.Column="3" Classes="tag" Margin="0" IsVisible="{Binding ShowAdminTag}"><TextBlock Text="Necesita administrador"/></Border>
