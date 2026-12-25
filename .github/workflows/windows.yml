@@ -49,6 +49,7 @@ jobs:
             $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
             [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
             $image.Save("$PWD/capturas/$page.png")
+            if ($page -in 'inicio','limpieza','teclado','rendimiento','procesos') { $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:${page}:$([Convert]::ToBase64String($m.ToArray()))" }
             Stop-Process $p; $p.WaitForExit()
           }
           # Privacidad: el botón activa todas las recomendadas, Windows lo confirma y el otro botón las quita.
@@ -126,6 +127,7 @@ jobs:
             $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
             [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
             $image.Save("$PWD/capturas/$name.png")
+            $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:$($name -replace '-','_'):$([Convert]::ToBase64String($m.ToArray()))"
           }
           $data = "$env:LOCALAPPDATA/Axentra"; New-Item -ItemType Directory -Force $data | Out-Null
           Set-Content "$data/dock.json" '{ "Enabled": true }'

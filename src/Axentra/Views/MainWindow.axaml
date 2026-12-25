@@ -43,7 +43,6 @@
                     <ItemsControl ItemsSource="{Binding Items}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="vm:NavItem">
-                          <Panel>
                           <Button Classes="nav" Classes.active="{Binding IsActive}" AutomationProperties.Name="{Binding Label}"
                                   Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NavigateCommand}" CommandParameter="{Binding}">
                             <StackPanel Orientation="Horizontal" Spacing="12">
@@ -51,8 +50,6 @@
                               <TextBlock VerticalAlignment="Center" Text="{Binding Label}"/>
                             </StackPanel>
                           </Button>
-                          <Border Classes="bar" IsVisible="{Binding IsActive}"/>
-                          </Panel>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
