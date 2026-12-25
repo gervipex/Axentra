@@ -19,9 +19,6 @@ public partial class AppearanceViewModel : PageViewModel
     public override string Title => "Apariencia";
     public override string Subtitle => "Dale a Windows un aire a Mac. No se modifica ningún archivo de Windows y se quita con un botón.";
 
-    public static int Small => 40;
-    public static int Normal => 48;
-    public static int Large => 60;
     private bool _loading;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText), nameof(ActionText))] public partial bool IsOn { get; set; }
@@ -78,14 +75,17 @@ public partial class AppearanceViewModel : PageViewModel
     partial void OnTopBarChanged(bool value) => Apply(s => s.TopBar = value);
     partial void OnHideTaskbarChanged(bool value) => Apply(s => s.HideTaskbar = value);
     partial void OnZoomChanged(bool value) => Apply(s => s.Zoom = value);
-    [RelayCommand] private void SetSize(string size) { IconSize = int.Parse(size); Apply(s => s.IconSize = IconSize); }
+    partial void OnIconSizeChanged(int value) => Apply(s => s.IconSize = value);
 
-    private void Apply(Action<DockSettings> change)
+    private async void Apply(Action<DockSettings> change)
     {
         if (_loading) return;
-        DockSettings.Change(Services.DockFile, change);
-        // El dock lee las opciones al abrirse.
-        if (IsOn) _ = RunAsync("Aplicando…", DockControl.ApplyAsync);
+        try
+        {
+            DockSettings.Change(Services.DockFile, change);
+            if (IsOn) await DockControl.ApplyAsync(); // el dock lo recoge al momento, sin cerrarse
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = $"No se ha podido cambiar: {e.Message}"; }
     }
 
     partial void OnOpensWithWindowsChanged(bool value)

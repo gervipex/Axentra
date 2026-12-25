@@ -94,6 +94,11 @@ jobs:
           $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; Write-Host "Zona libre: $work"
           if ($work.Y -lt 20 -or $work.Bottom -gt $area.Height - 60) { throw 'Las ventanas maximizadas quedarían debajo' }
           [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep 1; [W.Api]::SetCursorPos($x + 4, $area.Height - 45) | Out-Null; Start-Sleep 2; Capture 'dock-raton'
+          # El tamaño cambia sin cerrar el dock.
+          [W.Api]::SetCursorPos(300, 300) | Out-Null
+          $settings = Get-Content "$data/dock.json" | ConvertFrom-Json; $settings.IconSize = 84; $settings | ConvertTo-Json | Set-Content "$data/dock.json"
+          [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 3; Capture 'dock-grande'
+          if ($dock.HasExited -or [W.Api]::At($x, $area.Height - 100) -ne $dock.Id) { throw 'El dock no ha cambiado de tamaño' }
           # La tecla Windows abre y cierra el lanzador; los atajos y F9 hacen lo suyo.
           [W.Api]::Press(0x5B); Start-Sleep 4; Capture 'todas-las-apps'
           if ([W.Api]::Front() -ne $dock.Id) { throw 'La tecla Windows no ha abierto el lanzador' }

@@ -7,19 +7,23 @@ namespace Axentra.Dock;
 public static class DockControl
 {
     public const string Argument = "--dock", LoginArgument = "--inicio";
-    public const string RunningName = "Axentra.Dock.Abierto", QuitName = "Axentra.Dock.Salir";
+    public const string RunningName = "Axentra.Dock.Abierto", ReloadName = "Axentra.Dock.Releer", QuitName = "Axentra.Dock.Salir";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "Axentra Dock";
 
     /// <summary>Alguna de las tres cosas está activada.</summary>
     public static bool IsNeeded => DockSettings.Load(Services.DockFile).Enabled ||
         SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || SharedFile.Load<KeySettings>(Services.KeysFile).Enabled;
 
-    /// <summary>Lo deja funcionando con las opciones actuales, o cerrado si no hace falta.</summary>
+    /// <summary>Lo deja funcionando con las opciones actuales, o cerrado si no hace falta. Si ya está abierto, cambia sin cerrarse.</summary>
     public static async Task ApplyAsync()
     {
-        await StopAsync();
         SetLogin();
-        if (!IsNeeded) return;
+        if (!IsNeeded) { await StopAsync(); return; }
+        if (IsRunning && EventWaitHandle.TryOpenExisting(ReloadName, out var reload))
+        {
+            using (reload) reload.Set();
+            return;
+        }
         Start();
         for (var i = 0; i < 80 && !IsRunning; i++) await Task.Delay(100);
         if (!IsRunning) throw new InvalidOperationException("Axentra no ha podido quedarse en segundo plano. Vuelve a intentarlo.");

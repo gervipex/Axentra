@@ -14,6 +14,7 @@ public sealed class DockHost(Action shutdown)
     private TopBarWindow? _bar;
     private LaunchpadWindow? _launchpad;
     private DateTime _keysRead;
+    private readonly SemaphoreSlim _turn = new(1);
     private bool _covered;
 
     public async void Start(bool atLogin)
@@ -25,38 +26,61 @@ public sealed class DockHost(Action shutdown)
         // Al apagar el PC también se devuelve la barra de Windows.
         AppDomain.CurrentDomain.ProcessExit += (_, _) => DockControl.RestoreTaskbar();
 
-        ReadKeys();
-        if (_router.Keys.Enabled || _router.WindowsKeyOpensLauncher)
-            try { _hook = new KeyHook(OnKey); }
-            catch (InvalidOperationException e) { Services.Log.Write($"Error en las teclas: {e.Message}"); }
-
-        var settings = DockSettings.Load(Services.DockFile);
-        if (settings.Enabled && (settings.AtLogin || !atLogin)) await OpenDockAsync();
+        var reload = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.ReloadName);
+        ThreadPool.RegisterWaitForSingleObject(reload, (_, _) => Dispatcher.UIThread.Post(() => _ = ReloadAsync()), null, Timeout.Infinite, false);
+        await ReloadAsync(atLogin);
         _timer.Tick += (_, _) => Update();
         _timer.Start();
         Update();
         await LaunchpadModel.PreloadAsync();
     }
 
-    private async Task OpenDockAsync()
+    /// <summary>Pone o quita cada parte según las opciones guardadas, sin cerrar lo que no cambia.</summary>
+    private async Task ReloadAsync(bool atLogin = false)
     {
-        var settings = DockSettings.Change(Services.DockFile, s =>
+        await _turn.WaitAsync();
+        try
         {
-            s.Pinned ??= FirstPins();
-            if (s.HideTaskbar) s.TaskbarWasHidden ??= Taskbar.AutoHide;
-        });
-        if (settings.HideTaskbar)
-        {
-            Taskbar.AutoHide = true;
-            await Task.Delay(500); // la barra tarda en soltar su sitio
+            Services.ReloadLook();
+            ViewModels.SettingsViewModel.ApplyTheme(Services.Settings.Theme);
+            ReadKeys();
+            _router.WindowsKeyOpensLauncher = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled;
+            SetHook(_router.Keys.Enabled || _router.WindowsKeyOpensLauncher);
+
+            var settings = DockSettings.Load(Services.DockFile);
+            if (!settings.Enabled || atLogin && !settings.AtLogin) { CloseDock(); return; }
+            settings = DockSettings.Change(Services.DockFile, s =>
+            {
+                s.Pinned ??= FirstPins();
+                if (s.HideTaskbar) s.TaskbarWasHidden ??= Taskbar.AutoHide;
+            });
+            if (!settings.HideTaskbar) DockControl.RestoreTaskbar();
+            else if (!Taskbar.AutoHide)
+            {
+                Taskbar.AutoHide = true;
+                await Task.Delay(500); // la barra tarda en soltar su sitio
+            }
+            if (!settings.TopBar) { _bar?.Close(); _bar = null; }
+            else if (_bar is null)
+            {
+                _bar = new TopBarWindow(ToggleLaunchpad, () => _ = ReloadAsync());
+                _bar.Show();
+            }
+            if (_dock is not null) { _dock.Apply(settings); return; }
+            _dock = new DockWindow(settings, ToggleLaunchpad);
+            _dock.Show();
         }
-        if (settings.TopBar)
-        {
-            _bar = new TopBarWindow(ToggleLaunchpad, CloseDock);
-            _bar.Show();
-        }
-        _dock = new DockWindow(settings, ToggleLaunchpad);
-        _dock.Show();
+        finally { _turn.Release(); }
+    }
+
+    private void SetHook(bool wanted)
+    {
+        if (wanted == _hook is not null) return;
+        _hook?.Dispose();
+        _hook = null;
+        if (wanted)
+            try { _hook = new KeyHook(OnKey); }
+            catch (InvalidOperationException e) { Services.Log.Write($"Error en las teclas: {e.Message}"); }
     }
 
     private void CloseDock()
@@ -83,7 +107,6 @@ public sealed class DockHost(Action shutdown)
         if (written == _keysRead) return;
         _keysRead = written;
         _router.Keys = SharedFile.Load<KeySettings>(Services.KeysFile);
-        _router.WindowsKeyOpensLauncher = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled;
     }
 
     // Se ejecuta en el hilo del teclado: decide y deja el trabajo para otro.
@@ -145,14 +168,16 @@ public sealed class DockHost(Action shutdown)
 
     private void Quit()
     {
+        if (_running is null) return;
         _timer.Stop();
         _hook?.Dispose();
         _launchpad?.Close();
         _dock?.Close();
         _bar?.Close();
         DockControl.RestoreTaskbar();
-        _running!.ReleaseMutex();
+        _running.ReleaseMutex();
         _running.Dispose();
+        _running = null;
         shutdown();
     }
 }

@@ -7,6 +7,7 @@ public sealed class DockSettings
     public bool TopBar { get; set; } = true;
     public bool HideTaskbar { get; set; } = true;
     public bool Zoom { get; set; } = true;
+    public const int SmallestIcon = 32, LargestIcon = 96;
     public int IconSize { get; set; } = 48;
     /// <summary>null hasta que se abre por primera vez y se elige qué poner.</summary>
     public List<string>? Pinned { get; set; }
