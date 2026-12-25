@@ -144,7 +144,7 @@ public sealed class DockWindow : Window
         _trash = new DockIcon("trash", "Papelera", null, null) { Custom = OpenTrash };
         foreach (var icon in isBar ? new[] { _launchpad, _search } : [_launchpad, _trash]) Attach(icon);
         _back.IsVisible = _line.IsVisible = !isBar; // la barra pone el cristal
-        _hover.Bind(Border.BackgroundProperty, this.GetResourceObservable("Hover"));
+        _hover.Background = new SolidColorBrush(Colors.White, 0.22); // un brillo sobre el cristal, claro con cualquier tema
         _canvas.Children.Insert(0, _hover);
 
         PointerMoved += (_, e) => Point(e.GetPosition(this));
