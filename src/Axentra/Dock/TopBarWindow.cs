@@ -15,7 +15,8 @@ public sealed class TopBarWindow : Window
     private const double BarHeight = 30;
     private readonly TextBlock _app = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 460, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _battery = new() { VerticalAlignment = VerticalAlignment.Center }, _clock = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly Avalonia.Controls.Shapes.Path _network;
+    private readonly Avalonia.Controls.Shapes.Path _network, _volume;
+    private readonly Border _charge = new() { Height = 6, CornerRadius = new(1.5), Margin = new(3, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _batteryButton;
     private BarPanel? _panel;
     private nint _handle, _shown = -1;
@@ -31,14 +32,17 @@ public sealed class TopBarWindow : Window
         Topmost = true;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         Classes.Add("topbar");
-        this.Bind(BackgroundProperty, this.GetResourceObservable("DockBg"));
+        // Opaca: las ventanas maximizadas meten unos píxeles por debajo y se verían.
+        this.Bind(BackgroundProperty, this.GetResourceObservable("BarBg"));
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
 
         var logo = Button(new Image { Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Axentra/Assets/logo.png"))), Width = 18, Height = 18 }, "Menú de Axentra", null);
         logo.Flyout = Menu(close, showTaskbar);
-        _network = Line("M2.5,7.5 C7,3.5 13,3.5 17.5,7.5 M5,10.5 C8,8 12,8 15,10.5 M7.5,13.3 C9,12.2 11,12.2 12.5,13.3 M10,16 V16.3");
-        var volume = Line("M3,7.5 H6 L10,4 V16 L6,12.5 H3 Z M13,7.5 C14.5,9 14.5,11 13,12.5 M15.5,5.5 C18,8 18,12 15.5,14.5");
-        _batteryButton = PanelButton(_battery, "Batería", () => new BatteryPanel());
+        _network = Line(Icons.Wifi);
+        _volume = Line(Icons.ForAction("subir-volumen"));
+        var charge = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } };
+        _charge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
+        _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { charge, _battery } }, "Batería", () => new BatteryPanel());
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { logo, _app } };
         var right = new StackPanel
         {
@@ -47,7 +51,7 @@ public sealed class TopBarWindow : Window
             {
                 Button(Line(Icons.Search), "Buscar una app", toggleLaunchpad),
                 PanelButton(_network, "Wifi", () => new WifiPanel()),
-                PanelButton(volume, "Volumen", () => new VolumePanel()),
+                PanelButton(_volume, "Volumen", () => new VolumePanel()),
                 _batteryButton,
                 PanelButton(_clock, "Calendario", () => new CalendarPanel()),
             },
@@ -60,6 +64,13 @@ public sealed class TopBarWindow : Window
         var path = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data), Width = 20, Height = 20, StrokeThickness = 1.5, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round };
         path.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, path.GetResourceObservable("Ink"));
         return path;
+    }
+
+    private static Avalonia.Controls.Shapes.Path BatteryShape()
+    {
+        var shape = Line("M2.5,0.5 H18.5 A2,2 0 0 1 20.5,2.5 V9.5 A2,2 0 0 1 18.5,11.5 H2.5 A2,2 0 0 1 0.5,9.5 V2.5 A2,2 0 0 1 2.5,0.5 Z M22.8,4.5 V7.5");
+        (shape.Width, shape.Height, shape.StrokeThickness) = (24, 12, 1.2);
+        return shape;
     }
 
     private static Button Button(Control content, string tip, Action? action)
@@ -160,6 +171,9 @@ public sealed class TopBarWindow : Window
         _slowRead = now;
         _battery.Text = Desktop.Battery() is { } battery ? $"{battery.Percent} %{(battery.Charging ? " ⚡" : "")}" : "";
         _batteryButton.IsVisible = _battery.Text.Length > 0;
+        _charge.Width = 15.0 * (Desktop.Battery()?.Percent ?? 0) / 100;
+        _volume.Data = Geometry.Parse(Icons.ForAction(Volume.Read() switch { null or { Muted: true } or { Percent: 0 } => "silenciar", { Percent: < 50 } => "bajar-volumen", _ => "subir-volumen" }));
+        _network.Data = Geometry.Parse(Wifi.HasCable ? Icons.Cable : Icons.Wifi);
         _network.Opacity = NetworkInterface.GetIsNetworkAvailable() ? 1 : 0.35;
     }
 }

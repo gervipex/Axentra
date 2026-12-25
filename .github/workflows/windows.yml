@@ -62,6 +62,8 @@ jobs:
             [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
             [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
             [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string type, string title);
+            [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
             [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
             public static void Press(params byte[] keys) {
               foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
@@ -97,6 +99,18 @@ jobs:
           if ($work.Y -lt 20 -or $work.Bottom -gt $area.Height - 60) { throw 'Las ventanas maximizadas quedarían debajo' }
           [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep 1; [W.Api]::SetCursorPos($x + 4, $area.Height - 45) | Out-Null; Start-Sleep 2; Capture 'dock-raton'
           Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          # Maximizada con la barra arriba, los botones se ven enteros y responden al ratón.
+          $main = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','ajustes' -PassThru; Start-Sleep 8; $main.Refresh(); $window = $main.MainWindowHandle
+          function Click-Button($name) {
+            $r = [System.Windows.Automation.AutomationElement]::FromHandle($window).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)).Current.BoundingRectangle
+            Write-Host "$name $r"; [W.Api]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep 1
+            if ($name -eq 'Cerrar') { Capture 'maximizada'; if ($r.Y -lt 30) { throw 'Los botones quedan debajo de la barra' } }
+            [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2
+          }
+          Click-Button 'Maximizar'
+          if (-not [W.Api]::IsZoomed($window)) { throw 'El botón de maximizar no funciona' }
+          Click-Button 'Cerrar'
+          if (-not $main.WaitForExit(5000)) { throw 'El botón de cerrar no funciona' }
           # Al llevar el ratón al borde de abajo no sale la barra de Windows.
           $tray = [W.Api]::FindWindowW('Shell_TrayWnd', [NullString]::Value)
           [W.Api]::SetCursorPos(60, $area.Height - 1) | Out-Null; Start-Sleep 2; Capture 'borde'

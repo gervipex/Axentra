@@ -184,7 +184,7 @@ public sealed class CalendarPanel : BarPanel
 {
     private readonly TextBlock _time = Text("", "figure"), _date = Text("", "muted");
 
-    public CalendarPanel() : base("Calendario", 300, TimeSpan.FromSeconds(1))
+    public CalendarPanel() : base("Calendario", 336, TimeSpan.FromSeconds(1))
     {
         var notices = new Button { Content = "Ver los avisos de Windows", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
         notices.Click += (_, _) =>
@@ -232,6 +232,7 @@ public sealed class WifiPanel : BarPanel
         if (_wifi is null)
         {
             (_on.IsVisible, _location.IsVisible) = (false, false);
+            _message.IsVisible = true;
             _message.Text = Wifi.HasCable ? "Conectado por cable. Este PC no tiene wifi." : "Este PC no tiene wifi.";
             return;
         }

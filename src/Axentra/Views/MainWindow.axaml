@@ -2,8 +2,10 @@
         xmlns:a="using:Axentra" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.MainWindow" x:DataType="vm:MainViewModel"
         Title="Axentra" Icon="/Assets/axentra.ico" Width="1240" Height="860" MinWidth="940" MinHeight="600"
         WindowStartupLocation="CenterScreen" ExtendClientAreaToDecorationsHint="True"
-        WindowDrawnDecorations.TitleBarDecorations="MinimizeButton,MaximizeButton,CloseButton" Background="Transparent" Foreground="{DynamicResource Ink}">
+        WindowDrawnDecorations.TitleBarDecorations="None" Background="Transparent" Foreground="{DynamicResource Ink}">
   <Panel Background="{DynamicResource WindowBg}">
+   <!-- Maximizada, Windows saca los bordes de la ventana de la pantalla: aquí se compensa. -->
+   <Panel Margin="{Binding $parent[Window].OffScreenMargin}">
     <Grid ColumnDefinitions="236,*" IsEnabled="{Binding !Dialogs.IsOpen}">
       <Border Background="{DynamicResource SideBg}" Padding="12,26,12,14">
         <DockPanel>
@@ -72,6 +74,13 @@
       </Grid>
     </Grid>
 
+    <Border Height="34" VerticalAlignment="Top" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+      <Button Classes="caption" AutomationProperties.Name="Minimizar" WindowDecorationProperties.ElementRole="MinimizeButton" Click="OnMinimize"><Path Data="M0,5 H10"/></Button>
+      <Button Classes="caption" AutomationProperties.Name="Maximizar" WindowDecorationProperties.ElementRole="MaximizeButton" Click="OnMaximize"><Path x:Name="MaximizeIcon"/></Button>
+      <Button Classes="caption close" AutomationProperties.Name="Cerrar" WindowDecorationProperties.ElementRole="CloseButton" Click="OnClose"><Path Data="M0,0 L10,10 M10,0 L0,10"/></Button>
+    </StackPanel>
+
     <Border Classes="veil" Background="#A0000000" IsVisible="{Binding Dialogs.IsOpen}">
       <Border Classes="card dialog" IsVisible="{Binding Dialogs.IsOpen}" Padding="24" MaxWidth="520" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
@@ -95,5 +104,6 @@
         </Grid>
       </Border>
     </Border>
+   </Panel>
   </Panel>
 </Window>

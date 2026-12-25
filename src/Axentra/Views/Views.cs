@@ -1,3 +1,5 @@
+using Avalonia.Media;
+using Avalonia.Interactivity;
 using Avalonia;
 using Avalonia.Controls;
 
@@ -18,9 +20,12 @@ public partial class SettingsView : UserControl { public SettingsView() => Initi
 
 public partial class MainWindow : Window
 {
+    private static readonly Geometry Single = Geometry.Parse("M0,0 H10 V10 H0 Z"), Double = Geometry.Parse("M0,2.5 H7.5 V10 H0 Z M2.5,2.5 V0 H10 V7.5 H7.5");
+
     public MainWindow()
     {
         InitializeComponent();
+        MaximizeIcon.Data = Single;
         Classes.Set("motion", Motion.IsEnabled);
         Opened += (_, _) => FitToScreen();
     }
@@ -36,4 +41,14 @@ public partial class MainWindow : Window
         (Width, Height) = (Math.Min(Width, maxWidth), Math.Min(Height, maxHeight));
         Position = new PixelPoint(area.X + (int)((area.Width - Width * scale) / 2), area.Y + (int)((area.Height - Height * scale) / 2));
     }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty && MaximizeIcon is not null) MaximizeIcon.Data = WindowState == WindowState.Maximized ? Double : Single;
+    }
+
+    private void OnMinimize(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void OnMaximize(object? sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    private void OnClose(object? sender, RoutedEventArgs e) => Close();
 }
