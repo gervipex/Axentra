@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -11,7 +12,14 @@ public abstract partial class PageViewModel : ObservableObject
     public static bool IsAdmin => Core.Shell.IsAdmin;
     public static bool IsNotAdmin => !IsAdmin;
 
+    /// <summary>Aviso breve de la parte de abajo. Se quita solo cuando no hay nada en marcha.</summary>
     [ObservableProperty] public partial string Status { get; set; } = "";
+
+    partial void OnStatusChanged(string value)
+    {
+        if (value.Length > 0) DispatcherTimer.RunOnce(() => { if (!IsBusy && Status == value) Status = ""; }, TimeSpan.FromSeconds(7));
+    }
+
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsIdle))] public partial bool IsBusy { get; set; }
     public bool IsIdle => !IsBusy;
 
@@ -90,5 +98,18 @@ public partial class Dialogs : ObservableObject
         _answer = null;
         IsOpen = false;
         answer?.TrySetResult(result);
+    }
+}
+
+/// <summary>Los interruptores que necesitan permisos siguen respondiendo: explican qué falta y lo ofrecen.</summary>
+public static class Permissions
+{
+    /// <summary>Sección abierta, para volver a ella después de reiniciar.</summary>
+    public static string Page { get; set; } = "inicio";
+
+    public static async Task OfferAsync(string action)
+    {
+        if (await Dialogs.Current.AskAsync("Hacen falta permisos", $"{action} necesita permisos de administrador. Axentra se cerrará y se volverá a abrir en esta misma sección.",
+                "Reiniciar con permisos") && Services.RestartAsAdmin(Page)) Environment.Exit(0);
     }
 }

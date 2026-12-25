@@ -60,11 +60,10 @@ public sealed class TweakService(IRegistryStore registry, string backupFile)
     public void Revert(Tweak tweak)
     {
         var backup = Load();
-        foreach (var s in tweak.Settings)
-        {
-            var original = backup.TryGetValue(Key(s), out var saved) ? FromSaved(saved) : s.WindowsDefault;
-            Write(s, original);
-        }
+        var originals = tweak.Settings.Select(s => backup.TryGetValue(Key(s), out var saved) ? FromSaved(saved) : s.WindowsDefault).ToList();
+        // Si lo guardado ya era el ajuste activado, volver a ello no apagaría nada: se usa el valor de fábrica.
+        if (tweak.Settings.Zip(originals).All(p => Equals(p.First.Value, p.Second))) originals = tweak.Settings.Select(s => s.WindowsDefault).ToList();
+        foreach (var (s, original) in tweak.Settings.Zip(originals)) Write(s, original);
         foreach (var s in tweak.Settings) backup.Remove(Key(s));
         Save(backup);
     }

@@ -2,17 +2,38 @@
              xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.AboutView" x:DataType="vm:AboutViewModel">
   <ScrollViewer Padding="0,0,14,0">
     <StackPanel Spacing="16">
+      <UniformGrid Columns="3" Margin="0,0,-12,-12">
+        <Border Classes="card lift" Margin="0,0,12,12"><StackPanel Spacing="8">
+          <Border Classes="icon" HorizontalAlignment="Left"><Path Classes="line" Data="M10,2.5 L16.5,5 V10 C16.5,14 13.5,16.5 10,17.5 C6.5,16.5 3.5,14 3.5,10 V5 Z"/></Border>
+          <TextBlock Classes="strong" Text="Sin telemetría"/><TextBlock Classes="muted" Text="No envía estadísticas, errores ni datos de uso. No hay ningún servidor de Axentra."/>
+        </StackPanel></Border>
+        <Border Classes="card lift" Margin="0,0,12,12"><StackPanel Spacing="8">
+          <Border Classes="icon" HorizontalAlignment="Left"><Path Classes="line" Data="M10,2.5 A7.5,7.5 0 1 1 9.99,2.5 M2.5,10 H17.5 M10,2.5 C6,6.5 6,13.5 10,17.5 C14,13.5 14,6.5 10,2.5"/></Border>
+          <TextBlock Classes="strong" Text="Internet, solo para actualizar"/><TextBlock Classes="muted" Text="Mira en GitHub si hay una versión nueva. Puedes apagarlo en Ajustes."/>
+        </StackPanel></Border>
+        <Border Classes="card lift" Margin="0,0,12,12"><StackPanel Spacing="8">
+          <Border Classes="icon" HorizontalAlignment="Left"><Path Classes="line" Data="M13,3 A4,4 0 1 1 12.99,3 M10,10 L3.5,16.5 M5.5,14.5 L7.5,16.5"/></Border>
+          <TextBlock Classes="strong" Text="Sin cuentas ni pagos"/><TextBlock Classes="muted" Text="No hay registro, licencias ni funciones bloqueadas."/>
+        </StackPanel></Border>
+        <Border Classes="card lift" Margin="0,0,12,12"><StackPanel Spacing="8">
+          <Border Classes="icon" HorizontalAlignment="Left"><Path Classes="line" Data="M10,3 L18,16.5 H2 Z M10,8 V12 M10,14 V14.3"/></Border>
+          <TextBlock Classes="strong" Text="Sin publicidad"/><TextBlock Classes="muted" Text="Ni anuncios ni avisos alarmistas para que compres algo."/>
+        </StackPanel></Border>
+        <Border Classes="card lift" Margin="0,0,12,12"><StackPanel Spacing="8">
+          <Border Classes="icon" HorizontalAlignment="Left"><Path Classes="line" Data="M4,3.5 V8 H8.5 M4.5,8 A6.5,6.5 0 1 1 3.7,12"/></Border>
+          <TextBlock Classes="strong" Text="Todo queda apuntado"/><TextBlock Classes="muted" Text="Los cambios se guardan en un archivo de tu PC, para que puedas revisarlos y deshacerlos."/>
+        </StackPanel></Border>
+        <Border Classes="card lift" Margin="0,0,12,12"><StackPanel Spacing="8">
+          <Border Classes="icon" HorizontalAlignment="Left"><Path Classes="line" Data="M7,4 L2.5,10 L7,16 M13,4 L17.5,10 L13,16"/></Border>
+          <TextBlock Classes="strong" Text="Código a la vista"/><TextBlock Classes="muted" Text="Cualquiera puede ver cómo funciona y comprobarlo."/>
+        </StackPanel></Border>
+      </UniformGrid>
       <Border Classes="card"><StackPanel Spacing="8">
-        <TextBlock Classes="h2" Text="Todo se queda en tu PC"/>
-        <TextBlock Classes="muted" Text="Axentra no envía datos ni tiene cuentas. Solo se conecta a internet para buscar versiones nuevas en GitHub, y puedes apagarlo en Ajustes."/>
-      </StackPanel></Border>
-      <Border Classes="list"><StackPanel>
-        <Border Classes="row">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Código de Axentra"/><TextBlock Classes="muted" Text="Es público: cualquiera puede ver cómo funciona."/></StackPanel>
-            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding OpenCodeCommand}">Ver en GitHub</Button>
-          </Grid>
-        </Border>
+        <TextBlock Classes="h2" Text="Para qué usa los permisos de administrador"/>
+        <TextBlock Classes="muted" Text="Se abre sin ellos. Solo los necesita para limpiar carpetas de Windows, cambiar servicios, tareas y directivas, cambiar teclas y crear puntos de restauración. No instala servicios ni se queda en segundo plano al cerrarla."/>
+        <TextBlock Classes="h2" Margin="0,10,0,0" Text="Lo que nunca toca"/>
+        <TextBlock Classes="muted" Text="Documentos, fotos, contraseñas, cookies ni historial de navegación. Los procesos esenciales de Windows están protegidos y no se pueden cerrar desde aquí."/>
+        <Button Margin="0,10,0,0" Command="{Binding OpenCodeCommand}">Ver el código en GitHub</Button>
       </StackPanel></Border>
     </StackPanel>
   </ScrollViewer>

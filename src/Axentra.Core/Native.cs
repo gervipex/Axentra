@@ -46,6 +46,30 @@ public static class RecycleBin
     }
 }
 
+internal static class NativeInfo
+{
+    [DllImport("ntdll.dll")]
+    private static extern int NtQuerySystemInformation(int kind, nint buffer, int size, out int needed);
+
+    /// <summary>Lee una tabla del sistema; el tamaño cambia entre llamadas, así que se reintenta con más sitio.</summary>
+    public static void Read(int kind, Action<nint, int> use)
+    {
+        const int tooSmall = unchecked((int)0xC0000004);
+        for (var size = 1 << 19; size <= 1 << 26; size *= 2)
+        {
+            var buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                var status = NtQuerySystemInformation(kind, buffer, size, out var used);
+                if (status == tooSmall) continue;
+                if (status == 0) use(buffer, used);
+                return;
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+    }
+}
+
 public sealed record MemoryStatus(long TotalBytes, long UsedBytes)
 {
     public double Percent => TotalBytes == 0 ? 0 : 100.0 * UsedBytes / TotalBytes;

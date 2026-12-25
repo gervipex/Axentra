@@ -63,8 +63,12 @@ public sealed class WindowsServiceControl : IServiceControl
 }
 
 /// <summary>Aplica ajustes completos: registro, servicios y tareas programadas.</summary>
-public sealed class TweakRunner(IRegistryStore registry, TweakService tweaks, ITaskStore tasks, IServiceControl services, string tasksFile)
+public sealed class TweakRunner(IRegistryStore registry, TweakService tweaks, ITaskStore tasks, IServiceControl services, string tasksFile,
+    Action<Tweak>? changed = null)
 {
+    // Los valores originales se guardan en un archivo común: dos cambios a la vez podrían pisarse.
+    private readonly SemaphoreSlim _turn = new(1);
+
     /// <summary>false si este Windows no tiene el servicio o las tareas; crearlos no tendría sentido.</summary>
     public async Task<bool> IsAvailableAsync(Tweak tweak)
     {
@@ -85,6 +89,22 @@ public sealed class TweakRunner(IRegistryStore registry, TweakService tweaks, IT
 
     public async Task ApplyAsync(Tweak tweak)
     {
+        await _turn.WaitAsync();
+        try { await ApplyCoreAsync(tweak); }
+        finally { _turn.Release(); }
+        changed?.Invoke(tweak);
+    }
+
+    public async Task RevertAsync(Tweak tweak)
+    {
+        await _turn.WaitAsync();
+        try { await RevertCoreAsync(tweak); }
+        finally { _turn.Release(); }
+        changed?.Invoke(tweak);
+    }
+
+    private async Task ApplyCoreAsync(Tweak tweak)
+    {
         if (!await IsAvailableAsync(tweak)) throw new InvalidOperationException("Este Windows no tiene esta función.");
         tweaks.Apply(tweak);
         if (tweak.Service is { } service)
@@ -99,7 +119,7 @@ public sealed class TweakRunner(IRegistryStore registry, TweakService tweaks, IT
         foreach (var path in enabled) await tasks.SetEnabledAsync(path, false);
     }
 
-    public async Task RevertAsync(Tweak tweak)
+    private async Task RevertCoreAsync(Tweak tweak)
     {
         tweaks.Revert(tweak);
         if (tweak.Service is { } service && registry.Get(tweak.Settings[0].Hive, tweak.Settings[0].Path, "Start") is int start)

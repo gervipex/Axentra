@@ -11,6 +11,11 @@ public static class Services
     public static IRegistryStore Registry { get; } = new WindowsRegistryStore();
     public static ActivityLog Log { get; } = new(Path.Combine(DataFolder, "registro.txt"));
     public static TweakService Tweaks { get; } = new(Registry, Path.Combine(DataFolder, "valores-originales.json"));
+    public static TweakRunner Runner { get; } = new(Registry, Tweaks, new WindowsTaskStore(), new WindowsServiceControl(),
+        Path.Combine(DataFolder, "tareas-originales.json"), LiveSettings.Notify);
+    private static readonly Lazy<Task<HardwareInfo>> HardwareReader = new(() => HardwareInfo.ReadAsync(Registry));
+    /// <summary>Piezas del PC. Se leen una vez, porque no cambian mientras está encendido.</summary>
+    public static Task<HardwareInfo> Hardware => HardwareReader.Value;
     public static StartupService Startup { get; } = StartupService.ForThisPc(Registry);
     public static ProgramService Programs { get; } = new(Registry);
 
@@ -25,11 +30,11 @@ public static class Services
     }
 
     /// <summary>Abre otra copia con permisos de administrador. Devuelve false si se cancela el aviso de Windows.</summary>
-    public static bool RestartAsAdmin()
+    public static bool RestartAsAdmin(string page = "inicio")
     {
         try
         {
-            Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas" })?.Dispose();
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--page {page}") { UseShellExecute = true, Verb = "runas" })?.Dispose();
             return true;
         }
         catch (System.ComponentModel.Win32Exception) { return false; }

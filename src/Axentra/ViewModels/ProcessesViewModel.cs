@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using Avalonia.Threading;
 using Axentra.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,36 +9,83 @@ namespace Axentra.ViewModels;
 
 public partial class ProcessItem(ProcessSample sample) : ObservableObject
 {
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Cpu), nameof(Memory))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Cpu), nameof(Memory), nameof(Io), nameof(Threads))]
     public partial ProcessSample Sample { get; set; } = sample;
-    public string Name => Sample.Name;
-    public string Detail => $"PID {Sample.Id}";
+    public LazyIcon Icon { get; } = new(() => sample.Path is { } path ? IconReader.ForPath(path) : null);
+    public string Initial => Name.Length == 0 ? "?" : Name[..1].ToUpperInvariant();
+    public string Name => Sample.Title;
+    public string File => Sample.Path is { } path ? System.IO.Path.GetFileName(path) : Sample.Name;
+    public int Id => Sample.Id;
+    public int Threads => Sample.Threads;
     public string Cpu => Sample.CpuPercent is { } cpu ? $"{cpu:0.0} %" : "—";
     public string Memory => Format.Bytes(Sample.MemoryBytes);
-    public bool CanEnd => !Sample.IsProtected;
-    public bool IsProtected => Sample.IsProtected;
+    public string Io => Format.ByteRate(Sample.BytesPerSecond);
+
+    /// <summary>Pone la lista al día moviendo las filas que ya existen, para que no salte mientras se usa.</summary>
+    public static void Sync(ObservableCollection<ProcessItem> items, IEnumerable<ProcessSample> wanted)
+    {
+        var index = 0;
+        foreach (var sample in wanted)
+        {
+            var at = -1;
+            for (var i = index; i < items.Count; i++)
+                if (items[i].Sample.Id == sample.Id && items[i].Sample.Created == sample.Created) { at = i; break; }
+            if (at < 0) items.Insert(index, new(sample));
+            else
+            {
+                if (at != index) items.Move(at, index);
+                items[index].Sample = sample;
+            }
+            index++;
+        }
+        while (items.Count > index) items.RemoveAt(items.Count - 1);
+    }
 }
 
 public partial class ProcessesViewModel : PageViewModel
 {
     public override string Title => "Procesos";
-    public override string Subtitle => "Lo que está funcionando ahora mismo. Los procesos esenciales de Windows no se pueden cerrar.";
+    public override string Subtitle => "Todo lo que se está ejecutando ahora mismo. Selecciona uno para finalizarlo o ver dónde está.";
 
     private readonly ProcessService _service = new();
+    private readonly SystemMonitor _monitor = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private IReadOnlyList<ProcessSample> _samples = [];
     private bool _refreshing;
 
     public ObservableCollection<ProcessItem> Items { get; } = [];
     [ObservableProperty] public partial string Search { get; set; } = "";
-    [ObservableProperty] public partial string Sort { get; set; } = "memoria";
-    [ObservableProperty] public partial string Count { get; set; } = "";
+    [ObservableProperty] public partial string Count { get; set; } = "—";
+    [ObservableProperty] public partial string Cpu { get; set; } = "—";
+    [ObservableProperty] public partial string Memory { get; set; } = "—";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanOpen), nameof(CanEnd))] public partial ProcessItem? Selected { get; set; }
+    public bool CanOpen => Selected?.Sample.Path is not null;
+    public bool CanEnd => Selected is { Sample.IsProtected: false };
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NameHeader), nameof(IdHeader), nameof(CpuHeader), nameof(MemoryHeader), nameof(IoHeader), nameof(ThreadsHeader))]
+    public partial string Sort { get; set; } = "cpu";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NameHeader), nameof(IdHeader), nameof(CpuHeader), nameof(MemoryHeader), nameof(IoHeader), nameof(ThreadsHeader))]
+    public partial bool Ascending { get; set; }
+    public string NameHeader => Header("nombre", "NOMBRE");
+    public string IdHeader => Header("pid", "PID");
+    public string CpuHeader => Header("cpu", "CPU");
+    public string MemoryHeader => Header("memoria", "MEMORIA");
+    public string IoHeader => Header("disco", "DISCO");
+    public string ThreadsHeader => Header("hilos", "HILOS");
+    private string Header(string key, string text) => Sort != key ? text : text + (Ascending ? " ↑" : " ↓");
 
     public ProcessesViewModel() => _timer.Tick += async (_, _) => await Refresh();
 
     partial void OnSearchChanged(string value) => Rebuild();
-    partial void OnSortChanged(string value) => Rebuild();
-    [RelayCommand] private void SortBy(string value) => Sort = value;
+
+    [RelayCommand]
+    private void SortBy(string value)
+    {
+        // El nombre se lee mejor de la A a la Z y los números de mayor a menor; pulsar otra vez da la vuelta.
+        Ascending = Sort == value ? !Ascending : value is "nombre" or "pid";
+        Sort = value;
+        Rebuild();
+    }
 
     public override async Task ShowAsync()
     {
@@ -55,6 +103,9 @@ public partial class ProcessesViewModel : PageViewModel
         {
             _samples = await Task.Run(_service.Sample);
             Rebuild();
+            Count = $"{_samples.Count}";
+            Cpu = $"{_monitor.CpuPercent():0} %";
+            Memory = $"{SystemMonitor.Memory().Percent:0} %";
         }
         finally { _refreshing = false; }
     }
@@ -62,41 +113,46 @@ public partial class ProcessesViewModel : PageViewModel
     private void Rebuild()
     {
         var search = Search.Trim();
-        var wanted = _samples.Where(s => s.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase));
-        wanted = Sort switch
-        {
-            "cpu" => wanted.OrderByDescending(s => s.CpuPercent ?? -1).ThenByDescending(s => s.MemoryBytes),
-            "nombre" => wanted.OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(s => s.Id),
-            _ => wanted.OrderByDescending(s => s.MemoryBytes),
-        };
-        // Se actualizan las filas existentes para que la lista no salte mientras se usa.
-        var index = 0;
-        foreach (var sample in wanted)
-        {
-            var at = -1;
-            for (var i = index; i < Items.Count; i++)
-                if (Items[i].Sample.Id == sample.Id && Items[i].Name == sample.Name) { at = i; break; }
-            if (at < 0) Items.Insert(index, new(sample));
-            else
+        var found = _samples.Where(s => s.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+            || s.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || s.Id.ToString().StartsWith(search));
+        var sorted = Sort == "nombre"
+            ? found.OrderBy(s => s.Title, StringComparer.CurrentCultureIgnoreCase).ThenBy(s => s.Id)
+            : found.OrderBy(s => Sort switch
             {
-                if (at != index) Items.Move(at, index);
-                Items[index].Sample = sample;
-            }
-            index++;
-        }
-        while (Items.Count > index) Items.RemoveAt(Items.Count - 1);
-        Count = $"{index} procesos";
+                "pid" => s.Id, "cpu" => s.CpuPercent ?? -1, "disco" => s.BytesPerSecond ?? -1, "hilos" => s.Threads, _ => s.MemoryBytes,
+            }).ThenBy(s => s.MemoryBytes);
+        var selected = Selected?.Sample;
+        ProcessItem.Sync(Items, Ascending ? sorted : sorted.Reverse());
+        // Al mover filas la lista pierde la selección.
+        Selected = selected is null ? null : Items.FirstOrDefault(i => i.Sample.Id == selected.Id && i.Sample.Created == selected.Created);
     }
 
     [RelayCommand]
-    private async Task End(ProcessItem item)
+    private void OpenLocation()
     {
-        if (!await Dialogs.Current.AskAsync($"¿Cerrar {item.Name}?",
-                "Se cerrará de golpe y perderás lo que no hayas guardado en ese programa.", "Cerrar proceso", danger: true)) return;
-        await RunAsync($"Cerrando {item.Name}…", async () =>
+        if (Selected?.Sample.Path is { } path) Shell.ShowInExplorer(path);
+    }
+
+    [RelayCommand] private Task End() => EndAll(tree: false);
+    [RelayCommand] private Task EndTree() => EndAll(tree: true);
+
+    private async Task EndAll(bool tree)
+    {
+        if (Selected is not { Sample.IsProtected: false } item) return;
+        var targets = tree ? ProcessService.Tree(item.Sample, _samples) : [item.Sample];
+        var names = string.Join("\n", targets.GroupBy(t => t.Title).Select(g => g.Count() == 1 ? $"•  {g.Key}" : $"•  {g.Key} ({g.Count()})"));
+        if (!await Dialogs.Current.AskAsync(targets.Count == 1 ? $"¿Finalizar {item.Name}?" : $"¿Finalizar {item.Name} y lo que ha abierto?",
+                (targets.Count == 1 ? "" : names + "\n\n") + "Se cierra de golpe y se pierde lo que no se haya guardado.", "Finalizar", danger: true)) return;
+        await RunAsync($"Finalizando {item.Name}…", async () =>
         {
-            await Task.Run(() => ProcessService.End(item.Sample));
-            Services.Log.Write($"Proceso cerrado: {item.Name}");
+            await Task.Run(() =>
+            {
+                ProcessService.End(targets[0]);
+                foreach (var child in targets.Skip(1))
+                    try { ProcessService.End(child); }
+                    catch (Exception e) when (e is InvalidOperationException or ArgumentException) { } // se ha cerrado al irse su padre
+            });
+            Services.Log.Write($"Proceso finalizado: {item.Name} ({targets.Count})");
             Status = $"{item.Name} se ha cerrado.";
             await Refresh();
         });

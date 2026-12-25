@@ -16,6 +16,7 @@ public sealed record NavGroup(string Label, IReadOnlyList<NavItem> Items);
 
 public partial class MainViewModel : ObservableObject
 {
+    private readonly CleaningViewModel _cleaning = new();
     public IReadOnlyList<NavGroup> Groups { get; }
     public UpdateViewModel Update => UpdateViewModel.Current;
     public Dialogs Dialogs => Dialogs.Current;
@@ -29,13 +30,13 @@ public partial class MainViewModel : ObservableObject
         [
             new("GENERAL",
             [
-                new("inicio", "Inicio", Icons.Home, new HomeViewModel(Go)),
+                new("inicio", "Inicio", Icons.Home, new HomeViewModel(Go, SmartClean)),
                 new("rendimiento", "Rendimiento", Icons.Pulse, new PerformanceViewModel()),
                 new("procesos", "Procesos", Icons.Windows, new ProcessesViewModel()),
             ]),
             new("MANTENIMIENTO",
             [
-                new("limpieza", "Limpieza", Icons.Trash, new CleaningViewModel()),
+                new("limpieza", "Limpieza", Icons.Trash, _cleaning),
                 new("privacidad", "Privacidad", Icons.Shield, new PrivacyViewModel()),
                 new("aplicaciones", "Aplicaciones", Icons.List, new ApplicationsViewModel()),
                 new("arranque", "Arranque", Icons.Power, new StartupViewModel()),
@@ -47,7 +48,7 @@ public partial class MainViewModel : ObservableObject
             ]),
             new("AXENTRA",
             [
-                new("ajustes", "Ajustes", Icons.Sliders, new SettingsViewModel()),
+                new("ajustes", "Ajustes", Icons.Gear, new SettingsViewModel()),
                 new("acerca", "Acerca de", Icons.Info, new AboutViewModel()),
             ]),
         ];
@@ -57,6 +58,13 @@ public partial class MainViewModel : ObservableObject
     {
         Go(page ?? "inicio");
         _ = Update.StartAsync();
+    }
+
+    // Busca enseguida, pero borrar sigue siendo cosa de quien lo mira.
+    private void SmartClean()
+    {
+        Go("limpieza");
+        _cleaning.ScanCommand.Execute(null);
     }
 
     private void Go(string key)
@@ -72,12 +80,13 @@ public partial class MainViewModel : ObservableObject
         CurrentPage?.Hide();
         foreach (var other in Groups.SelectMany(g => g.Items)) other.IsActive = other == item;
         CurrentPage = item.Page;
+        Permissions.Page = item.Key;
         await item.Page.ShowAsync();
     }
 
     [RelayCommand]
     private static void RestartAsAdmin()
     {
-        if (Services.RestartAsAdmin()) Environment.Exit(0);
+        if (Services.RestartAsAdmin(Permissions.Page)) Environment.Exit(0);
     }
 }

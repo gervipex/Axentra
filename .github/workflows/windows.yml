@@ -36,6 +36,7 @@ jobs:
           foreach ($page in 'inicio','rendimiento','procesos','limpieza','privacidad','aplicaciones','arranque','lanzador','teclado','ajustes','acerca') {
             $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page',$page -PassThru
             Start-Sleep 7
+            if ($page -eq 'inicio') { Start-Sleep 14 }
             if ($p.HasExited) { throw "Axentra se ha cerrado en $page (código $($p.ExitCode))" }
             $p.Refresh(); Write-Host "$page -> ventana '$($p.MainWindowTitle)'"
             if ($p.MainWindowTitle -ne 'Axentra') { throw "Sin ventana en $page" }
@@ -43,9 +44,21 @@ jobs:
             $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
             [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
             $image.Save("$PWD/capturas/$page.png")
-            if ($page -in 'limpieza','aplicaciones','lanzador') {
+            if ($page -in 'inicio','rendimiento','procesos','aplicaciones','privacidad','arranque') {
               $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
               Write-Host "IMG:${page}:$([Convert]::ToBase64String($m.ToArray()))"
+            }
+            if ($page -eq 'aplicaciones') {
+              Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+              $all = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
+              foreach ($name in 'Apps de Windows','Marcar sugeridas') {
+                $all = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
+                $b = $all | Where-Object { $_.Current.Name -like "$name*" -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' } | Select-Object -First 1
+                if ($b) { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 9 } else { Write-Host "sin $name" }
+              }
+              [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+              $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+              Write-Host "IMG:apps:$([Convert]::ToBase64String($m.ToArray()))"
             }
             Stop-Process $p; $p.WaitForExit()
           }

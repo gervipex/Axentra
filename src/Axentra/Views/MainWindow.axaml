@@ -1,5 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.MainWindow" x:DataType="vm:MainViewModel"
+        xmlns:a="using:Axentra" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.MainWindow" x:DataType="vm:MainViewModel"
         Title="Axentra" Icon="/Assets/axentra.ico" Width="1240" Height="860" MinWidth="940" MinHeight="600"
         WindowStartupLocation="CenterScreen" ExtendClientAreaToDecorationsHint="True"
         WindowDrawnDecorations.TitleBarDecorations="MinimizeButton,MaximizeButton,CloseButton" Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}">
@@ -58,18 +58,22 @@
           </ScrollViewer>
         </DockPanel>
       </Border>
-      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="36,36,36,16" RowSpacing="18">
+      <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="36,36,22,16" RowSpacing="18">
         <StackPanel Spacing="4">
           <TextBlock Classes="h1" Text="{Binding CurrentPage.Title}"/>
           <TextBlock Classes="muted" Text="{Binding CurrentPage.Subtitle}"/>
         </StackPanel>
-        <ContentControl Grid.Row="1" Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-        <TextBlock Grid.Row="2" MinHeight="18" TextWrapping="Wrap" Text="{Binding CurrentPage.Status}" AutomationProperties.LiveSetting="Polite"/>
+        <TransitioningContentControl Grid.Row="1" Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+          <TransitioningContentControl.PageTransition><a:RiseTransition/></TransitioningContentControl.PageTransition>
+        </TransitioningContentControl>
+        <Border Grid.Row="1" Classes="toast" ZIndex="2" IsVisible="{Binding CurrentPage.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+          <TextBlock TextWrapping="Wrap" Text="{Binding CurrentPage.Status}" AutomationProperties.LiveSetting="Polite"/>
+        </Border>
       </Grid>
     </Grid>
 
-    <Border Background="#B0000000" IsVisible="{Binding Dialogs.IsOpen}">
-      <Border Classes="card" Padding="24" MaxWidth="520" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <Border Classes="veil" Background="#A0000000" IsVisible="{Binding Dialogs.IsOpen}">
+      <Border Classes="card dialog" IsVisible="{Binding Dialogs.IsOpen}" Padding="24" MaxWidth="520" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
           <TextBlock Classes="h2" FontSize="18" TextWrapping="Wrap" Text="{Binding Dialogs.Title}"/>
           <ScrollViewer Grid.Row="1">

@@ -122,16 +122,16 @@ public static class TweakCatalog
     [
         new("sticky-keys", "Quitar el aviso de teclas especiales",
             "Pulsar Mayús cinco veces deja de abrir ese aviso.",
-            [User(@"Control Panel\Accessibility\StickyKeys", "Flags", "506", "510")], NeedsSignOut: true),
+            [User(@"Control Panel\Accessibility\StickyKeys", "Flags", "506", "510")]),
         new("filter-keys", "Quitar el aviso de teclas de filtro",
             "Mantener pulsada la tecla Mayús derecha deja de abrir ese aviso.",
-            [User(@"Control Panel\Accessibility\Keyboard Response", "Flags", "122", "126")], NeedsSignOut: true),
+            [User(@"Control Panel\Accessibility\Keyboard Response", "Flags", "122", "126")]),
         new("print-screen", "Impr Pant copia la pantalla directamente",
             "La tecla copia la pantalla entera sin abrir Recortes.",
             [User(@"Control Panel\Keyboard", "PrintScreenKeyForSnippingEnabled", 0, 1)], NeedsSignOut: true),
         new("key-delay", "Repetir antes al mantener una tecla",
             "Reduce al mínimo la espera antes de que una tecla empiece a repetirse.",
-            [User(@"Control Panel\Keyboard", "KeyboardDelay", "0", "1")], NeedsSignOut: true),
+            [User(@"Control Panel\Keyboard", "KeyboardDelay", "0", "1")]),
     ];
 
     /// <summary>Todos los ajustes que se pueden deshacer a la vez.</summary>
@@ -144,7 +144,7 @@ public static class TweakCatalog
             [User(Cv + @"\Themes\Personalize", "EnableTransparency", 0, 1)]),
         new("window-animations", "Desactivar animaciones de ventanas",
             "Las ventanas se abren y se minimizan sin animación.",
-            [User(@"Control Panel\Desktop\WindowMetrics", "MinAnimate", "0", "1")], NeedsSignOut: true),
+            [User(@"Control Panel\Desktop\WindowMetrics", "MinAnimate", "0", "1")]),
         new("taskbar-animations", "Desactivar animaciones de la barra de tareas",
             "La barra de tareas responde sin efectos.",
             [User(Advanced, "TaskbarAnimations", 0, 1)], NeedsSignOut: true),

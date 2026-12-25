@@ -3,48 +3,65 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Axentra.ViewModels;
 
-public partial class TweakItem : ObservableObject
+public partial class TweakItem(Tweak tweak, Action<string> report) : ObservableObject
 {
-    private readonly Tweak _tweak;
-    private readonly Action<string> _report;
     private bool _loading;
 
-    public TweakItem(Tweak tweak, Action<string> report)
+    public Tweak Tweak => tweak;
+    public string Title => tweak.Title;
+    public string Description => tweak.Description;
+    public bool ShowAdminTag => tweak.NeedsAdmin && !Shell.IsAdmin;
+    public bool CanChange => !IsWorking;
+    public string StateText => IsWorking ? "Cambiando…" : IsOn ? "Aplicado" : "Sin aplicar";
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText))] public partial bool IsOn { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanChange), nameof(StateText))] public partial bool IsWorking { get; set; }
+    /// <summary>false si este Windows no tiene lo que cambia el ajuste.</summary>
+    [ObservableProperty] public partial bool IsAvailable { get; set; } = true;
+
+    public async Task RefreshAsync()
     {
-        (_tweak, _report) = (tweak, report);
-        Refresh();
-    }
-
-    public string Title => _tweak.Title;
-    public string Description => _tweak.Description;
-    public bool CanChange => !_tweak.NeedsAdmin || Shell.IsAdmin;
-    public bool ShowAdminTag => !CanChange;
-
-    [ObservableProperty] public partial bool IsOn { get; set; }
-
-    public void Refresh()
-    {
+        var (available, on) = await Task.Run(async () =>
+            (await Services.Runner.IsAvailableAsync(tweak), await Services.Runner.IsAppliedAsync(tweak)));
+        IsAvailable = available;
         _loading = true;
-        IsOn = Services.Tweaks.IsApplied(_tweak);
+        IsOn = on;
         _loading = false;
     }
 
     partial void OnIsOnChanged(bool value)
     {
-        if (_loading) return;
+        if (!_loading) _ = SetAsync(value);
+    }
+
+    /// <summary>Devuelve false si Windows no ha aceptado el cambio.</summary>
+    public async Task<bool> SetAsync(bool value)
+    {
+        if (ShowAdminTag)
+        {
+            await Permissions.OfferAsync(value ? $"Aplicar «{Title}»" : $"Quitar «{Title}»");
+            await RefreshAsync();
+            return false;
+        }
+        IsWorking = true;
         try
         {
-            if (value) Services.Tweaks.Apply(_tweak);
-            else Services.Tweaks.Revert(_tweak);
+            await Task.Run(() => value ? Services.Runner.ApplyAsync(tweak) : Services.Runner.RevertAsync(tweak));
             Services.Log.Write($"{(value ? "Activado" : "Desactivado")}: {Title}");
-            _report(_tweak.NeedsSignOut ? "Guardado. Se notará cuando cierres sesión y vuelvas a entrar." : "Guardado.");
+            report(tweak.NeedsSignOut ? "Guardado. Se notará cuando cierres sesión y vuelvas a entrar." : "Guardado.");
+            return true;
         }
         catch (Exception e)
         {
             Services.Log.Write($"Error en «{Title}»: {e.Message}");
-            _report($"No se ha podido cambiar «{Title}»: {e.Message}");
-            // El interruptor tiene que volver a mostrar lo que hay de verdad en Windows.
-            Avalonia.Threading.Dispatcher.UIThread.Post(Refresh);
+            report($"No se ha podido cambiar «{Title}»: {e.Message}");
+            return false;
+        }
+        finally
+        {
+            // El interruptor muestra siempre lo que hay de verdad en Windows.
+            await RefreshAsync();
+            IsWorking = false;
         }
     }
 }

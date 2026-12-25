@@ -524,3 +524,90 @@ public class TweakRunnerTests : TempFolder
         }
     }
 }
+
+public class PackageInfoTests : TempFolder
+{
+    [Theory]
+    [InlineData("ms-resource:AppName", "ms-resource://App/Resources/AppName")]
+    [InlineData("ms-resource:/Files/x", "ms-resource://App/Files/x")]
+    [InlineData("ms-resource:Strings/x", "ms-resource://App/Strings/x")]
+    [InlineData("ms-resource://Otra/x", "ms-resource://Otra/x")]
+    public void Builds_resource_addresses(string text, string expected) => Assert.Equal(expected, PackageInfo.ResourceUri(text, "App"));
+
+    [Fact]
+    public void Reads_the_manifest_and_picks_a_logo()
+    {
+        Touch("Assets/Logo.scale-100.png"); Touch("Assets/Logo.scale-200.png"); Touch("Assets/Logo.contrast-white_targetsize-48.png"); Touch("Assets/LogoWide.png");
+        File.WriteAllText(Path.Combine(Root, "AppxManifest.xml"),
+            """<Package xmlns="a" xmlns:u="b"><Properties><DisplayName>P</DisplayName><PublisherDisplayName>HP Inc.</PublisherDisplayName><Logo>x.png</Logo></Properties><Applications><Application><u:VisualElements DisplayName="HP Smart" Square44x44Logo="Assets\Logo.png"/></Application></Applications></Package>""");
+        var info = PackageInfo.Read(Root, "App", "App_1");
+        Assert.Equal(("HP Smart", "HP Inc.", "Logo.scale-200.png"), (info.Title, info.Publisher, Path.GetFileName(info.LogoFile)));
+        Assert.Null(PackageInfo.Read(Path.Combine(Root, "no"), "App", "App_1").Title);
+    }
+}
+
+public class MeterTests
+{
+    private static ProcessSample Process(int id, int parent, long created, bool isProtected = false) =>
+        new(id, parent, created, $"p{id}", $"p{id}", null, 0, null, null, 1, isProtected);
+
+    [Fact]
+    public void Process_tree_skips_protected_and_reused_parents()
+    {
+        var root = Process(1, 0, 100);
+        ProcessSample[] all = [root, Process(2, 1, 110), Process(3, 2, 120), Process(4, 1, 50), Process(5, 1, 130, true), Process(6, 9, 140)];
+        Assert.Equal([1, 2, 3], ProcessService.Tree(root, all).Select(p => p.Id));
+    }
+
+    [Fact]
+    public void Rates_need_two_readings_and_never_go_negative()
+    {
+        var (meter, second) = (new RateMeter(), System.Diagnostics.Stopwatch.Frequency);
+        Assert.Equal(0, meter.Next(1000, second));
+        Assert.Equal(500, meter.Next(2000, 3 * second));
+        Assert.Equal(0, meter.Next(10, 4 * second));
+    }
+
+    [Fact]
+    public void Hardware_text_uses_what_windows_reports()
+    {
+        var info = new HardwareInfo("cpu", 0, 22, 3, "31,4 GB", "", "", "", "").With(
+            """{"Cores":16,"Memory":[{"Capacity":1,"Type":35,"Speed":7467},{"Capacity":1,"Type":35,"Speed":7467}],"Graphics":["A","B",""],"Disks":[{"Name":"WD","Media":"SSD","Bus":"NVMe","Size":1024}]}""");
+        Assert.Equal((16, "31,4 GB  ·  2 módulos  ·  LPDDR5  ·  7467 MT/s", "A + B"), (info.Cores, info.Memory, info.Graphics));
+        Assert.StartsWith("WD (SSD NVMe, 1", info.Storage);
+    }
+
+    [Fact]
+    public async Task Live_readings_work_on_windows()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Solo Windows");
+        var (cores, processes, disk) = (new CoreMeter(), new ProcessService(), new DiskMeter("C:"));
+        cores.Sample(); processes.Sample(); disk.Sample(); new NetworkMeter().Sample();
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        Assert.Equal(Environment.ProcessorCount, cores.Sample().Count);
+        var mine = processes.Sample().Single(p => p.Id == Environment.ProcessId);
+        Assert.NotNull(mine.CpuPercent);
+        Assert.InRange(mine.MemoryBytes, 1 << 20, 1L << 34);
+        Assert.InRange(mine.Threads, 1, 10_000);
+        Assert.InRange(SystemTotals.Read().Processes, 2, 100_000);
+        Assert.NotNull(disk.Sample());
+        var hardware = await HardwareInfo.ReadAsync(new WindowsRegistryStore());
+        Assert.NotEmpty(hardware.Processor);
+        Assert.InRange(hardware.Cores, 1, 1000);
+    }
+}
+
+public class StuckTweakTests : TempFolder
+{
+    [Fact]
+    public void Reverting_a_backup_that_was_already_on_uses_the_windows_default()
+    {
+        var registry = new FakeRegistry();
+        var tweak = new Tweak("x", "", "", [new(Hive.User, "k", "v", 0, 1)]);
+        registry.Set(Hive.User, "k", "v", 0);
+        var service = new TweakService(registry, Path.Combine(Root, "b.json"));
+        service.Apply(tweak);
+        service.Revert(tweak);
+        Assert.False(service.IsApplied(tweak));
+    }
+}

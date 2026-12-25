@@ -49,11 +49,10 @@ public partial class KeyboardViewModel : PageViewModel
         Items = TweakCatalog.Keyboard.Select(t => new TweakItem(t, s => Status = s)).ToList();
     }
 
-    public override Task ShowAsync()
+    public override async Task ShowAsync()
     {
-        foreach (var item in Items) item.Refresh();
         LoadKeys();
-        return Task.CompletedTask;
+        await Task.WhenAll(Items.Select(i => i.RefreshAsync()));
     }
 
     private void LoadKeys()
