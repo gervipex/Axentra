@@ -56,13 +56,19 @@ public class GameTests : TempFolder
             var result = Path.Combine(Root, $"{wanted}.txt");
             using var running = Process.Start(game, [$"{wanted}", "7", result]);
             using var trace = new FrameTrace { Process = running.Id };
-            await Task.Delay(5000, TestContext.Current.CancellationToken);
-            var reading = trace.Read();
+            // Si el PC se atasca un momento, el juego recupera de golpe los fotogramas perdidos y esa lectura sale alta: vale la del medio.
+            var readings = new List<int>();
+            await Task.Delay(2500, TestContext.Current.CancellationToken);
+            for (var i = 0; i < 7; i++)
+            {
+                await Task.Delay(500, TestContext.Current.CancellationToken);
+                if (trace.Read() is { } reading) readings.Add(reading.Fps);
+            }
             await running.WaitForExitAsync(TestContext.Current.CancellationToken);
             var real = double.Parse(File.ReadAllText(result), CultureInfo.InvariantCulture);
-            TestContext.Current.SendDiagnosticMessage($"Pedidos {wanted}, dibujados {real}, leídos {reading?.Fps}");
-            Assert.NotNull(reading);
-            Assert.InRange(reading.Fps, real * 0.9 - 1, real * 1.1 + 1);
+            TestContext.Current.SendDiagnosticMessage($"Pedidos {wanted}, dibujados {real}, leídos {string.Join(", ", readings)}");
+            Assert.True(readings.Count >= 5);
+            Assert.InRange(readings.Order().ElementAt(readings.Count / 2), real * 0.9 - 1, real * 1.1 + 1);
         }
     }
 }
