@@ -27,6 +27,7 @@ public partial class KeyboardView : UserControl
         };
     }
 }
+public partial class GamesView : UserControl { public GamesView() => InitializeComponent(); }
 public partial class SettingsView : UserControl { public SettingsView() => InitializeComponent(); }
 
 public partial class MainWindow : Window

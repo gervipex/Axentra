@@ -201,6 +201,21 @@ public static class OpenWindows
         SetWindowPos(window, topmost, 0, 0, 0, 0, noSize | noMove | noActivate);
     }
 
+    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(nint window, uint color, byte alpha, uint flags);
+    [DllImport("user32.dll")] public static extern bool RegisterHotKey(nint window, int id, uint modifiers, uint key);
+    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(nint window, int id);
+
+    /// <summary>Los clics pasan a lo que haya debajo.</summary>
+    public static void LetClicksThrough(nint window)
+    {
+        const long transparent = 0x20, layered = 0x80000;
+        SetStyle(window, ExtendedStyle, (nint)((long)GetStyle(window, ExtendedStyle) | transparent | layered));
+        SetLayeredWindowAttributes(window, 0, 255, 2);
+    }
+
+    /// <summary>Sitio de la ventana en la pantalla.</summary>
+    public static ScreenRect? AreaOf(nint window) => GetWindowRect(window, out var area) ? area : null;
+
     /// <summary>La ventana no roba el foco ni sale en Alt+Tab.</summary>
     public static void MakePanel(nint window)
     {

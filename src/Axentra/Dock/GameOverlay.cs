@@ -1,0 +1,155 @@
+using System.ComponentModel;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Axentra.Core;
+
+namespace Axentra.Dock;
+
+/// <summary>Ventana sin fondo ni clics que se pone encima del juego.</summary>
+public sealed class GameWindow : Window
+{
+    private const int HotKey = 1;
+    private readonly GameNumbers _numbers = new();
+    private nint _handle;
+
+    /// <param name="next">Ctrl + Alt + F: pasa al diseño siguiente.</param>
+    public GameWindow(Action next)
+    {
+        Title = "FPS de Axentra";
+        WindowDecorations = WindowDecorations.None;
+        CanResize = ShowInTaskbar = ShowActivated = false;
+        Topmost = true;
+        TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
+        Background = Brushes.Transparent;
+        Content = _numbers;
+        Win32Properties.AddWndProcHookCallback(this, (nint _, uint message, nint w, nint _, ref bool handled) =>
+        {
+            const uint pressed = 0x312;
+            if (message != pressed || w != HotKey) return 0;
+            handled = true;
+            next();
+            return 0;
+        });
+    }
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        const uint alt = 1, control = 2, noRepeat = 0x4000;
+        _handle = TryGetPlatformHandle()!.Handle;
+        OpenWindows.MakePanel(_handle);
+        OpenWindows.LetClicksThrough(_handle);
+        OpenWindows.RegisterHotKey(_handle, HotKey, alt | control | noRepeat, 'F');
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        OpenWindows.UnregisterHotKey(_handle, HotKey);
+        base.OnClosed(e);
+    }
+
+    /// <param name="design">0 para esconder los números sin soltar el atajo.</param>
+    public void Update(GameData data, GameSettings settings, int design, ScreenRect game)
+    {
+        const double margin = 14;
+        _numbers.Opacity = design == 0 ? 0 : 1;
+        (_numbers.Design, _numbers.Zoom, _numbers.Data) = (design == 0 ? settings.Design : design, settings.Size / 100.0, data);
+        _numbers.Measure(Size.Infinity);
+        var (box, scale) = (_numbers.DesiredSize, RenderScaling);
+        (Width, Height) = (box.Width, box.Height);
+        var (x, y) = GameSettings.Corner(settings.Place, game.Right - game.Left, game.Bottom - game.Top, box.Width * scale, box.Height * scale, margin * scale);
+        Position = new PixelPoint(game.Left + (int)Math.Round(x), game.Top + (int)Math.Round(y));
+        OpenWindows.Raise(_handle); // algunos juegos se vuelven a poner delante
+    }
+}
+
+/// <summary>Mira si hay un juego delante y le pone los números. Sin juego no lee nada.</summary>
+public sealed class GameOverlay
+{
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private GameSettings _settings = new();
+    private GameWindow? _window;
+    private FrameTrace? _trace;
+    private GraphicsMeter? _graphics;
+    private SystemMonitor? _monitor;
+    private DateTime _started;
+    private bool _reading, _refused, _hidden;
+
+    public GameOverlay() => _timer.Tick += (_, _) => Update();
+
+    public void Apply(GameSettings settings)
+    {
+        _settings = settings;
+        (_refused, _hidden) = (false, false);
+        _timer.IsEnabled = settings.Enabled;
+        if (!settings.Enabled) Stop();
+    }
+
+    private void Stop()
+    {
+        _window?.Close();
+        (_window, _monitor) = (null, null);
+        // Cerrar la escucha espera a Windows.
+        if (_trace is { } trace) _ = Task.Run(trace.Dispose);
+        if (_graphics is { } graphics) _ = Task.Run(graphics.Dispose);
+        (_trace, _graphics) = (null, null);
+    }
+
+    private async void Update()
+    {
+        if (_reading) return;
+        _reading = true;
+        try
+        {
+            var front = OpenWindows.Foreground;
+            var screen = Desktop.ScreenSize;
+            var id = OpenWindows.ProcessOf(front);
+            var full = OpenWindows.CoversScreen(front, new() { Right = screen.Width, Bottom = screen.Height });
+            if (id == Environment.ProcessId || !full && !_settings.InWindows || OpenWindows.AreaOf(front) is not { } area || !GameSettings.IsGame(ProcessService.PathOf(id))) { Stop(); return; }
+            if (_trace is null && !_refused)
+            {
+                try { _trace = await Task.Run(() => new FrameTrace()); }
+                catch (Win32Exception e) { _refused = true; Services.Log.Write($"FPS: Windows no deja leerlos: {e.Message}"); }
+                _started = DateTime.UtcNow;
+            }
+            _graphics ??= new();
+            _monitor ??= new();
+            if (_trace is not null) _trace.Process = id;
+            var (trace, graphics, monitor) = (_trace, _graphics, _monitor);
+            var needsMore = _settings.Design != 1;
+            var data = await Task.Run(() => new GameData(trace?.Read(), needsMore ? graphics.Percent() : null, needsMore ? GraphicsMeter.Temperature() : null,
+                (int)Math.Round(monitor.CpuPercent()), SystemMonitor.Memory().UsedBytes / 1024.0 / 1024 / 1024));
+            if (!_timer.IsEnabled || _graphics is null) return;
+            // Una ventana que no dibuja no es un juego. Al principio los avisos tardan un par de segundos.
+            if (data.Frames is null && trace is not null)
+            {
+                if (DateTime.UtcNow - _started > TimeSpan.FromSeconds(4)) { _window?.Close(); _window = null; }
+                return;
+            }
+            if (_window is null)
+            {
+                _window = new GameWindow(Next);
+                _window.Show();
+            }
+            _window.Update(data, _settings, _hidden ? 0 : _settings.Design, area);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error en los FPS: {e.Message}"); }
+        finally { _reading = false; }
+    }
+
+    // Después del último diseño los números se esconden, y la siguiente pulsación vuelve al primero.
+    private void Next()
+    {
+        if (_hidden || _settings.Design < GameSettings.Designs)
+        {
+            var design = _hidden ? 1 : _settings.Design + 1;
+            _hidden = false;
+            _settings.Design = design;
+            _ = Task.Run(() => SharedFile.Change<GameSettings>(Services.GameFile, s => s.Design = design));
+        }
+        else _hidden = true;
+        Update();
+    }
+}

@@ -149,6 +149,7 @@
     <DataTemplate DataType="vm:AppearanceViewModel"><v:AppearanceView/></DataTemplate>
     <DataTemplate DataType="vm:LauncherViewModel"><v:LauncherView/></DataTemplate>
     <DataTemplate DataType="vm:KeyboardViewModel"><v:KeyboardView/></DataTemplate>
+    <DataTemplate DataType="vm:GamesViewModel"><v:GamesView/></DataTemplate>
     <DataTemplate DataType="vm:SettingsViewModel"><v:SettingsView/></DataTemplate>
     <DataTemplate DataType="vm:AboutViewModel"><v:AboutView/></DataTemplate>
     <DataTemplate DataType="vm:TweakItem">

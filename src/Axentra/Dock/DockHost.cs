@@ -17,6 +17,7 @@ public sealed class DockHost(Action shutdown)
     private readonly SemaphoreSlim _turn = new(1);
     private DateTime _taskbarUntil, _wallpaperRead;
     private readonly BarReader _barReader = new();
+    private readonly GameOverlay _game = new();
     private bool _covered, _hidesTaskbar, _reading;
 
     public async void Start(bool atLogin)
@@ -51,6 +52,7 @@ public sealed class DockHost(Action shutdown)
             ReadKeys();
             var settings = DockSettings.Load(Services.DockFile);
             _router.WindowsKeyOpensLauncher = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || settings is { Enabled: true, WindowsKey: true };
+            _game.Apply(GameSettings.Load(Services.GameFile));
             SetHook(_router.Keys.Enabled || _router.WindowsKeyOpensLauncher);
             if (!settings.Enabled || atLogin && !settings.AtLogin) { CloseDock(); return; }
             var (pins, first) = settings is { HasTaskbarPins: true, Pinned: not null } ? ([], []) : await Task.Run(() => (TaskbarPins.Read(Services.Registry), FirstPins()));
@@ -228,6 +230,7 @@ public sealed class DockHost(Action shutdown)
         _timer.Stop();
         _hidesTaskbar = false;
         _hook?.Dispose();
+        _game.Apply(new());
         _launchpad?.Close();
         _dock?.Close();
         _bar?.Close();

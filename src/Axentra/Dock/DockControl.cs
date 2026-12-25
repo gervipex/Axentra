@@ -3,16 +3,16 @@ using Axentra.Core;
 
 namespace Axentra.Dock;
 
-/// <summary>Enciende y apaga la parte de Axentra que sigue al cerrar la ventana: el dock, el lanzador y las teclas. Es otro proceso.</summary>
+/// <summary>Enciende y apaga la parte de Axentra que sigue al cerrar la ventana: el dock, el lanzador, las teclas y los FPS. Es otro proceso.</summary>
 public static class DockControl
 {
     public const string Argument = "--dock", LoginArgument = "--inicio";
     public const string RunningName = "Axentra.Dock.Abierto", ReloadName = "Axentra.Dock.Releer", QuitName = "Axentra.Dock.Salir";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "Axentra Dock";
 
-    /// <summary>Alguna de las tres cosas está activada.</summary>
+    /// <summary>Alguna de esas cosas está activada.</summary>
     public static bool IsNeeded => DockSettings.Load(Services.DockFile).Enabled ||
-        SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || SharedFile.Load<KeySettings>(Services.KeysFile).Enabled;
+        SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || SharedFile.Load<KeySettings>(Services.KeysFile).Enabled || GameSettings.Load(Services.GameFile).Enabled;
 
     /// <summary>Lo deja funcionando con las opciones actuales, o cerrado si no hace falta. Si ya está abierto, cambia sin cerrarse.</summary>
     public static async Task ApplyAsync()
@@ -34,7 +34,7 @@ public static class DockControl
     {
         var dock = DockSettings.Load(Services.DockFile);
         var needed = dock is { Enabled: true, AtLogin: true } ||
-            SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || SharedFile.Load<KeySettings>(Services.KeysFile).Enabled;
+            SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || SharedFile.Load<KeySettings>(Services.KeysFile).Enabled || GameSettings.Load(Services.GameFile).Enabled;
         if (needed) Services.Registry.Set(Hive.User, RunKey, RunName, $"\"{Environment.ProcessPath}\" {Argument} {LoginArgument}");
         else Services.Registry.Delete(Hive.User, RunKey, RunName);
     }
@@ -46,6 +46,7 @@ public static class DockControl
         DockSettings.Change(Services.DockFile, s => s.Enabled = false);
         SharedFile.Change<LauncherSettings>(Services.LauncherFile, s => s.Enabled = false);
         SharedFile.Change<KeySettings>(Services.KeysFile, s => s.Enabled = false);
+        SharedFile.Change<GameSettings>(Services.GameFile, s => s.Enabled = false);
         SetLogin();
     }
 

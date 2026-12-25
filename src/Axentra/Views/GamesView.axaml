@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:a="using:Axentra" xmlns:d="using:Axentra.Dock" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.GamesView" x:DataType="vm:GamesViewModel">
+  <ScrollViewer Classes="page" Padding="0,0,14,34">
+    <StackPanel Spacing="12">
+      <Border Classes="card banner hero">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
+          <Border Classes="icon" Width="56" Height="56"><Path Classes="line" Data="{x:Static a:Icons.Game}"/></Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+            <TextBlock Classes="title" Text="{Binding StateText}"/>
+            <TextBlock Classes="muted" Text="{Binding Detail}"/>
+          </StackPanel>
+          <Button Grid.Column="2" VerticalAlignment="Center" Classes.primary="{Binding !IsOn}" Classes.danger="{Binding IsOn}" IsEnabled="{Binding IsIdle}" Command="{Binding ToggleCommand}" Content="{Binding ActionText}"/>
+        </Grid>
+      </Border>
+      <TextBlock Classes="group" Margin="0,6,0,0" Text="Así se verá"/>
+      <Border CornerRadius="16" ClipToBounds="True" Height="250" BorderBrush="{DynamicResource CardEdge}" BorderThickness="1">
+        <Panel>
+          <Image Source="{Binding Scene}" Stretch="UniformToFill"/>
+          <d:GameNumbers Margin="16" Design="{Binding Design}" Zoom="{Binding Zoom}" HorizontalAlignment="{Binding PreviewX}" VerticalAlignment="{Binding PreviewY}"/>
+        </Panel>
+      </Border>
+      <Border Classes="list"><StackPanel>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Diseño"/><TextBlock Classes="muted" Text="En el juego, Ctrl + Alt + F pasa al siguiente y después lo esconde."/></StackPanel>
+          <ItemsControl Grid.Column="1" ItemsSource="{Binding Designs}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate DataType="vm:GameChoice">
+              <Button Classes.primary="{Binding IsActive}" Padding="12,0" Content="{Binding Name}" Command="{Binding $parent[UserControl].((vm:GamesViewModel)DataContext).ChooseDesignCommand}" CommandParameter="{Binding}"/>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Sitio en la pantalla"/><TextBlock Classes="muted" Text="Pulsa dónde quieres verlo."/></StackPanel>
+          <ItemsControl Grid.Column="1" ItemsSource="{Binding Places}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" ColumnSpacing="6" RowSpacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate DataType="vm:GameChoice">
+              <Button Classes.primary="{Binding IsActive}" Width="46" Height="28" MinWidth="0" MinHeight="0" Padding="0" CornerRadius="7" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}"
+                      Command="{Binding $parent[UserControl].((vm:GamesViewModel)DataContext).ChoosePlaceCommand}" CommandParameter="{Binding}"/>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Tamaño"/><TextBlock Classes="muted" Text="Con pantallas grandes se lee mejor si lo subes."/></StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14"><Slider Width="220" Minimum="70" Maximum="200" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding Size}" AutomationProperties.Name="Tamaño"/><TextBlock Width="46" VerticalAlignment="Center" Text="{Binding SizeText}"/></StackPanel></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="También en ventana"/><TextBlock Classes="muted" Text="Para juegos que no ocupan toda la pantalla. Puede salir en otros programas que dibujan mucho."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding InWindows}" AutomationProperties.Name="También en ventana"/></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Permiso de Windows"/><TextBlock Classes="muted" Text="Deja leer los FPS sin ser administrador. Se da al activar y se quita aquí."/></StackPanel>
+          <Button Grid.Column="1" IsEnabled="{Binding IsIdle}" Command="{Binding RemovePermissionCommand}">Quitar</Button></Grid></Border>
+      </StackPanel></Border>
+      <TextBlock Classes="muted" Text="Si un juego usa «pantalla completa exclusiva», Windows no deja poner nada encima: elige en sus ajustes «ventana sin bordes»."/>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

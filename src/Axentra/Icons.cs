@@ -29,6 +29,7 @@ public static class Icons
     public const string Download = "M10,3 V13 M6,9.5 L10,13.5 L14,9.5 M4,17 H16";
     public const string Globe = "M10,2.5 A7.5,7.5 0 1 1 9.99,2.5 M2.5,10 H17.5 M10,2.5 C6,6.5 6,13.5 10,17.5 C14,13.5 14,6.5 10,2.5";
 
+    public const string Game = "M6,6 H14 C17,6 18,9 18,12 C18,15 16,16 14.5,14 L13,12.5 H7 L5.5,14 C4,16 2,15 2,12 C2,9 3,6 6,6 Z M6.8,8 V10.6 M5.5,9.3 H8.1 M12.5,8.6 H12.8 M14,10.2 H14.3";
     public const string Controls = "M6,3.5 H14 A3,3 0 0 1 14,9 H6 A3,3 0 0 1 6,3.5 Z M6,11 H14 A3,3 0 0 1 14,16.5 H6 A3,3 0 0 1 6,11 Z M6,6.2 H6.2 M13.8,13.7 H14";
     public const string Moon = "M16,11.5 A6.5,6.5 0 1 1 8.5,4 A5.2,5.2 0 0 0 16,11.5 Z";
     public const string Night = "M10,3 V4.5 M4.5,5.5 L5.6,6.6 M15.5,5.5 L14.4,6.6 M2.5,12.5 H17.5 M5.5,12.5 A4.5,4.5 0 0 1 14.5,12.5 M6,15.5 H14";

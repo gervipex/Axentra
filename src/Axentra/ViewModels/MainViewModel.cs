@@ -48,6 +48,7 @@ public partial class MainViewModel : ObservableObject
                 new("apariencia", "Apariencia", Icons.Screen, new AppearanceViewModel()),
                 new("lanzador", "Lanzador", Icons.Grid, new LauncherViewModel()),
                 new("teclado", "Teclado", Icons.Keyboard, new KeyboardViewModel()),
+                new("juegos", "Juegos", Icons.Game, new GamesViewModel()),
             ]),
             new("Axentra",
             [
