@@ -211,9 +211,13 @@ public static class OpenWindows
         return id;
     }
 
+    // Los fondos animados son ventanas colgadas del escritorio: llenan la pantalla, pero no tapan nada.
+    private const uint Root = 2;
+    [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint which);
+
     /// <summary>Un juego o un vídeo ocupa toda la pantalla y no hay que taparlo.</summary>
     public static bool CoversScreen(nint window, ScreenRect screen) =>
-        window != 0 && !IsDesktop(window) && !IsFramedAndMaximized(window) && GetWindowRect(window, out var area) &&
+        window != 0 && !IsDesktop(GetAncestor(window, Root)) && !IsFramedAndMaximized(window) && GetWindowRect(window, out var area) &&
         area.Left <= screen.Left && area.Top <= screen.Top && area.Right >= screen.Right && area.Bottom >= screen.Bottom;
 
     // Una ventana normal maximizada también llena la pantalla cuando la barra se aparta. Los juegos y los vídeos no tienen marco.
