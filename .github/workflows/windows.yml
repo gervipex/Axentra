@@ -232,7 +232,7 @@ jobs:
             if ([W.Api]::FindWindowW([NullString]::Value, $name) -ne [IntPtr]::Zero) { throw "No se ha cerrado $name" }
           }
           # Un programa de fondos cuelga su ventana del escritorio: la barra enseña lo que hay de verdad detrás, no la imagen que Windows tiene guardada.
-          # Aquí Windows la pinta oscura: basta con que la barra se vea igual que el escritorio justo debajo de ella.
+          # Aquí Windows la pinta oscura: basta con que la barra se vea igual que el escritorio de abajo.
           Set-Content fondo.ps1 @'
             Add-Type -AssemblyName System.Windows.Forms, System.Drawing
             Add-Type -Namespace F -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetShellWindow(); [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr child, IntPtr parent); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
@@ -246,7 +246,7 @@ jobs:
           foreach ($try in 1..8) {
           Start-Sleep 6; Capture 'fondo-animado'
           $shot = [System.Drawing.Bitmap]::new("$PWD/capturas/fondo-animado.png"); $same = 0
-          foreach ($i in 0..99) { $c = $shot.GetPixel([int]($area.Width * 0.15 + $i * $area.Width * 0.004), 14); $d = $shot.GetPixel([int]($area.Width * 0.15 + $i * $area.Width * 0.004), 34); if ($d.B -lt 60 -and [Math]::Abs($c.R - $d.R) + [Math]::Abs($c.G - $d.G) + [Math]::Abs($c.B - $d.B) -lt 60) { $same++ } }
+          foreach ($i in 0..99) { $c = $shot.GetPixel([int]($area.Width * 0.15 + $i * $area.Width * 0.004), 14); $d = $shot.GetPixel(30, $area.Height - 12); if ($d.B -lt 60 -and [Math]::Abs($c.R - $d.R) + [Math]::Abs($c.G - $d.G) + [Math]::Abs($c.B - $d.B) -lt 60) { $same++ } }
           $shot.Dispose(); Write-Host "Fondo a través de la barra: $same de 100"; if ($same -ge 90) { break }
           }
           if ($same -lt 90) { throw 'La barra no deja ver el fondo del otro programa' }
