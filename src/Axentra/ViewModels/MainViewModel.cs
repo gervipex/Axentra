@@ -63,7 +63,11 @@ public partial class MainViewModel : ObservableObject
         _ = Update.StartAsync();
         Installation.RefreshVersion();
         // Después de actualizar, o si se cerró solo, el dock vuelve al abrir Axentra. Si no, se deshace lo que dejara a medias.
-        if (Dock.DockControl.IsNeeded) Dock.DockControl.Start();
+        if (Dock.DockControl.IsNeeded)
+        {
+            Dock.DockControl.SetLogin(); // desinstalar lo quita del arranque, y al volver a instalar tiene que seguir
+            Dock.DockControl.Start();
+        }
         else if (!Dock.DockControl.IsRunning) Dock.DockControl.RestoreTaskbar();
     }
 

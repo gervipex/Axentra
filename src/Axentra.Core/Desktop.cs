@@ -219,6 +219,9 @@ public static class OpenWindows
     /// <summary>Sitio de la ventana en la pantalla.</summary>
     public static ScreenRect? AreaOf(nint window) => GetWindowRect(window, out var area) ? area : null;
 
+    [DllImport("user32.dll")] private static extern bool IsZoomed(nint window);
+    public static bool IsMaximized(nint window) => IsWindowVisible(window) && !IsIconic(window) && IsZoomed(window);
+
     public static void Activate(nint window)
     {
         const int restore = 9;
@@ -356,7 +359,7 @@ public static class ShellLink
     /// <summary>Programa al que apunta un acceso directo; la misma ruta si no lo es o no se puede leer.</summary>
     public static string Resolve(string path)
     {
-        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return path;
+        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return path;
         try
         {
             var link = new LinkObject();

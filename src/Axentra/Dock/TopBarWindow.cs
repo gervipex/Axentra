@@ -11,28 +11,20 @@ using Axentra.Core;
 namespace Axentra.Dock;
 
 /// <summary>Lo que enseña la barra en un momento dado.</summary>
-public sealed record BarState(string? App, bool HasNetwork, bool ShowsCable, (int Percent, bool Muted)? Volume, (int Percent, bool Charging)? Battery,
+public sealed record BarState(bool HasNetwork, bool ShowsCable, (int Percent, bool Muted)? Volume, (int Percent, bool Charging)? Battery,
     bool Bluetooth, InputLanguage? Language, IReadOnlyList<TrayApp> Tray);
 
 /// <summary>Lee el estado del PC fuera del hilo que dibuja. Lo que cambia poco se mira cada varios segundos.</summary>
 public sealed class BarReader
 {
-    private BarState _last = new(null, true, false, null, null, false, null, []);
+    private BarState _last = new(true, false, null, null, false, null, []);
     private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _read, _trayRead;
-    private nint _shown = -1;
     private bool _hasWifi = true;
 
     public BarState Read(nint foreground)
     {
         var owner = OpenWindows.ProcessOf(foreground);
-        if (foreground != _shown && owner != Environment.ProcessId)
-        {
-            _shown = foreground;
-            var path = ProcessService.PathOf(owner);
-            var name = path is not null && File.Exists(path) ? FileVersionInfo.GetVersionInfo(path).FileDescription : null;
-            _last = _last with { App = string.IsNullOrWhiteSpace(name) ? "Escritorio" : name };
-        }
         if (owner != Environment.ProcessId) _last = _last with { Language = InputLanguages.All().Count > 1 ? InputLanguages.Current(foreground) : null };
         var now = DateTime.UtcNow;
         if (now - _read > TimeSpan.FromSeconds(3))
@@ -54,13 +46,15 @@ public sealed class BarReader
     }
 }
 
-/// <summary>Barra superior: menú del equipo, app activa y estado del PC.</summary>
+/// <summary>Barra superior: el tiempo a la izquierda y el estado del PC a la derecha.</summary>
 public sealed class TopBarWindow : Window
 {
     private const double BarHeight = 30;
-    private readonly TextBlock _app = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 460, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _degrees = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Avalonia.Controls.Shapes.Path _sky;
+    private readonly Weather _weather;
     private readonly TextBlock _battery = new() { VerticalAlignment = VerticalAlignment.Center }, _clock = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly Avalonia.Controls.Shapes.Path _network, _volume;
+    private readonly BarGlyph _network = new(BarDrawing.Wifi), _volume = new(BarDrawing.Loud);
     private readonly TextBlock _language = new() { FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _promoted = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
     private readonly Button _trayButton, _languageButton, _bluetoothButton;
@@ -73,9 +67,9 @@ public sealed class TopBarWindow : Window
 
     private readonly Core.Monitor _screen;
 
-    public TopBarWindow(Core.Monitor screen, Action toggleLaunchpad, Action close, Action showTaskbar)
+    public TopBarWindow(Core.Monitor screen, Weather weather, Action toggleLaunchpad, Action close, Action showTaskbar)
     {
-        _screen = screen;
+        (_screen, _weather) = (screen, weather);
         Position = new PixelPoint(screen.Area.Left, screen.Area.Top);
         Title = "Barra de Axentra";
         WindowDecorations = WindowDecorations.None;
@@ -92,44 +86,44 @@ public sealed class TopBarWindow : Window
         glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
 
-        var logo = Button(new Image { Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Axentra/Assets/logo.png"))), Width = 18, Height = 18 }, "Menú de Axentra", null);
-        logo.Flyout = Menu(close, showTaskbar);
-        _network = Line(Icons.Wifi);
-        _volume = Line(Icons.ForAction("subir-volumen"));
+        var power = Button(new BarGlyph(BarDrawing.Power), "Equipo", null);
+        power.Flyout = Menu(close, showTaskbar);
+        _sky = Line(Icons.ForSky(Sky.Partly, true));
+        var sky = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { _sky, _degrees } }, "El tiempo", () => new WeatherPanel(weather));
         var charge = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } };
         _charge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
         _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { charge, _battery } }, "Batería", () => new BatteryPanel());
-        _trayButton = PanelButton(Line("M5,7.5 L10,12.5 L15,7.5"), "Apps en segundo plano", () => new TrayPanel(_tray, showTaskbar));
+        _trayButton = PanelButton(new BarGlyph(BarDrawing.More), "Apps en segundo plano", () => new TrayPanel(_tray, showTaskbar));
         _languageButton = PanelButton(_language, "Idioma del teclado", () => new LanguagePanel(OpenWindows.Foreground));
-        _bluetoothButton = PanelButton(Line(Icons.Bluetooth), "Bluetooth", () => new BluetoothPanel());
+        _bluetoothButton = PanelButton(new BarGlyph(BarDrawing.Bluetooth), "Bluetooth", () => new BluetoothPanel());
         foreach (var hidden in new[] { _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;
         var networkButton = PanelButton(_network, "Red", () => new WifiPanel());
-        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { logo, _app } };
+        sky.HorizontalAlignment = HorizontalAlignment.Left;
         var right = new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right,
+            Orientation = Orientation.Horizontal, Spacing = 1, HorizontalAlignment = HorizontalAlignment.Right,
             Children =
             {
                 _trayButton,
                 _promoted,
-                Button(Line(Icons.Search), "Buscar una app", toggleLaunchpad),
+                Button(new BarGlyph(BarDrawing.Search), "Buscar una app", toggleLaunchpad),
                 _languageButton,
                 _bluetoothButton,
                 networkButton,
                 PanelButton(_volume, "Volumen", () => new VolumePanel()),
                 _batteryButton,
-                PanelButton(Line(Icons.Controls), "Centro de control", () => new ControlPanel(() => networkButton.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)))),
-                Button(Line(Icons.Bell), "Avisos", () => Desktop.PressWindowsKey('N')),
+                PanelButton(new BarGlyph(BarDrawing.Controls), "Centro de control", () => new ControlPanel(() => networkButton.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)))),
+                power,
                 PanelButton(_clock, "Calendario", () => new CalendarPanel()),
             },
         };
         // Windows no deja que la ventana sea más baja de unos 39 píxeles: lo que sobra se recorta al abrirla.
-        Content = new Panel { Height = BarHeight, VerticalAlignment = VerticalAlignment.Top, Children = { glass, new Panel { Margin = new(8, 0), Children = { left, right } } } };
+        Content = new Panel { Height = BarHeight, VerticalAlignment = VerticalAlignment.Top, Children = { glass, new Panel { Margin = new(8, 0), Children = { sky, right } } } };
     }
 
     private static Avalonia.Controls.Shapes.Path Line(string data)
     {
-        var path = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data), Width = 20, Height = 20, StrokeThickness = 1.5, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round };
+        var path = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data), Width = 18, Height = 18, Stretch = Stretch.Uniform, StrokeThickness = 1.3, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round };
         path.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, path.GetResourceObservable("Ink"));
         return path;
     }
@@ -137,13 +131,13 @@ public sealed class TopBarWindow : Window
     private static Avalonia.Controls.Shapes.Path BatteryShape()
     {
         var shape = Line("M2.5,0.5 H18.5 A2,2 0 0 1 20.5,2.5 V9.5 A2,2 0 0 1 18.5,11.5 H2.5 A2,2 0 0 1 0.5,9.5 V2.5 A2,2 0 0 1 2.5,0.5 Z M22.8,4.5 V7.5");
-        (shape.Width, shape.Height, shape.StrokeThickness) = (24, 12, 1.2);
+        (shape.Width, shape.Height, shape.StrokeThickness, shape.Stretch) = (24, 12, 1.1, Stretch.None);
         return shape;
     }
 
     private static Button Button(Control content, string tip, Action? action)
     {
-        var button = new Button { Content = content, Classes = { "flat" }, Padding = new(10, 2), CornerRadius = new(12), Height = 24, VerticalAlignment = VerticalAlignment.Center };
+        var button = new Button { Content = content, Classes = { "flat" }, Padding = new(8, 2), CornerRadius = new(7), Height = 24, VerticalAlignment = VerticalAlignment.Center };
         ToolTip.SetTip(button, tip);
         Avalonia.Automation.AutomationProperties.SetName(button, tip);
         if (action is not null) button.Click += (_, _) => action();
@@ -220,12 +214,15 @@ public sealed class TopBarWindow : Window
         OpenWindows.Clip(_handle, new() { Right = area.Width, Bottom = (int)Math.Round(BarHeight * scale) });
         Position = new PixelPoint(area.X, area.Y);
         Backdrop.Changed += FitColors;
+        _weather.Changed += ShowWeather;
+        ShowWeather();
         FitColors();
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         Backdrop.Changed -= FitColors;
+        _weather.Changed -= ShowWeather;
         _panel?.Close();
         Taskbar.Release(_handle);
         base.OnClosing(e);
@@ -236,16 +233,21 @@ public sealed class TopBarWindow : Window
 
     private static new PixelRect Bounds(Core.Monitor screen) => new(screen.Area.Left, screen.Area.Top, screen.Area.Width, screen.Area.Height);
 
+    private void ShowWeather()
+    {
+        _degrees.Text = _weather.Now is { } now ? $"{now.Degrees}°" : _weather.City is null ? "Elige tu ciudad" : "";
+        if (_weather.Now is { } shown) Show(_sky, Icons.ForSky(shown.Sky, shown.IsDay));
+    }
+
     public void Refresh(BarState state)
     {
         var now = DateTime.Now;
         _clock.Text = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMM")) + now.ToString("   HH:mm");
-        if (state.App is not null) _app.Text = state.App;
         _battery.Text = state.Battery is { } battery ? $"{battery.Percent} %{(battery.Charging ? " ⚡" : "")}" : "";
         _batteryButton.IsVisible = _battery.Text.Length > 0;
         _charge.Width = 15.0 * (state.Battery?.Percent ?? 0) / 100;
-        Show(_volume, Icons.ForAction(state.Volume switch { null or { Muted: true } or { Percent: 0 } => "silenciar", { Percent: < 50 } => "bajar-volumen", _ => "subir-volumen" }));
-        Show(_network, state.ShowsCable ? Icons.Cable : Icons.Wifi);
+        _volume.Drawing = state.Volume switch { null or { Muted: true } or { Percent: 0 } => BarDrawing.Silent, { Percent: < 50 } => BarDrawing.Low, _ => BarDrawing.Loud };
+        _network.Drawing = state.ShowsCable ? BarDrawing.Cable : BarDrawing.Wifi;
         _network.Opacity = state.HasNetwork ? 1 : 0.35;
         _bluetoothButton.IsVisible = state.Bluetooth;
         _language.Text = state.Language?.Short;
@@ -270,7 +272,9 @@ public sealed class TopBarWindow : Window
         const int most = 6;
         foreach (var app in apps.Where(a => a.IsPromoted).Take(most))
         {
-            var button = Button(TrayPanel.Picture(app, 16), app.Name, () => TrayPanel.Open(app));
+            var picture = TrayPanel.Picture(app, 15);
+            if (picture.Source is Avalonia.Media.Imaging.Bitmap color) picture.Source = BarGlyph.WithoutColor(color);
+            var button = Button(picture, app.Name, () => TrayPanel.Open(app));
             button.Padding = new(6, 2);
             _promoted.Children.Add(button);
         }

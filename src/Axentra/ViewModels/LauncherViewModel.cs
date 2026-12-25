@@ -61,7 +61,7 @@ public partial class LauncherViewModel : PageViewModel
         LoadState();
         ShowPins();
         if (_all.Count > 0) return;
-        var items = await Task.Run(Launcher.StartMenu);
+        var items = await Task.Run(() => Launcher.StartMenu().Where(i => !Apps.IsGone(i.Path)).ToList());
         _all = items.Select(i => new LaunchTile(i, IsPinned(i.Path))).ToList();
         Filter();
     });
@@ -71,7 +71,7 @@ public partial class LauncherViewModel : PageViewModel
     private void ShowPins()
     {
         Pinned.Clear();
-        foreach (var path in Services.Settings.Pinned) Pinned.Add(new(Launcher.FromPath(path), true));
+        foreach (var path in Services.Settings.Pinned.Where(p => !Apps.IsGone(p))) Pinned.Add(new(Launcher.FromPath(path), true));
         HasNoPins = Pinned.Count == 0;
         foreach (var tile in _all) tile.IsPinned = IsPinned(tile.Path);
     }
@@ -92,7 +92,7 @@ public partial class LauncherViewModel : PageViewModel
     }
 
     [RelayCommand]
-    private Task Open(LaunchTile tile) => RunAsync("", () => Task.Run(() => Launcher.Open(tile.Item)));
+    private Task Open(LaunchTile tile) => RunAsync("", () => Task.Run(() => Services.Open(tile.Item)));
 
     [RelayCommand]
     private void TogglePin(LaunchTile tile)

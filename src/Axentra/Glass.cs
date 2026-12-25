@@ -17,6 +17,17 @@ public static class Glass
     public static bool IsAllowed => Services.Registry.Get(Core.Hive.User, Personalize, "EnableTransparency") is not 0;
     public static bool IsLiquid => Services.Settings.Glass && IsAllowed;
 
+    /// <summary>Enciende los dos interruptores: el de Windows y el de Axentra.</summary>
+    public static void TurnOn()
+    {
+        if (!IsAllowed)
+        {
+            Services.Registry.Set(Core.Hive.User, Personalize, "EnableTransparency", 1);
+            Core.LiveSettings.Broadcast("ImmersiveColorSet");
+        }
+        Services.Settings.Glass = true;
+    }
+
     public static void Attach(Window window)
     {
         window.Opened += (_, _) => Refresh(window);

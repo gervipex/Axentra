@@ -214,6 +214,10 @@
     <Style Selector="Button.flat, Button.head, Button.app"><Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/></Style>
     <Style Selector="Button.app"><Setter Property="Foreground" Value="White"/><Setter Property="CornerRadius" Value="16"/></Style>
     <Style Selector="Button.app:pointerover /template/ Border#Shape"><Setter Property="Background" Value="#26FFFFFF"/></Style>
+    <Style Selector="Button.view"><Setter Property="Foreground" Value="#C8FFFFFF"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="28"/><Setter Property="Padding" Value="14,0"/><Setter Property="FontSize" Value="13"/><Setter Property="CornerRadius" Value="7"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Center"/></Style>
+    <Style Selector="Button.view:pointerover /template/ Border#Shape"><Setter Property="Background" Value="#1AFFFFFF"/></Style>
+    <Style Selector="Button.view.on"><Setter Property="Foreground" Value="White"/></Style>
+    <Style Selector="Button.view.on /template/ Border#Shape"><Setter Property="Background" Value="#40FFFFFF"/></Style>
     <Style Selector="Button.app.round"><Setter Property="Padding" Value="0"/><Setter Property="Width" Value="42"/><Setter Property="Height" Value="42"/><Setter Property="CornerRadius" Value="21"/></Style>
     <Style Selector="a|LiquidGlass"><Setter Property="Tint" Value="{DynamicResource GlassTint}"/><Setter Property="Plain" Value="{DynamicResource PanelBg}"/></Style>
     <Style Selector="a|LiquidGlass.clear"><Setter Property="Strength" Value="0.32"/><Setter Property="Plain" Value="#26FFFFFF"/></Style>

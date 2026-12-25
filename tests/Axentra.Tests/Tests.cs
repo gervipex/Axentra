@@ -214,7 +214,10 @@ public class LauncherAndSettingsTests : TempFolder
         var file = Path.Combine(Root, "ajustes.json");
         new AppSettings { Theme = "oscuro", Pinned = ["x"] }.Save(file);
         Assert.Equal(("oscuro", "x"), (AppSettings.Load(file).Theme, AppSettings.Load(file).Pinned[0]));
+        new AppSettings { Theme = "oscuro", Pinned = ["x", "y"] }.Save(file);
         File.WriteAllText(file, "{");
+        Assert.Equal(("oscuro", 1), (AppSettings.Load(file).Theme, AppSettings.Load(file).Pinned.Count)); // lo de la copia
+        File.WriteAllText(file + ".copia", new string('\0', 40));
         Assert.Equal("sistema", AppSettings.Load(file).Theme);
     }
 

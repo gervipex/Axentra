@@ -205,7 +205,7 @@ public partial class LaunchpadWindow : Window
     {
         _ = Task.Run(() =>
         {
-            try { Core.Launcher.Open(app.Item, asAdmin); }
+            try { Services.Open(app.Item, asAdmin); }
             catch (Exception e) when (e is FileNotFoundException or Win32Exception) { Services.Log.Write($"Error al abrir {app.Name}: {e.Message}"); }
         });
         Leave();

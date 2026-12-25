@@ -29,6 +29,18 @@ public static class Icons
     public const string Download = "M10,3 V13 M6,9.5 L10,13.5 L14,9.5 M4,17 H16";
     public const string Globe = "M10,2.5 A7.5,7.5 0 1 1 9.99,2.5 M2.5,10 H17.5 M10,2.5 C6,6.5 6,13.5 10,17.5 C14,13.5 14,6.5 10,2.5";
 
+    private const string Cloud = "M6,15.5 A3.5,3.5 0 0 1 6,8.5 A4.5,4.5 0 0 1 14.6,7.8 A3.9,3.9 0 0 1 14.5,15.5 Z", HighCloud = "M6,12 A3.2,3.2 0 0 1 6,5.6 A4.3,4.3 0 0 1 14.2,5 A3.5,3.5 0 0 1 14.2,12 Z";
+    public static string ForSky(Core.Sky sky, bool isDay) => sky switch
+    {
+        Core.Sky.Clear when isDay => "M10,6 A4,4 0 1 1 9.99,6 Z M10,1.5 V3 M10,17 V18.5 M1.5,10 H3 M17,10 H18.5 M4,4 L5,5 M15,15 L16,16 M16,4 L15,5 M5,15 L4,16",
+        Core.Sky.Clear => "M16.5,12 A7,7 0 1 1 8,3.5 A5.5,5.5 0 0 0 16.5,12 Z",
+        Core.Sky.Partly => "M4.4,8.4 A3.6,3.6 0 0 1 10.6,5 M7.5,1.2 V2.2 M2.6,3.3 L3.3,4 M1,8.2 H2 M12.4,3.3 L11.7,4 M7,17 A3,3 0 0 1 7,11 A4,4 0 0 1 14.6,10.4 A3.3,3.3 0 0 1 14.6,17 Z",
+        Core.Sky.Cloudy => Cloud,
+        Core.Sky.Fog => HighCloud + " M4,15 H16 M6,18 H14",
+        Core.Sky.Rain => HighCloud + " M7,14.5 L6,17.5 M10.5,14.5 L9.5,17.5 M14,14.5 L13,17.5",
+        Core.Sky.Snow => HighCloud + " M6.5,15 V15.1 M10,15 V15.1 M13.5,15 V15.1 M8.2,17.8 V17.9 M11.8,17.8 V17.9",
+        _ => HighCloud + " M11,13 L8.5,16 H11.5 L9.5,19",
+    };
     public const string Controls = "M6,3.5 H14 A3,3 0 0 1 14,9 H6 A3,3 0 0 1 6,3.5 Z M6,11 H14 A3,3 0 0 1 14,16.5 H6 A3,3 0 0 1 6,11 Z M6,6.2 H6.2 M13.8,13.7 H14";
     public const string Moon = "M16,11.5 A6.5,6.5 0 1 1 8.5,4 A5.2,5.2 0 0 0 16,11.5 Z";
     public const string Night = "M10,3 V4.5 M4.5,5.5 L5.6,6.6 M15.5,5.5 L14.4,6.6 M2.5,12.5 H17.5 M5.5,12.5 A4.5,4.5 0 0 1 14.5,12.5 M6,15.5 H14";

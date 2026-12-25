@@ -138,13 +138,6 @@ public sealed class TweakRunner(IRegistryStore registry, TweakService tweaks, IT
     private async Task<(string Path, bool? Enabled)[]> States(Tweak tweak) =>
         await Task.WhenAll(tweak.Tasks!.Select(async p => (p, await tasks.IsEnabledAsync(p))));
 
-    private HashSet<string> Load() =>
-        File.Exists(tasksFile) ? JsonSerializer.Deserialize<HashSet<string>>(File.ReadAllText(tasksFile)) ?? [] : [];
-
-    private void Save(IEnumerable<string> paths)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(tasksFile)!);
-        File.WriteAllText(tasksFile + ".tmp", JsonSerializer.Serialize(paths.Order()));
-        File.Move(tasksFile + ".tmp", tasksFile, overwrite: true);
-    }
+    private HashSet<string> Load() => SharedFile.Read<HashSet<string>>(tasksFile) ?? [];
+    private void Save(IEnumerable<string> paths) => SharedFile.Write(tasksFile, JsonSerializer.Serialize(paths.Order()));
 }

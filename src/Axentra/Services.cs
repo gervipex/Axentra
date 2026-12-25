@@ -25,6 +25,16 @@ public static class Services
     private static readonly string SettingsFile = Path.Combine(DataFolder, "ajustes.json");
     public static AppSettings Settings { get; } = AppSettings.Load(SettingsFile);
 
+    public static string UseFile { get; } = Path.Combine(DataFolder, "uso.json");
+
+    /// <summary>Abre una app y lo apunta para enseñar delante las que más se usan.</summary>
+    public static void Open(LaunchItem item, bool asAdmin = false)
+    {
+        Launcher.Open(item, asAdmin);
+        try { SharedFile.Change<AppUse>(UseFile, u => u.Add(item.Path, DateTime.UtcNow)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // contar no puede estorbar a abrir
+    }
+
     /// <summary>La parte en segundo plano vuelve a leer lo que se ha cambiado desde la ventana.</summary>
     public static void ReloadLook()
     {

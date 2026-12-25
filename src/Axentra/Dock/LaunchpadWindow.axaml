@@ -12,7 +12,13 @@
         <Path Classes="line" Stroke="#D9FFFFFF" HorizontalAlignment="Left" Margin="8,0,0,0" RenderTransform="scale(0.75)" Data="{x:Static a:Icons.Search}"/>
         <TextBox x:Name="SearchBox" Classes="glass" MinHeight="0" Padding="34,6,12,6" PlaceholderText="Buscar" AutomationProperties.Name="Buscar apps" Text="{Binding Search}"/>
       </Panel>
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Spacing="4">
+      <Border HorizontalAlignment="Left" VerticalAlignment="Top" Height="34" CornerRadius="9" Background="#24FFFFFF" BorderBrush="#38FFFFFF" BorderThickness="1" Padding="2">
+        <UniformGrid Rows="1" ColumnSpacing="2">
+          <Button Classes="view" Classes.on="{Binding OnlyUsed}" Command="{Binding ShowUsedCommand}">Las que uso</Button>
+          <Button Classes="view" Classes.on="{Binding !OnlyUsed}" Command="{Binding ShowAllCommand}">Ver todas</Button>
+        </UniformGrid>
+      </Border>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,0,0" Spacing="4">
         <Panel>
         <Button Classes="app round" AutomationProperties.Name="Ajustes de la cuadrícula" ToolTip.Tip="Ajustes de la cuadrícula">
           <Path Classes="line" Stroke="White" Data="{x:Static a:Icons.Gear}"/>
@@ -28,7 +34,7 @@
                 <TextBlock Text="Oscuridad del fondo"/>
                 <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Darkness}" AutomationProperties.Name="Oscuridad del fondo"/>
                 <DockPanel><ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding ShowNames}" AutomationProperties.Name="Mostrar los nombres"/><TextBlock VerticalAlignment="Center" Text="Mostrar los nombres"/></DockPanel>
-                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding SortByNameCommand}">Ordenar por nombre</Button>
+                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ResetOrderCommand}" Content="{Binding SortText}"/>
                 <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding HasHidden}" Command="{Binding ShowHiddenCommand}" Content="{Binding HiddenText}"/>
                 <TextBlock Classes="muted" TextWrapping="Wrap" Text="Ctrl + Esc abre el menú Inicio de Windows."/>
               </StackPanel>

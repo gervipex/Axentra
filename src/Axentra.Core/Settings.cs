@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Axentra.Core;
 
@@ -10,17 +11,20 @@ public sealed class AppSettings
     public bool Glass { get; set; } = true;
     public List<string> Pinned { get; set; } = [];
 
+    /// <summary>Había opciones guardadas, pero no se han podido leer: guardar estas las borraría.</summary>
+    [JsonIgnore] public bool IsUnread { get; private set; }
+
     /// <summary>Si el archivo no existe o está dañado se usan los valores normales.</summary>
     public static AppSettings Load(string file)
     {
-        try { return File.Exists(file) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file)) ?? new() : new(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
+        try { return SharedFile.Read<AppSettings>(file) ?? new(); }
+        catch (JsonException) { return new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new() { IsUnread = true }; }
     }
 
     public void Save(string file)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(file + ".tmp", file, overwrite: true);
+        if (IsUnread) throw new IOException("Otro programa tenía ocupados tus ajustes. Cierra Axentra y vuelve a abrirla.");
+        SharedFile.Write(file, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
     }
 }
