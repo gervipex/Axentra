@@ -5,12 +5,12 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Axentra.Dock;
 
-public sealed partial class LaunchpadApp(LaunchItem item) : ObservableObject
+public sealed partial class LaunchpadApp(LaunchItem item, bool likeMac) : ObservableObject
 {
     public LaunchItem Item { get; } = item;
     public string Name => Item.Name;
     public string Initial => Name[..1].ToUpperInvariant();
-    public LazyIcon Icon { get; } = LazyIcon.ForLauncher(item.Path);
+    public LazyIcon Icon { get; } = LazyIcon.ForLauncher(item.Path, likeMac);
     /// <summary>Se está arrastrando: deja su hueco marcado.</summary>
     [ObservableProperty] public partial bool IsMoving { get; set; }
 }
@@ -26,6 +26,7 @@ public partial class LaunchpadModel : ObservableObject
 {
     // Se guarda entre aperturas para que salga al instante.
     private static IReadOnlyList<LaunchpadApp> _all = [];
+    private static bool _likeMac;
     private readonly LauncherSettings _settings = SharedFile.Load<LauncherSettings>(Services.LauncherFile);
     private List<LaunchpadApp> _found = [];
     private bool _loaded;
@@ -46,14 +47,15 @@ public partial class LaunchpadModel : ObservableObject
     public bool HasHidden => HiddenText.Length > 0;
     public Avalonia.CornerRadius IconCorner => new(IconSide * 0.23);
     /// <summary>El tamaño elegido, o el que quepa con dos líneas de nombre.</summary>
-    public double IconSide => GridHeight == 0 ? IconSize : Math.Clamp(GridHeight / Rows - (ShowNames ? 62 : 16), 28, IconSize);
+    public double IconSide => GridHeight == 0 ? IconSize : Math.Clamp(GridHeight / Rows - (ShowNames ? 46 : 16), 28, IconSize);
     public bool IsSearching => Search.Trim().Length > 0;
     public int PageCount => Math.Max(1, (_found.Count + PageSize - 1) / PageSize);
     private int PageSize => Columns * Rows;
 
     public LaunchpadModel()
     {
-        (Columns, Rows, IconSize, ShowNames, Darkness) = (Math.Clamp(_settings.Columns, 4, 12), Math.Clamp(_settings.Rows, 3, 8), Math.Clamp(_settings.IconSize, 40, 96), _settings.ShowNames, _settings.Darkness);
+        if (!_settings.HasMacGrid) Save(s => s.UseMacGrid());
+        (Columns, Rows, IconSize, ShowNames, Darkness) = (Math.Clamp(_settings.Columns, 4, 12), Math.Clamp(_settings.Rows, 3, 8), Math.Clamp(_settings.IconSize, 40, 112), _settings.ShowNames, _settings.Darkness);
         _loaded = true;
         Filter();
     }
@@ -62,9 +64,11 @@ public partial class LaunchpadModel : ObservableObject
     public static async Task<bool> PreloadAsync()
     {
         var items = await Task.Run(Core.Launcher.AllApps);
-        if (_all.Select(a => a.Item).SequenceEqual(items)) return false;
-        var known = _all.ToDictionary(a => a.Item);
-        _all = items.Select(i => known.GetValueOrDefault(i) ?? new LaunchpadApp(i)).ToList();
+        var likeMac = DockSettings.Load(Services.DockFile).MacIcons;
+        if (likeMac == _likeMac && _all.Select(a => a.Item).SequenceEqual(items)) return false;
+        var known = likeMac == _likeMac ? _all.ToDictionary(a => a.Item) : [];
+        _likeMac = likeMac;
+        _all = items.Select(i => known.GetValueOrDefault(i) ?? new LaunchpadApp(i, likeMac)).ToList();
         return true;
     }
 

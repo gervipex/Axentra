@@ -35,6 +35,8 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty] public partial bool TopBar { get; set; }
     [ObservableProperty] public partial bool HideTaskbar { get; set; }
     [ObservableProperty] public partial bool Zoom { get; set; }
+    [ObservableProperty] public partial bool MacIcons { get; set; }
+    [ObservableProperty] public partial bool WindowsKey { get; set; }
     [ObservableProperty] public partial bool OpensWithWindows { get; set; }
     [ObservableProperty] public partial int IconSize { get; set; }
     [ObservableProperty] public partial bool HasOldWallpaper { get; set; }
@@ -53,7 +55,7 @@ public partial class AppearanceViewModel : PageViewModel
         _loading = true;
         IsOn = settings.Enabled;
         (TopBar, HideTaskbar, Zoom, IconSize) = (settings.TopBar, settings.HideTaskbar, settings.Zoom, settings.IconSize);
-        OpensWithWindows = settings.AtLogin;
+        (OpensWithWindows, MacIcons, WindowsKey) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey);
         LoadColors();
         HasOldWallpaper = settings.OriginalWallpaper is not null;
         _loading = false;
@@ -82,6 +84,8 @@ public partial class AppearanceViewModel : PageViewModel
     partial void OnTopBarChanged(bool value) => Apply(s => s.TopBar = value);
     partial void OnHideTaskbarChanged(bool value) => Apply(s => s.HideTaskbar = value);
     partial void OnZoomChanged(bool value) => Apply(s => s.Zoom = value);
+    partial void OnMacIconsChanged(bool value) => Apply(s => s.MacIcons = value);
+    partial void OnWindowsKeyChanged(bool value) => Apply(s => s.WindowsKey = value);
     partial void OnIconSizeChanged(int value) => Apply(s => s.IconSize = value);
 
     private async void Apply(Action<DockSettings> change)

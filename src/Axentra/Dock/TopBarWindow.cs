@@ -45,7 +45,7 @@ public sealed class BarReader
                 Volume = Core.Volume.Read() is { } volume ? (volume.Percent, volume.Muted) : null,
             };
         }
-        if (now - _trayRead > TimeSpan.FromSeconds(10))
+        if (now - _trayRead > TimeSpan.FromSeconds(20))
         {
             _trayRead = now;
             _last = _last with { Tray = TrayApps.List(Services.Registry, TrayApps.RunningPaths(), p => _names.TryGetValue(p, out var name) ? name : _names[p] = TrayApps.NameOf(p)) };
@@ -240,13 +240,21 @@ public sealed class TopBarWindow : Window
         _battery.Text = state.Battery is { } battery ? $"{battery.Percent} %{(battery.Charging ? " ⚡" : "")}" : "";
         _batteryButton.IsVisible = _battery.Text.Length > 0;
         _charge.Width = 15.0 * (state.Battery?.Percent ?? 0) / 100;
-        _volume.Data = Geometry.Parse(Icons.ForAction(state.Volume switch { null or { Muted: true } or { Percent: 0 } => "silenciar", { Percent: < 50 } => "bajar-volumen", _ => "subir-volumen" }));
-        _network.Data = Geometry.Parse(state.ShowsCable ? Icons.Cable : Icons.Wifi);
+        Show(_volume, Icons.ForAction(state.Volume switch { null or { Muted: true } or { Percent: 0 } => "silenciar", { Percent: < 50 } => "bajar-volumen", _ => "subir-volumen" }));
+        Show(_network, state.ShowsCable ? Icons.Cable : Icons.Wifi);
         _network.Opacity = state.HasNetwork ? 1 : 0.35;
         _bluetoothButton.IsVisible = state.Bluetooth;
         _language.Text = state.Language?.Short;
         _languageButton.IsVisible = state.Language is not null;
         ShowTray(state.Tray);
+    }
+
+    // Solo si es otro dibujo: cambiarlo repinta la barra entera.
+    private static void Show(Avalonia.Controls.Shapes.Path path, string data)
+    {
+        if (path.Tag as string == data) return;
+        path.Tag = data;
+        path.Data = Geometry.Parse(data);
     }
 
     private void ShowTray(IReadOnlyList<TrayApp> apps)

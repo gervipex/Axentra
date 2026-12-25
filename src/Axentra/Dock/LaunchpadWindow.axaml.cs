@@ -22,13 +22,14 @@ public partial class LaunchpadWindow : Window
     private Point _start, _last;
     private bool _dragging, _leaving;
 
-    public LaunchpadWindow() : this(false) { }
+    public LaunchpadWindow() : this(0) { }
 
-    /// <param name="canPin">El dock está puesto y se le pueden añadir apps.</param>
-    public LaunchpadWindow(bool canPin)
+    /// <param name="dockHeight">Lo que ocupa el dock, que queda a la vista; 0 si no está puesto.</param>
+    public LaunchpadWindow(double dockHeight)
     {
-        _canPin = canPin;
+        _canPin = dockHeight > 0;
         InitializeComponent();
+        Sheet.Margin = new(60, 40, 60, Math.Max(40, dockHeight + 18));
         DataContext = _model;
         if (Motion.IsEnabled)
         {

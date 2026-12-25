@@ -21,8 +21,8 @@ OutputBaseFilename=Instalar-Axentra
 SetupIconFile=src\Axentra\Assets\axentra.ico
 UninstallDisplayIcon={app}\Axentra.exe
 WizardStyle=modern
-; El programa ya viene comprimido.
-Compression=none
+Compression=lzma2/max
+SolidCompression=yes
 CloseApplications=yes
 
 [Languages]

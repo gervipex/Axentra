@@ -147,7 +147,7 @@ public sealed class DockWindow : Window
     }
 
     private void ReserveSpace() => Taskbar.Reserve(_handle, Taskbar.Bottom,
-        ScreenArea with { Top = ScreenArea.Bottom - (int)Math.Round((_settings.IconSize + 2 * InsetFor(_settings.IconSize) + 2 * Edge) * RenderScaling) });
+        ScreenArea with { Top = ScreenArea.Bottom - (int)Math.Round(TakenHeight * RenderScaling) });
 
     private void ReadLook()
     {
@@ -159,6 +159,12 @@ public sealed class DockWindow : Window
     public void Apply(DockSettings settings)
     {
         var resized = settings.IconSize != _settings.IconSize;
+        if (settings.MacIcons != _settings.MacIcons)
+        {
+            // Se vuelven a crear con la otra forma.
+            foreach (var icon in _icons) _canvas.Children.Remove(icon);
+            _icons.Clear();
+        }
         _settings = settings;
         foreach (var icon in _icons.Append(_launchpad).Append(_trash)) icon.Resize(settings.IconSize);
         ReadLook();
@@ -181,6 +187,10 @@ public sealed class DockWindow : Window
     private double Gap => Math.Clamp(_size * 0.19, 4, 9);
     private double Reach => Math.Max(50, _size * 1.9);
     private double BarHeight => _size + 2 * Inset;
+
+    /// <summary>Alto de pantalla que ocupa en reposo.</summary>
+    public double TakenHeight => _settings.IconSize + 2 * InsetFor(_settings.IconSize) + 2 * Edge;
+    public void Raise() => OpenWindows.Raise(_handle);
 
     public void SetVisible(bool visible)
     {
@@ -212,7 +222,7 @@ public sealed class DockWindow : Window
             {
                 if (!old.Remove((w.Key, w.Pinned), out var icon))
                 {
-                    icon = new DockIcon(w.Key, w.Title, w.Path, Picture(w.Path, w.Store)) { IsPinned = w.Pinned };
+                    icon = new DockIcon(w.Key, w.Title, w.Path, Picture(w.Path, w.Store, _settings.MacIcons)) { IsPinned = w.Pinned };
                     Attach(icon);
                 }
                 _icons.Add(icon);
@@ -236,8 +246,15 @@ public sealed class DockWindow : Window
     private static string TitleOf(OpenWindow window) => window.StoreFolder is not null || !File.Exists(window.Path) ? window.Title
         : FileVersionInfo.GetVersionInfo(window.Path).FileDescription is { Length: > 0 } name ? name : window.Title;
 
-    private static Bitmap? Picture(string path, string? store)
+    private static Bitmap? Picture(string path, string? store, bool likeMac)
     {
+        const int size = 160; // el icono más grande, ampliado
+        if (store is not null && StoreNames.Keys.FirstOrDefault(p => PackageFamily.Of(p) == PackageFamily.Of(store)) is { } id) (path, store) = (id, null);
+        if (likeMac && store is null)
+        {
+            var icon = path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal) ? IconReader.ForShellItem(path, 256) : IconReader.LargeForPath(path);
+            return LazyIcon.MacTile(icon, size) ?? Artwork.Letter(PinName(path));
+        }
         if (store is not null && PackageInfo.Read(store, "", "").LogoFile is { } logo)
             try { return new Bitmap(logo); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
         if (path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal)) return LazyIcon.Convert(IconReader.ForShellItem(path, 256)) ?? Artwork.Letter(PinName(path));
