@@ -15,7 +15,8 @@ public sealed class DockHost(Action shutdown)
     private LaunchpadWindow? _launchpad;
     private DateTime _keysRead;
     private readonly SemaphoreSlim _turn = new(1);
-    private bool _covered;
+    private DateTime _taskbarUntil;
+    private bool _covered, _hidesTaskbar;
 
     public async void Start(bool atLogin)
     {
@@ -60,17 +61,34 @@ public sealed class DockHost(Action shutdown)
                 Taskbar.AutoHide = true;
                 await Task.Delay(500); // la barra tarda en soltar su sitio
             }
+            _hidesTaskbar = settings.HideTaskbar;
+            HideTaskbar();
             if (!settings.TopBar) { _bar?.Close(); _bar = null; }
             else if (_bar is null)
             {
-                _bar = new TopBarWindow(ToggleLaunchpad, () => _ = ReloadAsync());
+                _bar = new TopBarWindow(ToggleLaunchpad, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
                 _bar.Show();
             }
             if (_dock is not null) { _dock.Apply(settings); return; }
             _dock = new DockWindow(settings, ToggleLaunchpad);
             _dock.Show();
+            HideTaskbar();
         }
         finally { _turn.Release(); }
+    }
+
+    // Windows la vuelve a enseñar por su cuenta, por ejemplo al abrir el menú Inicio.
+    private void HideTaskbar()
+    {
+        if (_hidesTaskbar && _dock is not null && DateTime.UtcNow > _taskbarUntil) Taskbar.IsShown = false;
+    }
+
+    private void ShowTaskbarForAWhile()
+    {
+        _taskbarUntil = DateTime.UtcNow.AddSeconds(20);
+        Taskbar.IsShown = true;
+        Taskbar.AutoHide = false;
+        DispatcherTimer.RunOnce(() => { if (_hidesTaskbar && _dock is not null) Taskbar.AutoHide = true; }, TimeSpan.FromSeconds(20));
     }
 
     private void SetHook(bool wanted)
@@ -87,7 +105,7 @@ public sealed class DockHost(Action shutdown)
     {
         _dock?.Close();
         _bar?.Close();
-        (_dock, _bar) = (null, null);
+        (_dock, _bar, _hidesTaskbar) = (null, null, false);
         DockControl.RestoreTaskbar();
         if (!DockControl.IsNeeded) Quit();
     }
@@ -143,6 +161,7 @@ public sealed class DockHost(Action shutdown)
     private void Update()
     {
         ReadKeys();
+        HideTaskbar();
         if (_dock is null) return;
         var foreground = OpenWindows.Foreground;
         var covered = OpenWindows.ProcessOf(foreground) != Environment.ProcessId && OpenWindows.CoversScreen(foreground, _dock.ScreenArea);
@@ -170,6 +189,7 @@ public sealed class DockHost(Action shutdown)
     {
         if (_running is null) return;
         _timer.Stop();
+        _hidesTaskbar = false;
         _hook?.Dispose();
         _launchpad?.Close();
         _dock?.Close();

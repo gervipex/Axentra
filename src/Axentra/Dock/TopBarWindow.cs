@@ -16,10 +16,12 @@ public sealed class TopBarWindow : Window
     private readonly TextBlock _app = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 460, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _battery = new() { VerticalAlignment = VerticalAlignment.Center }, _clock = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Avalonia.Controls.Shapes.Path _network;
+    private readonly Button _batteryButton;
+    private BarPanel? _panel;
     private nint _handle, _shown = -1;
     private DateTime _slowRead;
 
-    public TopBarWindow(Action toggleLaunchpad, Action close)
+    public TopBarWindow(Action toggleLaunchpad, Action close, Action showTaskbar)
     {
         Title = "Barra de Axentra";
         WindowDecorations = WindowDecorations.None;
@@ -33,9 +35,10 @@ public sealed class TopBarWindow : Window
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
 
         var logo = Button(new Image { Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Axentra/Assets/logo.png"))), Width = 18, Height = 18 }, "Menú de Axentra", null);
-        logo.Flyout = Menu(close);
+        logo.Flyout = Menu(close, showTaskbar);
         _network = Line("M2.5,7.5 C7,3.5 13,3.5 17.5,7.5 M5,10.5 C8,8 12,8 15,10.5 M7.5,13.3 C9,12.2 11,12.2 12.5,13.3 M10,16 V16.3");
         var volume = Line("M3,7.5 H6 L10,4 V16 L6,12.5 H3 Z M13,7.5 C14.5,9 14.5,11 13,12.5 M15.5,5.5 C18,8 18,12 15.5,14.5");
+        _batteryButton = PanelButton(_battery, "Batería", () => new BatteryPanel());
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { logo, _app } };
         var right = new StackPanel
         {
@@ -43,8 +46,10 @@ public sealed class TopBarWindow : Window
             Children =
             {
                 Button(Line(Icons.Search), "Buscar una app", toggleLaunchpad),
-                Button(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _network, volume, _battery } }, "Wifi, volumen y batería", () => Desktop.PressWindowsKey('A')),
-                Button(_clock, "Calendario y avisos", () => Desktop.PressWindowsKey('N')),
+                PanelButton(_network, "Wifi", () => new WifiPanel()),
+                PanelButton(volume, "Volumen", () => new VolumePanel()),
+                _batteryButton,
+                PanelButton(_clock, "Calendario", () => new CalendarPanel()),
             },
         };
         Content = new Panel { Margin = new(8, 0), Children = { left, right } };
@@ -66,7 +71,25 @@ public sealed class TopBarWindow : Window
         return button;
     }
 
-    private static MenuFlyout Menu(Action close)
+    /// <summary>Un botón que abre su panel debajo; al volver a pulsarlo lo cierra.</summary>
+    private Button PanelButton(Control content, string name, Func<BarPanel> create)
+    {
+        var button = Button(content, name, null);
+        button.Click += (_, _) =>
+        {
+            var same = _panel?.Title == name;
+            _panel?.Close();
+            if (same) return;
+            var panel = _panel = create();
+            panel.Closed += (_, _) => { if (_panel == panel) _panel = null; };
+            var screen = Screens.ScreenFromWindow(this) ?? Screens.All[0];
+            var corner = button.PointToScreen(new Point(button.Bounds.Width, 0));
+            panel.ShowUnder(corner.X, Position.Y + (int)Math.Round(BarHeight * screen.Scaling), screen.Bounds, screen.Scaling);
+        };
+        return button;
+    }
+
+    private static MenuFlyout Menu(Action close, Action showTaskbar)
     {
         static MenuItem Item(string text, Action? action)
         {
@@ -92,6 +115,7 @@ public sealed class TopBarWindow : Window
                 Confirm("Reiniciar", "Sí, reiniciar ahora", () => Desktop.PowerOff(restart: true)),
                 Confirm("Apagar", "Sí, apagar ahora", () => Desktop.PowerOff(restart: false)),
                 new Separator(),
+                Item("Ver la barra de Windows 20 segundos", showTaskbar),
                 Item("Quitar el estilo Mac", () =>
                 {
                     DockSettings.Change(Services.DockFile, s => s.Enabled = false);
@@ -116,6 +140,7 @@ public sealed class TopBarWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        _panel?.Close();
         Taskbar.Release(_handle);
         base.OnClosing(e);
     }
@@ -134,7 +159,7 @@ public sealed class TopBarWindow : Window
         if (now - _slowRead < TimeSpan.FromSeconds(5)) return;
         _slowRead = now;
         _battery.Text = Desktop.Battery() is { } battery ? $"{battery.Percent} %{(battery.Charging ? " ⚡" : "")}" : "";
-        _battery.IsVisible = _battery.Text.Length > 0;
+        _batteryButton.IsVisible = _battery.Text.Length > 0;
         _network.Opacity = NetworkInterface.GetIsNetworkAvailable() ? 1 : 0.35;
     }
 }

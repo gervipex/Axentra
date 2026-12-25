@@ -7,7 +7,7 @@
           <Border Classes="icon" Width="56" Height="56"><Path Classes="line" Data="M2.5,3.5 H17.5 V16.5 H2.5 Z M2.5,6 H17.5 M6,13.5 H14"/></Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
             <TextBlock Classes="h2" FontSize="20" Text="{Binding StateText}"/>
-            <TextBlock Classes="muted" Text="Dock abajo, barra arriba y una pantalla con todas tus apps. Si acercas el ratón al borde de abajo, la barra de Windows vuelve a salir."/>
+            <TextBlock Classes="muted" Text="Dock abajo, barra arriba y una pantalla con todas tus apps. Se quita con el mismo botón y todo vuelve a su sitio."/>
           </StackPanel>
           <Button Grid.Column="2" Classes="primary" Padding="24,11" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}" Command="{Binding ToggleCommand}" Content="{Binding ActionText}"/>
         </Grid>
@@ -16,7 +16,7 @@
       <Border Classes="list"><StackPanel>
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Barra superior"/><TextBlock Classes="muted" Text="App activa, hora, batería y acceso a wifi, volumen y calendario."/></StackPanel>
           <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding TopBar}" AutomationProperties.Name="Barra superior"/></Grid></Border>
-        <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Esconder la barra de Windows"/><TextBlock Classes="muted" Text="Usa la opción de Windows de ocultarla sola. Al quitar el estilo vuelve a estar como la tenías."/></StackPanel>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Esconder la barra de Windows"/><TextBlock Classes="muted" Text="No sale ni al llevar el ratón abajo. Para verla un momento, usa el menú de Axentra de la barra superior."/></StackPanel>
           <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding HideTaskbar}" AutomationProperties.Name="Esconder la barra de Windows"/></Grid></Border>
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Agrandar los iconos al pasar el ratón"/><TextBlock Classes="muted" Text="Se desactiva solo si Windows tiene apagadas las animaciones."/></StackPanel>
           <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding Zoom}" AutomationProperties.Name="Agrandar los iconos al pasar el ratón"/></Grid></Border>
