@@ -97,7 +97,7 @@ public sealed class FrameTrace : IDisposable
     private static T WithProperties<T>(Func<nint, T> use)
     {
         const int total = PropertiesSize + NameRoom;
-        const int traced = 0x20000, realTime = 0x100, preciseClock = 1;
+        const int traced = 0x20000, realTime = 0x100, oneBufferForAll = 0x10000000, preciseClock = 1;
         var memory = Marshal.AllocHGlobal(total);
         try
         {
@@ -108,7 +108,7 @@ public sealed class FrameTrace : IDisposable
             Marshal.WriteInt32(memory, 48, 16); // KB por bloque
             Marshal.WriteInt32(memory, 52, 4);
             Marshal.WriteInt32(memory, 56, 16);
-            Marshal.WriteInt32(memory, 64, realTime);
+            Marshal.WriteInt32(memory, 64, realTime | oneBufferForAll); // con uno por procesador, unos llegan antes que otros y faltarían fotogramas
             Marshal.WriteInt32(memory, 68, 1); // entrega cada segundo
             Marshal.WriteInt32(memory, 116, PropertiesSize);
             return use(memory);
