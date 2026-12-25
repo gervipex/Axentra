@@ -66,12 +66,12 @@ public partial class ProcessesViewModel : PageViewModel
     public partial string Sort { get; set; } = "cpu";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(NameHeader), nameof(IdHeader), nameof(CpuHeader), nameof(MemoryHeader), nameof(IoHeader), nameof(ThreadsHeader))]
     public partial bool Ascending { get; set; }
-    public string NameHeader => Header("nombre", "NOMBRE");
+    public string NameHeader => Header("nombre", "Nombre");
     public string IdHeader => Header("pid", "PID");
     public string CpuHeader => Header("cpu", "CPU");
-    public string MemoryHeader => Header("memoria", "MEMORIA");
-    public string IoHeader => Header("disco", "DISCO");
-    public string ThreadsHeader => Header("hilos", "HILOS");
+    public string MemoryHeader => Header("memoria", "Memoria");
+    public string IoHeader => Header("disco", "Disco");
+    public string ThreadsHeader => Header("hilos", "Hilos");
     private string Header(string key, string text) => Sort != key ? text : text + (Ascending ? " ↑" : " ↓");
 
     public ProcessesViewModel() => _timer.Tick += async (_, _) => await Refresh();

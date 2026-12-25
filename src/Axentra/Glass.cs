@@ -29,7 +29,7 @@ public static class Glass
         const int darkMode = 20;
         var dark = window.ActualThemeVariant == ThemeVariant.Dark ? 1 : 0;
         if (window.TryGetPlatformHandle() is { Handle: not 0 } handle) DwmSetWindowAttribute(handle.Handle, darkMode, ref dark, sizeof(int));
-        foreach (var (key, opacity) in new[] { ("Card", 0.6), ("Hover", 0.7), ("Raised", 0.7), ("Note", 0.75) })
+        foreach (var (key, opacity) in new[] { ("Card", 0.74), ("Hover", 0.8), ("Raised", 0.8), ("Note", 0.8) })
             if (Application.Current!.TryFindResource(key, window.ActualThemeVariant, out var found) && found is ISolidColorBrush brush)
                 window.Resources[key] = new SolidColorBrush(brush.Color, IsLiquid ? opacity : 1);
         Backdrop.Repaint();

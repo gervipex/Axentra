@@ -25,7 +25,7 @@
     <Border Grid.Row="1" Classes="choices" Margin="0,0,14,0" HorizontalAlignment="Center"><StackPanel Orientation="Horizontal">
       <Button Classes="choice" IsEnabled="{Binding IsIdle}" Command="{Binding SelectCommand}" CommandParameter="recomendado">Recomendado</Button><Button Classes="choice" IsEnabled="{Binding IsIdle}" Command="{Binding SelectCommand}" CommandParameter="todo">Todo</Button><Button Classes="choice" IsEnabled="{Binding IsIdle}" Command="{Binding SelectCommand}" CommandParameter="nada">Nada</Button>
     </StackPanel></Border>
-    <ScrollViewer Grid.Row="2" Padding="0,0,14,0">
+    <ScrollViewer Classes="page" Grid.Row="2" Padding="0,0,14,34">
       <ItemsControl ItemsSource="{Binding Groups}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:CleanGroup">

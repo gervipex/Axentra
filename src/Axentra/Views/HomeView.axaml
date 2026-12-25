@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.HomeView" x:DataType="vm:HomeViewModel">
-  <ScrollViewer Padding="0,0,14,0">
+  <ScrollViewer Classes="page" Padding="0,0,14,34">
     <StackPanel Spacing="14">
       <Border Classes="card banner hero">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
@@ -32,7 +32,7 @@
               <Arc Classes="ring" Stroke="{DynamicResource Accent}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding CpuSweep}"/>
               <TextBlock Classes="h2" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Cpu}"/>
             </Panel>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="PROCESADOR"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="Procesador"/>
               <TextBlock Classes="strong" Text="{Binding Processor}"/><TextBlock Classes="muted" Text="{Binding ProcessorDetail}"/></StackPanel>
           </Grid>
         </Border>
@@ -43,7 +43,7 @@
               <Arc Classes="ring" Stroke="{DynamicResource Violet}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding MemorySweep}"/>
               <TextBlock Classes="h2" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Memory}"/>
             </Panel>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="MEMORIA"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="Memoria"/>
               <TextBlock Classes="strong" Text="{Binding MemoryDetail}"/><TextBlock Classes="muted" Text="{Binding MemoryFree}"/></StackPanel>
           </Grid>
         </Border>
@@ -54,7 +54,7 @@
               <Arc Classes="ring" Stroke="{DynamicResource Amber}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding DiskSweep}"/>
               <TextBlock Classes="h2" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Disk}"/>
             </Panel>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="DISCO"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="Disco"/>
               <TextBlock Classes="strong" Text="{Binding DiskDetail}"/><TextBlock Classes="muted" Text="{Binding DiskTotal}"/></StackPanel>
           </Grid>
         </Border>
@@ -95,7 +95,7 @@
               <Button Classes="choice" DockPanel.Dock="Right" Command="{Binding OpenCommand}" CommandParameter="procesos">Ver todos</Button>
               <TextBlock Classes="h2" VerticalAlignment="Center" TextWrapping="Wrap" Text="Lo que más consume ahora"/>
             </DockPanel>
-            <Grid ColumnDefinitions="*,70,84"><TextBlock Grid.Column="1" Classes="group number" Text="CPU"/><TextBlock Grid.Column="2" Classes="group number" Text="MEMORIA"/></Grid>
+            <Grid ColumnDefinitions="*,70,84"><TextBlock Grid.Column="1" Classes="group number" Text="CPU"/><TextBlock Grid.Column="2" Classes="group number" Text="Memoria"/></Grid>
             <ItemsControl ItemsSource="{Binding Top}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="vm:ProcessItem">

@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:a="using:Axentra" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.LauncherView" x:DataType="vm:LauncherViewModel">
-  <ScrollViewer Padding="0,0,14,0">
+  <ScrollViewer Classes="page" Padding="0,0,14,34">
     <StackPanel Spacing="12">
       <Border Classes="card banner hero">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
@@ -15,28 +15,19 @@
           </UniformGrid>
         </Grid>
       </Border>
-      <TextBlock Classes="group" Margin="0,6,0,0" Text="CÓMO SE USA"/>
-      <Border Classes="list"><StackPanel>
-        <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.Grid}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Ábrelo con la tecla Windows"/><TextBlock Classes="muted" Text="Win + E, Win + D y los demás atajos siguen igual. Ctrl + Esc abre el menú Inicio de Windows."/></StackPanel></Grid></Border>
-        <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.Search}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Escribe para buscar"/><TextBlock Classes="muted" Text="Intro abre la primera app; Ctrl + Mayús + Intro, como administrador."/></StackPanel></Grid></Border>
-        <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.Windows}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Cambia de página"/><TextBlock Classes="muted" Text="Con la rueda del ratón, las flechas, Av Pág y Re Pág, o los puntos de abajo."/></StackPanel></Grid></Border>
-        <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.List}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Ordena a tu gusto"/><TextBlock Classes="muted" Text="Arrastra los iconos. Llévalos al borde de la pantalla para pasarlos a otra página."/></StackPanel></Grid></Border>
-        <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.Shield}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Oculta lo que no uses"/><TextBlock Classes="muted" Text="Con el botón derecho: abrir como administrador, añadir al dock, mover al principio u ocultar."/></StackPanel></Grid></Border>
-        <Border Classes="row"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"><Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.Gear}"/></Border><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Ajusta la cuadrícula"/><TextBlock Classes="muted" Text="El engranaje de arriba cambia columnas, filas, tamaño, nombres y oscuridad del fondo."/></StackPanel></Grid></Border>
-      </StackPanel></Border>
       <DockPanel>
         <UniformGrid DockPanel.Dock="Right" Rows="1" ColumnSpacing="10">
           <Button Command="{Binding AddFileCommand}">Añadir archivo</Button>
           <Button Command="{Binding AddFolderCommand}">Añadir carpeta</Button>
         </UniformGrid>
-        <TextBlock Classes="group" VerticalAlignment="Center" Text="FAVORITOS"/>
+        <TextBlock Classes="group" VerticalAlignment="Center" Text="Favoritos"/>
       </DockPanel>
       <TextBlock Classes="muted" IsVisible="{Binding HasNoPins}" Text="Todavía no hay favoritos. Pulsa «Añadir» en cualquier programa de abajo."/>
       <ItemsControl ItemsSource="{Binding Pinned}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:LaunchTile">
-            <Button Width="126" Height="104" Margin="0,0,10,10" CornerRadius="20" Background="{DynamicResource Card}"
+            <Button Width="126" Height="104" Margin="0,0,10,10" CornerRadius="14" BorderBrush="{DynamicResource CardEdge}" Background="{DynamicResource Card}"
                     HorizontalContentAlignment="Center" ToolTip.Tip="{Binding Path}" Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}">
               <Button.ContextMenu><ContextMenu><MenuItem Header="Quitar de favoritos"
                   Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).TogglePinCommand}" CommandParameter="{Binding}"/></ContextMenu></Button.ContextMenu>
@@ -53,25 +44,41 @@
       </ItemsControl>
       <DockPanel Margin="0,8,0,0">
         <TextBox DockPanel.Dock="Right" Width="260" PlaceholderText="Buscar programa" Text="{Binding Search}"/>
-        <TextBlock Classes="group" VerticalAlignment="Center" Text="PROGRAMAS"/>
+        <TextBlock Classes="group" VerticalAlignment="Center" Text="Programas"/>
       </DockPanel>
-      <Border Classes="list"><ItemsControl ItemsSource="{Binding Programs}">
+      <Border Classes="card" Padding="8"><ItemsControl ItemsSource="{Binding Programs}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:LaunchTile">
-            <Border Classes="row" Padding="18,8">
-              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
-                <Panel Width="32" Height="32">
+            <!-- Pulsar la fila abre el programa; la estrella lo pone en favoritos. -->
+            <Panel>
+              <Button Classes="flat" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="46" Padding="10,0,48,0" ToolTip.Tip="Abrir" AutomationProperties.Name="{Binding Name}"
+                      Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                  <Panel Width="28" Height="28">
                     <TextBlock IsVisible="{Binding Icon.IsMissing}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Initial}"/>
                     <Image Source="{Binding Icon.Image}"/>
                   </Panel>
-                <TextBlock Grid.Column="1" Classes="strong" VerticalAlignment="Center" Text="{Binding Name}"/>
-                <Button Grid.Column="2" Content="{Binding PinLabel}" Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).TogglePinCommand}" CommandParameter="{Binding}"/>
-                <Button Grid.Column="3" Content="Abrir" Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"/>
-              </Grid>
-            </Border>
+                  <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+                </Grid>
+              </Button>
+              <Button Classes="flat square star" Classes.on="{Binding IsPinned}" HorizontalAlignment="Right" Margin="0,0,8,0" ToolTip.Tip="{Binding PinLabel}" AutomationProperties.Name="{Binding PinLabel}"
+                      Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).TogglePinCommand}" CommandParameter="{Binding}">
+                <Path Classes="line" Data="M10,2.8 L12.2,7.4 L17.2,8 L13.5,11.5 L14.5,16.5 L10,14 L5.5,16.5 L6.5,11.5 L2.8,8 L7.8,7.4 Z"/>
+              </Button>
+            </Panel>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl></Border>
+      <TextBlock Classes="group" Margin="0,8,0,0" Text="Cómo se usa"/>
+      <Border Classes="card" Padding="18,18,2,2"><UniformGrid Columns="3">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,16,16"><Path Classes="line" VerticalAlignment="Top" Data="{x:Static a:Icons.Grid}"/><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="strong" Text="Ábrelo con la tecla Windows"/><TextBlock Classes="muted" Text="Win + E, Win + D y los demás atajos siguen igual. Ctrl + Esc abre el menú Inicio de Windows."/></StackPanel></Grid>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,16,16"><Path Classes="line" VerticalAlignment="Top" Data="{x:Static a:Icons.Search}"/><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="strong" Text="Escribe para buscar"/><TextBlock Classes="muted" Text="Intro abre la primera app; Ctrl + Mayús + Intro, como administrador."/></StackPanel></Grid>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,16,16"><Path Classes="line" VerticalAlignment="Top" Data="{x:Static a:Icons.Windows}"/><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="strong" Text="Cambia de página"/><TextBlock Classes="muted" Text="Con la rueda del ratón, las flechas, Av Pág y Re Pág, o los puntos de abajo."/></StackPanel></Grid>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,16,16"><Path Classes="line" VerticalAlignment="Top" Data="{x:Static a:Icons.List}"/><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="strong" Text="Ordena a tu gusto"/><TextBlock Classes="muted" Text="Arrastra los iconos. Llévalos al borde de la pantalla para pasarlos a otra página."/></StackPanel></Grid>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,16,16"><Path Classes="line" VerticalAlignment="Top" Data="{x:Static a:Icons.Shield}"/><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="strong" Text="Oculta lo que no uses"/><TextBlock Classes="muted" Text="Con el botón derecho: abrir como administrador, añadir al dock, mover al principio u ocultar."/></StackPanel></Grid>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,16,16"><Path Classes="line" VerticalAlignment="Top" Data="{x:Static a:Icons.Gear}"/><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="strong" Text="Ajusta la cuadrícula"/><TextBlock Classes="muted" Text="El engranaje de arriba cambia columnas, filas, tamaño, nombres y oscuridad del fondo."/></StackPanel></Grid>
+      </UniformGrid></Border>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

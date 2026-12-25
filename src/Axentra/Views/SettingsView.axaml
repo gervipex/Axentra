@@ -1,8 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.SettingsView" x:DataType="vm:SettingsViewModel">
-  <ScrollViewer Padding="0,0,14,0">
+  <ScrollViewer Classes="page" Padding="0,0,14,34">
     <StackPanel Spacing="12">
-      <TextBlock Classes="group" Text="ASPECTO"/>
+      <TextBlock Classes="group" Text="Aspecto"/>
       <Border Classes="list"><StackPanel>
         <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto">
@@ -17,7 +17,7 @@
           </Grid>
         </Border>
       </StackPanel></Border>
-      <TextBlock Classes="group" Margin="0,8,0,0" Text="ACTUALIZACIONES"/>
+      <TextBlock Classes="group" Margin="0,8,0,0" Text="Actualizaciones"/>
       <Border Classes="list"><StackPanel>
         <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto">
@@ -36,7 +36,7 @@
           </Grid>
         </Border>
       </StackPanel></Border>
-      <TextBlock Classes="group" Margin="0,8,0,0" Text="SEGURIDAD"/>
+      <TextBlock Classes="group" Margin="0,8,0,0" Text="Seguridad"/>
       <Border Classes="list"><StackPanel>
         <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto">

@@ -30,26 +30,26 @@ public partial class MainViewModel : ObservableObject
     {
         Groups =
         [
-            new("GENERAL",
+            new("General",
             [
                 new("inicio", "Inicio", Icons.Home, new HomeViewModel(Go, SmartClean)),
                 new("rendimiento", "Rendimiento", Icons.Pulse, new PerformanceViewModel()),
                 new("procesos", "Procesos", Icons.Windows, new ProcessesViewModel()),
             ]),
-            new("MANTENIMIENTO",
+            new("Mantenimiento",
             [
                 new("limpieza", "Limpieza", Icons.Trash, _cleaning),
                 new("privacidad", "Privacidad", Icons.Shield, new PrivacyViewModel()),
                 new("aplicaciones", "Aplicaciones", Icons.List, new ApplicationsViewModel()),
                 new("arranque", "Arranque", Icons.Power, new StartupViewModel()),
             ]),
-            new("PERSONALIZACIÓN",
+            new("Personalización",
             [
                 new("apariencia", "Apariencia", Icons.Screen, new AppearanceViewModel()),
                 new("lanzador", "Lanzador", Icons.Grid, new LauncherViewModel()),
                 new("teclado", "Teclado", Icons.Keyboard, new KeyboardViewModel()),
             ]),
-            new("AXENTRA",
+            new("Axentra",
             [
                 new("ajustes", "Ajustes", Icons.Gear, new SettingsViewModel()),
                 new("acerca", "Acerca de", Icons.Info, new AboutViewModel()),

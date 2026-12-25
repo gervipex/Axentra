@@ -55,7 +55,7 @@ public partial class CleaningViewModel : PageViewModel
     public CleaningViewModel()
     {
         Items = CleanCatalog.All.Select(t => new CleanItem(t, UpdateTotal)).ToList();
-        Groups = Items.GroupBy(i => i.Target.Group).Select(g => new CleanGroup(g.Key.ToUpperInvariant(), g.ToList())).ToList();
+        Groups = Items.GroupBy(i => i.Target.Group).Select(g => new CleanGroup(g.Key, g.ToList())).ToList();
         PropertyChanged += (_, e) => { if (e.PropertyName == nameof(IsIdle)) OnPropertyChanged(nameof(CanClean)); };
     }
 

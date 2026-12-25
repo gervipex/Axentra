@@ -4,12 +4,12 @@
         WindowStartupLocation="CenterScreen" ExtendClientAreaToDecorationsHint="True"
         WindowDrawnDecorations.TitleBarDecorations="None" Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}">
   <Panel>
-   <a:LiquidGlass x:Name="Backing" Radius="0" Rim="0" Strength="0.56" Adapts="True" FollowsWallpaper="True" IsMisty="True" Plain="{DynamicResource Bg}"/>
+   <a:LiquidGlass x:Name="Backing" Radius="0" Rim="0" Strength="0.7" Adapts="True" FollowsWallpaper="True" IsMisty="True" Plain="{DynamicResource Bg}"/>
    <!-- Maximizada, Windows saca los bordes de la ventana de la pantalla: aquí se compensa. -->
    <Panel Margin="{Binding $parent[Window].OffScreenMargin}">
     <Grid ColumnDefinitions="246,*" IsEnabled="{Binding !Dialogs.IsOpen}" Classes.under="{Binding Dialogs.IsOpen}">
-      <Border CornerRadius="24" BoxShadow="{DynamicResource CardShadow}" Margin="10,10,0,10"/>
-      <a:LiquidGlass x:Name="Side" Radius="24" Strength="0.54" Adapts="True" FollowsWallpaper="True" Plain="{DynamicResource Side}" Margin="10,10,0,10"/>
+      <Border CornerRadius="16" BoxShadow="{DynamicResource CardShadow}" Margin="10,10,0,10"/>
+      <a:LiquidGlass x:Name="Side" Radius="16" Strength="0.58" Adapts="True" FollowsWallpaper="True" Plain="{DynamicResource Side}" Margin="10,10,0,10"/>
       <Border Margin="10,10,0,10" Padding="12,22,12,12">
         <DockPanel>
           <StackPanel Orientation="Horizontal" Spacing="12" Margin="8,0,0,14" DockPanel.Dock="Top">

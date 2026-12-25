@@ -17,7 +17,7 @@ public partial class LaunchTile(LaunchItem item, bool pinned) : ObservableObject
     public string Initial => Name[..1].ToUpperInvariant();
     public LazyIcon Icon { get; } = new(() => IconReader.ForPath(item.Path));
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PinLabel))] public partial bool IsPinned { get; set; } = pinned;
-    public string PinLabel => IsPinned ? "Quitar" : "Añadir";
+    public string PinLabel => IsPinned ? "Quitar de favoritos" : "Añadir a favoritos";
 }
 
 public partial class LauncherViewModel : PageViewModel

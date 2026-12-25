@@ -10,7 +10,7 @@
       <Border Classes="chip" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Classes="strong" Text="{Binding Count}"/></Border>
     </DockPanel>
     <TextBlock Grid.Row="1" Classes="muted" IsVisible="{Binding IsEmpty}" Text="Ningún programa está configurado para abrirse con Windows."/>
-    <ScrollViewer Grid.Row="1" Padding="0,0,14,0"><Border Classes="list" VerticalAlignment="Top" IsVisible="{Binding !IsEmpty}">
+    <ScrollViewer Classes="page" Grid.Row="1" Padding="0,0,14,34"><Border Classes="list" VerticalAlignment="Top" IsVisible="{Binding !IsEmpty}">
       <ItemsControl ItemsSource="{Binding Items}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:StartupItem">

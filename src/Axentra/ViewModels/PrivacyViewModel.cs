@@ -21,7 +21,7 @@ public partial class PrivacyViewModel : PageViewModel
     public PrivacyViewModel()
     {
         Items = TweakCatalog.Privacy.Select(t => new TweakItem(t, s => Status = s)).ToList();
-        Groups = Items.GroupBy(i => i.Tweak.Group).Select(g => new TweakGroup(g.Key.ToUpperInvariant(), g.ToList())).ToList();
+        Groups = Items.GroupBy(i => i.Tweak.Group).Select(g => new TweakGroup(g.Key, g.ToList())).ToList();
         foreach (var item in Items) item.PropertyChanged += OnItemChanged;
     }
 
