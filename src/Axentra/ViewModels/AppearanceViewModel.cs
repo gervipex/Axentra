@@ -25,13 +25,18 @@ public partial class AppearanceViewModel : PageViewModel
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
 
     public override string Title => "Apariencia";
-    public override string Subtitle => "Dale a Windows un aire a Mac. No se modifica ningún archivo de Windows y se quita con un botón.";
+    public override string Subtitle => "Dale a Windows un aire a Mac, o una barra más pequeña. No se modifica ningún archivo de Windows y se quita con un botón.";
 
     private bool _loading;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText), nameof(ActionText))] public partial bool IsOn { get; set; }
-    public string StateText => IsOn ? "El estilo Mac está puesto" : "Estilo Mac";
-    public string ActionText => IsOn ? "Quitar" : "Activar";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsMac), nameof(IsBar), nameof(MacAction), nameof(BarAction))] public partial bool IsOn { get; set; }
+    /// <summary>El estilo puesto, o el último que lo estuvo.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsMac), nameof(IsBar), nameof(MacAction), nameof(BarAction), nameof(ShowsMacOptions))] public partial string Style { get; set; } = DockSettings.Mac;
+    public bool IsMac => IsOn && Style == DockSettings.Mac;
+    public bool IsBar => IsOn && Style == DockSettings.GlassBar;
+    public bool ShowsMacOptions => Style == DockSettings.Mac;
+    public string MacAction => IsMac ? "Quitar" : "Activar";
+    public string BarAction => IsBar ? "Quitar" : "Activar";
     [ObservableProperty] public partial bool TopBar { get; set; }
     [ObservableProperty] public partial bool AllScreens { get; set; }
     [ObservableProperty] public partial bool IsWithoutGlass { get; set; }
@@ -56,7 +61,7 @@ public partial class AppearanceViewModel : PageViewModel
     {
         var settings = DockSettings.Load(Services.DockFile);
         _loading = true;
-        IsOn = settings.Enabled;
+        (Style, IsOn) = (settings.Style, settings.Enabled);
         (TopBar, HideTaskbar, Zoom, IconSize) = (settings.TopBar, settings.HideTaskbar, settings.Zoom, settings.IconSize);
         (OpensWithWindows, MacIcons, WindowsKey, AllScreens, HidesForWindows) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey, settings.AllScreens, settings.HidesForWindows);
         IsWithoutGlass = !Glass.IsLiquid;
@@ -66,29 +71,31 @@ public partial class AppearanceViewModel : PageViewModel
     }
 
     [RelayCommand]
-    private Task Toggle() => RunAsync("", async () =>
+    private Task Toggle(string style) => RunAsync("", async () =>
     {
         try
         {
-            var on = !IsOn;
-            // El lanzador viene con el estilo Mac; al quitarlo se pregunta, porque también sirve sin él.
-            var launcher = on;
+            var on = !IsOn || Style != style;
+            var name = style == DockSettings.Mac ? "El estilo Mac" : "La barra pequeña";
+            // El lanzador viene con los dos estilos; al quitarlo se pregunta, porque también sirve sin él.
+            var launcher = !IsOn || DockControl.HasLauncher; // al pasar de un estilo a otro se queda como esté
             if (!on && DockControl.HasLauncher)
             {
                 var also = new DialogItem("Desactivar también el lanzador") { IsSelected = true };
-                if (!await Dialogs.Current.AskAsync("¿Quitar el estilo Mac?", "Vuelve la barra de Windows. Si dejas el lanzador, la tecla Windows lo sigue abriendo.", "Quitar", items: [also])) return;
+                if (!await Dialogs.Current.AskAsync(style == DockSettings.Mac ? "¿Quitar el estilo Mac?" : "¿Quitar la barra pequeña?", "Vuelve la barra de Windows. Si dejas el lanzador, la tecla Windows lo sigue abriendo.", "Quitar", items: [also])) return;
                 launcher = !also.IsSelected;
             }
             DockControl.Save(on, launcher);
+            if (on) DockSettings.Change(Services.DockFile, s => s.Style = style);
             await DockControl.ApplyAsync();
             if (!on)
             {
-                Services.Log.Write("Estilo Mac quitado");
-                Status = launcher ? "Estilo Mac quitado. El lanzador sigue activado." : "Windows vuelve a estar como antes.";
+                Services.Log.Write($"{name}: quitado");
+                Status = launcher ? "Listo. El lanzador sigue activado." : "Windows vuelve a estar como antes.";
                 return;
             }
-            Services.Log.Write("Estilo Mac activado");
-            Status = "Listo, con el lanzador en la tecla Windows. Puedes cerrar Axentra y el dock seguirá ahí.";
+            Services.Log.Write($"{name}: activado");
+            Status = $"Listo. Puedes cerrar Axentra: {char.ToLower(name[0])}{name[1..]} seguirá ahí.";
         }
         finally { Load(); }
     });

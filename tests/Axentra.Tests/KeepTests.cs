@@ -224,6 +224,16 @@ public sealed class LauncherChoiceTests
     private static readonly LaunchItem Settings = new("Configuración", StoreApps.Prefix + "windows.immersivecontrolpanel_cw5n1h2txyewy!App"), Snip = new("Recortes", StoreApps.Prefix + "Microsoft.ScreenSketch_8wekyb3d8bbwe!App"),
         Outlook = new("Outlook", StoreApps.Prefix + "Microsoft.OutlookForWindows_8wekyb3d8bbwe!App"), WhatsApp = new("WhatsApp", StoreApps.Prefix + "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"), Game = new("Un juego", @"C:\menu\Un juego.url");
     [Fact]
+    public void Changing_style_keeps_the_dock_as_it_was()
+    {
+        var settings = new DockSettings { IconSize = 64, Style = DockSettings.GlassBar };
+        Assert.Equal((DockSettings.BarIcon, false, false), (settings.ShownIcon, settings.StepsAside, settings.TilesIcons));
+        settings.Style = DockSettings.Mac;
+        Assert.Equal((64, true, true), (settings.ShownIcon, settings.StepsAside, settings.TilesIcons));
+        Assert.False(System.Text.Json.JsonSerializer.Deserialize<DockSettings>("{ \"Enabled\": true, \"IconSize\": 40 }")!.IsBar); // quien ya tenía el dock se queda con él
+    }
+
+    [Fact]
     public void Each_program_shows_its_main_app_and_not_its_tools()
     {
         const string adobe = @"C:\Program Files\Adobe\Acrobat DC\Acrobat", office = @"C:\Program Files\Microsoft Office\root\Office16", game = @"D:\Juegos\Carreras";

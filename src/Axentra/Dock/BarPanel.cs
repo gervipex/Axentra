@@ -59,7 +59,8 @@ public abstract class BarPanel : Window
 
     /// <param name="right">Borde derecho del botón, en píxeles de la pantalla.</param>
     /// <param name="screen">Pantalla donde está la barra.</param>
-    public void ShowUnder(int right, int top, PixelRect screen, double scale)
+    /// <param name="above">La barra está abajo: el panel sale por encima de <paramref name="top"/>.</param>
+    public void ShowUnder(int right, int top, PixelRect screen, double scale, bool above = false)
     {
         Refresh();
         var width = (int)Math.Round(Width * scale);
@@ -67,11 +68,20 @@ public abstract class BarPanel : Window
         Position = new PixelPoint(Math.Clamp(right - width + margin, screen.X, screen.Right - width), top);
         // Se mira lo que hay debajo justo antes de taparlo.
         const double tallest = 620;
-        _glass.Behind = Backdrop.Capture(new PixelRect(Position, new PixelSize(width, (int)Math.Min(tallest * scale, screen.Bottom - top))));
+        var tall = (int)Math.Min(tallest * scale, above ? top - screen.Y : screen.Bottom - top);
+        if (above) Position = Position.WithY(top - tall);
+        _glass.Behind = Backdrop.Capture(new PixelRect(Position, new PixelSize(width, tall)));
         // Sobre un fondo oscuro, cristal oscuro: uno claro tendría que taparlo casi entero para poder leerse.
         void Match(double light) => RequestedThemeVariant = light < 0.55 ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
         if (_glass.Behind is { } behind) Match(behind.Light);
         Show();
+        if (above)
+        {
+            // Se apoya en la barra, también si cambia de alto al desplegar algo.
+            void Rest() => Position = Position.WithY(Math.Max(screen.Y, top - (int)Math.Round(Bounds.Height * scale)));
+            Rest();
+            SizeChanged += (_, _) => Rest();
+        }
         // Ya se sabe lo que mide: cuenta solo lo que de verdad queda debajo del panel.
         if (_glass.Behind is { } covered) Match(covered.LightAt(new PixelRect(Position, new PixelSize(width, Math.Max(1, (int)(Bounds.Height * scale))))));
         Activate();

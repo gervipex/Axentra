@@ -21,6 +21,7 @@ public sealed record BarDrawing(string Lines, string Solids = "")
     public static BarDrawing Loud { get; } = new(Speaker + " M9.6,6 A3.2,3.2 0 0 1 9.6,10 M11.8,4 A6,6 0 0 1 11.8,12", Speaker);
     public static BarDrawing Controls { get; } = new("M4,2.3 H12 A2.2,2.2 0 0 1 12,6.7 H4 A2.2,2.2 0 0 1 4,2.3 Z", "F0 M4.2,3.2 A1.3,1.3 0 1 1 4.19,3.2 Z M4,8.7 H12 A2.8,2.8 0 0 1 12,14.3 H4 A2.8,2.8 0 0 1 4,8.7 Z M11.8,10.1 A1.4,1.4 0 1 0 11.81,10.1 Z");
     public static BarDrawing Search { get; } = new("M6.8,2 A4.8,4.8 0 1 1 6.79,2 Z M10.4,10.4 L14,14");
+    public static BarDrawing Start { get; } = new("M1,1", "M2.4,1.4 H7.4 V7.4 H1.4 V2.4 A1,1 0 0 1 2.4,1.4 Z M8.6,1.4 H13.6 A1,1 0 0 1 14.6,2.4 V7.4 H8.6 Z M1.4,8.6 H7.4 V14.6 H2.4 A1,1 0 0 1 1.4,13.6 Z M8.6,8.6 H14.6 V13.6 A1,1 0 0 1 13.6,14.6 H8.6 Z");
     public static BarDrawing Power { get; } = new("M8,2 V7.4 M4.8,4.1 A5.4,5.4 0 1 0 11.2,4.1");
     public static BarDrawing More { get; } = new("M4,6.2 L8,10 L12,6.2");
     public static BarDrawing Bluetooth { get; } = new("M4.6,5.2 L11,10.8 L8,13.8 V2.2 L11,5.2 L4.6,10.8");

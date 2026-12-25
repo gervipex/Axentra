@@ -81,8 +81,9 @@ public sealed class DockHost(Action shutdown)
             {
                 if (!s.HasTaskbarPins || s.Pinned is null) (s.Pinned, s.HasTaskbarPins) = (TaskbarPins.Merge(pins, s.Pinned, first), true);
             });
-            if (!settings.HideTaskbar) DockControl.RestoreTaskbar();
-            (_hidesTaskbar, _hidesForWindows) = (settings.HideTaskbar, settings.HidesForWindows);
+            var hides = settings.HideTaskbar || settings.IsBar; // las dos en el mismo sitio no caben
+            if (!hides) DockControl.RestoreTaskbar();
+            (_hidesTaskbar, _hidesForWindows) = (hides, settings.StepsAside);
             // Al entrar en Windows esto puede llegar antes que su barra: entonces se esconde en cuanto aparezca.
             if (_hidesTaskbar && (_taskbar = Taskbar.Handle) != 0 && FoldTaskbar()) await Task.Delay(500); // tarda en soltar su sitio
             HideTaskbar();
@@ -91,7 +92,7 @@ public sealed class DockHost(Action shutdown)
             ListenTaskbar();
             HideTaskbar();
             if (atLogin) Dispatcher.UIThread.Post(() => Task.Run(NoteLogin), DispatcherPriority.Background); // cuando ya está dibujado
-            _weather.Show(settings.TopBar ? settings.City : null);
+            _weather.Show(settings.TopBar || settings.IsBar ? settings.City : null);
             // Los nombres de las apps de la tienda tardan; con el dock ya a la vista no se nota.
             if (DockWindow.StoreNames.Count == 0)
             {
@@ -108,9 +109,13 @@ public sealed class DockHost(Action shutdown)
         DockControl.UpgradeLogin();
     }
 
+    private string? _style;
+
     // Las pantallas que siguen igual conservan sus ventanas.
     private void Place(DockSettings settings)
     {
+        if (_style != settings.Style) CloseSurfaces(); // son otras ventanas en otro sitio
+        _style = settings.Style;
         _screens = Core.Monitor.All();
         var screens = _screens.Where(m => settings.AllScreens || m.IsPrimary).ToList();
         foreach (var gone in _surfaces.Where(s => !screens.Contains(s.Screen)).ToList())
@@ -127,11 +132,12 @@ public sealed class DockHost(Action shutdown)
                 _surfaces.Add(surface = new(screen, new DockWindow(settings, screen, ToggleLaunchpad)));
                 surface.Dock.Show();
             }
-            if (!settings.TopBar) { surface.Bar?.Close(); surface.Bar = null; }
+            if (!settings.TopBar && !settings.IsBar) { surface.Bar?.Close(); surface.Bar = null; }
             else if (surface.Bar is null)
             {
-                surface.Bar = new TopBarWindow(screen, _weather, ToggleLaunchpad, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
+                surface.Bar = new TopBarWindow(screen, _weather, settings.IsBar, ToggleLaunchpad, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
                 surface.Bar.Show();
+                if (settings.IsBar) surface.Dock.Raise();
             }
         }
     }
@@ -370,6 +376,7 @@ public sealed class DockHost(Action shutdown)
         if (surface.Cover != 0 == (before != 0)) return;
         surface.Dock.SetVisible(surface.Cover == 0);
         if (surface.Bar is not null) surface.Bar.IsVisible = surface.Cover == 0;
+        if (surface.Cover == 0) surface.Dock.Raise();
     }
 
     /// <summary>Devuelve a Windows la memoria que usó el lanzador.</summary>

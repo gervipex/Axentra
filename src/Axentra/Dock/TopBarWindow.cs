@@ -52,7 +52,8 @@ public sealed class BarReader
 /// <summary>Barra superior: el tiempo a la izquierda y el estado del PC a la derecha.</summary>
 public sealed class TopBarWindow : Window
 {
-    private const double BarHeight = 30;
+    private readonly bool _atBottom;
+    private double BarHeight => _atBottom ? DockSettings.BarTall : 30;
     private readonly TextBlock _degrees = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly Avalonia.Controls.Shapes.Path _sky;
     private readonly Weather _weather;
@@ -75,9 +76,10 @@ public sealed class TopBarWindow : Window
 
     private readonly Core.Monitor _screen;
 
-    public TopBarWindow(Core.Monitor screen, Weather weather, Action toggleLaunchpad, Action close, Action showTaskbar)
+    /// <param name="atBottom">Es la barra de cristal: abajo, más alta y con las apps en medio, que las pone el dock.</param>
+    public TopBarWindow(Core.Monitor screen, Weather weather, bool atBottom, Action toggleLaunchpad, Action close, Action showTaskbar)
     {
-        (_screen, _weather) = (screen, weather);
+        (_screen, _weather, _atBottom) = (screen, weather, atBottom);
         Position = new PixelPoint(screen.Area.Left, screen.Area.Top);
         Title = "Barra de Axentra";
         WindowDecorations = WindowDecorations.None;
@@ -95,7 +97,7 @@ public sealed class TopBarWindow : Window
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
 
         var power = Button(new BarGlyph(BarDrawing.Power), "Equipo", null);
-        power.Flyout = Menu(close, showTaskbar);
+        power.Flyout = Menu(atBottom ? "Quitar esta barra" : "Quitar el estilo Mac", close, showTaskbar);
         _power = power;
         _watch.Tick += (_, _) => Watch();
         _sky = Line(Icons.ForSky(Sky.Partly, true));
@@ -109,6 +111,8 @@ public sealed class TopBarWindow : Window
         foreach (var hidden in new[] { _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;
         var networkButton = PanelButton(_network, "Red", () => new WifiPanel());
         sky.HorizontalAlignment = HorizontalAlignment.Left;
+        var search = Button(new BarGlyph(BarDrawing.Search), "Buscar una app", toggleLaunchpad);
+        search.IsVisible = !atBottom; // ya está junto a las apps
         var right = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 1, HorizontalAlignment = HorizontalAlignment.Right,
@@ -116,7 +120,7 @@ public sealed class TopBarWindow : Window
             {
                 _trayButton,
                 _promoted,
-                Button(new BarGlyph(BarDrawing.Search), "Buscar una app", toggleLaunchpad),
+                search,
                 _languageButton,
                 _bluetoothButton,
                 networkButton,
@@ -172,12 +176,12 @@ public sealed class TopBarWindow : Window
                 if (_panel == panel) _panel = null;
             };
             var corner = button.PointToScreen(new Point(button.Bounds.Width, 0));
-            panel.ShowUnder(corner.X, Position.Y + (int)Math.Round(BarHeight * _screen.Scale), Bounds(_screen), _screen.Scale);
+            panel.ShowUnder(corner.X, _atBottom ? Position.Y : Position.Y + Tall, Bounds(_screen), _screen.Scale, above: _atBottom);
         };
         return button;
     }
 
-    private static MenuFlyout Menu(Action close, Action showTaskbar)
+    private static MenuFlyout Menu(string remove, Action close, Action showTaskbar)
     {
         static MenuItem Item(string text, Action? action)
         {
@@ -210,7 +214,7 @@ public sealed class TopBarWindow : Window
                 Confirm("Apagar", "Sí, apagar ahora", () => Desktop.PowerOff(restart: false)),
                 new Separator(),
                 Item("Ver la barra de Windows 20 segundos", showTaskbar),
-                new MenuItem { Header = "Quitar el estilo Mac", Items = { Item("Y desactivar el lanzador", () => Remove(false)), Item("Y dejar el lanzador", () => Remove(true)) } },
+                new MenuItem { Header = remove, Items = { Item("Y desactivar el lanzador", () => Remove(false)), Item("Y dejar el lanzador", () => Remove(true)) } },
             },
         };
     }
@@ -224,7 +228,7 @@ public sealed class TopBarWindow : Window
         OpenWindows.MakePanel(_handle);
         ReserveSpace();
         ShowArea(true);
-        Position = new PixelPoint(area.X, area.Y);
+        Position = new PixelPoint(area.X, _atBottom ? area.Bottom - Tall : area.Y);
         Backdrop.Changed += FitColors;
         _weather.Changed += ShowWeather;
         ShowWeather();
@@ -233,7 +237,8 @@ public sealed class TopBarWindow : Window
 
     private const int SlideTime = 200;
     private int Tall => (int)Math.Round(BarHeight * _screen.Scale);
-    private void ReserveSpace() => Taskbar.Reserve(_handle, Taskbar.Top, _screen.Area with { Bottom = _screen.Area.Top + Tall });
+    private void ReserveSpace() => Taskbar.Reserve(_handle, _atBottom ? Taskbar.Bottom : Taskbar.Top,
+        _atBottom ? _screen.Area with { Top = _screen.Area.Bottom - Tall } : _screen.Area with { Bottom = _screen.Area.Top + Tall });
     public void ReserveAgain() { if (!_isAway) ReserveSpace(); }
     // Escondida no ocupa nada: los clics llegan a la ventana maximizada.
     private void ShowArea(bool all) => OpenWindows.Clip(_handle, all ? new() { Right = _screen.Area.Width, Bottom = Tall } : new ScreenRect());
@@ -244,7 +249,7 @@ public sealed class TopBarWindow : Window
         get => _isAway;
         set
         {
-            if (value == _isAway || _handle == 0) return;
+            if (value == _isAway || _handle == 0 || _atBottom) return;
             _isAway = _watch.IsEnabled = value;
             (_isCalled, _ticks) = (false, 0);
             if (value) Taskbar.Release(_handle);

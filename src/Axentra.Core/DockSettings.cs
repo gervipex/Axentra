@@ -4,6 +4,10 @@ namespace Axentra.Core;
 public sealed class DockSettings
 {
     public bool Enabled { get; set; }
+    public const string Mac = "mac", GlassBar = "barra";
+    /// <summary>Qué se pone: dock y barra arriba, o una barra baja de lado a lado como la de Windows.</summary>
+    public string Style { get; set; } = Mac;
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsBar => Style == GlassBar;
     public bool TopBar { get; set; } = true;
     /// <summary>En cada pantalla, no solo en la principal.</summary>
     public bool AllScreens { get; set; } = true;
@@ -15,10 +19,18 @@ public sealed class DockSettings
     public bool Zoom { get; set; } = true;
     /// <summary>Todos los iconos del dock y del lanzador con la misma forma redondeada.</summary>
     public bool MacIcons { get; set; } = true;
+    /// <summary>En la barra de cristal cada app lleva su icono tal cual, como en la de Windows.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool TilesIcons => MacIcons && !IsBar;
     /// <summary>Con el estilo Mac, la tecla Windows abre el lanzador en vez del menú Inicio.</summary>
     public bool WindowsKey { get; set; } = true;
     public const int SmallestIcon = 20, LargestIcon = 96;
     public int IconSize { get; set; } = 48;
+    /// <summary>Alto de la barra de cristal y de sus iconos.</summary>
+    public const int BarTall = 36, BarIcon = 20;
+    /// <summary>El tamaño que toca; el del dock no se pierde al usar la barra.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int ShownIcon => IsBar ? BarIcon : IconSize;
+    /// <summary>La barra de cristal se queda siempre a la vista, como la de Windows.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool StepsAside => HidesForWindows && !IsBar;
     /// <summary>null hasta que se abre por primera vez y se elige qué poner.</summary>
     public List<string>? Pinned { get; set; }
     /// <summary>Ya se han copiado las apps ancladas en la barra de Windows.</summary>
