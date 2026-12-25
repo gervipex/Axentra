@@ -29,8 +29,16 @@ jobs:
         run: |
           $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version
           if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "La etiqueta es $env:GITHUB_REF_NAME y la versión es $version" }
+      - name: Compilar el juego de prueba
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /EHsc /O2 tests\juego.cpp /Fe:%RUNNER_TEMP%\juego.exe /Fo:%RUNNER_TEMP%\juego.obj
       - name: Pruebas
-        run: dotnet run --project tests/Axentra.Tests -c Release
+        shell: pwsh
+        run: |
+          $env:JUEGO = "$env:RUNNER_TEMP/juego.exe"
+          dotnet run --project tests/Axentra.Tests -c Release -- -diagnostics
       - name: Crear Axentra.exe
         run: ./publicar.ps1
         shell: pwsh
@@ -79,7 +87,7 @@ jobs:
             Start-Sleep -Milliseconds 700
             $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
             $names = [System.Windows.Automation.AutomationElement]::NameProperty
-            $subtitles = @{ Rendimiento = 'Procesador, memoria*'; Procesos = 'Todo lo que se*'; Limpieza = 'Restos que*'; Privacidad = 'Apaga la tele*'; Aplicaciones = 'Desinstala programas*'; Arranque = 'Programas que se abren*'; Apariencia = 'Dale a Windows*'; Lanzador = 'Todas tus apps*'; Teclado = 'Decide qu*'; Inicio = '*encendido desde*' }
+            $subtitles = @{ Rendimiento = 'Procesador, memoria*'; Procesos = 'Todo lo que se*'; Limpieza = 'Restos que*'; Privacidad = 'Apaga la tele*'; Aplicaciones = 'Desinstala programas*'; Arranque = 'Programas que se abren*'; Apariencia = 'Dale a Windows*'; Lanzador = 'Todas tus apps*'; Teclado = 'Toca una tecla*'; Juegos = 'Los FPS y*'; Inicio = '*encendido desde*' }
             $boxes = @{}
             foreach ($name in $subtitles.Keys) {
               $both = [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new($names, $name), [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))
@@ -224,6 +232,27 @@ jobs:
           Start-Sleep 2; Capture 'dock-quitado'
           if (-not [W.Api]::IsWindowVisible($tray)) { throw 'La barra de Windows no ha vuelto' }
           if ([W.Api]::Hidden() -ne $before) { throw 'La barra de Windows no ha vuelto a estar como antes' }
+          # Los números salen solos encima de un juego, dejan pasar los clics y se van con él.
+          Set-Content "$data/dock.json" '{ "Enabled": false }'; Set-Content "$data/teclado.json" '{ "Enabled": false }'; Set-Content "$data/lanzador.json" '{ "Enabled": false }'
+          Set-Content "$data/juegos.json" '{ "Enabled": true, "Design": 1 }'
+          $overlay = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--dock' -PassThru; Start-Sleep 12
+          function Overlay { [W.Api]::FindWindowW($null, 'FPS de Axentra') }
+          if ((Overlay) -ne [IntPtr]::Zero) { throw 'Los FPS salen sin juego' }
+          $overlay.Refresh(); $idle = $overlay.TotalProcessorTime.TotalMilliseconds; $idleMemory = $overlay.PrivateMemorySize64 / 1MB; Start-Sleep 5; $overlay.Refresh()
+          Write-Host "Sin juego: $([math]::Round(($overlay.TotalProcessorTime.TotalMilliseconds - $idle) / 50, 2)) % de un núcleo, $([math]::Round($idleMemory)) MB"
+          $game = Start-Process "$env:RUNNER_TEMP/juego.exe" -ArgumentList '60','40',"$env:RUNNER_TEMP/juego.txt" -PassThru; Start-Sleep 7; Capture 'fps-1'
+          if ((Overlay) -eq [IntPtr]::Zero) { Get-Content "$data/registro.txt" -Tail 5; throw 'Los FPS no salen en el juego' }
+          if ([W.Api]::At(40, 30) -ne $game.Id) { throw 'Los números se quedan con los clics' }
+          foreach ($n in 2..4) { [W.Api]::Press(0x11, 0x12, 0x46); Start-Sleep 2; Capture "fps-$n" }
+          if ((Get-Content "$data/juegos.json" -Raw | ConvertFrom-Json).Design -ne 4) { throw 'El atajo no cambia de diseño' }
+          $overlay.Refresh(); $busy = $overlay.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $overlay.Refresh()
+          Write-Host "Con juego: $([math]::Round(($overlay.TotalProcessorTime.TotalMilliseconds - $busy) / 100, 2)) % de un núcleo, $([math]::Round($overlay.PrivateMemorySize64 / 1MB)) MB"
+          [W.Api]::Press(0x11, 0x12, 0x46); Start-Sleep 2; Capture 'fps-escondido'
+          $game.WaitForExit(); Start-Sleep 3
+          if ((Overlay) -ne [IntPtr]::Zero) { throw 'Los FPS se quedan al cerrar el juego' }
+          Start-Process dist/Axentra/Axentra.exe -ArgumentList '--desinstalar' -Wait
+          if (-not $overlay.WaitForExit(8000)) { throw 'Los FPS no se han cerrado' }
+          if (logman query 'Axentra FPS' -ets 2>$null | Select-String 'Axentra FPS') { throw 'Queda la escucha de los FPS' }
           $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
           if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error') { throw 'Hay errores en el registro' } }
       - name: Crear y probar el instalador

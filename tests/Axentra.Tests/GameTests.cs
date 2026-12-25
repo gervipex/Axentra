@@ -1,0 +1,68 @@
+using System.Diagnostics;
+using System.Globalization;
+using Axentra.Core;
+using Xunit;
+
+namespace Axentra.Tests;
+
+public class GameTests : TempFolder
+{
+    [Fact]
+    public void Frames_per_second_come_from_the_last_second()
+    {
+        var meter = new FrameMeter();
+        Assert.Null(meter.Read());
+        for (var i = 0; i < 40; i++) meter.Add(i * 100); // 10 FPS mientras cargaba
+        for (var i = 1; i <= 288; i++) meter.Add(3900 + i * 1000 / 144.0);
+        var reading = meter.Read()!;
+        Assert.Equal(144, reading.Fps);
+        Assert.Equal(6.94, reading.Milliseconds, 2);
+        Assert.Equal(90, reading.History.Count);
+        meter.Clear();
+        Assert.Null(meter.Read());
+    }
+
+    [Fact]
+    public void Numbers_go_where_they_are_asked()
+    {
+        Assert.Equal((10, 10), GameSettings.Corner(0, 1920, 1080, 200, 100, 10));
+        Assert.Equal((860, 490), GameSettings.Corner(4, 1920, 1080, 200, 100, 10));
+        Assert.Equal((1710, 970), GameSettings.Corner(8, 1920, 1080, 200, 100, 10));
+        Assert.Equal((1710, 970), GameSettings.Corner(99, 1920, 1080, 200, 100, 10));
+    }
+
+    [Fact]
+    public void Browsers_are_not_games()
+    {
+        Assert.False(GameSettings.IsGame(@"C:\Program Files\Google\Chrome\Application\chrome.exe"));
+        Assert.False(GameSettings.IsGame(null));
+        Assert.True(GameSettings.IsGame(@"D:\Juegos\Partida.exe"));
+    }
+
+    [Fact]
+    public void The_busiest_part_of_the_card_counts()
+    {
+        Assert.Equal(0, GraphicsMeter.Busiest([]));
+        Assert.Equal(70, GraphicsMeter.Busiest([("pid_1_luid_0x0_phys_0_eng_0_engtype_3D", 50), ("pid_2_luid_0x0_phys_0_eng_0_engtype_3D", 20), ("pid_1_luid_0x0_phys_0_eng_1_engtype_Copy", 40)]));
+    }
+
+    [Fact]
+    public async Task Reads_the_same_frames_the_game_draws()
+    {
+        // El juego de prueba (tests/juego.cpp) solo se compila en GitHub.
+        if (Environment.GetEnvironmentVariable("JUEGO") is not { Length: > 0 } game) { Assert.Skip("Sin juego de prueba"); return; }
+        foreach (var wanted in new[] { 30, 60, 120 })
+        {
+            var result = Path.Combine(Root, $"{wanted}.txt");
+            using var running = Process.Start(game, [$"{wanted}", "7", result]);
+            using var trace = new FrameTrace { Process = running.Id };
+            await Task.Delay(5000, TestContext.Current.CancellationToken);
+            var reading = trace.Read();
+            await running.WaitForExitAsync(TestContext.Current.CancellationToken);
+            var real = double.Parse(File.ReadAllText(result), CultureInfo.InvariantCulture);
+            TestContext.Current.SendDiagnosticMessage($"Pedidos {wanted}, dibujados {real}, leídos {reading?.Fps}");
+            Assert.NotNull(reading);
+            Assert.InRange(reading.Fps, real * 0.9 - 1, real * 1.1 + 1);
+        }
+    }
+}
