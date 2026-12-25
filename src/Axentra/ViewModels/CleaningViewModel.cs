@@ -51,6 +51,8 @@ public partial class CleaningViewModel : PageViewModel
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanClean))] public partial long TotalBytes { get; set; }
     public bool CanClean => IsIdle && TotalBytes > 0;
     private bool _scanned;
+    /// <summary>La última vez que se borró algo.</summary>
+    public static DateTime Cleaned { get; private set; }
 
     public CleaningViewModel()
     {
@@ -119,6 +121,7 @@ public partial class CleaningViewModel : PageViewModel
                 skipped += result.Skipped;
                 Services.Log.Write($"Limpieza de {item.Title}: {Format.Bytes(result.Bytes)}, {Format.Count(result.Files, "archivo", "archivos")}, {result.Skipped} en uso");
             }
+            Cleaned = DateTime.UtcNow;
             await ScanItems();
             Headline = $"Has liberado {Format.Bytes(bytes)}";
             Status = "Limpieza terminada."
