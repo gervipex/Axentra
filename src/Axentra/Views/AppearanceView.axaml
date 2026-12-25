@@ -14,7 +14,7 @@
       </Border>
       <TextBlock Classes="group" Margin="0,6,0,0" Text="Opciones del estilo Mac"/>
       <Border Classes="list"><StackPanel>
-        <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Barra superior"/><TextBlock Classes="muted" Text="App activa, hora, batería y acceso a wifi, volumen y calendario."/></StackPanel>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Barra superior"/><TextBlock Classes="muted" Text="App activa, apps en segundo plano, red, volumen, centro de control, avisos y hora."/></StackPanel>
           <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding TopBar}" AutomationProperties.Name="Barra superior"/></Grid></Border>
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Esconder la barra de Windows"/><TextBlock Classes="muted" Text="No sale ni al llevar el ratón abajo. Para verla un momento, usa el menú de Axentra de la barra superior."/></StackPanel>
           <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding HideTaskbar}" AutomationProperties.Name="Esconder la barra de Windows"/></Grid></Border>
@@ -23,12 +23,31 @@
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Abrir al encender el PC"/><TextBlock Classes="muted" Text="El dock aparece cuando entras en Windows."/></StackPanel>
           <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding OpensWithWindows}" AutomationProperties.Name="Abrir al encender el PC"/></Grid></Border>
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Tamaño del dock"/><TextBlock Classes="muted" Text="Muévelo y verás cambiar el dock al momento."/></StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14"><Slider Width="220" Minimum="32" Maximum="96" TickFrequency="4" IsSnapToTickEnabled="True" Value="{Binding IconSize}" AutomationProperties.Name="Tamaño del dock"/><TextBlock Width="26" VerticalAlignment="Center" Text="{Binding IconSize}"/></StackPanel></Grid></Border>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14"><Slider Width="220" Minimum="20" Maximum="96" TickFrequency="4" IsSnapToTickEnabled="True" Value="{Binding IconSize}" AutomationProperties.Name="Tamaño del dock"/><TextBlock Width="26" VerticalAlignment="Center" Text="{Binding IconSize}"/></StackPanel></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Apps del dock"/><TextBlock Classes="muted" Text="Copia las que tienes ancladas en la barra de Windows, en el mismo orden."/></StackPanel>
+          <Button Grid.Column="1" IsEnabled="{Binding IsIdle}" Command="{Binding CopyTaskbarCommand}">Copiar</Button></Grid></Border>
       </StackPanel></Border>
       <TextBlock Classes="group" Margin="0,6,0,0" Text="Colores y fondo de Windows"/>
       <Border Classes="list"><StackPanel>
-        <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Modo de Windows"/><TextBlock Classes="muted" Text="Cambia el color de las ventanas y los menús."/></StackPanel><Border Grid.Column="1" Classes="choices" VerticalAlignment="Center"><StackPanel Orientation="Horizontal"><Button Classes="choice" IsEnabled="{Binding IsIdle}" Classes.active="{Binding !IsDark}" Command="{Binding SetDarkCommand}" CommandParameter="no">Claro</Button><Button Classes="choice" IsEnabled="{Binding IsIdle}" Classes.active="{Binding IsDark}" Command="{Binding SetDarkCommand}" CommandParameter="sí">Oscuro</Button></StackPanel></Border></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Barra de Windows e Inicio"/><TextBlock Classes="muted" Text="También los paneles de Windows."/></StackPanel>
+          <Border Grid.Column="1" Classes="choices"><StackPanel Orientation="Horizontal"><Button Classes="choice" Classes.active="{Binding !SystemIsDark}" Command="{Binding SetSystemDarkCommand}" CommandParameter="no">Claro</Button><Button Classes="choice" Classes.active="{Binding SystemIsDark}" Command="{Binding SetSystemDarkCommand}" CommandParameter="sí">Oscuro</Button></StackPanel></Border></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Apps"/><TextBlock Classes="muted" Text="Las ventanas: Explorador, Configuración y los programas que lo siguen."/></StackPanel>
+          <Border Grid.Column="1" Classes="choices"><StackPanel Orientation="Horizontal"><Button Classes="choice" Classes.active="{Binding !AppsAreDark}" Command="{Binding SetAppsDarkCommand}" CommandParameter="no">Claro</Button><Button Classes="choice" Classes.active="{Binding AppsAreDark}" Command="{Binding SetAppsDarkCommand}" CommandParameter="sí">Oscuro</Button></StackPanel></Border></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20" RowDefinitions="Auto,Auto" RowSpacing="10"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Color"/><TextBlock Classes="muted" Text="Botones, enlaces y selección de Windows."/></StackPanel>
+          <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+            <ItemsControl ItemsSource="{Binding Accents}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate><DataTemplate DataType="vm:AccentItem">
+                <Button Classes="flat square swatch" Classes.on="{Binding IsActive}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}" Command="{Binding $parent[UserControl].((vm:AppearanceViewModel)DataContext).SetAccentCommand}" CommandParameter="{Binding}"><Ellipse Width="22" Height="22" Fill="{Binding Fill}"/></Button>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <Border Grid.Column="1" Classes="choices"><Button Classes="choice" Classes.active="{Binding IsAutomatic}" Command="{Binding SetAutomaticAccentCommand}">Según el fondo</Button></Border></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Color en Inicio y la barra"/><TextBlock Classes="muted" Text="Windows solo lo permite con la barra en oscuro."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsEnabled="{Binding SystemIsDark}" IsChecked="{Binding ColorsTaskbar}" AutomationProperties.Name="Color en Inicio y la barra"/></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Color en el borde de las ventanas"/><TextBlock Classes="muted" Text="En las ventanas que usan el marco de Windows."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding ColorsTitles}" AutomationProperties.Name="Color en el borde de las ventanas"/></Grid></Border>
       </StackPanel></Border>
+      <Button HorizontalAlignment="Center" IsVisible="{Binding HasOldColors}" Command="{Binding RestoreColorsCommand}">Volver a mis colores de antes</Button>
       <ItemsControl ItemsSource="{Binding Scenes}" Margin="0,0,-12,0">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>

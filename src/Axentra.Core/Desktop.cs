@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -166,7 +167,7 @@ public static class OpenWindows
         return text.ToString();
     }
 
-    private static bool IsDesktop(nint window) => ClassOf(window) is "Progman" or "WorkerW" or "Shell_TrayWnd";
+    private static bool IsDesktop(nint window) => ClassOf(window) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "#32769";
 
     public static int ProcessOf(nint window)
     {
@@ -236,6 +237,30 @@ public static class Desktop
         keybd_event((byte)key, 0, 0, 0);
         keybd_event((byte)key, 0, up, 0);
         keybd_event(windows, 0, up, 0);
+    }
+
+    /// <summary>Abre una página de Configuración de Windows.</summary>
+    public static void OpenSettings(string page) => Process.Start(new ProcessStartInfo("explorer.exe", page))?.Dispose();
+
+    /// <summary>null si este Windows no tiene subtítulos en vivo.</summary>
+    public static bool? LiveCaptions
+    {
+        get
+        {
+            if (!File.Exists(Path.Combine(Environment.SystemDirectory, "LiveCaptions.exe"))) return null;
+            var open = Process.GetProcessesByName("LiveCaptions");
+            foreach (var process in open) process.Dispose();
+            return open.Length > 0;
+        }
+    }
+
+    /// <summary>Windows + Ctrl + L, el atajo de Windows para los subtítulos en vivo.</summary>
+    public static void ToggleLiveCaptions()
+    {
+        const byte control = 0x11;
+        keybd_event(control, 0, 0, 0);
+        PressWindowsKey('L');
+        keybd_event(control, 0, 2, 0);
     }
 
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);

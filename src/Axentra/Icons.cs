@@ -29,6 +29,16 @@ public static class Icons
     public const string Download = "M10,3 V13 M6,9.5 L10,13.5 L14,9.5 M4,17 H16";
     public const string Globe = "M10,2.5 A7.5,7.5 0 1 1 9.99,2.5 M2.5,10 H17.5 M10,2.5 C6,6.5 6,13.5 10,17.5 C14,13.5 14,6.5 10,2.5";
 
+    public const string Controls = "M6,3.5 H14 A3,3 0 0 1 14,9 H6 A3,3 0 0 1 6,3.5 Z M6,11 H14 A3,3 0 0 1 14,16.5 H6 A3,3 0 0 1 6,11 Z M6,6.2 H6.2 M13.8,13.7 H14";
+    public const string Moon = "M16,11.5 A6.5,6.5 0 1 1 8.5,4 A5.2,5.2 0 0 0 16,11.5 Z";
+    public const string Night = "M10,3 V4.5 M4.5,5.5 L5.6,6.6 M15.5,5.5 L14.4,6.6 M2.5,12.5 H17.5 M5.5,12.5 A4.5,4.5 0 0 1 14.5,12.5 M6,15.5 H14";
+    public const string Quiet = "M10,2.5 A7.5,7.5 0 1 1 9.99,2.5 M6.5,10 H13.5";
+    public const string Plane = "M10,2.5 C11,2.5 11.2,4 11.2,5 V8 L17.5,12 V13.5 L11.2,11.5 V15 L13,16.5 V17.5 L10,16.7 L7,17.5 V16.5 L8.8,15 V11.5 L2.5,13.5 V12 L8.8,8 V5 C8.8,4 9,2.5 10,2.5 Z";
+    public const string Captions = "M2.5,4.5 H17.5 V15.5 H2.5 Z M9,8.7 A2,2 0 1 0 9,11.3 M14.5,8.7 A2,2 0 1 0 14.5,11.3";
+    public const string Access = "M10,2.8 A1.3,1.3 0 1 1 9.99,2.8 M4,7 L8,8 V11.5 L6.5,17 M16,7 L12,8 V11.5 L13.5,17 M8,8 H12 M8,11.5 H12";
+    public const string Leaf = "M4,16.5 C4,8 8,4 16.5,3.5 C17,12 13,15.5 6.5,14.5 M4,16.5 C6,12.5 9,9.5 12.5,7.5";
+    public const string Bell = "M5,14 V9 A5,5 0 0 1 15,9 V14 L16.5,15 H3.5 Z M8.5,17.2 H11.5 M10,4 V2.8";
+    public const string Bluetooth = "M5.5,6.5 L14,13.5 L10,17 V3 L14,6.5 L5.5,13.5";
     public const string Wifi = "M2.5,7.5 C7,3.5 13,3.5 17.5,7.5 M5,10.5 C8,8 12,8 15,10.5 M7.5,13.3 C9,12.2 11,12.2 12.5,13.3 M10,16 V16.3";
     public const string Cable = "M3,3.5 H17 V12.5 H3 Z M7,12.5 V16.5 H13 V12.5 M7,3.5 V6.5 M10,3.5 V6.5 M13,3.5 V6.5";
     private const string Speaker = "M3,7.5 H6 L10,4 V16 L6,12.5 H3 Z";
@@ -42,7 +52,7 @@ public static class Icons
         "bajar-brillo" or "subir-brillo" => Sun, "proyectar" or "escritorio" => "M2.5,4 H17.5 V13 H2.5 Z M7,16.5 H13 M10,13 V16.5",
         "captura" or "recortar" => "M2.5,6 H6 L7.5,4 H12.5 L14,6 H17.5 V16 H2.5 Z M10,8 A2.8,2.8 0 1 1 9.99,8",
         "bloquear" or "bloquear-windows" => "M4.5,9 H15.5 V17 H4.5 Z M7,9 V6 A3,3 0 0 1 13,6 V9", "panel-tactil" => "M2.5,4 H17.5 V16 H2.5 Z M2.5,12 H17.5 M10,12 V16",
-        "ventanas" => Windows, "buscar" => Search, "explorador" => Folder, "configuracion" => Gear, "tareas" => Pulse, "lanzador" => Grid, "app" => List,
+        "ventanas" => Windows, "buscar" => Search, "explorador" or "equipo" => Folder, "correo" => "M2.5,4.5 H17.5 V15.5 H2.5 Z M2.5,5 L10,11 L17.5,5", "navegador" => Globe, "configuracion" => Gear, "tareas" => Pulse, "lanzador" => Grid, "app" => List,
         "nada" => "M10,2.5 A7.5,7.5 0 1 1 9.99,2.5 M4.8,4.8 L15.2,15.2", _ => Keyboard,
     };
 

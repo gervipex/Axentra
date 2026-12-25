@@ -7,10 +7,12 @@ public sealed class DockSettings
     public bool TopBar { get; set; } = true;
     public bool HideTaskbar { get; set; } = true;
     public bool Zoom { get; set; } = true;
-    public const int SmallestIcon = 32, LargestIcon = 96;
+    public const int SmallestIcon = 20, LargestIcon = 96;
     public int IconSize { get; set; } = 48;
     /// <summary>null hasta que se abre por primera vez y se elige qué poner.</summary>
     public List<string>? Pinned { get; set; }
+    /// <summary>Ya se han copiado las apps ancladas en la barra de Windows.</summary>
+    public bool HasTaskbarPins { get; set; }
     /// <summary>Cómo estaba la barra de Windows antes; null si Axentra no la ha tocado.</summary>
     public bool? TaskbarWasHidden { get; set; }
     /// <summary>Fondo anterior; null si Axentra no lo ha cambiado.</summary>
@@ -28,15 +30,16 @@ public static class DockLayout
 {
     /// <param name="pointer">Posición del ratón medida desde el centro del dock.</param>
     /// <param name="amount">0 en reposo y 1 con el aumento completo.</param>
+    /// <param name="reach">Hasta dónde llega el aumento a cada lado del ratón.</param>
     /// <returns>Centro, desde el centro del dock, y tamaño de cada icono.</returns>
-    public static (double Center, double Size)[] Place(IReadOnlyList<double> widths, double gap, double zoom, double pointer, double amount)
+    public static (double Center, double Size)[] Place(IReadOnlyList<double> widths, double gap, double zoom, double pointer, double amount, double reach = 90)
     {
         var rest = widths.Sum() + gap * Math.Max(0, widths.Count - 1);
         var sizes = new double[widths.Count];
         for (var i = 0; i < widths.Count; i++)
         {
             var center = -rest / 2 + widths.Take(i).Sum() + gap * i + widths[i] / 2;
-            var near = Math.Exp(-Math.Pow((pointer - center) / 90, 2));
+            var near = Math.Exp(-Math.Pow((pointer - center) / reach, 2));
             sizes[i] = widths[i] * (1 + (zoom - 1) * near * amount);
         }
         var x = -(sizes.Sum() + gap * Math.Max(0, sizes.Length - 1)) / 2;

@@ -31,10 +31,17 @@ public static class KeyActions
         new("buscar", "Buscar en Windows", false, Win, (byte)'S'), new("explorador", "Explorador de archivos", false, Win, (byte)'E'),
         new("configuracion", "Configuración de Windows", false, Win, (byte)'I'), new("dictado", "Dictar por voz", false, Win, (byte)'H'),
         new("emojis", "Emojis", false, Win, 0xBE), new("tareas", "Administrador de tareas", false, Ctrl, Shift, 0x1B),
-        new("calculadora", "Calculadora", false, 0xB7), new(KeyAction.Launcher, "Lanzador de Axentra", false), new(KeyAction.OpenApp, "Abrir una app…", false),
+        new("calculadora", "Calculadora", false, 0xB7), new("equipo", "Este equipo", false, 0xB6), new("correo", "Correo", false, 0xB4), new("navegador", "Navegador de internet", false, 0xAC), new(KeyAction.Launcher, "Lanzador de Axentra", false), new(KeyAction.OpenApp, "Abrir una app…", false),
     ];
 
     public static ActionInfo Find(string id) => All.FirstOrDefault(a => a.Id == id) ?? All[0];
+
+    /// <summary>La acción que corresponde a una tecla pulsada junto con Ctrl, Mayús, Alt o Windows; null si no es ninguna.</summary>
+    public static string? Identify(int key, IReadOnlySet<int> with)
+    {
+        if (key == 'L' && with.SetEquals([Win])) return "bloquear";
+        return All.FirstOrDefault(a => a.Keys.Length > 0 && a.Keys[^1] == key && with.SetEquals(a.Keys[..^1].Select(k => (int)k)))?.Id;
+    }
 
     /// <summary>Hace lo que no depende de la interfaz.</summary>
     public static void Run(KeyAction action)
@@ -59,6 +66,15 @@ public sealed class KeySettings
     public Dictionary<int, KeyAction> Functions { get; set; } = Defaults();
     public Dictionary<int, KeyAction> Others { get; set; } = [];
     public Dictionary<int, string> Names { get; set; } = [];
+    /// <summary>Lo reconocido en el teclado de esta persona; vacío si aún no se ha hecho.</summary>
+    public Dictionary<int, KeyReading> Readings { get; set; } = [];
+
+    public void Learn(IReadOnlyDictionary<int, KeyReading> readings)
+    {
+        Readings = new(readings);
+        foreach (var (key, reading) in readings) Functions[key] = reading.Suggested;
+        ActionsFirst = true;
+    }
 
     public static Dictionary<int, KeyAction> Defaults() => new[]
         { "proyectar", "bajar-brillo", "subir-brillo", KeyAction.Original, "silenciar", "bajar-volumen", "subir-volumen", "reproducir",
@@ -206,6 +222,12 @@ public sealed class KeyHook : IDisposable
         }
         return CallNextHookEx(0, code, message, ref data);
     }
+
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out int process);
+
+    /// <summary>La ventana en la que se está escribiendo es de este programa.</summary>
+    public static bool OwnWindowIsActive => GetWindowThreadProcessId(GetForegroundWindow(), out var process) != 0 && process == Environment.ProcessId;
 
     public static bool IsDown(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
     public static bool AnyModifier => IsDown(0x10) || IsDown(0x11) || IsDown(0x12) || IsDown(0x5B) || IsDown(0x5C);

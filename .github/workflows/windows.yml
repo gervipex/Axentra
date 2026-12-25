@@ -128,10 +128,33 @@ jobs:
             $image.Save("$PWD/capturas/$name.png")
           }
           $data = "$env:LOCALAPPDATA/Axentra"; New-Item -ItemType Directory -Force $data | Out-Null
+          # El asistente del teclado reconoce una tecla con acción, una normal y las que no llegan a Windows.
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          function Invoke-Named($title, $name, $tries = 20) {
+            $names = [System.Windows.Automation.AutomationElement]::NameProperty
+            while ($tries-- -gt 0) {
+              $root = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, $title))
+              $button = if ($root) { $root.FindFirst('Descendants', [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new($names, $name), [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))) }
+              if ($button) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 500; return }
+              Start-Sleep -Milliseconds 300
+            }
+            throw "No se encuentra el botón $name"
+          }
+          $keys = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','teclado' -PassThru; Start-Sleep 6
+          Invoke-Named 'Axentra' 'Reconocer teclas'; Invoke-Named 'Axentra' 'Empezar'; Capture 'teclas-inicio'
+          [W.Api]::Press(0x70); Start-Sleep 1; [W.Api]::Press(0xAE); Start-Sleep 1
+          [W.Api]::Press(0x71); Start-Sleep 1; [W.Api]::Press(0x71); Start-Sleep 1; Capture 'teclas-dibujo'; Invoke-Named 'Axentra' 'Siguiente'
+          foreach ($n in 3..12) { Invoke-Named 'Axentra' 'La pulso y no pasa nada'; Invoke-Named 'Axentra' 'La pulso y no pasa nada'; Invoke-Named 'Axentra' 'Siguiente' }
+          Capture 'teclas-final'; Invoke-Named 'Axentra' 'Guardar sin activar'; Start-Sleep 1; Capture 'teclas-lista'
+          Stop-Process $keys; $keys.WaitForExit()
+          $read = (Get-Content "$data/teclado.json" -Raw | ConvertFrom-Json).Readings; Write-Host ($read | ConvertTo-Json -Compress -Depth 4)
+          if ($read.'112'.WithFn -ne 'bajar-volumen' -or $read.'113'.Plain -ne 'original' -or $read.'123'.Plain -ne 'no-llega') { throw 'El asistente no ha reconocido bien las teclas' }
           Set-Content "$data/dock.json" '{ "Enabled": true }'
           Set-Content "$data/lanzador.json" '{ "Enabled": true }'
           Set-Content "$data/teclado.json" '{ "Enabled": true, "Functions": { "120": { "Id": "app", "Path": "C:\\Windows\\System32\\charmap.exe" } } }'
           $before = [W.Api]::Hidden()
+          Add-Type -Namespace W -Name Motion -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint action, uint size, IntPtr value, uint how);'
+          [W.Motion]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 0) | Out-Null
           [W.Api]::SetCursorPos(300, 300) | Out-Null
           $dock = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--dock' -PassThru
           Start-Sleep 9; Capture 'dock'
@@ -144,6 +167,9 @@ jobs:
           $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; Write-Host "Zona libre: $work"
           if ($work.Y -lt 20 -or $work.Bottom -gt $area.Height - 60) { throw 'Las ventanas maximizadas quedarían debajo' }
           [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep 1; [W.Api]::SetCursorPos($x + 4, $area.Height - 45) | Out-Null; Start-Sleep 2; Capture 'dock-raton'
+          # Con las animaciones encendidas los iconos crecen al pasar el ratón.
+          [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; Capture 'zoom-quieto'
+          [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep -Milliseconds 300; [W.Api]::SetCursorPos($x - 6, $area.Height - 45) | Out-Null; Start-Sleep 1; Capture 'zoom-raton'
           Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
           # Maximizada con la barra arriba, los botones se ven enteros y responden al ratón.
           $main = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','ajustes' -PassThru; Start-Sleep 8; $main.Refresh(); $window = $main.MainWindowHandle
@@ -162,13 +188,23 @@ jobs:
           [W.Api]::SetCursorPos(60, $area.Height - 1) | Out-Null; Start-Sleep 2; Capture 'borde'
           if ([W.Api]::IsWindowVisible($tray)) { throw 'La barra de Windows sigue saliendo' }
           # Cada botón de arriba abre su panel debajo.
-          foreach ($name in 'Wifi','Volumen','Calendario') {
+          foreach ($name in 'Red','Volumen','Calendario','Centro de control') {
             $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name))
-            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture "panel-$name"
+            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture "panel-$($name -replace ' ')"
             if ([W.Api]::FindWindowW([NullString]::Value, $name) -eq [IntPtr]::Zero) { throw "No se ha abierto $name" }
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
             if ([W.Api]::FindWindowW([NullString]::Value, $name) -ne [IntPtr]::Zero) { throw "No se ha cerrado $name" }
           }
+          # El dock empieza con lo que hay anclado en la barra de Windows.
+          Write-Host "Apps del dock: $((Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).Pinned -join ' | ')"
+          # El modo oscuro del Centro de control cambia de verdad Windows, y vuelve.
+          function Get-Look { $k = Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Themes/Personalize'; "$([int]($k.SystemUsesLightTheme -eq 0))$([int]($k.AppsUseLightTheme -eq 0))" }
+          Invoke-Named 'Barra de Axentra' 'Centro de control'
+          $look = Get-Look; Invoke-Named 'Centro de control' 'Modo oscuro'; Start-Sleep 3; $new = Get-Look; Capture 'centro-cambiado'; Write-Host "Aspecto: $look -> $new"
+          if ($new -eq $look -or $new -notin '00','11') { throw 'El modo oscuro no cambia' }
+          Invoke-Named 'Centro de control' 'Modo oscuro'; Start-Sleep 3
+          if ((Get-Look) -eq $new) { throw 'El modo oscuro no vuelve' }
+          [W.Api]::Press(0x1B); Start-Sleep 1
           # El tamaño cambia sin cerrar el dock.
           [W.Api]::SetCursorPos(300, 300) | Out-Null
           $settings = Get-Content "$data/dock.json" | ConvertFrom-Json; $settings.IconSize = 84; $settings | ConvertTo-Json | Set-Content "$data/dock.json"

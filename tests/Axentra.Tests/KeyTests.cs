@@ -61,6 +61,85 @@ public class KeyTests : TempFolder
         Assert.All(new[] { Insert, 0x91, 0x5D, 0xB3, 0x7C }, k => Assert.True(KeySettings.CanAdd(k)));
     }
 
+    private static (PressKind Kind, string? Reading) Read(KeyReader reader, int function, long now, params int[] keys)
+    {
+        var last = (PressKind.Ignored, (string?)null);
+        foreach (var key in keys) { var (_, kind, reading) = reader.Handle(key, true, function, now); last = (kind, reading); }
+        foreach (var key in keys) reader.Handle(key, false, function, now);
+        return last;
+    }
+
+    [Fact]
+    public void Each_press_is_recognised_whatever_the_keyboard_sends()
+    {
+        var reader = new KeyReader();
+        Assert.Equal((PressKind.Reading, KeyAction.Original), Read(reader, F5, 0, F5));
+        Assert.Equal((PressKind.Reading, "bajar-volumen"), Read(reader, F5, 10, 0xAE));
+        Assert.Equal((PressKind.Reading, "proyectar"), Read(reader, F5, 20, Win, 'P'));
+        Assert.Equal((PressKind.Reading, "recortar"), Read(reader, F5, 30, Win, 0xA0, 'S'));
+        Assert.Equal((PressKind.Reading, "panel-tactil"), Read(reader, F5, 40, 0xA2, Win, 0x87));
+        Assert.Equal((PressKind.Reading, "bloquear"), Read(reader, F5, 50, Win, 'L'));
+        Assert.Equal((PressKind.Reading, KeyReading.Other), Read(reader, F5, 60, 0x7C));
+        Assert.Equal((PressKind.WrongKey, null), Read(reader, F5, 70, F6));
+        Assert.Equal((PressKind.WrongKey, null), Read(reader, F5, 80, 'A'));
+        Assert.Equal((PressKind.WrongKey, null), Read(reader, F5, 90, 0xA0, 'A'));
+        Assert.Equal((PressKind.Ignored, null), Read(reader, F5, 100, 0xFF)); // la propia tecla Fn en algunos portátiles
+        Assert.Equal((PressKind.Cancel, null), Read(reader, F5, 110, Esc));
+        Assert.False(reader.Handle(0xA4, true, F5, 200).Block);
+        Assert.False(reader.Handle(0x09, true, F5, 210).Block); // Alt + Tab sigue cambiando de ventana
+    }
+
+    [Fact]
+    public void Holding_a_key_counts_once()
+    {
+        var reader = new KeyReader();
+        Assert.Equal(PressKind.Reading, reader.Handle(F5, true, F5, 0).Kind);
+        Assert.Equal((true, PressKind.Ignored, null), reader.Handle(F5, true, F5, 500));
+        Assert.Equal(PressKind.Ignored, reader.Handle(F5, true, F5, 1300).Kind);
+        Assert.Equal(PressKind.Reading, reader.Handle(F5, true, F5, 2300).Kind); // nunca avisó de que se soltaba
+        Assert.True(reader.Handle(F5, false, F5, 2400).Block);
+    }
+
+    [Fact]
+    public void Learned_keys_follow_their_drawing_without_repeating_the_keyboard()
+    {
+        var file = Path.Combine(Root, "teclado.json");
+        SharedFile.Change<KeySettings>(file, s => s.Learn(new Dictionary<int, KeyReading>
+        {
+            [F4] = new(KeyAction.Original, "silenciar", "silenciar"), // el dibujo va con Fn
+            [F5] = new("silenciar", KeyAction.Original, "silenciar"), // el dibujo va sin Fn
+            [F6] = new(KeyReading.Silent, KeyReading.Silent, KeyReading.Other),
+        }));
+        var read = SharedFile.Load<KeySettings>(file);
+        Assert.Equal("silenciar", read.Functions[F4].Id);
+        Assert.Equal(KeyAction.Original, read.Functions[F5].Id);
+        Assert.Equal(KeyAction.Original, read.Functions[F6].Id);
+        Assert.True(read.Readings[F5].CanChange);
+        Assert.False(read.Readings[F6].CanChange);
+        Assert.All(KeyTemplates.All.Where(t => t.Icons.Length > 0), t =>
+        {
+            Assert.Equal(12, t.Icons.Length);
+            Assert.All(t.Icons, i => Assert.True(i == KeyReading.Other || KeyActions.Find(i).Id == i));
+        });
+    }
+
+    [Fact]
+    public void Computer_and_keyboards_are_told_apart()
+    {
+        Assert.Equal("ASUS", ComputerInfo.BrandOf("ASUSTeK COMPUTER INC."));
+        Assert.Equal("", ComputerInfo.BrandOf("To Be Filled By O.E.M."));
+        Assert.Equal("asus", KeyTemplates.For(new(true, "ASUS")).Id);
+        Assert.Equal("ninguna", KeyTemplates.For(new(false, "ASUS")).Id);
+        const string a = @"\\?\HID#VID_258A&PID_010C&MI_00#7&1a#{884b96c3}", b = @"\\?\HID#VID_258A&PID_010C&MI_01&Col05#7&2b#{884b96c3}";
+        Assert.Equal(ConnectedKeyboards.Identity(a), ConnectedKeyboards.Identity(b));
+        Assert.True(ConnectedKeyboards.IsExternal(a));
+        Assert.True(ConnectedKeyboards.IsExternal(@"\\?\HID#{00001124-0000-1000-8000-00805f9b34fb}_VID&0002046d_PID&b342#8&1#{884b96c3}"));
+        Assert.False(ConnectedKeyboards.IsExternal(@"\\?\ACPI#ATK3001#4&1#{884b96c3}"));
+        if (!OperatingSystem.IsWindows()) return;
+        _ = ComputerInfo.Read(new WindowsRegistryStore());
+        _ = ConnectedKeyboards.External();
+    }
+
     [Fact]
     public void Settings_survive_saving()
     {

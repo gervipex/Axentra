@@ -157,7 +157,23 @@ public sealed class Wifi : IDisposable
     public static bool IsValidPassword(string password) => password.Length is >= 8 and <= 63;
 
     /// <summary>Hay un cable de red conectado y funcionando.</summary>
-    public static bool HasCable => NetworkInterface.GetAllNetworkInterfaces().Any(n => n is { OperationalStatus: OperationalStatus.Up, NetworkInterfaceType: NetworkInterfaceType.Ethernet } && n.GetIPProperties().GatewayAddresses.Count > 0);
+    public static bool HasCable => Cable is not null;
+
+    /// <summary>Tarjeta de red por la que sale el cable y su velocidad en Mbps.</summary>
+    public static (string Name, long Speed)? Cable
+    {
+        get
+        {
+            try
+            {
+                var card = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n => n is { OperationalStatus: OperationalStatus.Up, NetworkInterfaceType: NetworkInterfaceType.Ethernet } && n.GetIPProperties().GatewayAddresses.Count > 0);
+                return card is null ? null : (card.Description, card.Speed / 1_000_000);
+            }
+            catch (NetworkInformationException) { return null; } // se acaba de desenchufar
+        }
+    }
+
+    public static string SpeedText(long speed) => speed >= 1000 ? $"{speed / 1000.0:0.#} Gbps" : $"{speed} Mbps";
 
     private static void Check(int error) { if (error != 0) throw new Win32Exception(error); }
 

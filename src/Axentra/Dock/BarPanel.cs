@@ -119,6 +119,7 @@ public sealed class VolumePanel : BarPanel
     private readonly TextBlock _percent = Text("", "strong"), _none = Text("No hay altavoces ni auriculares conectados.", "muted");
     private readonly ToggleSwitch _mute = new();
     private readonly StackPanel _controls = new() { Spacing = 6 };
+    private readonly OutputList _outputs = new() { Margin = new(0, 4, 0, 0) };
     private bool _reading;
 
     public VolumePanel() : base("Volumen", 280, TimeSpan.FromSeconds(1))
@@ -126,7 +127,7 @@ public sealed class VolumePanel : BarPanel
         Avalonia.Automation.AutomationProperties.SetName(_level, "Volumen");
         Avalonia.Automation.AutomationProperties.SetName(_mute, "Silenciar");
         _controls.Children.AddRange([_level, Row(Text("Silenciar"), _mute)]);
-        Body.Children.AddRange([Row(Text("Volumen", "h2"), _percent), _controls, _none, SettingsLink("Ajustes de sonido", "ms-settings:sound")]);
+        Body.Children.AddRange([Row(Text("Volumen", "h2"), _percent), _controls, _outputs, _none, SettingsLink("Ajustes de sonido", "ms-settings:sound")]);
         _level.ValueChanged += (_, e) =>
         {
             if (_reading) return;
@@ -139,6 +140,7 @@ public sealed class VolumePanel : BarPanel
     protected override void Refresh()
     {
         var now = Volume.Read();
+        _outputs.Refresh();
         _reading = true;
         (_controls.IsVisible, _none.IsVisible) = (now is not null, now is null);
         if (now is { } read && Math.Abs(_level.Value - read.Percent) >= 1) _level.Value = read.Percent;
@@ -212,7 +214,7 @@ public sealed class WifiPanel : BarPanel
 {
     private readonly Wifi? _wifi = Wifi.Open();
     private readonly ToggleSwitch _on = new();
-    private readonly TextBlock _message = Text("", "muted");
+    private readonly TextBlock _message = Text("", "muted"), _cable = Text("");
     private readonly StackPanel _list = new() { Spacing = 2 };
     private readonly Button _location;
     private IReadOnlyList<WifiNetwork> _shown = [];
@@ -220,11 +222,11 @@ public sealed class WifiPanel : BarPanel
     private bool _reading, _busy;
     private DateTime _messageUntil;
 
-    public WifiPanel() : base("Wifi", 320, TimeSpan.FromSeconds(3))
+    public WifiPanel() : base("Red", 320, TimeSpan.FromSeconds(3))
     {
         Avalonia.Automation.AutomationProperties.SetName(_on, "Wifi");
         _location = SettingsLink("Dar permiso de ubicación", "ms-settings:privacy-location");
-        Body.Children.AddRange([Row(Text("Wifi", "h2"), _on), _message, _location, new ScrollViewer { MaxHeight = 340, Content = _list }, SettingsLink("Ajustes de red", "ms-settings:network")]);
+        Body.Children.AddRange([Row(Text("Red", "h2"), _on), _cable, _message, _location, new ScrollViewer { MaxHeight = 340, Content = _list }, SettingsLink("Ajustes de red", "ms-settings:network")]);
         _on.IsCheckedChanged += (_, _) =>
         {
             if (!_reading) Try(() => _wifi!.Turn(_on.IsChecked == true), _on.IsChecked == true ? "Encendiendo…" : "");
@@ -234,11 +236,14 @@ public sealed class WifiPanel : BarPanel
 
     protected override async void Refresh()
     {
+        var cable = Wifi.Cable;
+        _cable.IsVisible = cable is not null;
+        if (cable is { } card) _cable.Text = $"Conectado por cable, {Wifi.SpeedText(card.Speed)}\n{card.Name}";
         if (_wifi is null)
         {
             (_on.IsVisible, _location.IsVisible) = (false, false);
             _message.IsVisible = true;
-            _message.Text = Wifi.HasCable ? "Conectado por cable. Este PC no tiene wifi." : "Este PC no tiene wifi.";
+            _message.Text = cable is null ? "El cable de red no está conectado y este PC no tiene wifi." : "Este PC no tiene wifi.";
             return;
         }
         if (_busy) return;
@@ -340,4 +345,81 @@ public sealed class WifiPanel : BarPanel
         // Puede haber una lectura en marcha: se cierra cuando termine.
         DispatcherTimer.RunOnce(() => _wifi?.Dispose(), TimeSpan.FromSeconds(10));
     }
+}
+
+/// <summary>Programas abiertos que en Windows están junto al reloj.</summary>
+public sealed class TrayPanel : BarPanel
+{
+    public TrayPanel(IReadOnlyList<TrayApp> apps, Action showTaskbar) : base("Apps en segundo plano", 300, TimeSpan.FromMinutes(1))
+    {
+        var list = new StackPanel { Spacing = 2 };
+        foreach (var app in apps)
+        {
+            var name = Text(app.Name);
+            (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+            var row = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 12, Children = { Picture(app, 20), name } };
+            Grid.SetColumn(name, 1);
+            var button = new Button { Content = row, Classes = { "flat" }, Height = 38, Padding = new(10, 0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
+            button.Click += (_, _) => { Open(app); Close(); };
+            list.Children.Add(button);
+        }
+        var original = new Button { Content = "Ver los iconos de Windows 20 segundos", HorizontalAlignment = HorizontalAlignment.Stretch };
+        original.Click += (_, _) => { showTaskbar(); Close(); };
+        Body.Children.AddRange([Text("Apps en segundo plano", "h2"), new ScrollViewer { MaxHeight = 380, Content = list },
+            Text("Pulsa una para abrir su ventana. El menú del clic derecho solo está en los iconos de Windows.", "muted"), original]);
+    }
+
+    protected override void Refresh() { }
+
+    public static Control Picture(TrayApp app, double size)
+    {
+        var image = new Image { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        RenderOptions.SetBitmapInterpolationMode(image, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
+        try { if (app.Icon is { Length: > 0 } png) image.Source = new Avalonia.Media.Imaging.Bitmap(new MemoryStream(png)); }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
+        image.Source ??= LazyIcon.Convert(IconReader.ForPath(app.Path));
+        return image;
+    }
+
+    public static void Open(TrayApp app) => _ = Task.Run(() =>
+    {
+        try { TrayApps.Open(app); }
+        catch (Exception e) when (e is IOException or Win32Exception) { Services.Log.Write($"Error al abrir {app.Name} desde la barra: {e.Message}"); }
+    });
+}
+
+public sealed class BluetoothPanel : BarPanel
+{
+    private readonly TextBlock _devices = Text("Buscando…");
+
+    public BluetoothPanel() : base("Bluetooth", 280, TimeSpan.FromSeconds(4)) =>
+        Body.Children.AddRange([Row(Text("Bluetooth", "h2"), Text("Encendido", "muted")), _devices,
+            Text("Algunos ratones y teclados no salen en esta lista aunque funcionen.", "muted"), SettingsLink("Ajustes de Bluetooth", "ms-settings:bluetooth")]);
+
+    protected override async void Refresh()
+    {
+        var names = await Task.Run(Bluetooth.Connected);
+        _devices.Text = names.Count == 0 ? "No hay nada conectado." : string.Join("\n", names);
+    }
+}
+
+public sealed class LanguagePanel : BarPanel
+{
+    /// <param name="window">Ventana en la que se estaba escribiendo: el idioma se cambia en ella.</param>
+    public LanguagePanel(nint window) : base("Idioma del teclado", 260, TimeSpan.FromMinutes(1))
+    {
+        Body.Children.Add(Text("Idioma del teclado", "h2"));
+        var current = InputLanguages.Current(window).Layout;
+        foreach (var language in InputLanguages.All())
+        {
+            var button = new Button { Content = language.Name, HorizontalAlignment = HorizontalAlignment.Stretch };
+            if (language.Layout == current) button.Classes.Add("primary");
+            button.Click += (_, _) => { InputLanguages.Use(language, window); Close(); };
+            Body.Children.Add(button);
+        }
+        Body.Children.Add(Text("También con Windows + Espacio.", "muted"));
+    }
+
+    protected override void Refresh() { }
 }
