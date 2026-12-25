@@ -1,0 +1,100 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Axentra.ViewModels" xmlns:v="using:Axentra.Views" xmlns:c="using:Axentra.Controls"
+             x:Class="Axentra.App" RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Segoe UI, $Default</FontFamily>
+    <SolidColorBrush x:Key="Bg" Color="#141311"/>
+    <SolidColorBrush x:Key="Side" Color="#1B1A17"/>
+    <SolidColorBrush x:Key="Card" Color="#1F1E1A"/>
+    <SolidColorBrush x:Key="Raised" Color="#2B2924"/>
+    <SolidColorBrush x:Key="Line" Color="#34312B"/>
+    <SolidColorBrush x:Key="Ink" Color="#F3EFE6"/>
+    <SolidColorBrush x:Key="Muted" Color="#ABA595"/>
+    <SolidColorBrush x:Key="Accent" Color="#F2A93B"/>
+    <SolidColorBrush x:Key="AccentInk" Color="#1A1408"/>
+    <SolidColorBrush x:Key="Danger" Color="#FF9A8B"/>
+    <SolidColorBrush x:Key="DangerBg" Color="#3D211D"/>
+    <Color x:Key="SystemAccentColor">#F2A93B</Color>
+    <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#F2A93B"/>
+    <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#F7BC63"/>
+    <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#1A1408"/>
+    <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#1A1408"/>
+    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#1A1408"/>
+    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#1A1408"/>
+  </Application.Resources>
+
+  <Application.DataTemplates>
+    <DataTemplate DataType="vm:HomeViewModel"><v:HomeView/></DataTemplate>
+    <DataTemplate DataType="vm:PerformanceViewModel"><v:PerformanceView/></DataTemplate>
+    <DataTemplate DataType="vm:ProcessesViewModel"><v:ProcessesView/></DataTemplate>
+    <DataTemplate DataType="vm:CleaningViewModel"><v:CleaningView/></DataTemplate>
+    <DataTemplate DataType="vm:PrivacyViewModel"><v:PrivacyView/></DataTemplate>
+    <DataTemplate DataType="vm:ApplicationsViewModel"><v:ApplicationsView/></DataTemplate>
+    <DataTemplate DataType="vm:StartupViewModel"><v:StartupView/></DataTemplate>
+    <DataTemplate DataType="vm:AboutViewModel"><v:AboutView/></DataTemplate>
+    <DataTemplate DataType="vm:TweakItem">
+      <Border Classes="row">
+        <Grid ColumnDefinitions="*,Auto,Auto">
+          <StackPanel Spacing="3" VerticalAlignment="Center">
+            <TextBlock Classes="strong" Text="{Binding Title}"/>
+            <TextBlock Classes="muted" Text="{Binding Description}"/>
+          </StackPanel>
+          <Border Grid.Column="1" Classes="tag" IsVisible="{Binding ShowAdminTag}"><TextBlock Text="Necesita administrador"/></Border>
+          <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsOn}" IsEnabled="{Binding CanChange}"
+                        AutomationProperties.Name="{Binding Title}"/>
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </Application.DataTemplates>
+
+  <Application.Styles>
+    <FluentTheme/>
+    <Style Selector="TextBlock.h1"><Setter Property="FontSize" Value="26"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBlock.strong"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style Selector="TextBlock.figure"><Setter Property="FontSize" Value="30"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{StaticResource Card}"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="18"/>
+    </Style>
+    <Style Selector="Border.list">
+      <Setter Property="Background" Value="{StaticResource Card}"/><Setter Property="CornerRadius" Value="12"/><Setter Property="ClipToBounds" Value="True"/>
+    </Style>
+    <Style Selector="Border.row">
+      <Setter Property="Padding" Value="18,12"/><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="0,0,0,1"/>
+    </Style>
+    <Style Selector="Border.tag">
+      <Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="8,4"/>
+      <Setter Property="Margin" Value="12,0"/><Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Border.tag > TextBlock"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
+
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,8"/><Setter Property="Background" Value="{StaticResource Raised}"/>
+    </Style>
+    <Style Selector="Button.accent"><Setter Property="Background" Value="{StaticResource Accent}"/><Setter Property="Foreground" Value="{StaticResource AccentInk}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.accent:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#F7BC63"/><Setter Property="Foreground" Value="{StaticResource AccentInk}"/></Style>
+    <Style Selector="Button.accent:pressed /template/ ContentPresenter"><Setter Property="Background" Value="#DB9530"/><Setter Property="Foreground" Value="{StaticResource AccentInk}"/></Style>
+    <Style Selector="Button.danger"><Setter Property="Background" Value="{StaticResource DangerBg}"/><Setter Property="Foreground" Value="{StaticResource Danger}"/></Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#552C26"/><Setter Property="Foreground" Value="{StaticResource Danger}"/></Style>
+    <Style Selector="Button.nav">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="12,9"/><Setter Property="Foreground" Value="{StaticResource Muted}"/>
+    </Style>
+    <Style Selector="Button.nav.active"><Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.nav:disabled /template/ ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
+    <Style Selector="Button.nav Path"><Setter Property="Stroke" Value="{StaticResource Muted}"/></Style>
+    <Style Selector="Button.nav.active Path"><Setter Property="Stroke" Value="{StaticResource Accent}"/></Style>
+    <Style Selector="Button.choice"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Padding" Value="12,6"/></Style>
+    <Style Selector="Button.choice.active"><Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="Foreground" Value="{StaticResource Ink}"/></Style>
+    <Style Selector="Border.choices"><Setter Property="Background" Value="{StaticResource Card}"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="3"/></Style>
+    <Style Selector="ToggleSwitch"><Setter Property="OnContent" Value=""/><Setter Property="OffContent" Value=""/><Setter Property="MinWidth" Value="0"/></Style>
+    <Style Selector="ProgressBar"><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="6"/><Setter Property="CornerRadius" Value="3"/><Setter Property="Background" Value="{StaticResource Line}"/><Setter Property="Foreground" Value="{StaticResource Accent}"/></Style>
+    <Style Selector="ListBox"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/></Style>
+    <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Focusable" Value="False"/></Style>
+    <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
+    <Style Selector="c|LineChart"><Setter Property="Stroke" Value="{StaticResource Accent}"/><Setter Property="GridBrush" Value="{StaticResource Line}"/><Setter Property="TextBrush" Value="{StaticResource Muted}"/><Setter Property="Height" Value="130"/></Style>
+  </Application.Styles>
+</Application>

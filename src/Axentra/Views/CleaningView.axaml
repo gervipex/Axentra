@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
+             x:Class="Axentra.Views.CleaningView" x:DataType="vm:CleaningViewModel">
+  <Grid RowDefinitions="Auto,*" RowSpacing="14">
+    <Border Classes="card">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+        <StackPanel><TextBlock Classes="muted" Text="Marcado para borrar"/><TextBlock Classes="figure" Text="{Binding Total}"/></StackPanel>
+        <Button Grid.Column="1" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}" Command="{Binding ScanCommand}">Volver a analizar</Button>
+        <Button Grid.Column="2" Classes="accent" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}" Command="{Binding CleanCommand}">Limpiar</Button>
+      </Grid>
+    </Border>
+    <ScrollViewer Grid.Row="1"><Border Classes="list" VerticalAlignment="Top">
+      <ItemsControl ItemsSource="{Binding Items}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:CleanItem">
+            <Border Classes="row">
+              <Grid ColumnDefinitions="Auto,*,Auto,90">
+                <CheckBox IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanClean}" AutomationProperties.Name="{Binding Title}"/>
+                <StackPanel Grid.Column="1" Spacing="3" Margin="6,0"><TextBlock Classes="strong" Text="{Binding Title}"/><TextBlock Classes="muted" Text="{Binding Description}"/></StackPanel>
+                <Border Grid.Column="2" Classes="tag" IsVisible="{Binding ShowAdminTag}"><TextBlock Text="Necesita administrador"/></Border>
+                <TextBlock Grid.Column="3" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Size}"/>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border></ScrollViewer>
+  </Grid>
+</UserControl>

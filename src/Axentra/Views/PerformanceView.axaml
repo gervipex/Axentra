@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
+             x:Class="Axentra.Views.PerformanceView" x:DataType="vm:PerformanceViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="18">
+      <UniformGrid Columns="2" Margin="0,0,-12,0">
+        <Border Classes="card" Margin="0,0,12,0">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="muted" Text="Procesador, último minuto"/>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Classes="figure" Text="{Binding Cpu}"/><TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text=""/>
+            </StackPanel>
+            <c:LineChart Values="{Binding CpuValues}"/>
+          </StackPanel>
+        </Border>
+        <Border Classes="card" Margin="0,0,12,0">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="muted" Text="Memoria, último minuto"/>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Classes="figure" Text="{Binding Memory}"/><TextBlock Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,6" Text="{Binding MemoryDetail}"/>
+            </StackPanel>
+            <c:LineChart Values="{Binding MemoryValues}"/>
+          </StackPanel>
+        </Border>
+      </UniformGrid>
+      <StackPanel Spacing="10" IsVisible="{Binding HasPlans}">
+        <TextBlock Classes="h2" Text="Plan de energía"/>
+        <TextBlock Classes="muted" Text="Un plan de alto rendimiento gasta más batería. Algunos portátiles solo ofrecen el equilibrado."/>
+        <ItemsControl ItemsSource="{Binding Plans}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:PlanItem">
+              <Button Margin="0,0,8,8" Classes.accent="{Binding IsActive}" Content="{Binding Name}"
+                      Command="{Binding $parent[UserControl].((vm:PerformanceViewModel)DataContext).ActivatePlanCommand}" CommandParameter="{Binding}"/>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+      <TextBlock Classes="h2" Text="Ajustes"/>
+      <Border Classes="list"><ItemsControl ItemsSource="{Binding Items}"/></Border>
+      <TextBlock Classes="h2" Text="Herramientas de Windows"/>
+      <Border Classes="list"><StackPanel>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Optimizar la unidad C:"/><TextBlock Classes="muted" Text="TRIM en un SSD o desfragmentación en un disco duro."/></StackPanel>
+            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding OptimizeDriveCommand}">Optimizar</Button>
+          </Grid>
+        </Border>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Reparar archivos de Windows"/><TextBlock Classes="muted" Text="Busca archivos del sistema dañados y los repara."/></StackPanel>
+            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RepairSystemCommand}">Comprobar</Button>
+          </Grid>
+        </Border>
+      </StackPanel></Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

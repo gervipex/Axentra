@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
+             x:Class="Axentra.Views.AboutView" x:DataType="vm:AboutViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="18">
+      <Border Classes="card"><StackPanel Spacing="6">
+        <TextBlock Classes="h2" Text="Todo se queda en tu PC"/>
+        <TextBlock Classes="muted" Text="Axentra no envía datos, no tiene cuentas y no se conecta a internet. Los cambios se apuntan en un archivo de texto que puedes leer."/>
+      </StackPanel></Border>
+      <Border Classes="list"><StackPanel>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Crear un punto de restauración"/><TextBlock Classes="muted" Text="Recomendado antes de hacer muchos cambios. Necesita permisos de administrador."/></StackPanel>
+            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RestorePointCommand}">Crear</Button>
+          </Grid>
+        </Border>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Deshacer ajustes"/><TextBlock Classes="muted" Text="Devuelve Privacidad y Rendimiento a como estaban antes de usar Axentra."/></StackPanel>
+            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RevertAllCommand}">Deshacer</Button>
+          </Grid>
+        </Border>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Registro de cambios"/><TextBlock Classes="muted" Text="Todo lo que ha hecho Axentra, con fecha y hora."/></StackPanel>
+            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding OpenLogCommand}">Abrir</Button>
+          </Grid>
+        </Border>
+      </StackPanel></Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

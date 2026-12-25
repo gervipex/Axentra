@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
+             x:Class="Axentra.Views.ProcessesView" x:DataType="vm:ProcessesViewModel">
+  <Grid RowDefinitions="Auto,*" RowSpacing="14">
+    <DockPanel>
+      <Border Classes="choices" DockPanel.Dock="Right"><StackPanel Orientation="Horizontal">
+        <Button Classes="choice" Classes.active="{Binding Sort, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=memoria}" Command="{Binding SortByCommand}" CommandParameter="memoria">Memoria</Button>
+        <Button Classes="choice" Classes.active="{Binding Sort, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=cpu}" Command="{Binding SortByCommand}" CommandParameter="cpu">CPU</Button>
+        <Button Classes="choice" Classes.active="{Binding Sort, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=nombre}" Command="{Binding SortByCommand}" CommandParameter="nombre">Nombre</Button>
+      </StackPanel></Border>
+      <TextBox Width="280" HorizontalAlignment="Left" PlaceholderText="Buscar proceso" Text="{Binding Search}"/>
+      <TextBlock Classes="muted" Margin="14,0" VerticalAlignment="Center" Text="{Binding Count}"/>
+    </DockPanel>
+    <Border Grid.Row="1" Classes="list">
+      <ListBox ItemsSource="{Binding Items}">
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:ProcessItem">
+            <Border Classes="row">
+              <Grid ColumnDefinitions="*,90,100,130">
+                <StackPanel><TextBlock Classes="strong" Text="{Binding Name}"/><TextBlock Classes="muted" Text="{Binding Detail}"/></StackPanel>
+                <TextBlock Grid.Column="1" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Cpu}"/>
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Memory}"/>
+                <Button Grid.Column="3" Classes="danger" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding CanEnd}" Content="Cerrar"
+                        Command="{Binding $parent[UserControl].((vm:ProcessesViewModel)DataContext).EndCommand}" CommandParameter="{Binding}"/>
+                <TextBlock Grid.Column="3" Classes="muted" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding IsProtected}" Text="Protegido"/>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+  </Grid>
+</UserControl>

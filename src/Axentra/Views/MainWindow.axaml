@@ -1,0 +1,79 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.MainWindow" x:DataType="vm:MainViewModel"
+        Title="Axentra" Icon="/Assets/axentra.ico" Width="1180" Height="760" MinWidth="940" MinHeight="600"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource Bg}" Foreground="{StaticResource Ink}">
+  <Panel>
+    <Grid ColumnDefinitions="236,*" IsEnabled="{Binding !Dialogs.IsOpen}">
+      <Border Background="{StaticResource Side}" Padding="12,18">
+        <DockPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12" Margin="8,0,0,14" DockPanel.Dock="Top">
+            <Image Source="/Assets/logo.png" Width="34" Height="34"/>
+            <TextBlock Classes="h2" FontSize="18" VerticalAlignment="Center" Text="Axentra"/>
+          </StackPanel>
+          <Border DockPanel.Dock="Bottom" Classes="card" Padding="14" IsVisible="{Binding IsNotAdmin}">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="muted" Text="Algunas opciones necesitan permisos de administrador."/>
+              <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding RestartAsAdminCommand}">Reiniciar con permisos</Button>
+            </StackPanel>
+          </Border>
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Groups}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:NavGroup">
+                  <StackPanel Margin="0,10,0,0" Spacing="2">
+                    <TextBlock Classes="muted" FontSize="12" Margin="12,0,0,4" Text="{Binding Label}"/>
+                    <ItemsControl ItemsSource="{Binding Items}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:NavItem">
+                          <Button Classes="nav" Classes.active="{Binding IsActive}" AutomationProperties.Name="{Binding Label}"
+                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NavigateCommand}" CommandParameter="{Binding}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                              <Path Width="20" Height="20" Data="{Binding Icon}" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"/>
+                              <TextBlock VerticalAlignment="Center" Text="{Binding Label}"/>
+                            </StackPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="32,24,32,16" RowSpacing="18">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="h1" Text="{Binding CurrentPage.Title}"/>
+          <TextBlock Classes="muted" Text="{Binding CurrentPage.Subtitle}"/>
+        </StackPanel>
+        <ContentControl Grid.Row="1" Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        <TextBlock Grid.Row="2" MinHeight="18" TextWrapping="Wrap" Text="{Binding CurrentPage.Status}" AutomationProperties.LiveSetting="Polite"/>
+      </Grid>
+    </Grid>
+
+    <Border Background="#B0000000" IsVisible="{Binding Dialogs.IsOpen}">
+      <Border Classes="card" Padding="24" MaxWidth="520" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+          <TextBlock Classes="h2" FontSize="18" TextWrapping="Wrap" Text="{Binding Dialogs.Title}"/>
+          <ScrollViewer Grid.Row="1">
+            <StackPanel Spacing="10">
+              <TextBlock TextWrapping="Wrap" Text="{Binding Dialogs.Message}"/>
+              <ItemsControl ItemsSource="{Binding Dialogs.Items}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:DialogItem">
+                    <CheckBox IsChecked="{Binding IsSelected}"><TextBlock TextWrapping="Wrap" Text="{Binding Text}"/></CheckBox>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+            <Button IsVisible="{Binding Dialogs.HasCancel}" IsCancel="True" Command="{Binding Dialogs.CancelCommand}" Content="{Binding Dialogs.CancelText}"/>
+            <Button Classes.danger="{Binding Dialogs.IsDanger}" Classes.accent="{Binding !Dialogs.IsDanger}" Command="{Binding Dialogs.AcceptCommand}" Content="{Binding Dialogs.AcceptText}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Border>
+  </Panel>
+</Window>

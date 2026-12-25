@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
+             x:Class="Axentra.Views.HomeView" x:DataType="vm:HomeViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="22">
+      <TextBlock Classes="muted" Text="{Binding SystemInfo}"/>
+      <UniformGrid Columns="3" Margin="0,0,-12,0">
+        <Border Classes="card" Margin="0,0,12,0">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="muted" Text="Procesador"/>
+            <TextBlock Classes="figure" Text="{Binding Cpu}"/>
+            <ProgressBar Value="{Binding CpuValue}" AutomationProperties.Name="Procesador"/>
+            <TextBlock Classes="muted" Text="Uso actual"/>
+          </StackPanel>
+        </Border>
+        <Border Classes="card" Margin="0,0,12,0">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="muted" Text="Memoria"/>
+            <TextBlock Classes="figure" Text="{Binding Memory}"/>
+            <ProgressBar Value="{Binding MemoryValue}" AutomationProperties.Name="Memoria"/>
+            <TextBlock Classes="muted" Text="{Binding MemoryDetail}"/>
+          </StackPanel>
+        </Border>
+        <Border Classes="card" Margin="0,0,12,0">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="muted" Text="Disco de Windows"/>
+            <TextBlock Classes="figure" Text="{Binding Disk}"/>
+            <ProgressBar Value="{Binding DiskValue}" AutomationProperties.Name="Disco de Windows"/>
+            <TextBlock Classes="muted" Text="{Binding DiskDetail}"/>
+          </StackPanel>
+        </Border>
+      </UniformGrid>
+      <TextBlock Classes="h2" Text="Para revisar"/>
+      <Border Classes="list"><StackPanel>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Limpieza"/><TextBlock Classes="muted" Text="{Binding CleanSummary}"/></StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" Command="{Binding OpenCommand}" CommandParameter="limpieza">Ver qué hay</Button>
+          </Grid>
+        </Border>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Arranque"/><TextBlock Classes="muted" Text="{Binding StartupSummary}"/></StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" Command="{Binding OpenCommand}" CommandParameter="arranque">Elegir programas</Button>
+          </Grid>
+        </Border>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Privacidad"/><TextBlock Classes="muted" Text="{Binding PrivacySummary}"/></StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" Command="{Binding OpenCommand}" CommandParameter="privacidad">Revisar ajustes</Button>
+          </Grid>
+        </Border>
+      </StackPanel></Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

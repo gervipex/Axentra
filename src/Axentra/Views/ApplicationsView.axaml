@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
+             x:Class="Axentra.Views.ApplicationsView" x:DataType="vm:ApplicationsViewModel">
+  <Grid RowDefinitions="Auto,*" RowSpacing="14">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Margin="10,0,0,0" IsEnabled="{Binding IsIdle}" Command="{Binding RefreshCommand}">Actualizar</Button>
+      <Border DockPanel.Dock="Right" Classes="choices" IsVisible="{Binding !ShowsWindowsApps}"><StackPanel Orientation="Horizontal">
+        <Button Classes="choice" Classes.active="{Binding Sort, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=nombre}" Command="{Binding SortByCommand}" CommandParameter="nombre">Nombre</Button>
+        <Button Classes="choice" Classes.active="{Binding Sort, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=tamaño}" Command="{Binding SortByCommand}" CommandParameter="tamaño">Tamaño</Button>
+        <Button Classes="choice" Classes.active="{Binding Sort, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=fecha}" Command="{Binding SortByCommand}" CommandParameter="fecha">Fecha</Button>
+      </StackPanel></Border>
+      <Border DockPanel.Dock="Left" Classes="choices"><StackPanel Orientation="Horizontal">
+        <Button Classes="choice" Classes.active="{Binding !ShowsWindowsApps}" Content="{Binding ProgramsLabel}" Command="{Binding ShowTabCommand}" CommandParameter="programas"/>
+        <Button Classes="choice" Classes.active="{Binding ShowsWindowsApps}" Content="{Binding AppsLabel}" Command="{Binding ShowTabCommand}" CommandParameter="apps"/>
+      </StackPanel></Border>
+      <TextBox Margin="10,0" MaxWidth="280" PlaceholderText="Buscar" Text="{Binding Search}"/>
+    </DockPanel>
+    <TextBlock Grid.Row="1" Classes="muted" IsVisible="{Binding IsEmpty}" Text="No hay nada que mostrar."/>
+    <Border Grid.Row="1" Classes="list" IsVisible="{Binding !IsEmpty}">
+      <ListBox ItemsSource="{Binding Items}">
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:AppItem">
+            <Border Classes="row">
+              <Grid ColumnDefinitions="Auto,*,110,90,Auto">
+                <Border Width="36" Height="36" CornerRadius="8" Background="{StaticResource Raised}" Margin="0,0,14,0">
+                  <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Initial}"/></Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Classes="strong" Text="{Binding Name}"/><TextBlock Classes="muted" Text="{Binding Detail}"/></StackPanel>
+                <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Date}"/>
+                <TextBlock Grid.Column="3" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Size}"/>
+                <Button Grid.Column="4" Classes="danger" Margin="18,0,0,0" VerticalAlignment="Center" Content="Desinstalar"
+                        IsEnabled="{Binding $parent[UserControl].((vm:ApplicationsViewModel)DataContext).IsIdle}"
+                        Command="{Binding $parent[UserControl].((vm:ApplicationsViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}"/>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+  </Grid>
+</UserControl>

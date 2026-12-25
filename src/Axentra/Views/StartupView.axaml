@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
+             x:Class="Axentra.Views.StartupView" x:DataType="vm:StartupViewModel">
+  <Grid RowDefinitions="Auto,*" RowSpacing="14">
+    <Button HorizontalAlignment="Left" IsEnabled="{Binding IsIdle}" Command="{Binding RefreshCommand}">Actualizar</Button>
+    <TextBlock Grid.Row="1" Classes="muted" IsVisible="{Binding IsEmpty}" Text="Ningún programa está configurado para abrirse con Windows."/>
+    <ScrollViewer Grid.Row="1"><Border Classes="list" VerticalAlignment="Top">
+      <ItemsControl ItemsSource="{Binding Items}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:StartupItem">
+            <Border Classes="row">
+              <Grid ColumnDefinitions="*,Auto,Auto">
+                <StackPanel Spacing="3"><TextBlock Classes="strong" Text="{Binding Name}"/>
+                  <TextBlock Classes="muted" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Command}" ToolTip.Tip="{Binding Command}"/></StackPanel>
+                <Border Grid.Column="1" Classes="tag" IsVisible="{Binding ShowAdminTag}"><TextBlock Text="Necesita administrador"/></Border>
+                <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsOn}" IsEnabled="{Binding CanChange}" AutomationProperties.Name="{Binding Name}"/>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border></ScrollViewer>
+  </Grid>
+</UserControl>

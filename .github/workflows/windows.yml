@@ -1,0 +1,41 @@
+name: Windows
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Pruebas
+        run: dotnet run --project tests/Axentra.Tests -c Release
+      - name: Crear Axentra.exe
+        run: ./publicar.ps1
+        shell: pwsh
+      - name: Comprobar que se abre
+        shell: pwsh
+        run: |
+          foreach ($page in 'inicio','rendimiento','procesos','limpieza','privacidad','aplicaciones','arranque','acerca') {
+            $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page',$page -PassThru
+            Start-Sleep 7
+            if ($p.HasExited) { throw "Axentra se ha cerrado en $page (código $($p.ExitCode))" }
+            $p.Refresh(); Write-Host "$page -> ventana '$($p.MainWindowTitle)'"
+            if ($p.MainWindowTitle -ne 'Axentra') { throw "Sin ventana en $page" }
+            Stop-Process $p; $p.WaitForExit()
+          }
+          $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
+          if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error') { throw 'Hay errores en el registro' } }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Axentra
+          path: dist/Axentra/Axentra.exe

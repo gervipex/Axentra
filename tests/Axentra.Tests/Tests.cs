@@ -1,0 +1,301 @@
+using Axentra.Core;
+using Xunit;
+
+namespace Axentra.Tests;
+
+internal sealed class FakeRegistry : IRegistryStore
+{
+    public Dictionary<(Hive, string, string), object> Values { get; } = [];
+    public string? FailOn { get; set; }
+    public object? Get(Hive h, string p, string n) => Values.GetValueOrDefault((h, p, n));
+    public void Set(Hive h, string p, string n, object v)
+    {
+        if (n == FailOn) throw new UnauthorizedAccessException();
+        Values[(h, p, n)] = v;
+    }
+    public void Delete(Hive h, string p, string n) => Values.Remove((h, p, n));
+    public IReadOnlyList<string> ValueNames(Hive h, string p) => Values.Keys.Where(k => k.Item1 == h && k.Item2 == p).Select(k => k.Item3).ToList();
+    public IReadOnlyList<string> SubKeys(Hive h, string p) => Values.Keys.Where(k => k.Item1 == h && k.Item2.StartsWith(p + "\\"))
+        .Select(k => k.Item2[(p.Length + 1)..].Split('\\')[0]).Distinct().ToList();
+    public bool KeyExists(Hive h, string p) => Values.Keys.Any(k => k.Item1 == h && k.Item2 == p);
+}
+
+public abstract class TempFolder : IDisposable
+{
+    protected string Root { get; } = Directory.CreateTempSubdirectory("axentra-test-").FullName;
+    public void Dispose() => Directory.Delete(Root, true);
+    protected string Touch(string relative, int size = 10, double ageDays = 10)
+    {
+        var path = Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, new byte[size]);
+        var date = DateTime.UtcNow.AddDays(-ageDays);
+        File.SetCreationTimeUtc(path, date);
+        File.SetLastWriteTimeUtc(path, date);
+        return path;
+    }
+}
+
+public class TweakTests : TempFolder
+{
+    private static readonly Tweak Sample = new("x", "X", "", [new(Hive.User, "p", "a", 0, 1), new(Hive.User, "p", "b", 1), new(Hive.User, "p", "c", "0", "1")]);
+    private TweakService Service(IRegistryStore r) => new(r, Path.Combine(Root, "backup.json"));
+
+    [Fact]
+    public void Revert_restores_the_values_that_were_there_before()
+    {
+        var r = new FakeRegistry();
+        r.Values[(Hive.User, "p", "a")] = 7;
+        r.Values[(Hive.User, "p", "c")] = "5";
+        Service(r).Apply(Sample);
+        Assert.True(Service(r).IsApplied(Sample));
+        Service(r).Apply(Sample); // repetir no debe machacar la copia
+        Service(r).Revert(Sample); // otra instancia: la copia está en disco
+        Assert.Equal(7, r.Get(Hive.User, "p", "a"));
+        Assert.Null(r.Get(Hive.User, "p", "b"));
+        Assert.Equal("5", r.Get(Hive.User, "p", "c"));
+        Assert.False(Service(r).HasBackup(Sample));
+    }
+
+    [Fact]
+    public void Revert_without_backup_uses_the_windows_default()
+    {
+        var r = new FakeRegistry();
+        foreach (var s in Sample.Settings) r.Set(s.Hive, s.Path, s.Name, s.Value);
+        Service(r).Revert(Sample);
+        Assert.Equal(1, r.Get(Hive.User, "p", "a"));
+        Assert.Null(r.Get(Hive.User, "p", "b"));
+    }
+
+    [Fact]
+    public void A_failure_halfway_leaves_nothing_changed()
+    {
+        var r = new FakeRegistry { FailOn = "b" };
+        Assert.Throws<UnauthorizedAccessException>(() => Service(r).Apply(Sample));
+        Assert.Empty(r.Values);
+    }
+
+    [Fact]
+    public void Catalog_ids_are_unique_and_machine_settings_need_admin()
+    {
+        var all = TweakCatalog.Privacy.Concat(TweakCatalog.Performance).ToList();
+        Assert.Equal(all.Count, all.Select(t => t.Id).Distinct().Count());
+        Assert.All(all.Where(t => t.Settings.Any(s => s.Hive == Hive.Machine || s.Path.Contains("Policies"))), t => Assert.True(t.NeedsAdmin));
+    }
+}
+
+public class CleanerTests : TempFolder
+{
+    private CleanTarget Target(string sub, string pattern = "*", bool recursive = true) =>
+        new("t", "", "", () => [Path.Combine(Root, sub)], TimeSpan.FromDays(1), FilePattern: pattern, Recursive: recursive);
+
+    [Fact]
+    public void Deletes_old_files_and_keeps_recent_and_protected_ones()
+    {
+        var old = Touch("t/a/old.tmp", 100);
+        var recent = Touch("t/a/new.tmp", 5, ageDays: 0);
+        var runtime = Touch("t/.net/app/lib.dll", 50);
+        Assert.Equal(new CleanResult(100, 1, 0), Cleaner.Scan(Target("t")));
+        Assert.Equal(new CleanResult(100, 1, 0), Cleaner.Clean(Target("t")));
+        Assert.False(File.Exists(old));
+        Assert.True(File.Exists(recent));
+        Assert.True(File.Exists(runtime));
+    }
+
+    [Fact]
+    public void Pattern_and_depth_are_respected()
+    {
+        Touch("t/thumbcache_1.db");
+        var other = Touch("t/iconcache.db");
+        var deep = Touch("t/sub/thumbcache_2.db");
+        Assert.Equal(1, Cleaner.Clean(Target("t", "thumbcache_*.db", false)).Files);
+        Assert.True(File.Exists(other) && File.Exists(deep));
+    }
+
+    [Fact]
+    public void Never_follows_links_out_of_the_folder()
+    {
+        var outside = Touch("outside/important.txt");
+        Directory.CreateDirectory(Path.Combine(Root, "t"));
+        try { Directory.CreateSymbolicLink(Path.Combine(Root, "t", "link"), Path.Combine(Root, "outside")); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Assert.Skip("Aquí no se pueden crear enlaces"); }
+        Assert.Equal(0, Cleaner.Clean(Target("t")).Files);
+        Assert.True(File.Exists(outside));
+        Assert.Equal(0, Cleaner.Clean(Target("t/link")).Files); // tampoco si la propia raíz es un enlace
+        Assert.True(File.Exists(outside));
+    }
+
+    [Fact]
+    public void Missing_folder_is_not_an_error() => Assert.Equal(new CleanResult(0, 0, 0), Cleaner.Clean(Target("nope")));
+
+    [Fact]
+    public void File_in_use_is_skipped_on_windows()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Solo Windows bloquea archivos abiertos");
+        var path = Touch("t/busy.tmp");
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal(new CleanResult(0, 0, 1), Cleaner.Clean(Target("t")));
+    }
+}
+
+public class StartupTests
+{
+    [Fact]
+    public void Toggle_uses_the_task_manager_format_and_keeps_the_entry()
+    {
+        const string run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        var r = new FakeRegistry();
+        r.Values[(Hive.User, run, "Spotify")] = "spotify.exe";
+        var service = new StartupService(r, "", "");
+        var entry = Assert.Single(service.List());
+        Assert.True(entry.Enabled);
+        service.SetEnabled(entry, false);
+        Assert.False(Assert.Single(service.List()).Enabled);
+        var data = Assert.IsType<byte[]>(r.Get(Hive.User, @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "Spotify"));
+        Assert.Equal((12, 3), (data.Length, data[0]));
+        service.SetEnabled(entry, true);
+        Assert.True(Assert.Single(service.List()).Enabled);
+    }
+
+    [Theory]
+    [InlineData(2, true)] [InlineData(6, true)] [InlineData(3, false)] [InlineData(7, false)]
+    public void Reads_states_written_by_windows(byte first, bool enabled) =>
+        Assert.Equal(enabled, StartupService.IsEnabled(new byte[] { first, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }));
+}
+
+public class ProgramTests : TempFolder
+{
+    private static InstalledProgram P(string name, string publisher = "", string location = "") => new(name, publisher, "", null, null, "x", location, Hive.User, name);
+
+    [Theory]
+    [InlineData("\"C:\\Program Files\\A\\un.exe\" /S", "C:\\Program Files\\A\\un.exe", "/S")]
+    [InlineData("C:\\Program Files\\My App\\un.exe /x", "C:\\Program Files\\My App\\un.exe", "/x")]
+    [InlineData("MsiExec.exe /I{12345678-1234-1234-1234-123456789ABC}", "msiexec.exe", "/X{12345678-1234-1234-1234-123456789ABC}")]
+    [InlineData("MsiExec.exe /X{12345678-1234-1234-1234-123456789ABC}", "msiexec.exe", "/X{12345678-1234-1234-1234-123456789ABC}")]
+    public void Parses_uninstall_commands(string command, string file, string args) =>
+        Assert.Equal(new ParsedCommand(file, args), ProgramService.ParseCommand(command, f => f == file));
+
+    [Fact]
+    public void Unquoted_path_prefers_the_file_that_exists() =>
+        Assert.Equal(new ParsedCommand(@"C:\a.exe b\un.exe", "/q"), ProgramService.ParseCommand(@"C:\a.exe b\un.exe /q", f => f == @"C:\a.exe b\un.exe"));
+
+    [Fact]
+    public void Lists_visible_programs_only()
+    {
+        const string root = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
+        var r = new FakeRegistry();
+        void Add(string key, string name, object value) => r.Values[(Hive.Machine, root + key, name)] = value;
+        Add("a", "DisplayName", "Editor"); Add("a", "UninstallString", "u.exe"); Add("a", "EstimatedSize", 2048); Add("a", "InstallDate", "20261215");
+        Add("b", "DisplayName", "Oculto"); Add("b", "UninstallString", "u.exe"); Add("b", "SystemComponent", 1);
+        Add("c", "DisplayName", "Sin desinstalador");
+        var p = Assert.Single(new ProgramService(r).List());
+        Assert.Equal(("Editor", 2048L * 1024, new DateOnly(2026, 12, 15)), (p.Name, p.Bytes, p.Installed));
+    }
+
+    [Theory]
+    [InlineData("Mi App 2.1.0 (64-bit)", "miapp")] [InlineData("Notepad++ (x64)", "notepad")] [InlineData("7-Zip 24.08 (x64)", "7zip")]
+    public void Normalizes_names(string name, string expected) => Assert.Equal(expected, LeftoverFinder.Normalize(name));
+
+    [Fact]
+    public void Finds_exact_leftovers_only()
+    {
+        Touch("Mi App/x"); Touch("Mi App Pro/x"); Touch("Acme/Mi App/x"); Touch("Acme/Otra/x"); Touch("Microsoft/x");
+        var finder = new LeftoverFinder([Root]);
+        var found = finder.Find(P("Mi App 2.0.1", "Acme"), [P("Otra", "Acme")]);
+        Assert.Equal([Path.Combine(Root, "Acme", "Mi App"), Path.Combine(Root, "Mi App")], found.Order());
+        Assert.Empty(finder.Find(P("Microsoft"), []));
+        Assert.Empty(finder.Find(P("Mi App 2.0.1"), [P("Mi App 3.0.0")]));
+    }
+
+    [Fact]
+    public void Does_not_trust_dangerous_install_locations()
+    {
+        Touch("Suite/A/x");
+        var finder = new LeftoverFinder([Root]);
+        Assert.Empty(finder.Find(P("Zeta", location: Root), []));
+        Assert.Empty(finder.Find(P("Zeta", location: Path.GetPathRoot(Root)!), []));
+        Assert.Empty(finder.Find(P("Zeta", location: Path.Combine(Root, "Suite", "..", "..")), []));
+        // La carpeta contiene otro programa instalado.
+        Assert.Empty(finder.Find(P("Zeta", location: Path.Combine(Root, "Suite")), [P("A", location: Path.Combine(Root, "Suite", "A"))]));
+        Assert.Single(finder.Find(P("Zeta", location: Path.Combine(Root, "Suite")), []));
+    }
+}
+
+public class ParsingTests
+{
+    [Fact]
+    public void Reads_power_plans_in_spanish()
+    {
+        var plans = PowerPlans.Parse("""
+            Combinaciones de energía existentes (* Activa)
+            -----------------------------------
+            GUID de plan de energía: 381b4222-f694-41f0-9685-ff5bb260df2e  (Equilibrado) *
+            GUID de plan de energía: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (Alto rendimiento (HP))
+            """);
+        Assert.Equal([("Equilibrado", true), ("Alto rendimiento (HP)", false)], plans.Select(p => (p.Name, p.Active)));
+    }
+
+    [Fact]
+    public void Windows_apps_hide_essentials_and_reject_odd_names()
+    {
+        var apps = WindowsApps.Parse("""
+            [{"Name":"Microsoft.WindowsCalculator","PackageFullName":"Microsoft.WindowsCalculator_11_x64__8wekyb3d8bbwe"},
+             {"Name":"Microsoft.WindowsStore","PackageFullName":"Microsoft.WindowsStore_1_x64__8wekyb3d8bbwe"},
+             {"Name":"Raro","PackageFullName":"x'; Remove-Item C:"}]
+            """);
+        Assert.Equal("Calculadora", Assert.Single(apps).Title);
+        Assert.Empty(WindowsApps.Parse(""));
+    }
+
+    [Fact]
+    public void Critical_processes_are_protected() => Assert.True(ProcessService.IsCritical("LSASS") && !ProcessService.IsCritical("notepad"));
+}
+
+/// <summary>Contra el registro y el sistema de verdad; solo toca una clave propia.</summary>
+public class WindowsIntegrationTests
+{
+    [Fact]
+    public void Registry_round_trip()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Solo Windows");
+        const string path = @"Software\AxentraTests";
+        var r = new WindowsRegistryStore();
+        try
+        {
+            r.Set(Hive.User, path, "n", 5);
+            r.Set(Hive.User, path, "s", "hola");
+            r.Set(Hive.User, path, "b", new byte[] { 3, 0 });
+            Assert.Equal(5, r.Get(Hive.User, path, "n"));
+            Assert.Equal("hola", r.Get(Hive.User, path, "s"));
+            Assert.Equal(new byte[] { 3, 0 }, r.Get(Hive.User, path, "b"));
+            r.Delete(Hive.User, path, "n");
+            Assert.Null(r.Get(Hive.User, path, "n"));
+            Assert.True(r.KeyExists(Hive.User, path));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(path, false); }
+    }
+
+    [Fact]
+    public async Task Reads_power_plans_from_windows()
+    {
+        if (!File.Exists(Path.Combine(Environment.SystemDirectory, "powercfg.exe"))) Assert.Skip("Sin powercfg");
+        Assert.Single(await PowerPlans.ListAsync(), p => p.Active);
+    }
+
+    [Fact]
+    public async Task Reads_store_apps_from_windows()
+    {
+        if (!File.Exists(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe")) ||
+            !Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "SystemApps"))) Assert.Skip("Sin apps de Windows");
+        Assert.All(await WindowsApps.ListAsync(), a => Assert.NotEmpty(a.Title));
+    }
+
+    [Fact]
+    public void System_readings_make_sense()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Solo Windows");
+        Assert.InRange(new SystemMonitor().CpuPercent(), 0, 100);
+        Assert.InRange(SystemMonitor.Memory().Percent, 1, 100);
+        Assert.Contains(new ProcessService().Sample(), p => p.Id == Environment.ProcessId);
+    }
+}
