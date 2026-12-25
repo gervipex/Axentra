@@ -69,8 +69,8 @@ public partial class HomeViewModel : PageViewModel
     public override async Task ShowAsync()
     {
         _monitor ??= new SystemMonitor();
-        await Update();
         _timer.Start();
+        await Update();
         _ = LoadHardware();
         await Review();
     }
@@ -121,8 +121,24 @@ public partial class HomeViewModel : PageViewModel
     [RelayCommand] private void SmartClean() => _smartClean();
     [RelayCommand] private Task TrimMemory() => RunAsync("Liberando memoria…", async () => Status = await MemoryTrim.RunAsync());
 
+    /// <summary>Va aparte de IsBusy para que los demás botones respondan mientras se revisa.</summary>
+    [ObservableProperty] public partial bool IsReviewing { get; set; }
+
     [RelayCommand]
-    private Task Review() => RunAsync("", async () =>
+    private async Task Review()
+    {
+        if (IsReviewing) return;
+        IsReviewing = true;
+        try { await CheckAll(); }
+        catch (Exception e)
+        {
+            Services.Log.Write($"Error al revisar el PC: {e.Message}");
+            (Headline, Detail) = ("No se ha podido terminar la revisión", e.Message);
+        }
+        finally { IsReviewing = false; }
+    }
+
+    private async Task CheckAll()
     {
         (Headline, Detail, Sweep) = ("Revisando tu PC…", "Disco, archivos sobrantes, arranque y privacidad.", 0);
         foreach (var check in Checks) check.Reset();
@@ -159,7 +175,7 @@ public partial class HomeViewModel : PageViewModel
         Sweep = 360.0 * (Checks.Count - review) / Checks.Count;
         Headline = review switch { 0 => "Todo en orden", 1 => "1 cosa por revisar", _ => $"{review} cosas por revisar" };
         Detail = review == 0 ? "No hay nada pendiente en lo que revisa Axentra." : "Pulsa las tarjetas marcadas para ver qué puedes hacer.";
-    });
+    }
 
     [RelayCommand] private void Open(string page) => _go(page);
 }

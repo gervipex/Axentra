@@ -86,10 +86,10 @@ public partial class PerformanceViewModel : PageViewModel
         foreach (var values in new[] { _cpu, _memory, _down, _up }) values.Clear();
         Disks.Clear();
         foreach (var drive in DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true, TotalSize: > 0 })) Disks.Add(new(drive));
+        _timer.Start();
         await Update();
         _ = LoadHardware();
         await Task.WhenAll(Items.Select(i => i.RefreshAsync()));
-        _timer.Start();
         await RunAsync("", LoadPlans);
     }
 

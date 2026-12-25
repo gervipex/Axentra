@@ -202,8 +202,11 @@ public sealed class LiquidGlass : Control
                 n = n / max(length(n), 0.001);
                 float band = min(22.0, min(size.x, size.y) * 0.45);
                 float t = clamp(1.0 + d / band, 0.0, 1.0) * step(0.001, rim);
-                float2 bend = -n * (1.0 - sqrt(1.0 - t * t * 0.98)) * band * 1.7;
-                float3 color = float3(behind.eval(p + bend * 1.12).r, behind.eval(p + bend).g, behind.eval(p + bend * 0.88).b);
+                float3 color = behind.eval(p).rgb;
+                if (t > 0.0) {
+                    float2 bend = -n * (1.0 - sqrt(1.0 - t * t * 0.98)) * band * 1.7;
+                    color = float3(behind.eval(p + bend * 1.12).r, behind.eval(p + bend).g, behind.eval(p + bend * 0.88).b);
+                }
                 float grey = dot(color, float3(0.3, 0.59, 0.11));
                 color = clamp(mix(float3(grey), color, 1.3), 0.0, 1.0);
                 color = mix(color, tint, strength);
@@ -239,7 +242,7 @@ public sealed class LiquidGlass : Control
             var place = SKMatrix.CreateScaleTranslation(
                 (float)(Behind.Area.Width / (double)Behind.Image.Width / Scale), (float)(Behind.Area.Height / (double)Behind.Image.Height / Scale),
                 (float)((Behind.Area.X - Origin.X) / Scale), (float)((Behind.Area.Y - Origin.Y) / Scale));
-            using var behind = Behind.Image.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, new SKSamplingOptions(SKCubicResampler.Mitchell), place);
+            using var behind = Behind.Image.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, new SKSamplingOptions(SKFilterMode.Linear), place);
             using var uniforms = new SKRuntimeEffectUniforms(Effect!)
             {
                 ["size"] = new[] { width, height }, ["radius"] = Math.Min(Radius, Math.Min(width, height) / 2), ["rim"] = Rim, ["strength"] = Strength,

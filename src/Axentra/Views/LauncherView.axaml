@@ -22,7 +22,7 @@
         </UniformGrid>
         <TextBlock Classes="group" VerticalAlignment="Center" Text="Favoritos"/>
       </DockPanel>
-      <TextBlock Classes="muted" IsVisible="{Binding HasNoPins}" Text="Todavía no hay favoritos. Pulsa «Añadir» en cualquier programa de abajo."/>
+      <TextBlock Classes="muted" IsVisible="{Binding HasNoPins}" Text="Todavía no hay favoritos. Pulsa la estrella de cualquier programa."/>
       <ItemsControl ItemsSource="{Binding Pinned}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
