@@ -85,12 +85,14 @@ public sealed class DockWindow : Window
     private DateTime _trashRead, _pinsRead;
     private nint _handle;
 
-    public ScreenRect ScreenArea { get; private set; }
+    private readonly Core.Monitor _screen;
+    private ScreenRect ScreenArea => _screen.Area;
 
-    public DockWindow(DockSettings settings, Action toggleLaunchpad)
+    public DockWindow(DockSettings settings, Core.Monitor screen, Action toggleLaunchpad)
     {
-        _settings = settings;
+        (_settings, _screen) = (settings, screen);
         _size = settings.IconSize;
+        Position = new PixelPoint(ScreenArea.Left, ScreenArea.Top); // así nace con la escala de su pantalla
         Title = "Dock de Axentra";
         WindowDecorations = WindowDecorations.None;
         CanResize = false;
@@ -124,13 +126,11 @@ public sealed class DockWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        var screen = Screens.Primary ?? Screens.All[0];
-        var (area, scale) = (screen.Bounds, screen.Scaling);
-        ScreenArea = new() { Left = area.X, Top = area.Y, Right = area.Right, Bottom = area.Bottom };
-        Width = area.Width / scale;
+        var scale = _screen.Scale;
+        Width = ScreenArea.Width / scale;
         Height = DockSettings.LargestIcon * LargestZoom + LabelSpace + 2 * LargestInset + Edge;
         var height = (int)Math.Round(Height * scale);
-        Position = new PixelPoint(area.X, area.Bottom - height);
+        Position = new PixelPoint(ScreenArea.Left, ScreenArea.Bottom - height);
         _handle = TryGetPlatformHandle()!.Handle;
         OpenWindows.MakePanel(_handle);
         ReserveSpace();
@@ -141,13 +141,13 @@ public sealed class DockWindow : Window
 
     private void FitColors()
     {
-        var tall = (int)Math.Round(BarHeight * RenderScaling);
+        var tall = (int)Math.Round(BarHeight * _screen.Scale);
         var width = (ScreenArea.Right - ScreenArea.Left) / 2;
-        RequestedThemeVariant = Backdrop.VariantFor(new(ScreenArea.Left + width / 2, ScreenArea.Bottom - tall, width, tall));
+        RequestedThemeVariant = Backdrop.VariantFor(new(ScreenArea.Left + width / 2, ScreenArea.Bottom - tall, width, tall), new(ScreenArea.Left, ScreenArea.Top, ScreenArea.Width, ScreenArea.Height));
     }
 
     private void ReserveSpace() => Taskbar.Reserve(_handle, Taskbar.Bottom,
-        ScreenArea with { Top = ScreenArea.Bottom - (int)Math.Round(TakenHeight * RenderScaling) });
+        ScreenArea with { Top = ScreenArea.Bottom - (int)Math.Round(TakenHeight * _screen.Scale) });
 
     private void ReadLook()
     {
@@ -393,7 +393,7 @@ public sealed class DockWindow : Window
             {
                 // En reposo caen en píxeles enteros para verse nítidos, y se llega ahí poco a poco.
                 var still = middle + rest[i].Center - _size / 2;
-                var snap = (Math.Round(still * RenderScaling) / RenderScaling - still) * (1 - _amount);
+                var snap = (Math.Round(still * _screen.Scale) / _screen.Scale - still) * (1 - _amount);
                 icon.Place(middle + center - size / 2 + snap, bottom - size - Bounce(icon), size);
                 if (_goal == 1 && Math.Abs(_aim - center) <= (size + Gap) / 2) (near, nearAt) = (icon, placed[i]);
             }
@@ -421,7 +421,7 @@ public sealed class DockWindow : Window
         // En reposo solo ocupa el dock, para no quitar clics a lo que hay detrás.
         var resizing = _size != _settings.IconSize;
         var idle = _amount == 0 && _goal == 0 && !resizing && _icons.All(i => i.BounceStart == 0);
-        var scale = RenderScaling;
+        var scale = _screen.Scale;
         int Pixels(double value) => (int)Math.Round(value * scale);
         // Cambiar la zona en cada fotograma parpadea: en movimiento es siempre la del dock más ancho posible.
         var widest = rest.Sum(p => p.Size) + Gap * rest.Length + 2 * Inset + (_zoom - 1) * _size * (2 + Math.Sqrt(Math.PI) * Reach / (_size + Gap)) + 160;

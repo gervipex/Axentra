@@ -22,10 +22,10 @@ public partial class LaunchpadWindow : Window
     private Point _start, _last;
     private bool _dragging, _leaving;
 
-    public LaunchpadWindow() : this(0) { }
+    public LaunchpadWindow() : this(0, null) { }
 
     /// <param name="dockHeight">Lo que ocupa el dock, que queda a la vista; 0 si no está puesto.</param>
-    public LaunchpadWindow(double dockHeight)
+    public LaunchpadWindow(double dockHeight, Core.Monitor? screen)
     {
         _canPin = dockHeight > 0;
         InitializeComponent();
@@ -53,7 +53,9 @@ public partial class LaunchpadWindow : Window
         Deactivated += (_, _) => Leave();
         _turn.Tick += (_, _) => TurnWhileDragging();
         ShowShade();
-        Shade.Behind = Backdrop.Mist;
+        if (screen is not { Area: var area }) return;
+        Position = new PixelPoint(area.Left, area.Top); // a pantalla completa ocupa la pantalla en la que nace
+        Shade.Behind = Backdrop.Mist?.On(new(area.Left, area.Top, area.Width, area.Height));
     }
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)

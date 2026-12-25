@@ -62,6 +62,9 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
         return new(Soften(sharp, blur), screen);
     }
 
+    /// <summary>El fondo colocado en otra pantalla. Va tan desenfocado que no se nota si tiene otras proporciones.</summary>
+    public Backdrop On(PixelRect screen) => screen == Area ? this : this with { Area = screen };
+
     /// <summary>Claridad media de toda la imagen, de 0 a 1.</summary>
     public double Light { get; } = LightOf(Image, new(0, 0, Image.Width, Image.Height));
 
@@ -90,8 +93,8 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
     }
 
     /// <summary>Letras claras u oscuras según el fondo que quede detrás, como en el Mac. Sin cristal, las del tema.</summary>
-    public static ThemeVariant VariantFor(PixelRect zone) =>
-        !Glass.IsLiquid || Mist is null ? ThemeVariant.Default : Mist.LightAt(zone) < 0.55 ? ThemeVariant.Dark : ThemeVariant.Light;
+    public static ThemeVariant VariantFor(PixelRect zone, PixelRect screen) =>
+        !Glass.IsLiquid || Mist is null ? ThemeVariant.Default : Mist.On(screen).LightAt(zone) < 0.55 ? ThemeVariant.Dark : ThemeVariant.Light;
 
     /// <summary>Lo que hay ahora mismo en un trozo de la pantalla.</summary>
     public static Backdrop? Capture(PixelRect area)
@@ -175,8 +178,10 @@ public sealed class LiquidGlass : Control
             context.DrawRectangle(Plain, null, area, radius, radius);
             return;
         }
+        var origin = this.PointToScreen(default);
+        if (FollowsWallpaper && (top as WindowBase)?.Screens.ScreenFromWindow((WindowBase)top) is { } screen) behind = behind.On(screen.Bounds);
         var strength = Strength + (Adapts ? 0.26 * Math.Abs((Tint.R < 128 ? 0 : 1) - behind.Light) : 0);
-        context.Custom(new Lens(area, this.PointToScreen(default), top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, Tint));
+        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, Tint));
     }
 
     private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint) : ICustomDrawOperation

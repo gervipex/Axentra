@@ -74,6 +74,7 @@ public sealed class GameOverlay
     private FrameTrace? _trace;
     private GraphicsMeter? _graphics;
     private SystemMonitor? _monitor;
+    private nint _front;
     private DateTime _started;
     private bool _reading, _refused, _hidden;
 
@@ -90,11 +91,22 @@ public sealed class GameOverlay
     private void Stop()
     {
         _window?.Close();
-        (_window, _monitor) = (null, null);
+        (_window, _monitor, _front) = (null, null, 0);
         // Cerrar la escucha espera a Windows.
         if (_trace is { } trace) _ = Task.Run(trace.Dispose);
         if (_graphics is { } graphics) _ = Task.Run(graphics.Dispose);
         (_trace, _graphics) = (null, null);
+    }
+
+    private static Core.Monitor? ScreenOf(nint window) => OpenWindows.AreaOf(window) is { } area ? Core.Monitor.All().FirstOrDefault(m => m.Holds(area)) : null;
+
+    /// <summary>Si la ventana es un juego de los que llevan números.</summary>
+    private bool Find(nint window, out int id, out ScreenRect area)
+    {
+        (id, area) = (OpenWindows.ProcessOf(window), OpenWindows.AreaOf(window) ?? default);
+        if (window == 0 || id == Environment.ProcessId) return false;
+        var full = ScreenOf(window) is { } screen && OpenWindows.CoversScreen(window, screen.Area);
+        return (full || _settings.InWindows) && GameSettings.IsGame(ProcessService.PathOf(id));
     }
 
     private async void Update()
@@ -104,10 +116,10 @@ public sealed class GameOverlay
         try
         {
             var front = OpenWindows.Foreground;
-            var screen = Desktop.ScreenSize;
-            var id = OpenWindows.ProcessOf(front);
-            var full = OpenWindows.CoversScreen(front, new() { Right = screen.Width, Bottom = screen.Height });
-            if (id == Environment.ProcessId || !full && !_settings.InWindows || OpenWindows.AreaOf(front) is not { } area || !GameSettings.IsGame(ProcessService.PathOf(id))) { Stop(); return; }
+            // Al usar otra pantalla el juego sigue en la suya.
+            if (!Find(front, out var id, out var area) && !(ScreenOf(_front) is { } its && OpenWindows.StillCovers(_front, its.Area)
+                && !(ScreenOf(front) is { } used && used == its && !OpenWindows.IsDesktop(front)) && Find(front = _front, out id, out area))) { Stop(); return; }
+            _front = front;
             if (_trace is null && !_refused)
             {
                 try { _trace = await Task.Run(() => new FrameTrace()); }

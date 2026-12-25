@@ -1,8 +1,27 @@
 using System.Text;
 using Axentra.Core;
 using Xunit;
+using Monitor = Axentra.Core.Monitor;
 
 namespace Axentra.Tests;
+
+public class ScreenTests
+{
+    [Fact]
+    public void Every_window_belongs_to_the_screen_with_its_center()
+    {
+        var (first, second) = (new Monitor(new() { Right = 1920, Bottom = 1080 }, 1, true), new Monitor(new() { Left = -1280, Top = 100, Right = 0, Bottom = 1124 }, 1.25, false));
+        ScreenRect shared = new() { Left = -200, Top = 200, Right = 900, Bottom = 900 };
+        Assert.True(first.Holds(shared));
+        Assert.False(second.Holds(shared));
+        Assert.True(second.Contains(-1280, 100));
+        Assert.False(second.Contains(0, 100));
+        Assert.NotEqual(first, first with { Scale = 1.5 }); // al cambiar la escala se vuelve a colocar todo
+        if (!OperatingSystem.IsWindows()) return;
+        Assert.True(Monitor.All()[0].IsPrimary);
+        Assert.NotNull(Monitor.WithPointer());
+    }
+}
 
 public class BarTests : TempFolder
 {
