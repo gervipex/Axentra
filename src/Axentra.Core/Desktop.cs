@@ -191,6 +191,16 @@ public static class OpenWindows
     public static bool IsMinimized(nint window) => IsIconic(window);
     public static void Close(nint window) => PostMessageW(window, 0x10, 0, 0);
 
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
+    /// <summary>La pone por encima de las demás sin darle el foco.</summary>
+    public static void Raise(nint window)
+    {
+        const nint topmost = -1;
+        const uint noSize = 1, noMove = 2, noActivate = 0x10;
+        SetWindowPos(window, topmost, 0, 0, 0, 0, noSize | noMove | noActivate);
+    }
+
     /// <summary>La ventana no roba el foco ni sale en Alt+Tab.</summary>
     public static void MakePanel(nint window)
     {

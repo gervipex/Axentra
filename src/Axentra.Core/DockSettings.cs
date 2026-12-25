@@ -7,6 +7,10 @@ public sealed class DockSettings
     public bool TopBar { get; set; } = true;
     public bool HideTaskbar { get; set; } = true;
     public bool Zoom { get; set; } = true;
+    /// <summary>Todos los iconos del dock y del lanzador con la misma forma redondeada.</summary>
+    public bool MacIcons { get; set; } = true;
+    /// <summary>Con el estilo Mac, la tecla Windows abre el lanzador en vez del menú Inicio.</summary>
+    public bool WindowsKey { get; set; } = true;
     public const int SmallestIcon = 20, LargestIcon = 96;
     public int IconSize { get; set; } = 48;
     /// <summary>null hasta que se abre por primera vez y se elige qué poner.</summary>

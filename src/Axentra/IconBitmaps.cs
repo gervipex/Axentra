@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Media.Immutable;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using System.Collections.Concurrent;
@@ -32,12 +34,14 @@ public partial class LazyIcon : ObservableObject
     }
 
     /// <summary>Icono grande reducido a 96 píxeles, para que una pantalla llena de ellos no ocupe mucha memoria.</summary>
-    public static LazyIcon ForLauncher(string path) => new(() =>
+    public static LazyIcon ForLauncher(string path, bool likeMac) => new(() =>
     {
         const int size = 96;
         // Windows mete los iconos pequeños en un marco al pedirlos como imagen; solo hace falta para las apps de la tienda.
         var icon = path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal) ? null : IconReader.LargeForPath(path);
-        var bitmap = Convert(icon ?? IconReader.ForShellItem(path, size));
+        icon ??= IconReader.ForShellItem(path, size);
+        if (likeMac && MacTile(icon, size) is { } tile) return tile;
+        var bitmap = Convert(icon);
         if (bitmap is null || bitmap.PixelSize.Width <= size) return bitmap;
         var small = new RenderTargetBitmap(new PixelSize(size, size));
         using (bitmap)
@@ -46,6 +50,34 @@ public partial class LazyIcon : ObservableObject
             canvas.DrawImage(bitmap, new Rect(0, 0, size, size));
         return small;
     });
+
+    /// <summary>El icono con la forma de los del Mac: los cuadrados se redondean y las figuras sueltas van sobre una base clara.</summary>
+    public static Bitmap? MacTile(IconImage? icon, int size)
+    {
+        if (icon is null || IconShape.Of(icon) is not { } shape) return null;
+        using var bitmap = Convert(icon)!;
+        var tile = new RenderTargetBitmap(new PixelSize(size, size));
+        using var canvas = tile.CreateDrawingContext();
+        using var options = canvas.PushRenderOptions(new() { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality });
+        var box = new Rect(0, 0, size, size).Deflate(size * 0.045);
+        var corner = box.Width * 0.225;
+        var drawn = new Rect(shape.Left, shape.Top, shape.Width, shape.Height);
+        using (canvas.PushClip(new RoundedRect(box, corner)))
+        {
+            if (shape.Fill == IconFill.Square)
+                canvas.DrawImage(bitmap, drawn.Deflate(shape.Width * 0.01), box);
+            else
+            {
+                var (top, bottom) = shape.IsPale ? ("#5B6675", "#343C48") : ("#FFFFFF", "#E3E7ED");
+                canvas.DrawRectangle(new ImmutableLinearGradientBrush([new ImmutableGradientStop(0, Color.Parse(top)), new ImmutableGradientStop(1, Color.Parse(bottom))],
+                    startPoint: new RelativePoint(0, 0, RelativeUnit.Relative), endPoint: new RelativePoint(0, 1, RelativeUnit.Relative)), null, box);
+                var scale = box.Width * 0.72 / Math.Max(shape.Width, shape.Height);
+                canvas.DrawImage(bitmap, drawn, box.CenterRect(new Rect(0, 0, shape.Width * scale, shape.Height * scale)));
+            }
+        }
+        canvas.DrawRectangle(null, new ImmutablePen(0x14000000u, Math.Max(1, size / 128.0)), box, corner, corner);
+        return tile;
+    }
 
     public static LazyIcon FromImageFile(string? file) => new(() =>
     {

@@ -48,10 +48,9 @@ public sealed class DockHost(Action shutdown)
             Backdrop.Repaint();
             ViewModels.SettingsViewModel.ApplyTheme(Services.Settings.Theme);
             ReadKeys();
-            _router.WindowsKeyOpensLauncher = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled;
-            SetHook(_router.Keys.Enabled || _router.WindowsKeyOpensLauncher);
-
             var settings = DockSettings.Load(Services.DockFile);
+            _router.WindowsKeyOpensLauncher = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || settings is { Enabled: true, WindowsKey: true };
+            SetHook(_router.Keys.Enabled || _router.WindowsKeyOpensLauncher);
             if (!settings.Enabled || atLogin && !settings.AtLogin) { CloseDock(); return; }
             var (pins, first) = settings is { HasTaskbarPins: true, Pinned: not null } ? ([], []) : await Task.Run(() => (TaskbarPins.Read(Services.Registry), FirstPins()));
             if (DockWindow.StoreNames.Count == 0) DockWindow.StoreNames = await Task.Run(() => StoreApps.List().DistinctBy(a => a.Path).ToDictionary(a => a.Path, a => a.Name, StringComparer.OrdinalIgnoreCase));
@@ -205,10 +204,11 @@ public sealed class DockHost(Action shutdown)
     private void ToggleLaunchpad()
     {
         if (_launchpad is not null) { _launchpad.Leave(); return; }
-        _launchpad = new LaunchpadWindow(canPin: _dock is not null);
+        _launchpad = new LaunchpadWindow(_dock?.TakenHeight ?? 0);
         _launchpad.Closed += (_, _) => _launchpad = null;
         _launchpad.Show();
         _launchpad.Activate();
+        _dock?.Raise(); // como en el Mac, el dock sigue a la vista
     }
 
     private void Quit()
