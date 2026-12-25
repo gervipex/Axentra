@@ -1,3 +1,5 @@
+using Avalonia.Media;
+using Avalonia.Interactivity;
 using Avalonia;
 using Avalonia.Controls;
 
@@ -18,11 +20,26 @@ public partial class SettingsView : UserControl { public SettingsView() => Initi
 
 public partial class MainWindow : Window
 {
+    private static readonly Geometry Single = Geometry.Parse("M4,0 H10 V6 M6,10 H0 V4"), Double = Geometry.Parse("M6,0 V4 H10 M4,10 V6 H0");
+
     public MainWindow()
     {
         InitializeComponent();
+        MaximizeIcon.Data = Single;
         Classes.Set("motion", Motion.IsEnabled);
         Opened += (_, _) => FitToScreen();
+        // El cristal enseña el trozo de fondo que tiene detrás: al mover la ventana cambia.
+        PositionChanged += (_, _) => { Backing.InvalidateVisual(); Side.InvalidateVisual(); };
+        var wallpaper = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        wallpaper.Tick += (_, _) => ReadWallpaper();
+        Opened += (_, _) => { ReadWallpaper(); wallpaper.Start(); };
+        Closed += (_, _) => wallpaper.Stop();
+    }
+
+    private static void ReadWallpaper()
+    {
+        var (width, height) = Core.Desktop.ScreenSize;
+        _ = Backdrop.CheckAsync(new(0, 0, width, height));
     }
 
     // En portátiles con poca pantalla la ventana nace más pequeña para que la barra de título siempre se vea.
@@ -36,4 +53,14 @@ public partial class MainWindow : Window
         (Width, Height) = (Math.Min(Width, maxWidth), Math.Min(Height, maxHeight));
         Position = new PixelPoint(area.X + (int)((area.Width - Width * scale) / 2), area.Y + (int)((area.Height - Height * scale) / 2));
     }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty && MaximizeIcon is not null) MaximizeIcon.Data = WindowState == WindowState.Maximized ? Double : Single;
+    }
+
+    private void OnMinimize(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void OnMaximize(object? sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    private void OnClose(object? sender, RoutedEventArgs e) => Close();
 }

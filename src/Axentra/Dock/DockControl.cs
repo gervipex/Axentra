@@ -79,6 +79,7 @@ public static class DockControl
     public static void RestoreTaskbar()
     {
         if (DockSettings.Load(Services.DockFile).TaskbarWasHidden is not { } before) return;
+        Taskbar.IsShown = true;
         Taskbar.AutoHide = before;
         DockSettings.Change(Services.DockFile, s => s.TaskbarWasHidden = null);
     }

@@ -37,6 +37,33 @@ public static class Taskbar
         }
     }
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindowExW(nint parent, nint after, string type, string? title);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint window, int command);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
+
+    /// <summary>
+    /// La barra de cada pantalla. Escondida del todo no sale al llevar el ratón al borde. No cambia ninguna opción de Windows:
+    /// al cerrar sesión o reiniciar el Explorador vuelve sola.
+    /// </summary>
+    public static bool IsShown
+    {
+        get => Bars().Any(IsWindowVisible);
+        set
+        {
+            const int hide = 0, showWithoutFocus = 8;
+            foreach (var bar in Bars())
+                if (IsWindowVisible(bar) != value) ShowWindowAsync(bar, value ? showWithoutFocus : hide);
+        }
+    }
+
+    private static List<nint> Bars()
+    {
+        var bars = new List<nint>();
+        foreach (var type in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
+            for (var bar = FindWindowExW(0, 0, type, null); bar != 0; bar = FindWindowExW(0, bar, type, null)) bars.Add(bar);
+        return bars;
+    }
+
     /// <summary>Reserva un borde de la pantalla para que las ventanas maximizadas no lo tapen.</summary>
     public static void Reserve(nint window, uint edge, ScreenRect area)
     {
@@ -192,6 +219,9 @@ public static class Desktop
     public static (int Percent, bool Charging)? Battery() =>
         GetSystemPowerStatus(out var s) && s.Percent <= 100 && (s.Flag & 128) == 0 ? (s.Percent, s.Line == 1) : null;
 
+    /// <summary>Lo que Windows calcula que queda de batería; null si está enchufado o aún no lo sabe.</summary>
+    public static TimeSpan? BatteryLeft() => GetSystemPowerStatus(out var s) && s.Life > 0 ? TimeSpan.FromSeconds(s.Life) : null;
+
     public static void Lock() => LockWorkStation();
     public static void Sleep() => SetSuspendState(false, false, false);
     public static void PowerOff(bool restart) => System.Diagnostics.Process.Start(
@@ -207,6 +237,10 @@ public static class Desktop
         keybd_event((byte)key, 0, up, 0);
         keybd_event(windows, 0, up, 0);
     }
+
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    /// <summary>Píxeles de la pantalla principal.</summary>
+    public static (int Width, int Height) ScreenSize => (GetSystemMetrics(0), GetSystemMetrics(1));
 
     public static string Wallpaper
     {

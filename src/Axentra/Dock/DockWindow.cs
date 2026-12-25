@@ -60,15 +60,14 @@ public sealed class DockWindow : Window
     private const double LargestZoom = 1.65, Gap = 9, Inset = 12, Edge = 6, LabelSpace = 44, Separator = 1;
     private DockSettings _settings;
     private readonly Canvas _canvas = new();
-    private readonly Border _back = new() { CornerRadius = new(20), BorderThickness = new(1) };
+    private readonly LiquidGlass _back = new() { FollowsWallpaper = true, Strength = 0.2 };
     private readonly Border _line = new() { Width = Separator };
-    private readonly Border _label = new() { CornerRadius = new(8), Padding = new(12, 5), IsVisible = false, IsHitTestVisible = false };
+    private readonly Border _label = new() { CornerRadius = new(14), Padding = new(14, 5), BorderThickness = new(1), IsVisible = false, IsHitTestVisible = false };
     private readonly TextBlock _labelText = new();
     private readonly List<DockIcon> _icons = [];
     private readonly DockIcon _launchpad, _trash;
     private double _zoom, _size;
     private double _pointer, _amount, _goal;
-    private IDisposable? _backColor;
     private bool _animating, _menuOpen;
     private long _frame;
     private bool? _trashFull;
@@ -91,7 +90,9 @@ public sealed class DockWindow : Window
         Background = Brushes.Transparent;
 
         ReadLook();
-        _back.Bind(Border.BorderBrushProperty, this.GetResourceObservable("Line"));
+        _back.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("DockBg"));
+        _back.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
+        _label.Bind(Border.BorderBrushProperty, this.GetResourceObservable("GlassEdge"));
         _line.Bind(Border.BackgroundProperty, this.GetResourceObservable("Off"));
         _label.Bind(Border.BackgroundProperty, this.GetResourceObservable("DockBg"));
         _labelText.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("Ink"));
@@ -121,7 +122,16 @@ public sealed class DockWindow : Window
         _handle = TryGetPlatformHandle()!.Handle;
         OpenWindows.MakePanel(_handle);
         ReserveSpace();
+        Backdrop.Changed += FitColors;
+        FitColors();
         Arrange();
+    }
+
+    private void FitColors()
+    {
+        var tall = (int)Math.Round(BarHeight * RenderScaling);
+        var width = (ScreenArea.Right - ScreenArea.Left) / 2;
+        RequestedThemeVariant = Backdrop.VariantFor(new(ScreenArea.Left + width / 2, ScreenArea.Bottom - tall, width, tall));
     }
 
     private void ReserveSpace() => Taskbar.Reserve(_handle, Taskbar.Bottom,
@@ -130,8 +140,7 @@ public sealed class DockWindow : Window
     private void ReadLook()
     {
         _zoom = _settings.Zoom && Motion.IsEnabled ? LargestZoom : 1;
-        _backColor?.Dispose();
-        _backColor = _back.Bind(Border.BackgroundProperty, this.GetResourceObservable(Glass.IsWanted ? "DockGlass" : "DockBg"));
+        _back.InvalidateVisual();
     }
 
     /// <summary>Cambia las opciones con el dock a la vista; el tamaño llega poco a poco.</summary>
@@ -148,6 +157,7 @@ public sealed class DockWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        Backdrop.Changed -= FitColors;
         Taskbar.Release(_handle);
         base.OnClosing(e);
     }
@@ -343,7 +353,7 @@ public sealed class DockWindow : Window
             }
         }
         var total = placed.Sum(p => p.Size) + Gap * (placed.Length - 1) + 2 * Inset;
-        (_back.Width, _back.Height) = (total, BarHeight);
+        (_back.Width, _back.Height, _back.Radius) = (total, BarHeight, Math.Min(BarHeight * 0.38, 30));
         Canvas.SetLeft(_back, middle - total / 2);
         Canvas.SetTop(_back, Height - Edge - BarHeight);
 

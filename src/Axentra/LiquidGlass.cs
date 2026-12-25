@@ -1,0 +1,256 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Platform;
+using Avalonia.Rendering.SceneGraph;
+using Avalonia.Skia;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Axentra.Core;
+using SkiaSharp;
+
+namespace Axentra;
+
+/// <summary>Lo que se ve a través del cristal: una imagen reducida y la zona de la pantalla que ocupa.</summary>
+public sealed record Backdrop(SKImage Image, PixelRect Area)
+{
+    private static (string Path, DateTime Written, string Style, PixelSize Size)? _read;
+
+    /// <summary>El fondo de escritorio tal como lo coloca Windows. Null hasta que se lee por primera vez.</summary>
+    public static Backdrop? Wallpaper { get; private set; }
+    /// <summary>El mismo fondo muy desenfocado, para ocupar la pantalla entera.</summary>
+    public static Backdrop? Mist { get; private set; }
+    public static event Action? Changed;
+
+    /// <summary>Repinta los cristales, por ejemplo al encender o apagar el estilo.</summary>
+    public static void Repaint() => Changed?.Invoke();
+
+    /// <summary>Vuelve a leer el fondo solo si ha cambiado.</summary>
+    public static async Task CheckAsync(PixelRect screen)
+    {
+        if (!Glass.IsLiquid) return;
+        var path = Desktop.Wallpaper;
+        var style = $"{Services.Registry.Get(Hive.User, @"Control Panel\Desktop", "WallpaperStyle")}/{ScreenPicture.DesktopColor:X}";
+        var now = (path, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default, style, screen.Size);
+        if (now == _read) return;
+        _read = now;
+        try { (Wallpaper, Mist) = await Task.Run(() => (Place(path, style, screen, 3, 3f), Place(path, style, screen, 8, 9f))); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Services.Log.Write($"Error al leer el fondo de escritorio: {e.Message}"); return; }
+        Changed?.Invoke();
+    }
+
+    private static Backdrop Place(string path, string style, PixelRect screen, int smaller, float blur)
+    {
+        var (width, height) = (Math.Max(1, screen.Width / smaller), Math.Max(1, screen.Height / smaller));
+        using var surface = SKSurface.Create(new SKImageInfo(width, height));
+        surface.Canvas.Clear(new SKColor(0xFF000000 | ScreenPicture.DesktopColor));
+        using var picture = File.Exists(path) ? SKImage.FromEncodedData(path) : null;
+        if (picture is not null)
+        {
+            var (x, y) = ((float)width / picture.Width, (float)height / picture.Height);
+            (x, y) = style.Split('/')[0] switch
+            {
+                "2" => (x, y),
+                "6" => (Math.Min(x, y), Math.Min(x, y)),
+                "0" => (1f / smaller, 1f / smaller),
+                _ => (Math.Max(x, y), Math.Max(x, y)),
+            };
+            var (w, h) = (picture.Width * x, picture.Height * y);
+            surface.Canvas.DrawImage(picture, SKRect.Create((width - w) / 2, (height - h) / 2, w, h), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+        }
+        using var sharp = surface.Snapshot();
+        return new(Soften(sharp, blur), screen);
+    }
+
+    /// <summary>Claridad media de toda la imagen, de 0 a 1.</summary>
+    public double Light { get; } = LightOf(Image, new(0, 0, Image.Width, Image.Height));
+
+    /// <summary>Claridad media de una zona de la pantalla, de 0 a 1.</summary>
+    public double LightAt(PixelRect zone)
+    {
+        int Clamp(double value, int most) => Math.Clamp((int)value, 0, most);
+        var (x, y) = ((double)Image.Width / Area.Width, (double)Image.Height / Area.Height);
+        var (left, right) = (Clamp((zone.X - Area.X) * x, Image.Width - 1), Clamp((zone.Right - Area.X) * x, Image.Width));
+        var (top, bottom) = (Clamp((zone.Y - Area.Y) * y, Image.Height - 1), Clamp((zone.Bottom - Area.Y) * y, Image.Height));
+        return LightOf(Image, new(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top)));
+    }
+
+    private static double LightOf(SKImage image, PixelRect zone)
+    {
+        using var pixels = SKBitmap.FromImage(image);
+        double sum = 0;
+        var count = 0;
+        for (var row = zone.Y; row < zone.Bottom; row += 2)
+            for (var column = zone.X; column < zone.Right; column += 2, count++)
+            {
+                var color = pixels.GetPixel(column, row);
+                sum += (0.3 * color.Red + 0.59 * color.Green + 0.11 * color.Blue) / 255;
+            }
+        return sum / count;
+    }
+
+    /// <summary>Letras claras u oscuras según el fondo que quede detrás, como en el Mac. Sin cristal, las del tema.</summary>
+    public static ThemeVariant VariantFor(PixelRect zone) =>
+        !Glass.IsLiquid || Mist is null ? ThemeVariant.Default : Mist.LightAt(zone) < 0.55 ? ThemeVariant.Dark : ThemeVariant.Light;
+
+    /// <summary>Lo que hay ahora mismo en un trozo de la pantalla.</summary>
+    public static Backdrop? Capture(PixelRect area)
+    {
+        const int smaller = 3;
+        if (!Glass.IsLiquid) return null;
+        var info = new SKImageInfo(Math.Max(1, area.Width / smaller), Math.Max(1, area.Height / smaller), SKColorType.Bgra8888, SKAlphaType.Opaque);
+        if (ScreenPicture.Read(new() { Left = area.X, Top = area.Y, Right = area.Right, Bottom = area.Bottom }, info.Width, info.Height) is not { } pixels) return null;
+        using var sharp = SKImage.FromPixelCopy(info, pixels);
+        return new(Soften(sharp, 4f), area);
+    }
+
+    private static SKImage Soften(SKImage sharp, float blur)
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(sharp.Width, sharp.Height));
+        using var filter = SKImageFilter.CreateBlur(blur, blur, SKShaderTileMode.Clamp);
+        using var paint = new SKPaint { ImageFilter = filter };
+        surface.Canvas.DrawImage(sharp, 0, 0, paint);
+        return surface.Snapshot();
+    }
+}
+
+/// <summary>
+/// Cristal líquido: dobla la imagen de detrás junto a los bordes, como una lente, y le pone un brillo que sigue la forma.
+/// Sin imagen, o con el estilo cristal apagado, pinta un color liso.
+/// </summary>
+public sealed class LiquidGlass : Control
+{
+    public static readonly StyledProperty<double> RadiusProperty = AvaloniaProperty.Register<LiquidGlass, double>(nameof(Radius), 20);
+    public static readonly StyledProperty<double> RimProperty = AvaloniaProperty.Register<LiquidGlass, double>(nameof(Rim), 1);
+    public static readonly StyledProperty<double> StrengthProperty = AvaloniaProperty.Register<LiquidGlass, double>(nameof(Strength), 0.3);
+    public static readonly StyledProperty<Color> TintProperty = AvaloniaProperty.Register<LiquidGlass, Color>(nameof(Tint));
+    public static readonly StyledProperty<IBrush?> PlainProperty = AvaloniaProperty.Register<LiquidGlass, IBrush?>(nameof(Plain));
+    public static readonly StyledProperty<Backdrop?> BehindProperty = AvaloniaProperty.Register<LiquidGlass, Backdrop?>(nameof(Behind));
+
+    static LiquidGlass() => AffectsRender<LiquidGlass>(RadiusProperty, RimProperty, StrengthProperty, TintProperty, PlainProperty, BehindProperty);
+
+    public double Radius { get => GetValue(RadiusProperty); set => SetValue(RadiusProperty, value); }
+    /// <summary>Brillo y curva del borde; 0 para superficies que llegan al filo de la pantalla.</summary>
+    public double Rim { get => GetValue(RimProperty); set => SetValue(RimProperty, value); }
+    /// <summary>Cuánto tapa el tinte lo de detrás, de 0 a 1.</summary>
+    public double Strength { get => GetValue(StrengthProperty); set => SetValue(StrengthProperty, value); }
+    public Color Tint { get => GetValue(TintProperty); set => SetValue(TintProperty, value); }
+    public IBrush? Plain { get => GetValue(PlainProperty); set => SetValue(PlainProperty, value); }
+    public Backdrop? Behind { get => GetValue(BehindProperty); set => SetValue(BehindProperty, value); }
+
+    /// <summary>Sigue al fondo de escritorio aunque cambie.</summary>
+    public bool FollowsWallpaper { get; set; }
+    /// <summary>Usa la versión muy desenfocada del fondo.</summary>
+    public bool IsMisty { get; set; }
+    /// <summary>Tapa más cuanto más se aleja lo de detrás del color del tema, para que siempre se lea.</summary>
+    public bool Adapts { get; set; }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (!FollowsWallpaper) return;
+        Backdrop.Changed += Follow;
+        Follow();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        Backdrop.Changed -= Follow;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void Follow() => Dispatcher.UIThread.Post(() =>
+    {
+        Behind = IsMisty ? Backdrop.Mist : Backdrop.Wallpaper;
+        InvalidateVisual();
+    });
+
+    public override void Render(DrawingContext context)
+    {
+        var area = new Rect(Bounds.Size);
+        if (area.Width < 1 || area.Height < 1) return;
+        if (Behind is not { } behind || !Glass.IsLiquid || TopLevel.GetTopLevel(this) is not { } top || Lens.Effect is null)
+        {
+            var radius = Math.Min(Radius, Math.Min(area.Width, area.Height) / 2);
+            context.DrawRectangle(Plain, null, area, radius, radius);
+            return;
+        }
+        var strength = Strength + (Adapts ? 0.26 * Math.Abs((Tint.R < 128 ? 0 : 1) - behind.Light) : 0);
+        context.Custom(new Lens(area, this.PointToScreen(default), top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, Tint));
+    }
+
+    private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint) : ICustomDrawOperation
+    {
+        // d es la distancia al borde (negativa dentro) y n la dirección hacia fuera.
+        private const string Code = """
+            uniform shader behind;
+            uniform float2 size;
+            uniform float radius, rim, strength, pixel, dark;
+            uniform float3 tint;
+
+            float edge(float2 p) {
+                float2 q = abs(p) - size * 0.5 + radius;
+                return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+            }
+
+            half4 main(float2 p) {
+                float2 c = p - size * 0.5;
+                float d = edge(c);
+                float alpha = clamp(0.5 - d * pixel, 0.0, 1.0);
+                if (alpha <= 0.0) return half4(0.0);
+                float2 n = float2(edge(c + float2(0.5, 0.0)) - edge(c - float2(0.5, 0.0)), edge(c + float2(0.0, 0.5)) - edge(c - float2(0.0, 0.5)));
+                n = n / max(length(n), 0.001);
+                float band = min(22.0, min(size.x, size.y) * 0.45);
+                float t = clamp(1.0 + d / band, 0.0, 1.0) * step(0.001, rim);
+                float2 bend = -n * (1.0 - sqrt(1.0 - t * t * 0.98)) * band * 1.7;
+                float3 color = float3(behind.eval(p + bend * 1.12).r, behind.eval(p + bend).g, behind.eval(p + bend * 0.88).b);
+                float grey = dot(color, float3(0.3, 0.59, 0.11));
+                color = clamp(mix(float3(grey), color, 1.3), 0.0, 1.0);
+                color = mix(color, tint, strength);
+                float light = dot(n, float2(-0.5, -0.866));
+                float line = smoothstep(-1.7, -0.6, d);
+                float shine = line * (0.22 + 0.78 * pow(abs(light), 1.6)) * mix(0.95, 0.6, dark);
+                float glow = pow(t, 3.0) * (0.10 + 0.16 * max(light, 0.0)) * mix(1.0, 0.55, dark);
+                float shade = pow(t, 4.0) * 0.10 * max(-light, 0.0);
+                color = color * (1.0 - shade * rim) + (1.0 - color) * clamp((shine + glow) * rim, 0.0, 1.0);
+                color += (1.0 - p.y / size.y) * 0.05 * rim;
+                return half4(half3(clamp(color, 0.0, 1.0)) * alpha, alpha);
+            }
+            """;
+
+        public static SKRuntimeEffect? Effect { get; } = Create();
+
+        private static SKRuntimeEffect? Create()
+        {
+            var effect = SKRuntimeEffect.CreateShader(Code, out var errors);
+            if (effect is null) Services.Log.Write($"Error en el cristal líquido: {errors}");
+            return effect;
+        }
+
+        public bool HitTest(Point p) => Bounds.Contains(p);
+        public bool Equals(ICustomDrawOperation? other) => other is Lens lens && Equals(lens);
+        public void Dispose() { }
+
+        public void Render(ImmediateDrawingContext context)
+        {
+            if (context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } feature) return;
+            using var lease = feature.Lease();
+            var (width, height) = ((float)Bounds.Width, (float)Bounds.Height);
+            var place = SKMatrix.CreateScaleTranslation(
+                (float)(Behind.Area.Width / (double)Behind.Image.Width / Scale), (float)(Behind.Area.Height / (double)Behind.Image.Height / Scale),
+                (float)((Behind.Area.X - Origin.X) / Scale), (float)((Behind.Area.Y - Origin.Y) / Scale));
+            using var behind = Behind.Image.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, new SKSamplingOptions(SKCubicResampler.Mitchell), place);
+            using var uniforms = new SKRuntimeEffectUniforms(Effect!)
+            {
+                ["size"] = new[] { width, height }, ["radius"] = Math.Min(Radius, Math.Min(width, height) / 2), ["rim"] = Rim, ["strength"] = Strength,
+                ["pixel"] = (float)Scale, ["dark"] = Tint.R < 128 ? 1f : 0f, ["tint"] = new[] { Tint.R / 255f, Tint.G / 255f, Tint.B / 255f },
+            };
+            using var children = new SKRuntimeEffectChildren(Effect!) { ["behind"] = behind };
+            using var shader = Effect!.ToShader(uniforms, children);
+            using var paint = new SKPaint { Shader = shader };
+            // La opacidad de los controles de encima no llega sola a un dibujo propio.
+            paint.Color = SKColors.White.WithAlpha((byte)Math.Round(255 * lease.CurrentOpacity));
+            lease.SkCanvas.DrawRect(0, 0, width, height, paint);
+        }
+    }
+}

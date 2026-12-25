@@ -33,7 +33,7 @@
         <TextBlock Classes="muted" Text="Se abre sin ellos. Solo los necesita para limpiar carpetas de Windows, cambiar servicios, tareas y directivas, cambiar teclas y crear puntos de restauración. No instala servicios ni se queda en segundo plano al cerrarla."/>
         <TextBlock Classes="h2" Margin="0,10,0,0" Text="Lo que nunca toca"/>
         <TextBlock Classes="muted" Text="Documentos, fotos, contraseñas, cookies ni historial de navegación. Los procesos esenciales de Windows están protegidos y no se pueden cerrar desde aquí."/>
-        <Button Margin="0,10,0,0" Command="{Binding OpenCodeCommand}">Ver el código en GitHub</Button>
+        <Button Margin="0,10,0,0" HorizontalAlignment="Center" Command="{Binding OpenCodeCommand}">Ver el código en GitHub</Button>
       </StackPanel></Border>
     </StackPanel>
   </ScrollViewer>

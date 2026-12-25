@@ -243,18 +243,36 @@ public static class Brightness
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle device, uint code, byte[]? input, int inputSize, byte[]? output, int outputSize, out int returned, nint overlapped);
 
-    /// <summary>Devuelve false si la pantalla no lo permite.</summary>
-    public static bool Step(int change)
+    private const uint Query = 0x230498;
+
+    private static Microsoft.Win32.SafeHandles.SafeFileHandle Open() => CreateFileW(@"\\.\LCD", 0xC0000000, 3, 0, 3, 0, 0);
+
+    /// <summary>De 0 a 100; null si la pantalla no lo permite.</summary>
+    public static int? Read()
     {
-        const uint supported = 0x230494, query = 0x230498, set = 0x23049C, readWrite = 0xC0000000;
-        using var screen = CreateFileW(@"\\.\LCD", readWrite, 3, 0, 3, 0, 0);
-        if (screen.IsInvalid) return false;
-        var levels = new byte[256];
+        using var screen = Open();
+        return screen.IsInvalid ? null : Read(screen);
+    }
+
+    private static int? Read(Microsoft.Win32.SafeHandles.SafeFileHandle screen)
+    {
         var now = new byte[3]; // con batería o enchufado, nivel con batería y nivel enchufado
-        if (!DeviceIoControl(screen, supported, null, 0, levels, levels.Length, out var count, 0) || count == 0 ||
-            !DeviceIoControl(screen, query, null, 0, now, now.Length, out _, 0)) return false;
-        var wanted = (now[0] == 1 ? now[2] : now[1]) + change;
-        var level = levels.Take(count).MinBy(l => Math.Abs(l - wanted));
-        return DeviceIoControl(screen, set, [3, level, level], 3, null, 0, out _, 0);
+        return DeviceIoControl(screen, Query, null, 0, now, now.Length, out _, 0) ? now[0] == 1 ? now[2] : now[1] : null;
+    }
+
+    public static void Step(int change)
+    {
+        if (Read() is { } now) Set(now + change);
+    }
+
+    /// <summary>Pone el nivel más parecido de los que admite la pantalla.</summary>
+    public static void Set(int percent)
+    {
+        const uint supported = 0x230494, set = 0x23049C;
+        using var screen = Open();
+        var levels = new byte[256];
+        if (screen.IsInvalid || !DeviceIoControl(screen, supported, null, 0, levels, levels.Length, out var count, 0) || count == 0) return;
+        var level = levels.Take(count).MinBy(l => Math.Abs(l - percent));
+        DeviceIoControl(screen, set, [3, level, level], 3, null, 0, out _, 0);
     }
 }

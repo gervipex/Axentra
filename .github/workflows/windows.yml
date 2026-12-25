@@ -51,6 +51,22 @@ jobs:
             $image.Save("$PWD/capturas/$page.png")
             Stop-Process $p; $p.WaitForExit()
           }
+          # Privacidad: el botón activa todas las recomendadas, Windows lo confirma y el otro botón las quita.
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','privacidad' -PassThru; Start-Sleep 10; $p.Refresh()
+          $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+          function Find-Name($name) { $root.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)) }
+          function Press-Name($name) { (Find-Name $name).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1 }
+          function Advertising { (Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/AdvertisingInfo -ErrorAction SilentlyContinue).Enabled }
+          Press-Name 'Activar recomendadas'; Press-Name 'Activar'
+          foreach ($i in 1..40) { if (Find-Name 'Tienes activas todas las recomendadas.') { break }; Start-Sleep 1 }
+          if (-not (Find-Name 'Tienes activas todas las recomendadas.') -or (Advertising) -ne 0) { throw 'No se han activado todas las recomendadas' }
+          Start-Sleep 2; Press-Name 'Comprobar en Windows'; Start-Sleep 4
+          $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/privacidad-activada.png")
+          Press-Name 'Desactivar recomendadas'; Press-Name 'Desactivar'
+          foreach ($i in 1..40) { Start-Sleep 1; if (-not (Find-Name 'Tienes activas todas las recomendadas.') -and (Find-Name 'Desactivar recomendadas').Current.IsEnabled) { break } }
+          if ((Advertising) -eq 0) { throw 'No se han desactivado las recomendadas' }
+          Stop-Process $p; $p.WaitForExit()
           # Estilo Mac: se activa, deja pasar los clics por encima del dock y al quitarlo la barra de Windows vuelve.
           Add-Type -Namespace W -Name Api -MemberDefinition @'
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -60,6 +76,10 @@ jobs:
             public struct Bar { public int Size; public IntPtr Window; public uint Message, Edge; public int L, T, R, B; public IntPtr Param; }
             [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
             [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string type, string title);
+            [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
             public static void Press(params byte[] keys) {
               foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
               System.Threading.Thread.Sleep(80);
@@ -92,6 +112,31 @@ jobs:
           $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; Write-Host "Zona libre: $work"
           if ($work.Y -lt 20 -or $work.Bottom -gt $area.Height - 60) { throw 'Las ventanas maximizadas quedarían debajo' }
           [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep 1; [W.Api]::SetCursorPos($x + 4, $area.Height - 45) | Out-Null; Start-Sleep 2; Capture 'dock-raton'
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          # Maximizada con la barra arriba, los botones se ven enteros y responden al ratón.
+          $main = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','ajustes' -PassThru; Start-Sleep 8; $main.Refresh(); $window = $main.MainWindowHandle
+          function Click-Button($name) {
+            $r = [System.Windows.Automation.AutomationElement]::FromHandle($window).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)).Current.BoundingRectangle
+            Write-Host "$name $r"; [W.Api]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep 1
+            if ($name -eq 'Cerrar') { Capture 'maximizada'; if ($r.Y -lt 30) { throw 'Los botones quedan debajo de la barra' } }
+            [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2
+          }
+          Click-Button 'Maximizar'
+          if (-not [W.Api]::IsZoomed($window)) { throw 'El botón de maximizar no funciona' }
+          Click-Button 'Cerrar'
+          if (-not $main.WaitForExit(5000)) { throw 'El botón de cerrar no funciona' }
+          # Al llevar el ratón al borde de abajo no sale la barra de Windows.
+          $tray = [W.Api]::FindWindowW('Shell_TrayWnd', [NullString]::Value)
+          [W.Api]::SetCursorPos(60, $area.Height - 1) | Out-Null; Start-Sleep 2; Capture 'borde'
+          if ([W.Api]::IsWindowVisible($tray)) { throw 'La barra de Windows sigue saliendo' }
+          # Cada botón de arriba abre su panel debajo.
+          foreach ($name in 'Wifi','Volumen','Calendario') {
+            $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name))
+            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture "panel-$name"
+            if ([W.Api]::FindWindowW([NullString]::Value, $name) -eq [IntPtr]::Zero) { throw "No se ha abierto $name" }
+            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
+            if ([W.Api]::FindWindowW([NullString]::Value, $name) -ne [IntPtr]::Zero) { throw "No se ha cerrado $name" }
+          }
           # El tamaño cambia sin cerrar el dock.
           [W.Api]::SetCursorPos(300, 300) | Out-Null
           $settings = Get-Content "$data/dock.json" | ConvertFrom-Json; $settings.IconSize = 84; $settings | ConvertTo-Json | Set-Content "$data/dock.json"
@@ -110,6 +155,7 @@ jobs:
           Start-Process dist/Axentra/Axentra.exe -ArgumentList '--desinstalar' -Wait
           if (-not $dock.WaitForExit(8000)) { throw 'El dock no se ha cerrado' }
           Start-Sleep 2; Capture 'dock-quitado'
+          if (-not [W.Api]::IsWindowVisible($tray)) { throw 'La barra de Windows no ha vuelto' }
           if ([W.Api]::Hidden() -ne $before) { throw 'La barra de Windows no ha vuelto a estar como antes' }
           $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
           if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error') { throw 'Hay errores en el registro' } }

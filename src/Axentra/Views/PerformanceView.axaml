@@ -31,7 +31,7 @@
             <DockPanel><TextBlock Classes="figure" DockPanel.Dock="Right" Margin="0,-14,0,0" Foreground="{DynamicResource Violet}" Text="{Binding Memory}"/><TextBlock Classes="strong" Text="{Binding MemoryDetail}"/></DockPanel>
             <c:LineChart Values="{Binding MemoryValues}" Stroke="{DynamicResource Violet}"/>
             <UniformGrid Columns="2"><StackPanel Margin="0,0,8,10"><TextBlock Classes="muted" FontSize="12" Text="Disponible"/><TextBlock Classes="strong" Text="{Binding Available}"/></StackPanel><StackPanel Margin="0,0,8,10"><TextBlock Classes="muted" FontSize="12" Text="Confirmada"/><TextBlock Classes="strong" Text="{Binding Committed}"/></StackPanel><StackPanel Margin="0,0,8,10"><TextBlock Classes="muted" FontSize="12" Text="Caché del sistema"/><TextBlock Classes="strong" Text="{Binding Cache}"/></StackPanel><StackPanel Margin="0,0,8,10"><TextBlock Classes="muted" FontSize="12" Text="Núcleo paginada / no paginada"/><TextBlock Classes="strong" Text="{Binding Kernel}"/></StackPanel></UniformGrid>
-            <Button IsEnabled="{Binding IsIdle}" Command="{Binding TrimMemoryCommand}" ToolTip.Tip="Pide a los programas la memoria que no usan. Windows ya lo hace solo cuando hace falta.">Liberar RAM</Button>
+            <Button IsEnabled="{Binding IsIdle}" Command="{Binding TrimMemoryCommand}" HorizontalAlignment="Center" MinWidth="180" ToolTip.Tip="Pide a los programas la memoria que no usan. Windows ya lo hace solo cuando hace falta.">Liberar RAM</Button>
           </StackPanel>
         </Border>
         <Border Grid.Column="1" Classes="card">
@@ -74,20 +74,23 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </StackPanel>
-      <TextBlock Classes="h2" Text="Ajustes"/>
+      <DockPanel>
+        <Button DockPanel.Dock="Right" IsEnabled="{Binding IsIdle}" Command="{Binding RemoveAllCommand}">Quitar todos</Button>
+        <TextBlock Classes="h2" VerticalAlignment="Center" Text="Ajustes"/>
+      </DockPanel>
       <Border Classes="list"><ItemsControl ItemsSource="{Binding Items}"/></Border>
       <TextBlock Classes="h2" Text="Herramientas de Windows"/>
       <Border Classes="list"><StackPanel>
         <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Optimizar la unidad C:"/><TextBlock Classes="muted" Text="TRIM en un SSD o desfragmentación en un disco duro."/></StackPanel>
-            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding OptimizeDriveCommand}">Optimizar</Button>
+            <Button Grid.Column="1" Margin="12,0,0,0" Command="{Binding OptimizeDriveCommand}">Optimizar</Button>
           </Grid>
         </Border>
         <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Reparar archivos de Windows"/><TextBlock Classes="muted" Text="Busca archivos del sistema dañados y los repara."/></StackPanel>
-            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RepairSystemCommand}">Comprobar</Button>
+            <Button Grid.Column="1" Margin="12,0,0,0" Command="{Binding RepairSystemCommand}">Comprobar</Button>
           </Grid>
         </Border>
       </StackPanel></Border>

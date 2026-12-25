@@ -1,9 +1,9 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
              x:Class="Axentra.Views.ApplicationsView" x:DataType="vm:ApplicationsViewModel">
-  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="14">
+  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="14" Margin="0,0,14,0">
     <DockPanel>
-      <Button DockPanel.Dock="Right" Margin="10,0,0,0" IsEnabled="{Binding IsIdle}" Command="{Binding RefreshCommand}" ToolTip.Tip="Actualizar" AutomationProperties.Name="Actualizar"><Path Classes="line" Data="M16.5,8 A7,7 0 0 0 4,6 M4,3 V6.5 H7.5 M3.5,12 A7,7 0 0 0 16,14 M16,17 V13.5 H12.5"/></Button>
+      <Button Classes="square" DockPanel.Dock="Right" Margin="10,0,0,0" IsEnabled="{Binding IsIdle}" Command="{Binding RefreshCommand}" ToolTip.Tip="Actualizar" AutomationProperties.Name="Actualizar"><Path Classes="line" Data="M16.5,8 A7,7 0 0 0 4,6 M4,3 V6.5 H7.5 M3.5,12 A7,7 0 0 0 16,14 M16,17 V13.5 H12.5"/></Button>
       <Border HorizontalAlignment="Left" Classes="choices"><StackPanel Orientation="Horizontal">
         <Button Classes="choice" Classes.active="{Binding !ShowsWindowsApps}" Content="{Binding ProgramsLabel}" Command="{Binding ShowTabCommand}" CommandParameter="programas"/>
         <Button Classes="choice" Classes.active="{Binding ShowsWindowsApps}" Content="{Binding AppsLabel}" Command="{Binding ShowTabCommand}" CommandParameter="apps"/>
@@ -29,13 +29,13 @@
             <Border Classes="row">
               <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
                 <CheckBox MinWidth="0" Margin="0,0,10,0" IsVisible="{Binding CanSelect}" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}"/>
-                <Border Grid.Column="1" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource Raised}" Margin="0,0,14,0">
+                <Border Grid.Column="1" Width="36" Height="36" CornerRadius="11" Background="{DynamicResource Raised}" Margin="0,0,14,0">
                   <Panel><TextBlock IsVisible="{Binding Icon.IsMissing}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Initial}"/>
                     <Image Width="26" Height="26" Source="{Binding Icon.Image}"/></Panel></Border>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="{Binding Name}"/><TextBlock Classes="muted" Text="{Binding Detail}"/></StackPanel>
                 <TextBlock Grid.Column="3" Classes="muted" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Date}"/>
                 <TextBlock Grid.Column="4" MinWidth="90" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Size}"/>
-                <Button Grid.Column="5" Classes="danger" Margin="18,0,0,0" VerticalAlignment="Center" Content="{Binding RemoveText}"
+                <Button Grid.Column="5" Classes="danger" Margin="18,0,0,0" Content="{Binding RemoveText}"
                         IsEnabled="{Binding $parent[UserControl].((vm:ApplicationsViewModel)DataContext).IsIdle}"
                         Command="{Binding $parent[UserControl].((vm:ApplicationsViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}"/>
               </Grid>

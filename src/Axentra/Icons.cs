@@ -29,6 +29,8 @@ public static class Icons
     public const string Download = "M10,3 V13 M6,9.5 L10,13.5 L14,9.5 M4,17 H16";
     public const string Globe = "M10,2.5 A7.5,7.5 0 1 1 9.99,2.5 M2.5,10 H17.5 M10,2.5 C6,6.5 6,13.5 10,17.5 C14,13.5 14,6.5 10,2.5";
 
+    public const string Wifi = "M2.5,7.5 C7,3.5 13,3.5 17.5,7.5 M5,10.5 C8,8 12,8 15,10.5 M7.5,13.3 C9,12.2 11,12.2 12.5,13.3 M10,16 V16.3";
+    public const string Cable = "M3,3.5 H17 V12.5 H3 Z M7,12.5 V16.5 H13 V12.5 M7,3.5 V6.5 M10,3.5 V6.5 M13,3.5 V6.5";
     private const string Speaker = "M3,7.5 H6 L10,4 V16 L6,12.5 H3 Z";
     private const string Sun = "M10,6.8 A3.2,3.2 0 1 1 9.99,6.8 M10,2.5 V4 M10,16 V17.5 M2.5,10 H4 M16,10 H17.5 M4.7,4.7 L5.8,5.8 M14.2,14.2 L15.3,15.3 M4.7,15.3 L5.8,14.2 M14.2,5.8 L15.3,4.7";
 

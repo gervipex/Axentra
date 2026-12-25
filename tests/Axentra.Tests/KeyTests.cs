@@ -97,3 +97,41 @@ public class KeyTests : TempFolder
         Assert.Contains(apps, a => IconReader.ForShellItem(a.Path, 96) is { } icon && icon.Pixels.Any(b => b != 0));
     }
 }
+
+public class WifiTests
+{
+    private static WifiNetwork N(string name, int signal, string profile = "", bool connected = false, int auth = 7, int cipher = 4) =>
+        new(name, profile, signal, WifiSecurity.Password, connected, auth, cipher);
+
+    [Fact]
+    public void Networks_appear_once_with_the_connected_one_first()
+    {
+        var list = Wifi.Order([N("Casa", 40), N("Bar", 90), N("Casa", 40, "Casa", true), N("", 99), N("Bar", 95)]);
+        Assert.Equal(["Casa", "Bar"], list.Select(n => n.Name));
+        Assert.True(list[0].IsConnected);
+        Assert.Equal(95, list[1].Signal);
+    }
+
+    [Fact]
+    public void Profile_escapes_name_and_password()
+    {
+        var xml = System.Xml.Linq.XDocument.Parse(Wifi.ProfileXml(N("Peña & <Co>", 50, auth: 9), "a<b&c\"12"));
+        System.Xml.Linq.XNamespace ns = "http://www.microsoft.com/networking/WLAN/profile/v1";
+        Assert.Equal("Peña & <Co>", xml.Root!.Element(ns + "name")!.Value);
+        Assert.Equal("a<b&c\"12", xml.Descendants(ns + "keyMaterial").Single().Value);
+        Assert.Equal("WPA3SAE", xml.Descendants(ns + "authentication").Single().Value);
+        Assert.False(Wifi.IsValidPassword("corta"));
+    }
+
+    [Fact]
+    public void Reading_sound_wifi_and_brightness_never_fails()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Solo Windows");
+        using var wifi = Wifi.Open();
+        _ = wifi?.IsOn;
+        _ = wifi?.List();
+        if (Volume.Read() is { } now) Volume.Set(now.Percent);
+        _ = Brightness.Read();
+        _ = Desktop.BatteryLeft();
+    }
+}

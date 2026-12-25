@@ -7,7 +7,7 @@
         <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Tema"/><TextBlock Classes="muted" Text="«Sistema» usa el mismo que Windows."/></StackPanel>
-            <Border Grid.Column="1" Classes="choices" Background="{DynamicResource Bg}"><StackPanel Orientation="Horizontal"><Button Classes="choice" Classes.active="{Binding Theme, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=sistema}" Command="{Binding ChooseThemeCommand}" CommandParameter="sistema">Sistema</Button><Button Classes="choice" Classes.active="{Binding Theme, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=claro}" Command="{Binding ChooseThemeCommand}" CommandParameter="claro">Claro</Button><Button Classes="choice" Classes.active="{Binding Theme, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=oscuro}" Command="{Binding ChooseThemeCommand}" CommandParameter="oscuro">Oscuro</Button></StackPanel></Border>
+            <Border Grid.Column="1" Classes="choices"><StackPanel Orientation="Horizontal"><Button Classes="choice" Classes.active="{Binding Theme, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=sistema}" Command="{Binding ChooseThemeCommand}" CommandParameter="sistema">Sistema</Button><Button Classes="choice" Classes.active="{Binding Theme, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=claro}" Command="{Binding ChooseThemeCommand}" CommandParameter="claro">Claro</Button><Button Classes="choice" Classes.active="{Binding Theme, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=oscuro}" Command="{Binding ChooseThemeCommand}" CommandParameter="oscuro">Oscuro</Button></StackPanel></Border>
           </Grid>
         </Border>
         <Border Classes="row">
@@ -41,19 +41,19 @@
         <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Crear un punto de restauración"/><TextBlock Classes="muted" Text="Recomendado antes de hacer muchos cambios. Necesita permisos de administrador."/></StackPanel>
-            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RestorePointCommand}">Crear</Button>
+            <Button Grid.Column="1" Margin="12,0,0,0" Command="{Binding RestorePointCommand}">Crear</Button>
           </Grid>
         </Border>
         <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Deshacer ajustes"/><TextBlock Classes="muted" Text="Devuelve Privacidad, Rendimiento y los avisos de Teclado a como estaban antes de usar Axentra."/></StackPanel>
-            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RevertAllCommand}">Deshacer</Button>
+            <Button Grid.Column="1" Margin="12,0,0,0" Command="{Binding RevertAllCommand}">Deshacer</Button>
           </Grid>
         </Border>
         <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Registro de cambios"/><TextBlock Classes="muted" Text="Todo lo que ha hecho Axentra, con fecha y hora."/></StackPanel>
-            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding OpenLogCommand}">Abrir</Button>
+            <Button Grid.Column="1" Margin="12,0,0,0" Command="{Binding OpenLogCommand}">Abrir</Button>
           </Grid>
         </Border>
       </StackPanel></Border>

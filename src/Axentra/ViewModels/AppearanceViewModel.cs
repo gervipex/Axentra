@@ -44,7 +44,7 @@ public partial class AppearanceViewModel : PageViewModel
     {
         var settings = DockSettings.Load(Services.DockFile);
         _loading = true;
-        IsOn = settings.Enabled && DockControl.IsRunning;
+        IsOn = settings.Enabled;
         (TopBar, HideTaskbar, Zoom, IconSize) = (settings.TopBar, settings.HideTaskbar, settings.Zoom, settings.IconSize);
         OpensWithWindows = settings.AtLogin;
         IsDark = Desktop.IsDark(Services.Registry);
