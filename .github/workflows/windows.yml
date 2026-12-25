@@ -306,6 +306,7 @@ jobs:
           Start-Process dist/Axentra/Axentra.exe -ArgumentList '--desinstalar' -Wait
           if (-not $overlay.WaitForExit(8000)) { throw 'Los FPS no se han cerrado' }
           if (logman query 'Axentra FPS' -ets 2>$null | Select-String 'Axentra FPS') { throw 'Queda la escucha de los FPS' }
+          $global:LASTEXITCODE = 0 # logman se queja cuando no la encuentra, que es lo que se busca
           $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
           if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error') { throw 'Hay errores en el registro' } }
       - name: Medir lo que tarda y lo que gasta, comparado con la versión publicada
