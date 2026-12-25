@@ -413,6 +413,7 @@ public sealed class DockWindow : Window
         if (near is not null)
         {
             _labelText.Text = near.Title;
+            _label.InvalidateMeasure(); // si no, mide todavía el nombre anterior y la etiqueta da un salto
             _label.Measure(Size.Infinity);
             Canvas.SetLeft(_label, middle + nearAt.Center - _label.DesiredSize.Width / 2);
             Canvas.SetTop(_label, bottom - nearAt.Size - 40);

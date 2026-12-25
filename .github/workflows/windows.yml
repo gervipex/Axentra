@@ -155,6 +155,8 @@ jobs:
           Set-Content "$data/lanzador.json" '{ "Enabled": true }'
           Set-Content "$data/teclado.json" '{ "Enabled": true, "Functions": { "120": { "Id": "app", "Path": "C:\\Windows\\System32\\charmap.exe" } } }'
           $before = [W.Api]::Hidden()
+          Add-Type -Namespace W -Name Motion -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint action, uint size, IntPtr value, uint how);'
+          [W.Motion]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 0) | Out-Null
           [W.Api]::SetCursorPos(300, 300) | Out-Null
           $dock = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--dock' -PassThru
           Start-Sleep 9; Capture 'dock'
@@ -168,8 +170,6 @@ jobs:
           if ($work.Y -lt 20 -or $work.Bottom -gt $area.Height - 60) { throw 'Las ventanas maximizadas quedarían debajo' }
           [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep 1; [W.Api]::SetCursorPos($x + 4, $area.Height - 45) | Out-Null; Start-Sleep 2; Capture 'dock-raton'
           # Con las animaciones encendidas los iconos crecen al pasar el ratón.
-          Add-Type -Namespace W -Name Motion -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint action, uint size, IntPtr value, uint how);'
-          [W.Motion]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 0) | Out-Null
           [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; Capture 'zoom-quieto'
           [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep -Milliseconds 300; [W.Api]::SetCursorPos($x - 6, $area.Height - 45) | Out-Null; Start-Sleep 1; Capture 'zoom-raton'
           $strip = [System.Drawing.Bitmap]::new(420, 130 * 40); $pen = [System.Drawing.Graphics]::FromImage($strip); $times = @()
