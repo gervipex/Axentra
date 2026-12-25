@@ -91,7 +91,7 @@ public static class Taskbar
             const int hide = 0, showWithoutFocus = 8;
             foreach (var bar in Bars())
             {
-                if (value) SetWindowRgn(bar, 0, true);
+                if (value) Unblank(bar);
                 if (IsWindowVisible(bar) != value) ShowWindowAsync(bar, value ? showWithoutFocus : hide);
             }
             if (!value) Blank();
@@ -102,16 +102,44 @@ public static class Taskbar
     [DllImport("user32.dll")] private static extern int GetWindowRgnBox(nint window, out ScreenRect box);
     [DllImport("gdi32.dll")] private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
 
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern nint GetStyle(nint window, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern nint SetStyle(nint window, int index, nint value);
+    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(nint window, uint color, byte opacity, uint what);
+    [DllImport("user32.dll")] private static extern bool GetLayeredWindowAttributes(nint window, out uint color, out byte opacity, out uint what);
+
+    private const int ExtendedStyle = -20, EmptyRegion = 1;
+    private const nint Layered = 0x80000, ClickThrough = 0x20;
+    private const uint ByOpacity = 2;
+
     /// <summary>
-    /// Deja las barras sin nada que enseñar ni pulsar. Con varias pantallas Windows las vuelve a sacar al abrir o cerrar ventanas:
+    /// Deja las barras transparentes del todo y sin nada que pulsar. Con varias pantallas Windows las vuelve a sacar al abrir o cerrar ventanas:
     /// así no se ven aunque lo haga, y no hay que esconderlas una y otra vez. Se deshace al ponerlas a la vista.
     /// </summary>
     public static void Blank()
     {
-        const int empty = 1;
         foreach (var bar in Bars())
-            if (GetWindowRgnBox(bar, out _) != empty) SetWindowRgn(bar, CreateRectRgn(0, 0, 0, 0), true);
+        {
+            // Con una pantalla debajo de otra, Windows recorta la barra a la suya cada vez que la saca, y borra nuestra zona vacía. La transparencia no la toca.
+            var style = GetStyle(bar, ExtendedStyle);
+            if ((style & (Layered | ClickThrough)) != (Layered | ClickThrough)) SetStyle(bar, ExtendedStyle, style | Layered | ClickThrough);
+            if (!IsClear(bar)) SetLayeredWindowAttributes(bar, 0, 0, ByOpacity);
+            if (GetWindowRgnBox(bar, out _) != EmptyRegion) SetWindowRgn(bar, CreateRectRgn(0, 0, 0, 0), true);
+        }
     }
+
+    private static bool IsClear(nint bar) => GetLayeredWindowAttributes(bar, out _, out var opacity, out var what) && (what & ByOpacity) != 0 && opacity == 0;
+
+    private static void Unblank(nint bar)
+    {
+        if (GetWindowRgnBox(bar, out _) == EmptyRegion) SetWindowRgn(bar, 0, true);
+        if (!IsClear(bar)) return;
+        SetLayeredWindowAttributes(bar, 0, 255, ByOpacity);
+        SetStyle(bar, ExtendedStyle, GetStyle(bar, ExtendedStyle) & ~(Layered | ClickThrough));
+    }
+
+    /// <summary>Cómo está cada barra, para el registro.</summary>
+    public static string Describe() => string.Join("; ", Bars().Select(bar =>
+        $"{OpenWindows.AreaOf(bar)}, {(IsWindowVisible(bar) ? "sacada" : "escondida")}, {(IsClear(bar) ? "transparente" : "a la vista")}, zona {GetWindowRgnBox(bar, out _)}"));
 
     /// <summary>La barra principal; 0 mientras el Explorador no está abierto.</summary>
     public static nint Handle => FindWindowW("Shell_TrayWnd", null);

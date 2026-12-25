@@ -179,16 +179,16 @@ public sealed class DockHost(Action shutdown)
     private void OnTaskbarShown()
     {
         if (DateTime.UtcNow - _burst > TimeSpan.FromSeconds(4)) (_burst, _hidden) = (DateTime.UtcNow, 0);
-        if (++_hidden == Insists) Services.Log.Write("Windows vuelve a sacar su barra una y otra vez: se deja vacía en lugar de esconderla");
+        if (++_hidden == Insists) Services.Log.Write($"Windows vuelve a sacar su barra una y otra vez: se deja transparente en lugar de esconderla. {Taskbar.Describe()}");
         if (_hidden >= Insists) _restUntil = DateTime.UtcNow.AddMinutes(1);
         HideTaskbar();
     }
 
-    private const int Insists = 6;
+    private const int Insists = 3;
     private DateTime _restUntil;
 
     // Windows la vuelve a enseñar por su cuenta, por ejemplo al abrir el menú Inicio o al cerrar una ventana en otra pantalla.
-    // Si insiste no se pelea con él, que pondría lento el PC: vacía tampoco se ve.
+    // Si insiste no se pelea con él, que pondría lento el PC: transparente tampoco se ve.
     private void HideTaskbar()
     {
         if (!_hidesTaskbar || _surfaces.Count == 0 || DateTime.UtcNow <= _taskbarUntil) return;
