@@ -80,15 +80,22 @@ public partial class MainViewModel : ObservableObject
         NavigateCommand.Execute(item);
     }
 
+    // No espera a que la pantalla termine de cargar: si esperase, el menú quedaría apagado mientras tanto y se perderían clics.
     [RelayCommand]
-    private async Task Navigate(NavItem item)
+    private void Navigate(NavItem item)
     {
         if (CurrentPage == item.Page) return;
         CurrentPage?.Hide();
         foreach (var other in Groups.SelectMany(g => g.Items)) other.IsActive = other == item;
         CurrentPage = item.Page;
         Permissions.Page = item.Key;
-        await item.Page.ShowAsync();
+        _ = ShowAsync(item.Page);
+    }
+
+    private static async Task ShowAsync(PageViewModel page)
+    {
+        try { await page.ShowAsync(); }
+        catch (Exception e) { Services.Log.Write($"Error al abrir {page.Title}: {e.Message}"); }
     }
 
     [RelayCommand]

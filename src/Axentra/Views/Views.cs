@@ -58,6 +58,8 @@ public partial class MainWindow : Window
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        // En pantallas bajas el menú necesita ese sitio.
+        if (change.Property == ClientSizeProperty) Classes.Set("short", ClientSize.Height < 810);
         if (change.Property == WindowStateProperty && MaximizeIcon is not null) MaximizeIcon.Data = WindowState == WindowState.Maximized ? Double : Single;
     }
 
