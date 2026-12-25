@@ -9,6 +9,8 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       AVALONIA_TELEMETRY_OPTOUT: 1
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
@@ -17,6 +19,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Leer la versión
+        id: version
+        shell: pwsh
+        run: '"version=$(([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version)".Trim() >> $env:GITHUB_OUTPUT'
       - name: La etiqueta coincide con la versión
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
@@ -57,23 +63,29 @@ jobs:
           name: capturas
           path: capturas
           retention-days: 7
+  # Cada versión nueva que llega a main y pasa las pruebas se publica sola. Para volver a hacerlo a mano, borra "github.ref == 'refs/heads/main' ||".
   publicar:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
     runs-on: ubuntu-latest
+    concurrency: publicar
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: Axentra
-      # Si la versión se creó desde la web de GitHub, solo falta añadirle el programa.
       - run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" Axentra.exe --clobber
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" Axentra.exe --target "$GITHUB_SHA" --title "Axentra ${TAG#v}" --generate-notes
+            echo "Publicada $TAG"
+          elif [ "$(gh release view "$TAG" --json assets --jq '.assets | length')" = 0 ] && [ "$GITHUB_REF_TYPE" = tag ]; then
+            # Creada desde la web de GitHub: solo falta añadirle el programa.
+            gh release upload "$TAG" Axentra.exe
           else
-            gh release create "$GITHUB_REF_NAME" Axentra.exe --verify-tag --title "Axentra ${GITHUB_REF_NAME#v}" --generate-notes
+            echo "$TAG ya está publicada; no se cambia"
           fi
         env:
+          TAG: v${{ needs.build.outputs.version }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

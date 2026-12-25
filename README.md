@@ -39,5 +39,4 @@ dotnet run --project tests/Axentra.Tests   # pruebas
 
 ## Publicar una versión
 
-Cambia `Version` en `Directory.Build.props` y, en GitHub, crea una versión (*Releases > Draft a new release*) con la etiqueta del mismo número, por ejemplo `v0.3.0`.
-GitHub pasa las pruebas, crea `Axentra.exe` y lo añade a la versión. Las apps instaladas avisan al abrirse.
+Cambia `Version` en `Directory.Build.props` y súbelo a `main`. GitHub pasa las pruebas, crea `Axentra.exe` y publica la versión si todavía no existe. Las apps instaladas avisan al abrirse.
