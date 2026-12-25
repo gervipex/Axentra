@@ -77,6 +77,35 @@ public static partial class Apps
     /// <summary>Ayudas, licencias, páginas web y herramientas internas: están, pero no son lo que se busca al abrir el lanzador.</summary>
     public static bool IsExtra(LaunchItem item) =>
         Extras().IsMatch(item.Name) || SystemFolders().IsMatch(item.Path) || Documents.Contains(Path.GetExtension(TargetOf(item.Path)));
+
+    // Piezas que casi nadie abre a mano aunque no tengan al lado el programa principal.
+    [GeneratedRegex(@"\b(distiller|telemetry|telemetr[ií]a|(database|spreadsheet) compare|language preferences|preferencias de idioma|recording manager|upload center|safe mode|modo seguro)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Pieces();
+
+    // Palabras de configuradores, actualizadores y reparadores. También las lleva alguna app de verdad: solo cuentan junto a otra del mismo programa.
+    [GeneratedRegex(@"\b(settings|setup|config|configuration|configurator|configuraci[oó]n|configurador|preferences|preferencias|updater?|actualizador|repair|reparar|reset|diagnostics?|diagn[oó]stico|troubleshoot\w*|support|soporte|register|activation|activaci[oó]n|feedback|debug\w*|profiler|console|consola|command line|module docs|error report\w*|benchmark)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ToolWords();
+
+    /// <summary>
+    /// De cada programa, lo que no es el programa: Acrobat Distiller junto a Acrobat, los comparadores de Office o el configurador de un juego.
+    /// </summary>
+    public static IReadOnlySet<LaunchItem> Tools(IReadOnlyList<LaunchItem> items)
+    {
+        // Son del mismo programa los que se abren desde la misma carpeta, y los que comparten carpeta propia en el menú Inicio.
+        static string? FolderOf(string path) => path.LastIndexOf('\\') is > 0 and var end ? path[..end] : null;
+        static bool IsShared(string folder) => folder.EndsWith(@"\Programs", StringComparison.OrdinalIgnoreCase) || folder.EndsWith(@"\Program Files", StringComparison.OrdinalIgnoreCase) || folder.EndsWith(@"\Program Files (x86)", StringComparison.OrdinalIgnoreCase);
+        var families = items.Where(i => PackageFamily.Of(i.Path) is null)
+            .SelectMany(i => new[] { FolderOf(TargetOf(i.Path)), FolderOf(i.Path) }.OfType<string>().Where(f => !IsShared(f)).Distinct(StringComparer.OrdinalIgnoreCase).Select(f => (Folder: f, Item: i)))
+            .ToLookup(p => p.Folder, p => p.Item, StringComparer.OrdinalIgnoreCase);
+        var tools = items.Where(i => Pieces().IsMatch(i.Name)).ToHashSet();
+        foreach (var family in families)
+        {
+            var main = family.Where(i => !tools.Contains(i) && !IsExtra(i) && !ToolWords().IsMatch(i.Name)).ToList();
+            foreach (var item in family)
+                if (main.Any(m => m != item && (ToolWords().IsMatch(item.Name) || item.Name.StartsWith(m.Name + " ", StringComparison.OrdinalIgnoreCase)))) tools.Add(item);
+        }
+        return tools;
+    }
 }
 
 /// <summary>Veces que se ha abierto cada app desde Axentra. No sale de este PC.</summary>

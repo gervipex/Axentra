@@ -45,9 +45,11 @@ public sealed class LauncherSettings
         const int most = 40;
         if (mode == Everything) return items;
         if (mode == Picked && items.Where(i => chosen.Contains(i.Path, StringComparer.OrdinalIgnoreCase)).ToList() is { Count: > 0 } picked) return picked;
+        var tools = Apps.Tools(items);
+        bool IsExtra(LaunchItem item) => tools.Contains(item) || Apps.IsExtra(item);
         var own = items.Where(i => isFavorite(i) || !Apps.IsSystem(i)).ToList();
-        return mode == Installed ? own.Where(i => isFavorite(i) || !Apps.IsExtra(i)).OrderByDescending(use).ToList()
-            : Used(own, use, Apps.IsExtra, i => isFavorite(i) || isInDock(i) || Apps.IsGame(i), most);
+        return mode == Installed ? own.Where(i => isFavorite(i) || !IsExtra(i)).OrderByDescending(use).ToList()
+            : Used(own, use, IsExtra, i => isFavorite(i) || isInDock(i) || Apps.IsGame(i), most);
     }
 
     /// <summary>Quien no había tocado la cuadrícula pasa a la nueva; quien la eligió se queda con la suya.</summary>

@@ -23,14 +23,14 @@ public partial class LaunchpadWindow : Window
     private long _pressedAt;
     private bool _dragging, _leaving;
 
-    public LaunchpadWindow() : this(0, null) { }
+    public LaunchpadWindow() : this(false, null) { }
 
-    /// <param name="dockHeight">Lo que ocupa el dock, que queda a la vista; 0 si no está puesto.</param>
-    public LaunchpadWindow(double dockHeight, Core.Monitor? screen)
+    /// <param name="hasDock">Está puesto el dock: se le pueden añadir apps.</param>
+    public LaunchpadWindow(bool hasDock, Core.Monitor? screen)
     {
-        _canPin = dockHeight > 0;
+        _canPin = hasDock;
         InitializeComponent();
-        Sheet.Margin = new(60, 40, 60, Math.Max(40, dockHeight + 18));
+        Sheet.Margin = new(60, 40);
         DataContext = _model;
         if (Motion.IsEnabled)
         {
@@ -204,7 +204,7 @@ public partial class LaunchpadWindow : Window
         if (!fromStore) Add("Abrir como administrador", () => Open(app, asAdmin: true));
         if (!fromStore && _canPin) Add("Añadir al dock", () => DockWindow.AddPin(app.Item.Path));
         Add("Mover al principio", () => _model.MoveFirst(app));
-        Add("Ocultar", () => _model.Hide(app));
+        Add("Quitar del lanzador", () => _model.Hide(app));
         menu.Open(over);
     }
 

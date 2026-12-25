@@ -223,6 +223,20 @@ public sealed class LauncherChoiceTests
 {
     private static readonly LaunchItem Settings = new("Configuración", StoreApps.Prefix + "windows.immersivecontrolpanel_cw5n1h2txyewy!App"), Snip = new("Recortes", StoreApps.Prefix + "Microsoft.ScreenSketch_8wekyb3d8bbwe!App"),
         Outlook = new("Outlook", StoreApps.Prefix + "Microsoft.OutlookForWindows_8wekyb3d8bbwe!App"), WhatsApp = new("WhatsApp", StoreApps.Prefix + "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"), Game = new("Un juego", @"C:\menu\Un juego.url");
+    [Fact]
+    public void Each_program_shows_its_main_app_and_not_its_tools()
+    {
+        const string adobe = @"C:\Program Files\Adobe\Acrobat DC\Acrobat", office = @"C:\Program Files\Microsoft Office\root\Office16", game = @"D:\Juegos\Carreras";
+        LaunchItem acrobat = new("Adobe Acrobat", $@"{adobe}\Acrobat.exe"), distiller = new("Adobe Acrobat Distiller", $@"{adobe}\acrodist.exe"),
+            excel = new("Excel", $@"{office}\EXCEL.EXE"), word = new("Word", $@"{office}\WINWORD.EXE"), compare = new("Spreadsheet Compare", $@"{office}\DCF\SPREADSHEETCOMPARE.EXE"),
+            races = new("Carreras", $@"{game}\carreras.exe"), config = new("Carreras Configuration", $@"{game}\config.exe"),
+            alone = new("Console", @"C:\Program Files\Console\console.exe"), code = new("Visual Studio Code", @"C:\p\code\Code.exe"), studio = new("Visual Studio", @"C:\p\vs\devenv.exe");
+        LaunchItem[] items = [acrobat, distiller, excel, word, compare, races, config, alone, code, studio];
+        Assert.Equal([distiller, compare, config], Apps.Tools(items).OrderBy(i => Array.IndexOf(items, i)));
+        Assert.DoesNotContain(distiller, LauncherSettings.Select(LauncherSettings.Automatic, items, [], _ => 9, _ => false, _ => false));
+        Assert.Contains(distiller, LauncherSettings.Select(LauncherSettings.Automatic, items, [], _ => 9, i => i == distiller, _ => false)); // con estrella, sí
+    }
+
     private static readonly LaunchItem[] All = [Settings, Snip, Outlook, WhatsApp, Game, .. Enumerable.Range(1, 6).Select(i => new LaunchItem($"App {i}", $@"C:\p\{i}.exe"))];
 
     private static IReadOnlyList<LaunchItem> Select(string mode, params string[] chosen) => LauncherSettings.Select(mode, All, chosen, i => i == Settings ? 90 : i == Game || i == Outlook ? 0 : 5, _ => false, i => i == Snip);

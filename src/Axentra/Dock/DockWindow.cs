@@ -168,7 +168,21 @@ public sealed class DockWindow : Window
         }
     }
 
-    private double LowGoal => _isLow && !_isCalled && !_menuOpen ? 1 : 0;
+    /// <summary>El lanzador ocupa la pantalla: el dock se baja del todo, y no sale al llevar el ratón al borde.</summary>
+    public bool IsAway
+    {
+        get => _isAway;
+        set
+        {
+            if (value == _isAway) return;
+            _isAway = value;
+            if (value) Leave();
+            else Animate();
+        }
+    }
+
+    private bool _isAway;
+    private double LowGoal => _isAway || _isLow && !_isCalled && !_menuOpen ? 1 : 0;
 
     private void ReadLook()
     {
@@ -211,7 +225,6 @@ public sealed class DockWindow : Window
 
     /// <summary>Alto de pantalla que ocupa en reposo.</summary>
     public double TakenHeight => _settings.IconSize + 2 * InsetFor(_settings.IconSize) + 2 * Edge;
-    public void Raise() => OpenWindows.Raise(_handle);
 
     public void SetVisible(bool visible)
     {
@@ -371,6 +384,7 @@ public sealed class DockWindow : Window
 
     private void Point(Point position)
     {
+        if (_isAway) return;
         if (_isLow && !_isCalled) { _isCalled = true; Animate(); }
         _aim = position.X - Width / 2;
         if (_amount < 0.05) _pointer = _aim;

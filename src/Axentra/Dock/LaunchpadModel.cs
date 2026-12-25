@@ -77,7 +77,7 @@ public partial class LaunchpadModel : ObservableObject
             var all = Core.Launcher.AllApps();
             var ranking = new AppRanking(Services.Registry, SharedFile.Load<AppUse>(Services.UseFile), DateTime.UtcNow);
             var most = LauncherSettings.Select(settings.Mode, all, settings.Chosen, ranking.Of, i => favorites.Contains(AppUse.KeyOf(i.Path)), i => inDock.Contains(AppUse.KeyOf(i.Path)));
-            return (all, most, all.Where(Core.Apps.IsExtra).ToHashSet());
+            return (all, most, all.Where(Core.Apps.IsExtra).Concat(Core.Apps.Tools(all)).ToHashSet());
         });
         var likeMac = dock.MacIcons;
         var isSame = used.SequenceEqual(_used);

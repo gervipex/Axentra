@@ -365,7 +365,7 @@ public sealed class DockHost(Action shutdown)
         bool IsFull(nint window) => OpenWindows.IsMaximized(window) && OpenWindows.AreaOf(window) is { } at && surface.Screen.Holds(at);
         if (OpenWindows.ProcessOf(foreground) != Environment.ProcessId && IsFull(foreground)) surface.Maximized = foreground;
         else if (surface.Maximized != 0 && !IsFull(surface.Maximized)) surface.Maximized = 0;
-        surface.Dock.IsLow = surface.Maximized != 0 && _launchpad is null;
+        surface.Dock.IsLow = surface.Maximized != 0;
         surface.Bar?.IsAway = surface.Maximized != 0 && _hidesForWindows;
         if (surface.Cover != 0 == (before != 0)) return;
         surface.Dock.SetVisible(surface.Cover == 0);
@@ -381,16 +381,19 @@ public sealed class DockHost(Action shutdown)
     private void ToggleLaunchpad()
     {
         if (_launchpad is not null) { _launchpad.Leave(); return; }
-        _launchpad = new LaunchpadWindow(_surfaces.FirstOrDefault()?.Dock.TakenHeight ?? 0, Core.Monitor.WithPointer());
+        var screen = Core.Monitor.WithPointer();
+        _launchpad = new LaunchpadWindow(_surfaces.Count > 0, screen);
+        // El lanzador se queda con la pantalla entera: el dock se baja y vuelve igual al cerrarlo.
+        foreach (var surface in _surfaces) surface.Dock.IsAway = surface.Screen == screen;
         _launchpad.Closed += (_, _) =>
         {
             _launchpad = null;
+            foreach (var surface in _surfaces) surface.Dock.IsAway = false;
             // Lo recién abierto cambia el orden: se deja listo ahora para que no se muevan los iconos al volver.
             DispatcherTimer.RunOnce(async () => { await LaunchpadModel.PreloadAsync(); FreeMemory(); }, TimeSpan.FromSeconds(3));
         };
         _launchpad.Show();
         _launchpad.Activate();
-        foreach (var surface in _surfaces) surface.Dock.Raise(); // como en el Mac, el dock sigue a la vista
     }
 
     private void Quit()
