@@ -13,6 +13,9 @@ internal static class Program
             CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("es-ES");
 
         var app = AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
+#if SKIA16
+        app = app.With(new SkiaOptions { MaxGpuResourceSizeBytes = 16 * 1024 * 1024 });
+#endif
         // Para equipos cuyo controlador gráfico deja la ventana en negro.
         if (args.Contains("--software"))
             app = app.With(new Win32PlatformOptions
