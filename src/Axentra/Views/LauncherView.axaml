@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.LauncherView" x:DataType="vm:LauncherViewModel">
+  <ScrollViewer Padding="0,0,14,0">
+    <StackPanel Spacing="12">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+          <Button Command="{Binding AddFileCommand}">Añadir archivo</Button>
+          <Button Command="{Binding AddFolderCommand}">Añadir carpeta</Button>
+        </StackPanel>
+        <TextBlock Classes="group" VerticalAlignment="Bottom" Text="FAVORITOS"/>
+      </DockPanel>
+      <TextBlock Classes="muted" IsVisible="{Binding HasNoPins}" Text="Todavía no hay favoritos. Pulsa «Añadir» en cualquier programa de abajo."/>
+      <ItemsControl ItemsSource="{Binding Pinned}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:LaunchTile">
+            <Button Width="126" Height="104" Margin="0,0,10,10" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="{Binding Path}" Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}">
+              <Button.ContextMenu><ContextMenu><MenuItem Header="Quitar de favoritos"
+                  Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).TogglePinCommand}" CommandParameter="{Binding}"/></ContextMenu></Button.ContextMenu>
+              <StackPanel Spacing="8">
+                <Panel Width="32" Height="32">
+                    <TextBlock IsVisible="{Binding Icon.IsMissing}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Initial}"/>
+                    <Image Source="{Binding Icon.Image}"/>
+                  </Panel>
+                <TextBlock MaxWidth="104" TextAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <DockPanel Margin="0,8,0,0">
+        <TextBox DockPanel.Dock="Right" Width="260" PlaceholderText="Buscar programa" Text="{Binding Search}"/>
+        <TextBlock Classes="group" VerticalAlignment="Bottom" Text="PROGRAMAS"/>
+      </DockPanel>
+      <Border Classes="list"><ItemsControl ItemsSource="{Binding Programs}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:LaunchTile">
+            <Border Classes="row" Padding="18,8">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+                <Panel Width="32" Height="32">
+                    <TextBlock IsVisible="{Binding Icon.IsMissing}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Initial}"/>
+                    <Image Source="{Binding Icon.Image}"/>
+                  </Panel>
+                <TextBlock Grid.Column="1" Classes="strong" VerticalAlignment="Center" Text="{Binding Name}"/>
+                <Button Grid.Column="2" Content="{Binding PinLabel}" Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).TogglePinCommand}" CommandParameter="{Binding}"/>
+                <Button Grid.Column="3" Content="Abrir" Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}"/>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl></Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

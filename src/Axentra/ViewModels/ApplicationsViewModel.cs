@@ -8,6 +8,7 @@ namespace Axentra.ViewModels;
 
 public sealed record AppItem(string Name, string Detail, string Date, string Size, InstalledProgram? Program, WindowsApp? App)
 {
+    public LazyIcon Icon { get; } = new(() => Program is null ? null : IconReader.ForDisplayIcon(Program.Icon));
     public string Initial => Name.Length == 0 ? "?" : Name[..1].ToUpperInvariant();
 }
 

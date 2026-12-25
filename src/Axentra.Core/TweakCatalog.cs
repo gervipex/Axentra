@@ -62,6 +62,25 @@ public static class TweakCatalog
             [Machine(PolicyMachine + @"\WindowsAI", "DisableAIDataAnalysis", 1)]),
     ];
 
+    public static IReadOnlyList<Tweak> Keyboard { get; } =
+    [
+        new("sticky-keys", "Quitar el aviso de teclas especiales",
+            "Pulsar Mayús cinco veces deja de abrir ese aviso.",
+            [User(@"Control Panel\Accessibility\StickyKeys", "Flags", "506", "510")], NeedsSignOut: true),
+        new("filter-keys", "Quitar el aviso de teclas de filtro",
+            "Mantener pulsada la tecla Mayús derecha deja de abrir ese aviso.",
+            [User(@"Control Panel\Accessibility\Keyboard Response", "Flags", "122", "126")], NeedsSignOut: true),
+        new("print-screen", "Impr Pant copia la pantalla directamente",
+            "La tecla copia la pantalla entera sin abrir Recortes.",
+            [User(@"Control Panel\Keyboard", "PrintScreenKeyForSnippingEnabled", 0, 1)], NeedsSignOut: true),
+        new("key-delay", "Repetir antes al mantener una tecla",
+            "Reduce al mínimo la espera antes de que una tecla empiece a repetirse.",
+            [User(@"Control Panel\Keyboard", "KeyboardDelay", "0", "1")], NeedsSignOut: true),
+    ];
+
+    /// <summary>Todos los ajustes que se pueden deshacer a la vez.</summary>
+    public static IEnumerable<Tweak> All => Privacy.Concat(Performance).Concat(Keyboard);
+
     public static IReadOnlyList<Tweak> Performance { get; } =
     [
         new("transparency", "Desactivar transparencias",

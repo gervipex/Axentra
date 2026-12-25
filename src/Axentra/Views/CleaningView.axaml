@@ -1,29 +1,48 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
-             x:Class="Axentra.Views.CleaningView" x:DataType="vm:CleaningViewModel">
-  <Grid RowDefinitions="Auto,*" RowSpacing="14">
-    <Border Classes="card">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-        <StackPanel><TextBlock Classes="muted" Text="Marcado para borrar"/><TextBlock Classes="figure" Text="{Binding Total}"/></StackPanel>
-        <Button Grid.Column="1" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}" Command="{Binding ScanCommand}">Volver a analizar</Button>
-        <Button Grid.Column="2" Classes="accent" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}" Command="{Binding CleanCommand}">Limpiar</Button>
+             xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.CleaningView" x:DataType="vm:CleaningViewModel">
+  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
+    <Border Classes="card" Padding="24">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
+        <Panel Width="96" Height="96" Margin="0,0,12,0">
+          <Ellipse Stroke="{DynamicResource Raised}" StrokeThickness="8"/>
+          <Arc Stroke="{StaticResource Brand}" StrokeThickness="8" StartAngle="-90" SweepAngle="{Binding Sweep}"/>
+          <Path Classes="line" RenderTransform="scale(1.6)" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M3.5,5.5 H16.5 M8,5.5 V3 H12 V5.5 M5,5.5 L6,17 H14 L15,5.5 M8.5,8.5 V14 M11.5,8.5 V14"/>
+        </Panel>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+          <TextBlock Classes="figure" TextWrapping="Wrap" Text="{Binding Headline}"/><TextBlock Classes="muted" Text="{Binding Detail}"/>
+        </StackPanel>
+        <Button Grid.Column="2" VerticalAlignment="Center" Padding="20,11" IsEnabled="{Binding IsIdle}" Command="{Binding ScanCommand}">Analizar</Button>
+        <Button Grid.Column="3" Classes="primary" VerticalAlignment="Center" Padding="20,11" IsEnabled="{Binding CanClean}" Command="{Binding CleanCommand}">Limpiar</Button>
       </Grid>
     </Border>
-    <ScrollViewer Grid.Row="1"><Border Classes="list" VerticalAlignment="Top">
-      <ItemsControl ItemsSource="{Binding Items}">
+    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button Classes="choice" IsEnabled="{Binding IsIdle}" Command="{Binding SelectCommand}" CommandParameter="recomendado">Recomendado</Button><Button Classes="choice" IsEnabled="{Binding IsIdle}" Command="{Binding SelectCommand}" CommandParameter="todo">Todo</Button><Button Classes="choice" IsEnabled="{Binding IsIdle}" Command="{Binding SelectCommand}" CommandParameter="nada">Nada</Button>
+    </StackPanel>
+    <ScrollViewer Grid.Row="2" Padding="0,0,14,0">
+      <ItemsControl ItemsSource="{Binding Groups}">
         <ItemsControl.ItemTemplate>
-          <DataTemplate DataType="vm:CleanItem">
-            <Border Classes="row">
-              <Grid ColumnDefinitions="Auto,*,Auto,90">
-                <CheckBox IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanClean}" AutomationProperties.Name="{Binding Title}"/>
-                <StackPanel Grid.Column="1" Spacing="3" Margin="6,0"><TextBlock Classes="strong" Text="{Binding Title}"/><TextBlock Classes="muted" Text="{Binding Description}"/></StackPanel>
-                <Border Grid.Column="2" Classes="tag" IsVisible="{Binding ShowAdminTag}"><TextBlock Text="Necesita administrador"/></Border>
-                <TextBlock Grid.Column="3" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Size}"/>
-              </Grid>
-            </Border>
+          <DataTemplate DataType="vm:CleanGroup">
+            <StackPanel Spacing="8" Margin="0,0,0,18">
+              <TextBlock Classes="group" Text="{Binding Label}"/>
+              <Border Classes="list"><ItemsControl ItemsSource="{Binding Items}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:CleanItem">
+                    <Border Classes="row">
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto,90">
+                        <CheckBox MinWidth="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanClean}" AutomationProperties.Name="{Binding Title}"/>
+                        <Border Grid.Column="1" Classes="icon" Margin="10,0,14,0"><Path Classes="line" Data="{Binding Icon}"/></Border>
+                        <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="{Binding Title}"/><TextBlock Classes="muted" Text="{Binding Description}"/></StackPanel>
+                        <Border Grid.Column="3" Classes="tag" IsVisible="{Binding ShowAdminTag}"><TextBlock Text="Necesita administrador"/></Border>
+                        <TextBlock Grid.Column="4" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Size}"/>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl></Border>
+            </StackPanel>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-    </Border></ScrollViewer>
+    </ScrollViewer>
   </Grid>
 </UserControl>

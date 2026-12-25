@@ -1,45 +1,16 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
-             x:Class="Axentra.Views.AboutView" x:DataType="vm:AboutViewModel">
-  <ScrollViewer>
-    <StackPanel Spacing="18">
-      <Border Classes="card"><StackPanel Spacing="6">
+             xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.AboutView" x:DataType="vm:AboutViewModel">
+  <ScrollViewer Padding="0,0,14,0">
+    <StackPanel Spacing="16">
+      <Border Classes="card"><StackPanel Spacing="8">
         <TextBlock Classes="h2" Text="Todo se queda en tu PC"/>
-        <TextBlock Classes="muted" Text="Axentra no envía datos, no tiene cuentas y solo se conecta a internet para buscar versiones nuevas en GitHub. Los cambios se apuntan en un archivo de texto que puedes leer."/>
+        <TextBlock Classes="muted" Text="Axentra no envía datos ni tiene cuentas. Solo se conecta a internet para buscar versiones nuevas en GitHub, y puedes apagarlo en Ajustes."/>
       </StackPanel></Border>
       <Border Classes="list"><StackPanel>
         <Border Classes="row">
-          <Grid ColumnDefinitions="*,Auto,Auto">
-            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Actualizaciones"/>
-              <TextBlock Classes="muted" Text="Mira si hay una versión nueva. Nunca se instala sin preguntarte."/>
-              <TextBlock Text="{Binding Update.Status}" TextWrapping="Wrap" IsVisible="{Binding Update.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel>
-            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" IsVisible="{Binding Update.IsAvailable}" IsEnabled="{Binding Update.IsIdle}" Classes="accent" Command="{Binding Update.InstallCommand}">Actualizar</Button>
-            <Button Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" IsEnabled="{Binding Update.IsIdle}" Command="{Binding Update.CheckCommand}">Buscar</Button>
-          </Grid>
-        </Border>
-        <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Buscar al abrir"/>
-              <TextBlock Classes="muted" Text="Si lo apagas, Axentra no se conecta a internet por su cuenta."/></StackPanel>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Update.ChecksOnStart}" AutomationProperties.Name="Buscar actualizaciones al abrir"/>
-          </Grid>
-        </Border>
-        <Border Classes="row">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Crear un punto de restauración"/><TextBlock Classes="muted" Text="Recomendado antes de hacer muchos cambios. Necesita permisos de administrador."/></StackPanel>
-            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RestorePointCommand}">Crear</Button>
-          </Grid>
-        </Border>
-        <Border Classes="row">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Deshacer ajustes"/><TextBlock Classes="muted" Text="Devuelve Privacidad y Rendimiento a como estaban antes de usar Axentra."/></StackPanel>
-            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RevertAllCommand}">Deshacer</Button>
-          </Grid>
-        </Border>
-        <Border Classes="row">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Registro de cambios"/><TextBlock Classes="muted" Text="Todo lo que ha hecho Axentra, con fecha y hora."/></StackPanel>
-            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding OpenLogCommand}">Abrir</Button>
+            <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Código de Axentra"/><TextBlock Classes="muted" Text="Es público: cualquiera puede ver cómo funciona."/></StackPanel>
+            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding OpenCodeCommand}">Ver en GitHub</Button>
           </Grid>
         </Border>
       </StackPanel></Border>

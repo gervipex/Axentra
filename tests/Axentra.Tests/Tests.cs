@@ -80,7 +80,7 @@ public class TweakTests : TempFolder
     [Fact]
     public void Catalog_ids_are_unique_and_machine_settings_need_admin()
     {
-        var all = TweakCatalog.Privacy.Concat(TweakCatalog.Performance).ToList();
+        var all = TweakCatalog.All.ToList();
         Assert.Equal(all.Count, all.Select(t => t.Id).Distinct().Count());
         Assert.All(all.Where(t => t.Settings.Any(s => s.Hive == Hive.Machine || s.Path.Contains("Policies"))), t => Assert.True(t.NeedsAdmin));
     }
@@ -163,6 +163,73 @@ public class StartupTests
     [InlineData(2, true)] [InlineData(6, true)] [InlineData(3, false)] [InlineData(7, false)]
     public void Reads_states_written_by_windows(byte first, bool enabled) =>
         Assert.Equal(enabled, StartupService.IsEnabled(new byte[] { first, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }));
+}
+
+public class KeyboardTests
+{
+    private const string Path = @"SYSTEM\CurrentControlSet\Control\Keyboard Layout";
+
+    [Fact]
+    public void Writes_the_documented_windows_format()
+    {
+        // Ejemplo conocido: Bloq Mayús pasa a ser Control izquierdo.
+        byte[] expected = [0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0x1D, 0, 0x3A, 0, 0, 0, 0, 0];
+        Assert.Equal(expected, KeyMapService.Encode(new Dictionary<ushort, ushort> { [KeyMapService.CapsLock] = KeyMapService.LeftCtrl }));
+    }
+
+    [Fact]
+    public void Keeps_changes_made_by_other_programs_and_cleans_up()
+    {
+        var r = new FakeRegistry();
+        r.Values[(Hive.Machine, Path, "Scancode Map")] = KeyMapService.Encode(new Dictionary<ushort, ushort> { [0x10] = 0x11 });
+        var service = new KeyMapService(r);
+        service.Set(0xE05B, KeyMapService.Disabled);
+        Assert.Equal([(0x10, 0x11), (0xE05B, 0)], service.Read().OrderBy(p => p.Key).Select(p => ((int)p.Key, (int)p.Value)));
+        service.Set(0xE05B, null);
+        Assert.Single(service.Read());
+        service.Set(0x10, null);
+        Assert.Empty(r.Values);
+    }
+
+    [Fact]
+    public void Ignores_damaged_data()
+    {
+        Assert.Empty(KeyMapService.Decode([1, 2, 3]));
+        Assert.Empty(KeyMapService.Decode([0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0]));
+    }
+}
+
+public class LauncherAndSettingsTests : TempFolder
+{
+    [Fact]
+    public void Start_menu_skips_duplicates_and_uninstallers()
+    {
+        Touch("a/Editor.lnk"); Touch("b/sub/Editor.lnk"); Touch("b/Uninstall Editor.lnk"); Touch("b/leeme.txt");
+        Assert.Equal("Editor", Assert.Single(Launcher.Scan(Path.Combine(Root, "a"), Path.Combine(Root, "b"), Path.Combine(Root, "no"))).Name);
+    }
+
+    [Fact]
+    public void Settings_survive_a_damaged_file()
+    {
+        var file = Path.Combine(Root, "ajustes.json");
+        new AppSettings { Theme = "oscuro", Pinned = ["x"] }.Save(file);
+        Assert.Equal(("oscuro", "x"), (AppSettings.Load(file).Theme, AppSettings.Load(file).Pinned[0]));
+        File.WriteAllText(file, "{");
+        Assert.Equal("sistema", AppSettings.Load(file).Theme);
+    }
+
+    [Theory]
+    [InlineData("\"C:\\a b\\x.exe\",3", "C:\\a b\\x.exe", 3)] [InlineData("C:\\x.ico", "C:\\x.ico", 0)] [InlineData("C:\\x.dll,-101", "C:\\x.dll", -101)]
+    public void Reads_icon_locations(string value, string file, int index) => Assert.Equal((file, index), IconReader.ParseDisplayIcon(value));
+
+    [Fact]
+    public void Reads_a_real_icon()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Solo Windows");
+        var icon = IconReader.ForPath(Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+        Assert.NotNull(icon);
+        Assert.Contains(icon.Pixels, b => b != 0);
+    }
 }
 
 public class ProgramTests : TempFolder

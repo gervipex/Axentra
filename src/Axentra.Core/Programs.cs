@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace Axentra.Core;
 
 public sealed record InstalledProgram(string Name, string Publisher, string Version, DateOnly? Installed, long? Bytes,
-    string UninstallCommand, string InstallLocation, Hive Hive, string KeyPath);
+    string UninstallCommand, string InstallLocation, Hive Hive, string KeyPath, string Icon = "");
 
 public sealed record ParsedCommand(string File, string Arguments);
 
@@ -28,7 +28,7 @@ public sealed partial class ProgramService(IRegistryStore registry)
                 if (registry.Get(hive, path, "SystemComponent") is 1 || Text("ParentKeyName").Length > 0) continue;
                 programs.Add(new(name, Text("Publisher"), Text("DisplayVersion"), ParseDate(Text("InstallDate")),
                     registry.Get(hive, path, "EstimatedSize") is int kb && kb > 0 ? kb * 1024L : null,
-                    command, Text("InstallLocation").Trim('"'), hive, path));
+                    command, Text("InstallLocation").Trim('"'), hive, path, Text("DisplayIcon")));
             }
         return programs.DistinctBy(p => (p.Name, p.Version, p.UninstallCommand)).ToList();
     }

@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.SettingsView" x:DataType="vm:SettingsViewModel">
+  <ScrollViewer Padding="0,0,14,0">
+    <StackPanel Spacing="12">
+      <TextBlock Classes="group" Text="ASPECTO"/>
+      <Border Classes="list"><StackPanel>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Tema"/><TextBlock Classes="muted" Text="«Sistema» usa el mismo que Windows."/></StackPanel>
+            <Border Grid.Column="1" Classes="choices" Background="{DynamicResource Bg}"><StackPanel Orientation="Horizontal"><Button Classes="choice" Classes.active="{Binding Theme, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=sistema}" Command="{Binding ChooseThemeCommand}" CommandParameter="sistema">Sistema</Button><Button Classes="choice" Classes.active="{Binding Theme, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=claro}" Command="{Binding ChooseThemeCommand}" CommandParameter="claro">Claro</Button><Button Classes="choice" Classes.active="{Binding Theme, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=oscuro}" Command="{Binding ChooseThemeCommand}" CommandParameter="oscuro">Oscuro</Button></StackPanel></Border>
+          </Grid>
+        </Border>
+      </StackPanel></Border>
+      <TextBlock Classes="group" Margin="0,8,0,0" Text="ACTUALIZACIONES"/>
+      <Border Classes="list"><StackPanel>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Versión nueva"/><TextBlock Classes="muted" Text="Nunca se instala sin preguntarte."/>
+              <TextBlock Text="{Binding Update.Status}" TextWrapping="Wrap" IsVisible="{Binding Update.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <Button Classes="primary" IsVisible="{Binding Update.IsAvailable}" IsEnabled="{Binding Update.IsIdle}" Command="{Binding Update.InstallCommand}">Actualizar</Button>
+              <Button IsEnabled="{Binding Update.IsIdle}" Command="{Binding Update.CheckCommand}">Buscar</Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Buscar al abrir"/><TextBlock Classes="muted" Text="Si lo apagas, Axentra no se conecta a internet por su cuenta."/></StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Update.ChecksOnStart}" AutomationProperties.Name="Buscar actualizaciones al abrir"/>
+          </Grid>
+        </Border>
+      </StackPanel></Border>
+      <TextBlock Classes="group" Margin="0,8,0,0" Text="SEGURIDAD"/>
+      <Border Classes="list"><StackPanel>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Crear un punto de restauración"/><TextBlock Classes="muted" Text="Recomendado antes de hacer muchos cambios. Necesita permisos de administrador."/></StackPanel>
+            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RestorePointCommand}">Crear</Button>
+          </Grid>
+        </Border>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Deshacer ajustes"/><TextBlock Classes="muted" Text="Devuelve Privacidad, Rendimiento y los avisos de Teclado a como estaban antes de usar Axentra."/></StackPanel>
+            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RevertAllCommand}">Deshacer</Button>
+          </Grid>
+        </Border>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Registro de cambios"/><TextBlock Classes="muted" Text="Todo lo que ha hecho Axentra, con fecha y hora."/></StackPanel>
+            <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding OpenLogCommand}">Abrir</Button>
+          </Grid>
+        </Border>
+      </StackPanel></Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

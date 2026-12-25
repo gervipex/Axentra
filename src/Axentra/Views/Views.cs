@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 
 namespace Axentra.Views;
@@ -10,4 +11,27 @@ public partial class PerformanceView : UserControl { public PerformanceView() =>
 public partial class PrivacyView : UserControl { public PrivacyView() => InitializeComponent(); }
 public partial class ProcessesView : UserControl { public ProcessesView() => InitializeComponent(); }
 public partial class StartupView : UserControl { public StartupView() => InitializeComponent(); }
-public partial class MainWindow : Window { public MainWindow() => InitializeComponent(); }
+public partial class LauncherView : UserControl { public LauncherView() => InitializeComponent(); }
+public partial class KeyboardView : UserControl { public KeyboardView() => InitializeComponent(); }
+public partial class SettingsView : UserControl { public SettingsView() => InitializeComponent(); }
+
+public partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        InitializeComponent();
+        Opened += (_, _) => FitToScreen();
+    }
+
+    // En portátiles con poca pantalla la ventana nace más pequeña para que la barra de título siempre se vea.
+    private void FitToScreen()
+    {
+        if (Screens.ScreenFromWindow(this) is not { } screen) return;
+        var (area, scale) = (screen.WorkingArea, screen.Scaling);
+        var (maxWidth, maxHeight) = (area.Width / scale - 32, area.Height / scale - 32);
+        if (Width <= maxWidth && Height <= maxHeight) return;
+        (MinWidth, MinHeight) = (Math.Min(MinWidth, maxWidth), Math.Min(MinHeight, maxHeight));
+        (Width, Height) = (Math.Min(Width, maxWidth), Math.Min(Height, maxHeight));
+        Position = new PixelPoint(area.X + (int)((area.Width - Width * scale) / 2), area.Y + (int)((area.Height - Height * scale) / 2));
+    }
+}

@@ -8,7 +8,7 @@ namespace Axentra.Core;
 public sealed record CleanTarget(string Id, string Title, string Description, Func<IEnumerable<string>> Folders,
     TimeSpan MinAge, bool NeedsAdmin = false, bool SelectedByDefault = true,
     string FilePattern = "*", bool Recursive = true, string[]? BlockedBy = null, string? Service = null,
-    bool IsRecycleBin = false);
+    bool IsRecycleBin = false, string Group = "Sistema");
 
 public sealed record CleanResult(long Bytes, int Files, int Skipped);
 
@@ -121,7 +121,9 @@ public static class Cleaner
     private static bool IsLink(FileSystemInfo info) => (info.Attributes & FileAttributes.ReparsePoint) != 0;
 
     // Las apps .NET de un solo archivo (Axentra incluida) guardan ahí sus componentes mientras funcionan.
-    private static bool IsProtected(DirectoryInfo folder) => folder.Name.Equals(".net", StringComparison.OrdinalIgnoreCase);
+    // Outlook clásico guarda en Content.Outlook los adjuntos que se están editando.
+    private static bool IsProtected(DirectoryInfo folder) =>
+        folder.Name.Equals(".net", StringComparison.OrdinalIgnoreCase) || folder.Name.Equals("Content.Outlook", StringComparison.OrdinalIgnoreCase);
 }
 
 public static class CleanCatalog
@@ -149,11 +151,11 @@ public static class CleanCatalog
         new("crash", "Informes de errores", "Volcados e informes que se guardan cuando un programa falla.",
             () => [Local("CrashDumps"), Local(@"Microsoft\Windows\WER")], TimeSpan.FromDays(1)),
         new("chrome", "Caché de Google Chrome", "No borra contraseñas, historial ni sesiones.",
-            () => ProfileCaches(Local(@"Google\Chrome\User Data"), ChromiumCaches), TimeSpan.Zero, BlockedBy: ["chrome"]),
+            () => ProfileCaches(Local(@"Google\Chrome\User Data"), ChromiumCaches), TimeSpan.Zero, BlockedBy: ["chrome"], Group: "Navegadores"),
         new("edge", "Caché de Microsoft Edge", "No borra contraseñas, historial ni sesiones.",
-            () => ProfileCaches(Local(@"Microsoft\Edge\User Data"), ChromiumCaches), TimeSpan.Zero, BlockedBy: ["msedge"]),
+            () => ProfileCaches(Local(@"Microsoft\Edge\User Data"), ChromiumCaches), TimeSpan.Zero, BlockedBy: ["msedge"], Group: "Navegadores"),
         new("firefox", "Caché de Firefox", "No borra contraseñas, historial ni sesiones.",
-            () => ProfileCaches(Local(@"Mozilla\Firefox\Profiles"), "cache2"), TimeSpan.Zero, BlockedBy: ["firefox"]),
+            () => ProfileCaches(Local(@"Mozilla\Firefox\Profiles"), "cache2"), TimeSpan.Zero, BlockedBy: ["firefox"], Group: "Navegadores"),
         new("thumbs", "Miniaturas", "Windows las vuelve a crear cuando abres una carpeta con fotos o vídeos.",
             () => [Local(@"Microsoft\Windows\Explorer")], TimeSpan.Zero, SelectedByDefault: false,
             FilePattern: "thumbcache_*.db", Recursive: false),
@@ -162,6 +164,11 @@ public static class CleanCatalog
         new("wu", "Descargas de Windows Update", "Instaladores de actualizaciones. Si hace falta alguno, Windows lo vuelve a descargar.",
             () => [Windows(@"SoftwareDistribution\Download")], TimeSpan.FromDays(1), NeedsAdmin: true,
             SelectedByDefault: false, Service: "wuauserv"),
+        new("delivery", "Caché de optimización de distribución", "Copias de actualizaciones que Windows guarda para compartir con otros equipos.",
+            () => [Windows(@"ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache")],
+            TimeSpan.Zero, NeedsAdmin: true, Service: "DoSvc"),
+        new("inet", "Caché web de Windows", "Restos de páginas que guardan Windows y Office. Se respetan los de las últimas 24 horas.",
+            () => [Local(@"Microsoft\Windows\INetCache")], TimeSpan.FromDays(1)),
         new("bin", "Papelera de reciclaje", "Borra para siempre lo que hay en la papelera.",
             () => [], TimeSpan.Zero, SelectedByDefault: false, IsRecycleBin: true),
     ];

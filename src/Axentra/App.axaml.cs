@@ -14,6 +14,7 @@ public class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            SettingsViewModel.ApplyTheme(Services.Settings.Theme);
             var main = new MainViewModel();
             desktop.MainWindow = new MainWindow { DataContext = main };
             // "--page limpieza" abre directamente una sección.

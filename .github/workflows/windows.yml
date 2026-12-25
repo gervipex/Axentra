@@ -33,7 +33,7 @@ jobs:
         run: |
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           New-Item -ItemType Directory capturas | Out-Null
-          foreach ($page in 'inicio','rendimiento','procesos','limpieza','privacidad','aplicaciones','arranque','acerca') {
+          foreach ($page in 'inicio','rendimiento','procesos','limpieza','privacidad','aplicaciones','arranque','lanzador','teclado','ajustes','acerca') {
             $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page',$page -PassThru
             Start-Sleep 7
             if ($p.HasExited) { throw "Axentra se ha cerrado en $page (código $($p.ExitCode))" }
@@ -67,7 +67,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Axentra
-      - run: gh release create "$GITHUB_REF_NAME" Axentra.exe --verify-tag --title "Axentra ${GITHUB_REF_NAME#v}" --generate-notes
+      # Si la versión se creó desde la web de GitHub, solo falta añadirle el programa.
+      - run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" Axentra.exe --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" Axentra.exe --verify-tag --title "Axentra ${GITHUB_REF_NAME#v}" --generate-notes
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
