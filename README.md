@@ -6,11 +6,11 @@ Aplicación de mantenimiento para Windows 11. Funciona sin instalación, sin cue
 
 | Sección | Qué hace |
 |---|---|
-| Inicio | Uso de CPU, memoria y disco, y resumen de lo que puedes revisar |
-| Rendimiento | Gráficas en directo, plan de energía, efectos visuales, optimizar disco y reparar archivos de Windows |
-| Procesos | Lista en directo; permite cerrar los que no son esenciales |
+| Inicio | Revisión rápida del PC, piezas del equipo y lo que más consume |
+| Rendimiento | Procesador por núcleo, memoria, red y discos en directo, plan de energía, efectos visuales, optimizar disco y reparar archivos de Windows |
+| Procesos | Procesador, memoria, disco e hilos de cada proceso; permite finalizar los que no son esenciales |
 | Limpieza | Analiza y borra temporales, cachés, informes de errores, restos de Windows Update y papelera |
-| Privacidad | 12 ajustes que se pueden deshacer uno a uno |
+| Privacidad | 26 ajustes contra la telemetría y la publicidad, que se pueden deshacer uno a uno |
 | Aplicaciones | Desinstala programas y apps de Windows y busca carpetas sobrantes |
 | Arranque | Elige qué programas se abren con Windows |
 | Lanzador | Abre tus programas y carpetas favoritos |
