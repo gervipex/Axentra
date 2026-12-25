@@ -22,6 +22,7 @@ public static class KeyActions
         new(KeyAction.Original, "Tecla original", true), new(KeyAction.None, "No hacer nada", false),
         new("silenciar", "Silenciar", false, 0xAD), new("bajar-volumen", "Bajar volumen", true, 0xAE), new("subir-volumen", "Subir volumen", true, 0xAF),
         new("reproducir", "Reproducir / pausa", false, 0xB3), new("anterior", "Canción anterior", false, 0xB1), new("siguiente", "Canción siguiente", false, 0xB0),
+        new("microfono", "Silenciar el micrófono", false), new("camara", "Permiso de la cámara", false), new("myasus", "MyASUS", false),
         new("bajar-brillo", "Bajar brillo", true), new("subir-brillo", "Subir brillo", true),
         new("proyectar", "Proyectar pantalla", false, Win, (byte)'P'),
         new("captura", "Impr Pant", false, 0x2C), new("recortar", "Recortar la pantalla", false, Win, Shift, (byte)'S'),
@@ -50,6 +51,9 @@ public static class KeyActions
         if (info.Keys.Length > 0) KeySender.Press(info.Keys);
         else if (action.Id == "bajar-brillo") Brightness.Step(-10);
         else if (action.Id == "subir-brillo") Brightness.Step(10);
+        else if (action.Id == "microfono") Volume.ToggleMicrophone();
+        else if (action.Id == "camara") Launcher.OpenSettings("privacy-webcam");
+        else if (action.Id == "myasus") Launcher.Open(StoreApps.List().FirstOrDefault(a => a.Path.Contains("ASUSPCAssistant", StringComparison.OrdinalIgnoreCase)) ?? throw new FileNotFoundException("MyASUS no está instalada."));
         else if (action.Id == "bloquear") Desktop.Lock();
         else if (action is { Id: KeyAction.OpenApp, Path: { } path }) Launcher.Open(Launcher.FromPath(path));
     }
@@ -66,6 +70,8 @@ public sealed class KeySettings
     public Dictionary<int, KeyAction> Functions { get; set; } = Defaults();
     public Dictionary<int, KeyAction> Others { get; set; } = [];
     public Dictionary<int, string> Names { get; set; } = [];
+    /// <summary>Dibujo elegido; vacío para el que corresponda al equipo.</summary>
+    public string Board { get; set; } = "";
     public KeyAction ActionOf(int key) => (IsFunction(key) ? Functions : Others).GetValueOrDefault(key) ?? KeyAction.Keep;
 
     public void Set(int key, KeyAction action, string name)
@@ -78,7 +84,23 @@ public sealed class KeySettings
     public void Use(KeyTemplate template)
     {
         for (var i = 0; i < template.Icons.Length; i++) Functions[F1 + i] = new(template.Icons[i]);
-        ActionsFirst = true;
+        (ActionsFirst, Board) = (true, template.Board);
+    }
+
+    /// <summary>
+    /// En un portátil ASUS, las teclas F sin tocar llevan los dibujos de ese teclado, y las que se pusieron con la lista de antes de la 0.8.2,
+    /// que tenía mal F9, F10 y F12, pasan a la buena. Devuelve true si ha cambiado algo.
+    /// </summary>
+    public bool Fit(Board board)
+    {
+        if (board.Id != Core.Board.Asus) return false;
+        string[] old = ["silenciar", "bajar-volumen", "subir-volumen", "bajar-brillo", "subir-brillo", "panel-tactil", KeyAction.Original, "proyectar", "bloquear", KeyAction.Original, "recortar", KeyAction.Original];
+        var now = Enumerable.Range(F1, 12).Select(k => ActionOf(k)).ToList();
+        if (!now.SequenceEqual(old.Select(id => new KeyAction(id))) && !now.SequenceEqual(Defaults().OrderBy(d => d.Key).Select(d => d.Value))) return false;
+        var mode = ActionsFirst;
+        Use(KeyTemplates.All.First(t => t.Board == Core.Board.Asus));
+        ActionsFirst = mode;
+        return true;
     }
 
     public static bool IsFunction(int key) => key is >= F1 and <= F12;

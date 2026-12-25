@@ -18,7 +18,7 @@
         </StackPanel>
         <Viewbox MaxWidth="1100">
           <Border Classes="board">
-            <ItemsControl ItemsSource="{Binding Caps}" Width="923" Height="353">
+            <ItemsControl ItemsSource="{Binding Caps}" Width="{Binding BoardWidth}" Height="353">
               <ItemsControl.Styles>
                 <Style Selector="ItemsControl > ContentPresenter" x:DataType="vm:Keycap"><Setter Property="Canvas.Left" Value="{Binding X}"/><Setter Property="Canvas.Top" Value="{Binding Y}"/></Style>
               </ItemsControl.Styles>

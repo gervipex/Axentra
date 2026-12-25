@@ -16,7 +16,10 @@ public partial class UpdateViewModel : ObservableObject
     private AvailableUpdate? _update;
 
     [ObservableProperty] public partial bool IsAvailable { get; set; }
+    [ObservableProperty] public partial string Title { get; set; } = "";
     [ObservableProperty] public partial string Message { get; set; } = "";
+    [ObservableProperty] public partial bool IsDownloading { get; set; }
+    [ObservableProperty] public partial double Progress { get; set; }
     [ObservableProperty] public partial string Status { get; set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsIdle))] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial bool ChecksOnStart { get; set; } = Services.Settings.CheckUpdatesOnStart;
@@ -41,8 +44,10 @@ public partial class UpdateViewModel : ObservableObject
     {
         _update = await _service.CheckAsync(Installed);
         IsAvailable = _update is not null;
-        Message = _update is null ? "" : $"Ya está la versión {_update.Version}.";
+        ShowReady();
     }
+
+    private void ShowReady() => (Title, Message) = _update is null ? ("", "") : ("Nueva versión", $"Axentra {_update.Version} está lista.");
 
     [RelayCommand]
     private async Task Check()
@@ -53,7 +58,7 @@ public partial class UpdateViewModel : ObservableObject
         try
         {
             await Find();
-            Status = IsAvailable ? Message : "Tienes la última versión.";
+            Status = IsAvailable ? $"Ya está la versión {_update!.Version}." : "Tienes la última versión.";
         }
         catch (Exception e) { Status = $"No se ha podido comprobar. {Explain(e)}"; }
         finally { IsBusy = false; }
@@ -69,8 +74,10 @@ public partial class UpdateViewModel : ObservableObject
         var exe = Environment.ProcessPath!;
         try
         {
-            var progress = new Progress<double>(p => { if (IsBusy) Message = $"Descargando… {p:0} %"; });
+            (Title, Message, IsDownloading, Progress) = ("Actualizando", "Descargando… 0 %", true, 0);
+            var progress = new Progress<double>(p => { if (IsDownloading) (Progress, Message) = (p, $"Descargando… {p:0} %"); });
             await _service.DownloadAsync(update, UpdateService.NewFile(exe), progress);
+            Message = "Un momento, se vuelve a abrir.";
             await Dock.DockControl.StopAsync(); // usa el mismo archivo; la versión nueva lo vuelve a abrir
             UpdateService.Swap(exe);
             try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })?.Dispose(); }
@@ -85,8 +92,8 @@ public partial class UpdateViewModel : ObservableObject
         catch (Exception e)
         {
             if (Dock.DockControl.IsNeeded) Dock.DockControl.Start();
-            IsBusy = false;
-            Message = $"Ya está la versión {update.Version}.";
+            (IsBusy, IsDownloading) = (false, false);
+            ShowReady();
             Services.Log.Write($"Error al actualizar: {e.Message}");
             await Dialogs.Current.ShowAsync("No se ha podido actualizar", Explain(e) + " Sigues con la versión que tenías.");
         }

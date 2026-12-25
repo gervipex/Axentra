@@ -79,13 +79,21 @@ public static class Volume
         [return: MarshalAs(UnmanagedType.Bool)] bool GetMute();
     }
 
-    private static IEndpoint? Open()
+    /// <summary>Silencia o vuelve a abrir el micrófono que se está usando.</summary>
+    public static void ToggleMicrophone()
     {
-        const int render = 0, multimedia = 1;
+        const int capture = 1;
+        try { if (Open(capture) is { } microphone) microphone.SetMute(!microphone.GetMute(), Guid.Empty); }
+        catch (COMException) { }
+    }
+
+    private static IEndpoint? Open(int kind = 0)
+    {
+        const int multimedia = 1;
         const uint anyContext = 23;
         try
         {
-            return ((IDevices)new DeviceEnumerator()).GetDefaultAudioEndpoint(render, multimedia, out var device) == 0 && device is not null &&
+            return ((IDevices)new DeviceEnumerator()).GetDefaultAudioEndpoint(kind, multimedia, out var device) == 0 && device is not null &&
                 device.Activate(typeof(IEndpoint).GUID, anyContext, 0, out var endpoint) == 0 ? endpoint : null;
         }
         catch (Exception e) when (e is COMException or InvalidCastException) { return null; }

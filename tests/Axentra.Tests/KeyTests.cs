@@ -137,11 +137,32 @@ public class KeyTests : TempFolder
     }
 
     [Fact]
+    public void Asus_laptop_gets_its_own_drawings_unless_changed_by_hand()
+    {
+        var (asus, other) = (new Board(Board.Asus, 0, []), new Board(Board.Compact, 0, []));
+        var settings = new KeySettings();
+        Assert.False(settings.Fit(other));
+        Assert.True(settings.Fit(asus));
+        Assert.Equal(("microfono", "camara", "myasus"), (settings.ActionOf(KeySettings.F1 + 8).Id, settings.ActionOf(KeySettings.F1 + 9).Id, settings.ActionOf(KeySettings.F12).Id));
+        Assert.False(settings.Fit(asus));
+        var mine = new KeySettings();
+        mine.Set(KeySettings.F1, new("lanzador"), "F1");
+        Assert.False(mine.Fit(asus));
+    }
+
+    [Fact]
     public void Drawn_keyboard_has_every_row_complete()
     {
         if (!OperatingSystem.IsWindows()) Assert.Skip("Solo Windows");
-        Assert.All(Board.Keys.GroupBy(k => k.Row), row => Assert.Equal(Board.Columns, row.Max(k => k.X + k.Width), 3));
-        foreach (var key in new[] { F4, F5, (int)'A', (int)'Z', Insert, Esc }) Assert.Single(Board.Keys, k => k.Key == key);
+        foreach (var board in new[] { Board.SeventyFive(), Board.AsusLaptop() })
+        {
+            Assert.All(board.Keys.GroupBy(k => k.Row), row => Assert.Equal(board.Columns, row.Max(k => k.X + k.Width), 3));
+            foreach (var key in new[] { F4, F5, (int)'A', (int)'Z', Insert, Esc }) Assert.Single(board.Keys, k => k.Key == key);
+            Assert.DoesNotContain(board.Keys, a => board.Keys.Any(b => a != b && a.Row == b.Row && (a.Height == b.Height || a.Height == KeyHeight.Full) && a.X < b.X + b.Width - 0.001 && b.X < a.X + a.Width - 0.001));
+        }
+        Assert.Equal(Board.Asus, Board.For("", new(true, "ASUS")).Id);
+        Assert.Equal(Board.Compact, Board.For("", new(false, "ASUS")).Id);
+        Assert.Equal(Board.Compact, Board.For(Board.Compact, new(true, "ASUS")).Id);
     }
 }
 

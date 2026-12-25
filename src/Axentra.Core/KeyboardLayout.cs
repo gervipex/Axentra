@@ -3,8 +3,9 @@ using System.Text;
 
 namespace Axentra.Core;
 
+/// <param name="Board">Dibujo que le corresponde.</param>
 /// <param name="Icons">Acciones de F1 a F12, según los dibujos de ese teclado.</param>
-public sealed record KeyTemplate(string Name, params string[] Icons);
+public sealed record KeyTemplate(string Name, string Board, params string[] Icons);
 
 public static class KeyTemplates
 {
@@ -12,45 +13,73 @@ public static class KeyTemplates
 
     public static IReadOnlyList<KeyTemplate> All { get; } =
     [
-        new("Teclado 75 % con rueda", "bajar-brillo", "subir-brillo", "ventanas", "escritorio", Keep, Keep,
+        new("Teclado 75 % con rueda", Board.Compact, "bajar-brillo", "subir-brillo", "ventanas", "escritorio", Keep, Keep,
             "anterior", "reproducir", "siguiente", "silenciar", "bajar-volumen", "subir-volumen"),
-        // Tabla de https://www.asus.com/support/faq/1044480
-        new("Portátil ASUS", "silenciar", "bajar-volumen", "subir-volumen", "bajar-brillo", "subir-brillo", "panel-tactil",
-            Keep, "proyectar", "bloquear", Keep, "recortar", Keep),
+        // Dibujos de un Vivobook. F7 no lleva ninguno.
+        new("Portátil ASUS", Board.Asus, "silenciar", "bajar-volumen", "subir-volumen", "bajar-brillo", "subir-brillo", "panel-tactil",
+            Keep, "proyectar", "microfono", "camara", "recortar", "myasus"),
     ];
 }
 
-/// <summary>Una tecla del teclado dibujado, con el sitio y el ancho en teclas normales.</summary>
-public sealed record BoardKey(int Key, string Name, double X, int Row, double Width);
+public enum KeyHeight { Full, Upper, Lower }
+
+/// <summary>Una tecla del teclado dibujado, con el sitio y el ancho en teclas normales. Las flechas de un portátil ocupan media fila.</summary>
+public sealed record BoardKey(int Key, string Name, double X, int Row, double Width, KeyHeight Height = KeyHeight.Full);
 
 /// <summary>El teclado dibujado. Las letras y los signos son los que tenga puestos Windows.</summary>
-public static class Board
+public sealed record Board(string Id, double Columns, IReadOnlyList<BoardKey> Keys)
 {
-    public const double Columns = 16;
+    public const string Compact = "compacto", Asus = "asus";
     public const int Rows = 6;
 
     [DllImport("user32.dll")] private static extern uint MapVirtualKeyW(uint code, uint kind);
 
-    public static IReadOnlyList<BoardKey> Keys { get; } = Build();
+    /// <summary>El elegido; si no se ha elegido ninguno, el que corresponde a este equipo.</summary>
+    public static Board For(string? chosen, ComputerInfo computer) =>
+        (chosen is Compact or Asus ? chosen : computer is { IsLaptop: true, Brand: "ASUS" } ? Asus : Compact) == Asus ? AsusLaptop() : SeventyFive();
 
-    private static List<BoardKey> Build()
+    private sealed class Sheet
     {
-        var keys = new List<BoardKey>();
-        var (row, x) = (0, 0.0);
-        void Add(int key, string name, double width = 1) { keys.Add(new(key, name, x, row, width)); x += width; }
-        void Scan(int first, int last) { for (var i = first; i <= last; i++) { var (key, name) = Printed(i); Add(key, name); } }
-        void Next() => (row, x) = (row + 1, 0);
+        public List<BoardKey> Keys { get; } = [];
+        private int _row;
+        public double X { get; set; }
+        public void Add(int key, string name, double width = 1, KeyHeight height = KeyHeight.Full) { Keys.Add(new(key, name, X, _row, width, height)); X += width; }
+        public void Scan(int first, int last) { for (var i = first; i <= last; i++) { var (key, name) = Printed(i); Add(key, name); } }
+        public void Next() => (_row, X) = (_row + 1, 0);
+    }
 
-        Add(0x1B, "Esc"); x += 0.4;
-        for (var i = 0; i < 12; i++) { Add(KeySettings.F1 + i, $"F{i + 1}"); if (i % 4 == 3) x += i == 11 ? 0 : 0.3; }
-        Add(0x2D, "Ins"); Add(0x2E, "Supr"); Next();
-        Scan(0x29, 0x29); Scan(0x02, 0x0D); Add(0x08, "⌫", 2); Add(0x24, "Inicio"); Next();
-        Add(0x09, "Tab", 1.5); Scan(0x10, 0x1B); var (last, sign) = Printed(0x2B); Add(last, sign, 1.5); Add(0x21, "Re Pág"); Next();
-        Add(0x14, "Bloq Mayús", 1.75); Scan(0x1E, 0x28); Add(0x0D, "Intro", 2.25); Add(0x22, "Av Pág"); Next();
-        Add(0xA0, "Mayús", 2.25); Scan(0x2C, 0x35); Add(0xA1, "Mayús", 1.75); Add(0x26, "↑"); Add(0x23, "Fin"); Next();
-        Add(0xA2, "Ctrl", 1.25); Add(0x5B, "Win", 1.25); Add(0xA4, "Alt", 1.25); Add(0x20, "", 6.25); Add(0xA5, "Alt Gr"); Add(0, "Fn"); Add(0xA3, "Ctrl");
-        Add(0x25, "←"); Add(0x28, "↓"); Add(0x27, "→");
-        return keys;
+    public static Board SeventyFive()
+    {
+        var b = new Sheet();
+        b.Add(0x1B, "Esc"); b.X += 0.4;
+        for (var i = 0; i < 12; i++) { b.Add(KeySettings.F1 + i, $"F{i + 1}"); if (i % 4 == 3) b.X += i == 11 ? 0 : 0.3; }
+        b.X = 14; b.Add(0x2D, "Ins"); b.Add(0x2E, "Supr"); b.Next();
+        b.Scan(0x29, 0x29); b.Scan(0x02, 0x0D); b.Add(0x08, "⌫", 2); b.Add(0x24, "Inicio"); b.Next();
+        b.Add(0x09, "Tab", 1.5); b.Scan(0x10, 0x1B); var (last, sign) = Printed(0x2B); b.Add(last, sign, 1.5); b.Add(0x21, "Re Pág"); b.Next();
+        b.Add(0x14, "Bloq Mayús", 1.75); b.Scan(0x1E, 0x28); b.Add(0x0D, "Intro", 2.25); b.Add(0x22, "Av Pág"); b.Next();
+        b.Add(0xA0, "Mayús", 2.25); b.Scan(0x2C, 0x35); b.Add(0xA1, "Mayús", 1.75); b.Add(0x26, "↑"); b.Add(0x23, "Fin"); b.Next();
+        b.Add(0xA2, "Ctrl", 1.25); b.Add(0x5B, "Win", 1.25); b.Add(0xA4, "Alt", 1.25); b.Add(0x20, "", 6.25); b.Add(0xA5, "Alt Gr"); b.Add(0, "Fn"); b.Add(0xA3, "Ctrl");
+        b.Add(0x25, "←"); b.Add(0x28, "↓"); b.Add(0x27, "→");
+        return new(Compact, 16, b.Keys);
+    }
+
+    /// <summary>Vivobook con números a la derecha: tecla &lt; junto a Mayús, flechas de media altura y la fila de arriba sin huecos.</summary>
+    public static Board AsusLaptop()
+    {
+        const double main = 14.5, all = 17.5, top = all / 19;
+        var b = new Sheet();
+        b.Add(0x1B, "Esc", top);
+        for (var i = 0; i < 12; i++) b.Add(KeySettings.F1 + i, $"F{i + 1}", top);
+        foreach (var (key, name) in new[] { (0x2C, "Imp pant"), (0x2D, "Insert"), (0x2E, "Supr"), (0x6A, "*"), (0x6F, "/"), (0, "⏻") }) b.Add(key, name, top);
+        b.Next();
+        var (corner, mark) = Printed(0x29); b.Add(corner, mark, 0.8); b.Scan(0x02, 0x0D); b.Add(0x08, "⌫", main - b.X); b.Add(0x6B, "+"); b.Add(0x6D, "-"); b.Add(0x90, "Bloq Num"); b.Next();
+        b.Add(0x09, "Tab", 1.3); b.Scan(0x10, 0x1B); var (last, sign) = Printed(0x2B); b.Add(last, sign, main - b.X); b.Add(0x67, "7"); b.Add(0x68, "8"); b.Add(0x69, "9"); b.Next();
+        b.Add(0x14, "Bloq Mayús", 1.5); b.Scan(0x1E, 0x28); b.Add(0x0D, "Intro", main - b.X); b.Add(0x64, "4"); b.Add(0x65, "5"); b.Add(0x66, "6"); b.Next();
+        b.Add(0xA0, "Mayús", 1.1); b.Scan(0x56, 0x56); b.Scan(0x2C, 0x35); b.Add(0xA1, "Mayús", main - b.X); b.Add(0x61, "1"); b.Add(0x62, "2"); b.Add(0x63, "3"); b.Next();
+        b.Add(0xA2, "Ctrl", 1.1); b.Add(0, "Fn"); b.Add(0x5B, "Win"); b.Add(0xA4, "Alt"); b.Add(0x20, "", main - 5 - b.X); b.Add(0xA5, "Alt Gr"); b.Add(0xA3, "Ctrl");
+        b.Add(0x25, "←", 1, KeyHeight.Lower); b.Add(0x26, "↑", 1, KeyHeight.Upper); b.X -= 1; b.Add(0x28, "↓", 1, KeyHeight.Lower); b.Add(0x27, "→", 1, KeyHeight.Lower);
+        b.Add(0x60, "0"); b.Add(0x6E, "."); b.Add(0, "Intro");
+        return new(Asus, all, b.Keys);
     }
 
     private static (int Key, string Name) Printed(int scan)

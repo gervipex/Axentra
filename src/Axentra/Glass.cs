@@ -11,22 +11,9 @@ public static class Glass
 {
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
 
-    private const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-
-    // Windows tiene su propio interruptor para los efectos de transparencia y manda sobre este.
-    public static bool IsAllowed => Services.Registry.Get(Core.Hive.User, Personalize, "EnableTransparency") is not 0;
-    public static bool IsLiquid => Services.Settings.Glass && IsAllowed;
-
-    /// <summary>Enciende los dos interruptores: el de Windows y el de Axentra.</summary>
-    public static void TurnOn()
-    {
-        if (!IsAllowed)
-        {
-            Services.Registry.Set(Core.Hive.User, Personalize, "EnableTransparency", 1);
-            Core.LiveSettings.Broadcast("ImmersiveColorSet");
-        }
-        Services.Settings.Glass = true;
-    }
+    // Este cristal lo dibuja Axentra, no Windows: solo depende de su propio interruptor, para que se vea igual en todos los equipos
+    // aunque en uno estén apagados los efectos de transparencia de Windows.
+    public static bool IsLiquid => Services.Settings.Glass;
 
     // Cada color liso con el suyo de cristal: translúcido, con el borde brillante y la luz por dentro.
     private static readonly (string Key, string Glass)[] Swaps =

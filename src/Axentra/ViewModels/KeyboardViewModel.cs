@@ -55,7 +55,7 @@ public partial class Keycap : ObservableObject
     public double X { get; }
     public double Y { get; }
     public double Width { get; }
-    public double Height => Unit - Gap;
+    public double Height { get; } = Unit - Gap;
     public bool CanChange { get; }
     [ObservableProperty] public partial bool IsDown { get; set; }
     [ObservableProperty] public partial bool IsSelected { get; set; }
@@ -63,7 +63,14 @@ public partial class Keycap : ObservableObject
     [ObservableProperty] public partial Geometry? Icon { get; set; }
     [ObservableProperty] public partial string Tip { get; set; } = "";
 
-    public Keycap(BoardKey key) => (Key, Name, X, Y, Width, CanChange) = (key.Key, key.Name, key.X * Unit, key.Row * Unit + (key.Row > 0 ? 10 : 0), key.Width * Unit - Gap, KeySettings.CanChange(key.Key));
+    public Keycap(BoardKey key)
+    {
+        (Key, Name, X, Y, Width, CanChange) = (key.Key, key.Name, key.X * Unit, key.Row * Unit + (key.Row > 0 ? 10 : 0), key.Width * Unit - Gap, KeySettings.CanChange(key.Key));
+        if (key.Height == KeyHeight.Full) return;
+        const double half = (Unit - Gap - 2) / 2;
+        if (key.Height == KeyHeight.Lower) Y += half + 2;
+        Height = half;
+    }
 
     /// <summary>Una tecla que no está en el dibujo, como las de música.</summary>
     public Keycap(int key, string name) => (Key, Name, CanChange) = (key, name, true);
@@ -76,14 +83,17 @@ public partial class KeyboardViewModel : PageViewModel
 
     private const string Invitation = "Pulsa en tu teclado la tecla que quieras cambiar, o tócala aquí";
     private readonly KeyMapService _map = new(Services.Registry);
-    private readonly Dictionary<int, Keycap> _byKey;
+    private Dictionary<int, Keycap> _byKey = [];
+    private string _board = "";
+    private readonly ComputerInfo _computer = ComputerInfo.Read(Services.Registry);
     private readonly HashSet<int> _held = [], _blocked = []; // del hilo del teclado
     private KeySettings _settings = new();
     private KeyHook? _hook;
 
     public IReadOnlyList<KeyItem> Keys { get; }
     public IReadOnlyList<TweakItem> Items { get; }
-    public IReadOnlyList<Keycap> Caps { get; } = Board.Keys.Select(k => new Keycap(k)).ToList();
+    [ObservableProperty] public partial IReadOnlyList<Keycap> Caps { get; set; } = [];
+    [ObservableProperty] public partial double BoardWidth { get; set; }
     /// <summary>Las cambiadas que no salen en el dibujo.</summary>
     public ObservableCollection<Keycap> Extra { get; } = [];
     public IReadOnlyList<ActionTile> Actions { get; }
@@ -104,16 +114,28 @@ public partial class KeyboardViewModel : PageViewModel
     {
         Keys = KeyMapService.Keys.Select(k => new KeyItem(k, Change)).ToList();
         Items = TweakCatalog.Keyboard.Select(t => new TweakItem(t, s => Status = s)).ToList();
-        _byKey = Caps.Where(c => c.Key != 0).DistinctBy(c => c.Key).ToDictionary(c => c.Key);
         // Primero lo que no depende de Windows; el resto sigue el orden de la lista de acciones.
         string[] first = [KeyAction.Original, KeyAction.None, KeyAction.OpenApp, KeyAction.Launcher];
         Actions = KeyActions.All.OrderBy(a => Array.IndexOf(first, a.Id) is var i and >= 0 ? i : first.Length).Select(a => new ActionTile(a)).ToList();
+    }
+
+    private void Draw(Board board)
+    {
+        if (board.Id == _board) return;
+        (_board, BoardWidth) = (board.Id, board.Columns * Keycap.Unit - Keycap.Gap);
+        var caps = board.Keys.Select(k => new Keycap(k)).ToList();
+        _byKey = caps.Where(c => c.Key != 0).DistinctBy(c => c.Key).ToDictionary(c => c.Key);
+        Caps = caps;
+        if (Selected is { } now) Selected = _byKey.GetValueOrDefault(now.Key) ?? now;
     }
 
     private void LoadActions()
     {
         _settings = SharedFile.Load<KeySettings>(Services.KeysFile);
         (IsRemapping, ActionsFirst) = (_settings.Enabled, _settings.ActionsFirst);
+        var board = Board.For(_settings.Board, _computer);
+        if (_settings.Fit(board) && _settings.Enabled) SharedFile.Change<KeySettings>(Services.KeysFile, s => s.Fit(board));
+        Draw(board);
         Extra.Clear();
         foreach (var key in _settings.Others.Keys.Where(k => !_byKey.ContainsKey(k)))
             Extra.Add(Selected?.Key == key ? Selected : new(key, _settings.Names.GetValueOrDefault(key) ?? $"Tecla {key}"));
@@ -174,7 +196,7 @@ public partial class KeyboardViewModel : PageViewModel
     private Task Apply(Action<KeySettings> change, bool turnOn, string done) => RunAsync("", async () =>
     {
         var before = IsRemapping;
-        SharedFile.Change<KeySettings>(Services.KeysFile, s => { change(s); s.Enabled |= turnOn; });
+        SharedFile.Change<KeySettings>(Services.KeysFile, s => { s.Fit(Board.For(s.Board, _computer)); change(s); s.Enabled |= turnOn; });
         LoadActions();
         if (before != IsRemapping)
         {
@@ -238,7 +260,7 @@ public partial class KeyboardViewModel : PageViewModel
 
     private async Task ReadDevices()
     {
-        var (computer, keyboards) = await Task.Run(() => (ComputerInfo.Read(Services.Registry), ConnectedKeyboards.External()));
+        var (computer, keyboards) = (_computer, await Task.Run(ConnectedKeyboards.External));
         var parts = new List<string> { $"{(computer.IsLaptop ? "Portátil" : "PC de escritorio")} {computer.Brand}".Trim() };
         if (keyboards.Count > 0) parts.Add("conectado: " + string.Join(", ", keyboards));
         DeviceText = string.Join("  ·  ", parts);

@@ -69,6 +69,7 @@ public static class Icons
         "captura" or "recortar" => "M2.5,6 H6 L7.5,4 H12.5 L14,6 H17.5 V16 H2.5 Z M10,8 A2.8,2.8 0 1 1 9.99,8",
         "bloquear" or "bloquear-windows" => "M4.5,9 H15.5 V17 H4.5 Z M7,9 V6 A3,3 0 0 1 13,6 V9", "panel-tactil" => "M2.5,4 H17.5 V16 H2.5 Z M2.5,12 H17.5 M10,12 V16",
         "ventanas" => Windows, "buscar" => Search, "explorador" or "equipo" => Folder, "correo" => "M2.5,4.5 H17.5 V15.5 H2.5 Z M2.5,5 L10,11 L17.5,5", "navegador" => Globe, "configuracion" => Gear, "tareas" => Pulse, "lanzador" => Grid, "app" => List,
+        "microfono" => "M7.5,5 A2.5,2.5 0 0 1 12.5,5 V10 A2.5,2.5 0 0 1 7.5,10 Z M4.5,9.5 A5.5,5.5 0 0 0 15.5,9.5 M10,15 V17.5 M3.5,3 L16.5,16", "camara" => "M2.5,6 H6 L7.5,4 H12.5 L14,6 H17.5 V16 H2.5 Z M10,8 A2.8,2.8 0 1 1 9.99,8 M3,2.5 L17,17.5", "myasus" => "M3,16 L9,4 M7.5,16 L13.5,4 M12,16 L18,4",
         "nada" => "M10,2.5 A7.5,7.5 0 1 1 9.99,2.5 M4.8,4.8 L15.2,15.2", _ => Keyboard,
     };
 

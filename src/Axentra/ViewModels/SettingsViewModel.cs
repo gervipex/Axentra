@@ -16,8 +16,7 @@ public partial class SettingsViewModel : PageViewModel
     [ObservableProperty] public partial string Theme { get; set; } = Services.Settings.Theme;
 
     [ObservableProperty] public partial bool IsGlass { get; set; } = Services.Settings.Glass;
-    public static string GlassText => Glass.IsAllowed ? "Cristal líquido en el dock, la barra, los paneles y la ventana de Axentra."
-        : "Windows tiene apagados los efectos de transparencia. Enciéndelos en Configuración > Personalización > Colores para verlo.";
+    public static string GlassText => "Cristal líquido en el dock, la barra, los paneles y la ventana de Axentra. Se ve igual aunque Windows tenga apagada su transparencia.";
 
     partial void OnIsGlassChanged(bool value) => _ = RunAsync("", async () =>
     {

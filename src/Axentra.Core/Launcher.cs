@@ -41,6 +41,9 @@ public static class Launcher
 
     private static string Explorer => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
 
+    /// <summary>Abre una página de Configuración de Windows.</summary>
+    public static void OpenSettings(string page) => Process.Start(new ProcessStartInfo(Explorer, "ms-settings:" + page))?.Dispose();
+
     public static void Open(LaunchItem item, bool asAdmin = false)
     {
         if (item.Path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal))

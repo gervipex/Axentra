@@ -14,7 +14,7 @@
       </Border>
       <Border Classes="card banner" IsVisible="{Binding IsWithoutGlass}">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-          <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="El dock y la barra salen sin transparencia"/><TextBlock Classes="muted" Text="{Binding WithoutGlassText}"/></StackPanel>
+          <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="El dock y la barra salen sin transparencia"/><TextBlock Classes="muted" Text="El estilo cristal está apagado en Ajustes."/></StackPanel>
           <Button Grid.Column="1" Classes="primary" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}" Command="{Binding TurnGlassOnCommand}">Encender cristal</Button>
         </Grid>
       </Border>
