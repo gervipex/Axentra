@@ -69,8 +69,11 @@ public abstract class BarPanel : Window
         const double tallest = 620;
         _glass.Behind = Backdrop.Capture(new PixelRect(Position, new PixelSize(width, (int)Math.Min(tallest * scale, screen.Bottom - top))));
         // Sobre un fondo oscuro, cristal oscuro: uno claro tendría que taparlo casi entero para poder leerse.
-        if (_glass.Behind is { } behind) RequestedThemeVariant = behind.Light < 0.55 ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
+        void Match(double light) => RequestedThemeVariant = light < 0.55 ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
+        if (_glass.Behind is { } behind) Match(behind.Light);
         Show();
+        // Ya se sabe lo que mide: cuenta solo lo que de verdad queda debajo del panel.
+        if (_glass.Behind is { } covered) Match(covered.LightAt(new PixelRect(Position, new PixelSize(width, Math.Max(1, (int)(Bounds.Height * scale))))));
         Activate();
         (_card.Opacity, _card.RenderTransform) = (1, TransformOperations.Parse("translateY(0px)"));
         _timer.Start();

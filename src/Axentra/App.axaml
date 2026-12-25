@@ -402,7 +402,7 @@
     <Style Selector="MenuItem /template/ Border#PART_LayoutRoot"><Setter Property="CornerRadius" Value="6"/></Style>
     <Style Selector="ToolTip"><Setter Property="CornerRadius" Value="10"/><Setter Property="Background" Value="{DynamicResource PanelBg}"/></Style>
 
-    <Style Selector="Calendar, CalendarItem"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
+    <Style Selector="Calendar, CalendarItem"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="CalendarDayButton"><Setter Property="Background" Value="Transparent"/><Setter Property="CornerRadius" Value="20"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Margin" Value="1"/></Style>
     <Style Selector="CalendarItem /template/ Border"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="CalendarDayButton /template/ Border"><Setter Property="CornerRadius" Value="19"/></Style>
