@@ -1,0 +1,262 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Axentra.Core;
+
+[StructLayout(LayoutKind.Sequential)]
+public struct ScreenRect
+{
+    public int Left, Top, Right, Bottom;
+    public readonly int Width => Right - Left;
+    public readonly int Height => Bottom - Top;
+}
+
+/// <summary>La barra de tareas de Windows y las zonas reservadas de la pantalla.</summary>
+public static class Taskbar
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BarData { public int Size; public nint Window; public uint Message, Edge; public ScreenRect Area; public nint Param; }
+
+    [DllImport("shell32.dll")] private static extern nuint SHAppBarMessage(uint message, ref BarData data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindowW(string type, string? title);
+
+    private const uint New = 0, Remove = 1, QueryPosition = 2, SetPosition = 3, GetState = 4, SetState = 10;
+    public const uint Top = 1, Bottom = 3;
+
+    private static BarData Data(nint window = 0) => new() { Size = Marshal.SizeOf<BarData>(), Window = window };
+
+    /// <summary>La opción de Windows "Ocultar automáticamente la barra de tareas".</summary>
+    public static bool AutoHide
+    {
+        get { var data = Data(); return (SHAppBarMessage(GetState, ref data) & 1) != 0; }
+        set
+        {
+            var data = Data(FindWindowW("Shell_TrayWnd", null));
+            data.Param = value ? 1 : 2;
+            SHAppBarMessage(SetState, ref data);
+        }
+    }
+
+    /// <summary>Reserva un borde de la pantalla para que las ventanas maximizadas no lo tapen.</summary>
+    public static void Reserve(nint window, uint edge, ScreenRect area)
+    {
+        var data = Data(window);
+        SHAppBarMessage(New, ref data);
+        (data.Edge, data.Area) = (edge, area);
+        SHAppBarMessage(QueryPosition, ref data);
+        if (edge == Top) data.Area.Bottom = data.Area.Top + area.Height;
+        else data.Area.Top = data.Area.Bottom - area.Height;
+        SHAppBarMessage(SetPosition, ref data);
+    }
+
+    public static void Release(nint window)
+    {
+        var data = Data(window);
+        SHAppBarMessage(Remove, ref data);
+    }
+}
+
+public sealed record OpenWindow(nint Handle, string Title, int ProcessId, string Path, string? StoreFolder);
+
+/// <summary>Ventanas que Windows enseñaría en su barra de tareas.</summary>
+public static class OpenWindows
+{
+    private delegate bool Visit(nint window, nint param);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(Visit visit, nint param);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(nint parent, Visit visit, nint param);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
+    [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint relation);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern nint GetStyle(nint window, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern nint SetStyle(nint window, int index, nint value);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextW(nint window, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint window, StringBuilder text, int size);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out int id);
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint window, int command);
+    [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint message, nint w, nint l);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window, out ScreenRect area);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
+
+    private const int ExtendedStyle = -20;
+
+    public static nint Foreground => GetForegroundWindow();
+
+    public static IReadOnlyList<OpenWindow> List()
+    {
+        var windows = new List<OpenWindow>();
+        EnumWindows((window, _) =>
+        {
+            if (Describe(window) is { } found) windows.Add(found);
+            return true;
+        }, 0);
+        return windows;
+    }
+
+    private static OpenWindow? Describe(nint window)
+    {
+        const uint owner = 4;
+        const long toolWindow = 0x80, appWindow = 0x40000;
+        const int cloaked = 14;
+        if (!IsWindowVisible(window)) return null;
+        var style = (long)GetStyle(window, ExtendedStyle);
+        if ((style & toolWindow) != 0 || GetWindow(window, owner) != 0 && (style & appWindow) == 0) return null;
+        if (DwmGetWindowAttribute(window, cloaked, out var hidden, 4) == 0 && hidden != 0) return null;
+        var title = Text(window);
+        if (title.Length == 0 || IsDesktop(window)) return null;
+        GetWindowThreadProcessId(window, out var id);
+        string? store = null;
+        if (ClassOf(window) == "ApplicationFrameWindow")
+        {
+            // Las apps de la tienda viven dentro de una ventana de Windows: interesa la de dentro.
+            var inner = 0;
+            EnumChildWindows(window, (child, _) =>
+            {
+                GetWindowThreadProcessId(child, out var other);
+                if (other == id) return true;
+                inner = other;
+                return false;
+            }, 0);
+            if (inner == 0) return null;
+            id = inner;
+            store = Path.GetDirectoryName(ProcessService.PathOf(id));
+        }
+        return ProcessService.PathOf(id) is { } path ? new(window, title, id, path, store) : null;
+    }
+
+    private static string Text(nint window)
+    {
+        var text = new StringBuilder(256);
+        GetWindowTextW(window, text, text.Capacity);
+        return text.ToString();
+    }
+
+    private static string ClassOf(nint window)
+    {
+        var text = new StringBuilder(64);
+        GetClassNameW(window, text, text.Capacity);
+        return text.ToString();
+    }
+
+    private static bool IsDesktop(nint window) => ClassOf(window) is "Progman" or "WorkerW" or "Shell_TrayWnd";
+
+    public static int ProcessOf(nint window)
+    {
+        GetWindowThreadProcessId(window, out var id);
+        return id;
+    }
+
+    /// <summary>Un juego o un vídeo ocupa toda la pantalla y no hay que taparlo.</summary>
+    public static bool CoversScreen(nint window, ScreenRect screen) =>
+        window != 0 && !IsDesktop(window) && GetWindowRect(window, out var area) &&
+        area.Left <= screen.Left && area.Top <= screen.Top && area.Right >= screen.Right && area.Bottom >= screen.Bottom;
+
+    public static void Activate(nint window)
+    {
+        const int restore = 9;
+        if (IsIconic(window)) ShowWindowAsync(window, restore);
+        SetForegroundWindow(window);
+    }
+
+    public static void Minimize(nint window) => ShowWindowAsync(window, 6);
+    public static bool IsMinimized(nint window) => IsIconic(window);
+    public static void Close(nint window) => PostMessageW(window, 0x10, 0, 0);
+
+    /// <summary>La ventana no roba el foco ni sale en Alt+Tab.</summary>
+    public static void MakePanel(nint window)
+    {
+        const long toolWindow = 0x80, noActivate = 0x08000000;
+        SetStyle(window, ExtendedStyle, (nint)((long)GetStyle(window, ExtendedStyle) | toolWindow | noActivate));
+    }
+
+    [DllImport("gdi32.dll")] private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
+    [DllImport("user32.dll")] private static extern int SetWindowRgn(nint window, nint region, bool redraw);
+
+    /// <summary>Limita la ventana a una zona; lo de fuera no se ve y deja pasar el ratón. null la muestra entera.</summary>
+    public static void Clip(nint window, ScreenRect? area) =>
+        SetWindowRgn(window, area is { } a ? CreateRectRgn(a.Left, a.Top, a.Right, a.Bottom) : 0, true);
+}
+
+/// <summary>Acciones del sistema que usa la barra superior.</summary>
+public static class Desktop
+{
+    [StructLayout(LayoutKind.Sequential)] private struct PowerStatus { public byte Line, Flag, Percent, Saver; public int Life, FullLife; }
+    [DllImport("kernel32.dll")] private static extern bool GetSystemPowerStatus(out PowerStatus status);
+    [DllImport("user32.dll")] private static extern bool LockWorkStation();
+    [DllImport("powrprof.dll")] private static extern bool SetSuspendState(bool hibernate, bool force, bool disableWake);
+    [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, nuint extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SystemParametersInfoW(uint action, uint param, StringBuilder text, uint flags);
+
+    /// <summary>Carga en %, o null si no hay batería.</summary>
+    public static (int Percent, bool Charging)? Battery() =>
+        GetSystemPowerStatus(out var s) && s.Percent <= 100 && (s.Flag & 128) == 0 ? (s.Percent, s.Line == 1) : null;
+
+    public static void Lock() => LockWorkStation();
+    public static void Sleep() => SetSuspendState(false, false, false);
+    public static void PowerOff(bool restart) => System.Diagnostics.Process.Start(
+        new System.Diagnostics.ProcessStartInfo(Shell.System32("shutdown.exe"), restart ? "/r /t 0" : "/s /t 0") { CreateNoWindow = true, UseShellExecute = false })?.Dispose();
+
+    /// <summary>Pulsa Windows + una tecla: A abre los ajustes rápidos y N, el calendario.</summary>
+    public static void PressWindowsKey(char key)
+    {
+        const byte windows = 0x5B;
+        const uint up = 2;
+        keybd_event(windows, 0, 0, 0);
+        keybd_event((byte)key, 0, 0, 0);
+        keybd_event((byte)key, 0, up, 0);
+        keybd_event(windows, 0, up, 0);
+    }
+
+    public static string Wallpaper
+    {
+        get
+        {
+            var text = new StringBuilder(1024);
+            return SystemParametersInfoW(0x73, (uint)text.Capacity, text, 0) ? text.ToString() : "";
+        }
+        set => SystemParametersInfoW(0x14, 0, new StringBuilder(value), 1 | 2);
+    }
+
+    private const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+    public static bool IsDark(IRegistryStore registry) => registry.Get(Hive.User, Personalize, "AppsUseLightTheme") is 0;
+
+    public static void SetDark(IRegistryStore registry, bool dark)
+    {
+        registry.Set(Hive.User, Personalize, "AppsUseLightTheme", dark ? 0 : 1);
+        registry.Set(Hive.User, Personalize, "SystemUsesLightTheme", dark ? 0 : 1);
+        LiveSettings.Broadcast("ImmersiveColorSet");
+    }
+}
+
+public static class ShellLink
+{
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")] private class LinkObject;
+
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ILink { void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int size, nint data, uint flags); }
+
+    [ComImport, Guid("0000010B-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IFile
+    {
+        void GetClassID(out Guid id);
+        [PreserveSig] int IsDirty();
+        void Load([MarshalAs(UnmanagedType.LPWStr)] string file, uint mode);
+    }
+
+    /// <summary>Programa al que apunta un acceso directo; la misma ruta si no lo es o no se puede leer.</summary>
+    public static string Resolve(string path)
+    {
+        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return path;
+        try
+        {
+            var link = new LinkObject();
+            ((IFile)link).Load(path, 0);
+            var target = new StringBuilder(1024);
+            ((ILink)link).GetPath(target, target.Capacity, 0, 0);
+            return target.Length > 0 ? target.ToString() : path;
+        }
+        catch (Exception e) when (e is COMException or IOException or InvalidCastException or UnauthorizedAccessException) { return path; }
+    }
+}

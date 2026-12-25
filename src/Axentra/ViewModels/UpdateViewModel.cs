@@ -71,6 +71,7 @@ public partial class UpdateViewModel : ObservableObject
         {
             var progress = new Progress<double>(p => { if (IsBusy) Message = $"Descargando… {p:0} %"; });
             await _service.DownloadAsync(update, UpdateService.NewFile(exe), progress);
+            await Dock.DockControl.StopAsync(); // usa el mismo archivo; la versión nueva lo vuelve a abrir
             UpdateService.Swap(exe);
             try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })?.Dispose(); }
             catch
@@ -83,6 +84,7 @@ public partial class UpdateViewModel : ObservableObject
         }
         catch (Exception e)
         {
+            if (DockSettings.Load(Services.DockFile).Enabled) Dock.DockControl.Start();
             IsBusy = false;
             Message = $"Ya está la versión {update.Version}.";
             Services.Log.Write($"Error al actualizar: {e.Message}");

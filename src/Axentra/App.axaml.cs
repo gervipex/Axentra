@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Axentra.Dock;
 using Axentra.ViewModels;
 using Axentra.Views;
 
@@ -19,9 +20,22 @@ public class App : Application
             {
                 e.Handled = true;
                 Services.Log.Write($"Error inesperado: {e.Exception}");
-                _ = Dialogs.Current.ShowAsync("Algo ha fallado", $"Axentra sigue abierta, pero esta acción no se ha completado: {e.Exception.Message}");
+                if (desktop.MainWindow is not null) _ = Dialogs.Current.ShowAsync("Algo ha fallado", $"Axentra sigue abierta, pero esta acción no se ha completado: {e.Exception.Message}");
             };
             SettingsViewModel.ApplyTheme(Services.Settings.Theme);
+            if ((desktop.Args ?? []).Contains(Installation.UninstallArgument))
+            {
+                Installation.PrepareUninstall(() => desktop.Shutdown());
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
+            if ((desktop.Args ?? []).Contains(DockControl.Argument))
+            {
+                desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
+                new DockHost(() => desktop.Shutdown()).Start();
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
             var main = new MainViewModel();
             desktop.MainWindow = new MainWindow { DataContext = main };
             // "--page limpieza" abre directamente una sección.

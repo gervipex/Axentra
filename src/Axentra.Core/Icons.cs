@@ -45,6 +45,44 @@ public static class IconReader
         return SHGetFileInfoW(path, 0, ref info, (uint)Marshal.SizeOf<FileInfoData>(), icon | large) == 0 ? null : Convert(info.Icon);
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct StockIcon
+    {
+        public int Size;
+        public nint Icon;
+        public int Index, Number;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Path;
+    }
+
+    [DllImport("shell32.dll")] private static extern int SHGetStockIconInfo(uint id, uint flags, ref StockIcon info);
+    [DllImport("shell32.dll")] private static extern int SHGetImageList(int kind, in Guid type, out nint list);
+    [DllImport("comctl32.dll")] private static extern nint ImageList_GetIcon(nint list, int index, uint flags);
+
+    /// <summary>Icono grande, para verlo ampliado. Sin huge es de 48 píxeles y ocupa mucha menos memoria.</summary>
+    public static IconImage? LargeForPath(string path, bool huge = true)
+    {
+        const uint systemIndex = 0x4000;
+        var info = new FileInfoData();
+        return SHGetFileInfoW(path, 0, ref info, (uint)Marshal.SizeOf<FileInfoData>(), systemIndex) == 0 ? null : FromSystemList(info.Index, huge);
+    }
+
+    public static IconImage? RecycleBin(bool full)
+    {
+        const uint systemIndex = 0x4000;
+        var info = new StockIcon { Size = Marshal.SizeOf<StockIcon>() };
+        return SHGetStockIconInfo(full ? 32u : 31u, systemIndex, ref info) == 0 ? FromSystemList(info.Index) : null;
+    }
+
+    private static IconImage? FromSystemList(int index, bool huge = true)
+    {
+        const int extraLarge = 2, jumbo = 4; // 48 y 256 píxeles
+        IconImage? Read(int kind, int size) =>
+            SHGetImageList(kind, new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950"), out var list) == 0 ? Convert(ImageList_GetIcon(list, index, 1), size) : null;
+        // Si el programa no trae icono de 256, Windows deja el pequeño en una esquina.
+        return huge && Read(jumbo, 256) is { } big && Enumerable.Range(0, 256 * 256).Any(i => (i % 256 >= 64 || i / 256 >= 64) && big.Pixels[i * 4 + 3] != 0)
+            ? big : Read(extraLarge, 48);
+    }
+
     /// <summary>Icono de una entrada "DisplayIcon", con formato "archivo" o "archivo,número".</summary>
     public static IconImage? ForDisplayIcon(string value)
     {
@@ -64,10 +102,9 @@ public static class IconReader
             : (value.Trim('"'), 0);
     }
 
-    private static IconImage? Convert(nint icon)
+    private static IconImage? Convert(nint icon, int size = 32)
     {
         if (icon == 0) return null;
-        const int size = 32;
         var header = new BitmapHeader { Size = Marshal.SizeOf<BitmapHeader>(), Width = size, Height = -size, Planes = 1, BitCount = 32 };
         var dc = CreateCompatibleDC(0);
         var bitmap = CreateDIBSection(dc, ref header, 0, out var bits, 0, 0);

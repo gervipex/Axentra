@@ -1,0 +1,74 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+
+namespace Axentra.Dock;
+
+/// <summary>Dibujos propios: iconos del dock y fondos de pantalla.</summary>
+public static class Artwork
+{
+    private static RenderTargetBitmap Draw(int width, int height, Action<DrawingContext> draw)
+    {
+        var bitmap = new RenderTargetBitmap(new PixelSize(width, height));
+        using (var context = bitmap.CreateDrawingContext()) draw(context);
+        return bitmap;
+    }
+
+    private static LinearGradientBrush Gradient(string from, string to, bool vertical = false) => new()
+    {
+        StartPoint = new(0, 0, RelativeUnit.Relative), EndPoint = new(vertical ? 0 : 1, 1, RelativeUnit.Relative),
+        GradientStops = { new(Color.Parse(from), 0), new(Color.Parse(to), 1) },
+    };
+
+    private static void Tile(DrawingContext context, IBrush fill) => context.DrawRectangle(fill, null, new Rect(12, 12, 232, 232), 54, 54);
+
+    public static Bitmap Launchpad() => Draw(256, 256, context =>
+    {
+        Tile(context, Gradient("#EEF2F7", "#C9D3E0"));
+        string[] colors = ["#3DB8A5", "#6E8FE8", "#F2B658", "#F48BA8", "#A992FA", "#55C7B3", "#7FA8FA", "#E8734A", "#5B6B80"];
+        for (var i = 0; i < 9; i++)
+            context.DrawRectangle(Brush.Parse(colors[i]), null, new Rect(54 + i % 3 * 52, 54 + i / 3 * 52, 42, 42), 12, 12);
+    });
+
+    public static Bitmap Letter(string name) => Draw(256, 256, context =>
+    {
+        Tile(context, Gradient("#3DB8A5", "#6E8FE8"));
+        var text = new FormattedText(name.Length == 0 ? "?" : name[..1].ToUpperInvariant(), CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            new Typeface(FontFamily.Default, weight: FontWeight.SemiBold), 130, Brushes.White);
+        context.DrawText(text, new Point(128 - text.Width / 2, 128 - text.Height / 2));
+    });
+
+    public sealed record Scene(string Id, string Name, string Sky, string Horizon, string[] Hills);
+
+    public static IReadOnlyList<Scene> Scenes { get; } =
+    [
+        new("amanecer", "Amanecer", "#3B2A6B", "#FFB48A", ["#C9688A", "#8E4A86", "#5A3678", "#2C1F52"]),
+        new("costa", "Costa", "#0E5C8C", "#C7F0E4", ["#5CC9B8", "#2F9DA6", "#1B6E8A", "#0D3F5C"]),
+        new("noche", "Noche", "#070B1C", "#2B3F78", ["#26386E", "#1A2752", "#111A3A", "#080D20"]),
+    ];
+
+    /// <summary>Colinas suaves en capas, dibujadas al tamaño de la pantalla.</summary>
+    public static Bitmap Wallpaper(Scene scene, int width, int height) => Draw(width, height, context =>
+    {
+        context.FillRectangle(Gradient(scene.Sky, scene.Horizon, vertical: true), new Rect(0, 0, width, height));
+        for (var layer = 0; layer < scene.Hills.Length; layer++)
+        {
+            var (level, wave) = (height * (0.52 + layer * 0.12), height * (0.10 - layer * 0.012));
+            var hill = new StreamGeometry();
+            using (var draw = hill.Open())
+            {
+                draw.BeginFigure(new Point(0, height), true);
+                for (var i = 0; i <= 200; i++)
+                {
+                    var x = i / 200.0;
+                    var y = Math.Sin(x * (3.1 + layer) + layer * 1.9) * 0.65 + Math.Sin(x * (6.4 + layer * 1.3) + layer * 4.2) * 0.35;
+                    draw.LineTo(new Point(x * width, level + y * wave));
+                }
+                draw.LineTo(new Point(width, height));
+                draw.EndFigure(true);
+            }
+            context.DrawGeometry(Brush.Parse(scene.Hills[layer]), null, hill);
+        }
+    });
+}

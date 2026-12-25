@@ -22,6 +22,7 @@
           <SolidColorBrush x:Key="Warn" Color="#8A5200"/>
           <SolidColorBrush x:Key="WarnBg" Color="#FDF0DA"/>
           <SolidColorBrush x:Key="NavActive" Color="#D9E0E8"/>
+          <SolidColorBrush x:Key="DockBg" Color="#E6F4F6F9"/>
           <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#B8C1CC"/>
           <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#B8C1CC"/>
           <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="#B8C1CC"/>
@@ -54,6 +55,7 @@
           <SolidColorBrush x:Key="Warn" Color="#F5C06A"/>
           <SolidColorBrush x:Key="WarnBg" Color="#352812"/>
           <SolidColorBrush x:Key="NavActive" Color="#232932"/>
+          <SolidColorBrush x:Key="DockBg" Color="#E01A1F27"/>
           <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#4A5563"/>
           <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#4A5563"/>
           <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="#4A5563"/>
@@ -99,6 +101,7 @@
     <DataTemplate DataType="vm:PrivacyViewModel"><v:PrivacyView/></DataTemplate>
     <DataTemplate DataType="vm:ApplicationsViewModel"><v:ApplicationsView/></DataTemplate>
     <DataTemplate DataType="vm:StartupViewModel"><v:StartupView/></DataTemplate>
+    <DataTemplate DataType="vm:AppearanceViewModel"><v:AppearanceView/></DataTemplate>
     <DataTemplate DataType="vm:LauncherViewModel"><v:LauncherView/></DataTemplate>
     <DataTemplate DataType="vm:KeyboardViewModel"><v:KeyboardView/></DataTemplate>
     <DataTemplate DataType="vm:SettingsViewModel"><v:SettingsView/></DataTemplate>
@@ -161,6 +164,8 @@
     <Style Selector="Button.danger"><Setter Property="Background" Value="{DynamicResource DangerBg}"/><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
     <Style Selector="Button.danger:disabled /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource DangerBg}"/><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
     <Style Selector="Button.danger:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource DangerBg}"/><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
+    <Style Selector="Button.app"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="White"/><Setter Property="CornerRadius" Value="16"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+    <Style Selector="Button.app:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#26FFFFFF"/><Setter Property="Foreground" Value="White"/></Style>
     <Style Selector="Button.nav">
       <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
       <Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="12,9"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/>

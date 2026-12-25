@@ -1,0 +1,31 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="using:Axentra.Dock" x:Class="Axentra.Dock.LaunchpadWindow" x:DataType="d:LaunchpadModel"
+        Title="Todas las apps" WindowDecorations="None" ShowInTaskbar="False" Topmost="True" CanResize="False" WindowState="FullScreen"
+        TransparencyLevelHint="AcrylicBlur, Transparent" Background="#C0141A24" Foreground="White" RequestedThemeVariant="Dark">
+  <Grid x:Name="Sheet" RowDefinitions="Auto,*" Margin="60,54,60,96" Opacity="0" RenderTransform="scale(1.12)">
+    <TextBox x:Name="SearchBox" Width="340" HorizontalAlignment="Center" CornerRadius="10" Padding="14,9" PlaceholderText="Buscar" Text="{Binding Search}"/>
+    <ScrollViewer Grid.Row="1" Margin="0,34,0,0">
+      <StackPanel>
+        <ItemsControl ItemsSource="{Binding Apps}" MaxWidth="1180" HorizontalAlignment="Center">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="d:LaunchpadApp">
+              <Button Classes="app" Width="140" Height="128" Margin="4" Click="OnOpen" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+                <StackPanel Spacing="10">
+                  <Panel Width="60" Height="60">
+                    <Border CornerRadius="14" Background="{StaticResource Brand}" IsVisible="{Binding Icon.IsMissing}">
+                      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="26" FontWeight="SemiBold" Text="{Binding Initial}"/>
+                    </Border>
+                    <Image Source="{Binding Icon.Image}" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                  </Panel>
+                  <TextBlock MaxWidth="122" TextAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" Margin="0,40" Text="No hay ninguna app con ese nombre."/>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Window>

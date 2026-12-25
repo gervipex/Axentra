@@ -19,7 +19,7 @@ public partial class LazyIcon : ObservableObject
     {
         if (file is null) return (Bitmap?)null;
         using var stream = File.OpenRead(file);
-        return Bitmap.DecodeToWidth(stream, 64);
+        return Bitmap.DecodeToWidth(stream, 96);
     });
 
     private LazyIcon(Func<Bitmap?> read) => Dispatcher.UIThread.Post(() =>
@@ -28,7 +28,7 @@ public partial class LazyIcon : ObservableObject
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException) { } // se queda la inicial
     }, DispatcherPriority.Background);
 
-    private static Bitmap? Convert(IconImage? icon)
+    public static Bitmap? Convert(IconImage? icon)
     {
         if (icon is null) return null;
         var bitmap = new WriteableBitmap(new PixelSize(icon.Size, icon.Size), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);

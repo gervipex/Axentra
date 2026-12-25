@@ -43,6 +43,7 @@ public partial class MainViewModel : ObservableObject
             ]),
             new("PERSONALIZACIÓN",
             [
+                new("apariencia", "Apariencia", Icons.Screen, new AppearanceViewModel()),
                 new("lanzador", "Lanzador", Icons.Grid, new LauncherViewModel()),
                 new("teclado", "Teclado", Icons.Keyboard, new KeyboardViewModel()),
             ]),
@@ -58,6 +59,10 @@ public partial class MainViewModel : ObservableObject
     {
         Go(page ?? "inicio");
         _ = Update.StartAsync();
+        Installation.RefreshVersion();
+        // Después de actualizar, o si se cerró solo, el dock vuelve al abrir Axentra. Si no, se deshace lo que dejara a medias.
+        if (Core.DockSettings.Load(Services.DockFile).Enabled) Dock.DockControl.Start();
+        else if (!Dock.DockControl.IsRunning) Dock.DockControl.RestoreTaskbar();
     }
 
     // Busca enseguida, pero borrar sigue siendo cosa de quien lo mira.

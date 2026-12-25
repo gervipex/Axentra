@@ -614,3 +614,45 @@ public class StuckTweakTests : TempFolder
         Assert.False(service.IsApplied(tweak));
     }
 }
+
+public class DockTests : TempFolder
+{
+    [Fact]
+    public void Icons_grow_around_the_pointer_and_never_overlap()
+    {
+        double[] widths = [48, 48, 48, 48, 48];
+        var rest = DockLayout.Place(widths, 10, 1.7, 0, 0);
+        Assert.Equal([-116, -58, 0, 58, 116], rest.Select(p => p.Center));
+        var zoomed = DockLayout.Place(widths, 10, 1.7, 0, 1);
+        Assert.Equal(48 * 1.7, zoomed[2].Size, 3);
+        Assert.True(zoomed[2].Size > zoomed[1].Size && zoomed[1].Size > zoomed[0].Size);
+        for (var i = 1; i < 5; i++)
+            Assert.Equal(10, zoomed[i].Center - zoomed[i].Size / 2 - (zoomed[i - 1].Center + zoomed[i - 1].Size / 2), 6);
+    }
+
+    [Fact]
+    public void Settings_survive_changes_from_both_processes()
+    {
+        var file = Path.Combine(Root, "dock.json");
+        DockSettings.Change(file, s => s.Enabled = true);
+        DockSettings.Change(file, s => s.Pinned = ["a"]);
+        var read = DockSettings.Load(file);
+        Assert.True(read.Enabled);
+        Assert.Equal(["a"], read.Pinned);
+    }
+
+    [Fact]
+    public void Desktop_readings_work_on_windows()
+    {
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") Assert.Skip("Solo en GitHub");
+        var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        Assert.InRange(IconReader.LargeForPath(explorer)!.Size, 48, 256);
+        Assert.NotNull(IconReader.RecycleBin(false));
+        Assert.Contains(Launcher.StartMenu(), i => ShellLink.Resolve(i.Path).EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+        var before = Taskbar.AutoHide;
+        Taskbar.AutoHide = !before;
+        Assert.Equal(!before, Taskbar.AutoHide);
+        Taskbar.AutoHide = before;
+        Assert.Equal(before, Taskbar.AutoHide);
+    }
+}

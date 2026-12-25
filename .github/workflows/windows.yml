@@ -9,6 +9,8 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       AVALONIA_TELEMETRY_OPTOUT: 1
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
@@ -17,6 +19,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Leer la versión
+        id: version
+        shell: pwsh
+        run: '"version=$(([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version)".Trim() >> $env:GITHUB_OUTPUT'
       - name: La etiqueta coincide con la versión
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
@@ -33,10 +39,9 @@ jobs:
         run: |
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           New-Item -ItemType Directory capturas | Out-Null
-          foreach ($page in 'inicio','rendimiento','procesos','limpieza','privacidad','aplicaciones','arranque','lanzador','teclado','ajustes','acerca') {
+          foreach ($page in 'inicio','rendimiento','procesos','limpieza','privacidad','aplicaciones','arranque','apariencia','lanzador','teclado','ajustes','acerca') {
             $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page',$page -PassThru
             Start-Sleep 7
-            if ($page -eq 'inicio') { Start-Sleep 14 }
             if ($p.HasExited) { throw "Axentra se ha cerrado en $page (código $($p.ExitCode))" }
             $p.Refresh(); Write-Host "$page -> ventana '$($p.MainWindowTitle)'"
             if ($p.MainWindowTitle -ne 'Axentra') { throw "Sin ventana en $page" }
@@ -44,53 +49,93 @@ jobs:
             $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
             [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
             $image.Save("$PWD/capturas/$page.png")
-            if ($page -in 'inicio','rendimiento','procesos','aplicaciones','privacidad','arranque') {
-              $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
-              Write-Host "IMG:${page}:$([Convert]::ToBase64String($m.ToArray()))"
-            }
-            if ($page -eq 'aplicaciones') {
-              Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-              $all = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
-              foreach ($name in 'Apps de Windows','Marcar sugeridas') {
-                $all = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
-                $b = $all | Where-Object { $_.Current.Name -like "$name*" -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' } | Select-Object -First 1
-                if ($b) { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 9 } else { Write-Host "sin $name" }
-              }
-              [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
-              $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
-              Write-Host "IMG:apps:$([Convert]::ToBase64String($m.ToArray()))"
-            }
+            if ($page -eq 'apariencia') { $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:apariencia:$([Convert]::ToBase64String($m.ToArray()))" }
             Stop-Process $p; $p.WaitForExit()
           }
+          # Estilo Mac: se activa, deja pasar los clics por encima del dock y al quitarlo la barra de Windows vuelve.
+          Add-Type -Namespace W -Name Api -MemberDefinition @'
+            [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+            [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long point);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out int id);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            public struct Bar { public int Size; public IntPtr Window; public uint Message, Edge; public int L, T, R, B; public IntPtr Param; }
+            [DllImport("shell32.dll")] public static extern UIntPtr SHAppBarMessage(uint message, ref Bar data);
+            public static int At(int x, int y) { int id; GetWindowThreadProcessId(WindowFromPoint(((long)y << 32) | (uint)x), out id); return id; }
+            public static bool Hidden() { var b = new Bar(); b.Size = Marshal.SizeOf(b); return (SHAppBarMessage(4, ref b).ToUInt64() & 1) != 0; }
+          '@
+          function Capture($name) {
+            $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
+            [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+            $image.Save("$PWD/capturas/$name.png")
+            $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:$($name -replace '-','_'):$([Convert]::ToBase64String($m.ToArray()))"
+          }
+          $before = [W.Api]::Hidden()
+          [W.Api]::SetCursorPos(300, 300) | Out-Null
+          $dock = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--dock' -PassThru
+          Start-Sleep 9; Capture 'dock'
+          if ($dock.HasExited) { throw 'El dock se ha cerrado' }
+          if (-not [W.Api]::Hidden()) { throw 'La barra de Windows no se ha escondido' }
+          $x = [int]($area.Width / 2)
+          if ([W.Api]::At($x, $area.Height - 40) -ne $dock.Id) { throw 'El dock no está abajo' }
+          if ([W.Api]::At($x, $area.Height - 120) -eq $dock.Id) { throw 'El dock tapa lo que tiene encima' }
+          if ([W.Api]::At($x, 10) -ne $dock.Id) { throw 'La barra superior no está arriba' }
+          $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; Write-Host "Zona libre: $work"
+          if ($work.Y -lt 20 -or $work.Bottom -gt $area.Height - 60) { throw 'Las ventanas maximizadas quedarían debajo' }
+          [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep 1; [W.Api]::SetCursorPos($x + 4, $area.Height - 45) | Out-Null; Start-Sleep 2; Capture 'dock-raton'
+          Start-Process dist/Axentra/Axentra.exe -ArgumentList '--desinstalar' -Wait
+          if (-not $dock.WaitForExit(8000)) { throw 'El dock no se ha cerrado' }
+          Start-Sleep 2; Capture 'dock-quitado'
+          if ([W.Api]::Hidden() -ne $before) { throw 'La barra de Windows no ha vuelto a estar como antes' }
           $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
           if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error') { throw 'Hay errores en el registro' } }
+      - name: Crear y probar el instalador
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Qp "/DVersion=${{ steps.version.outputs.version }}" instalador.iss
+          if ($LASTEXITCODE) { throw 'No se ha creado el instalador' }
+          $folder = "$env:LOCALAPPDATA/Programs/Axentra"; $menu = "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/Axentra.lnk"
+          Start-Process dist/Instalar-Axentra.exe -ArgumentList '/VERYSILENT' -Wait
+          if (-not (Test-Path "$folder/Axentra.exe") -or -not (Test-Path $menu)) { throw 'No se ha instalado' }
+          Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/Axentra_is1 | Format-List DisplayName, DisplayVersion, InstallLocation
+          Start-Process "$folder/unins000.exe" -ArgumentList '/VERYSILENT' -Wait; Start-Sleep 3
+          if ((Test-Path "$folder/Axentra.exe") -or (Test-Path $menu)) { throw 'No se ha desinstalado' }
       - uses: actions/upload-artifact@v4
         with:
           name: Axentra
-          path: dist/Axentra/Axentra.exe
+          path: |
+            dist/Axentra/Axentra.exe
+            dist/Instalar-Axentra.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: capturas
           path: capturas
           retention-days: 7
+  # Cada versión nueva que llega a main y pasa las pruebas se publica sola. Para volver a hacerlo a mano, borra "github.ref == 'refs/heads/main' ||".
   publicar:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
     runs-on: ubuntu-latest
+    concurrency: publicar
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: Axentra
-      # Si la versión se creó desde la web de GitHub, solo falta añadirle el programa.
       - run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" Axentra.exe --clobber
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" Axentra/Axentra.exe Instalar-Axentra.exe --target "$GITHUB_SHA" --title "Axentra ${TAG#v}" --generate-notes
+            echo "Publicada $TAG"
+          elif [ "$(gh release view "$TAG" --json assets --jq '.assets | length')" = 0 ] && [ "$GITHUB_REF_TYPE" = tag ]; then
+            # Creada desde la web de GitHub: solo falta añadirle el programa.
+            gh release upload "$TAG" Axentra/Axentra.exe Instalar-Axentra.exe
           else
-            gh release create "$GITHUB_REF_NAME" Axentra.exe --verify-tag --title "Axentra ${GITHUB_REF_NAME#v}" --generate-notes
+            echo "$TAG ya está publicada; no se cambia"
           fi
         env:
+          TAG: v${{ needs.build.outputs.version }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

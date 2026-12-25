@@ -11,6 +11,7 @@ public partial class PerformanceView : UserControl { public PerformanceView() =>
 public partial class PrivacyView : UserControl { public PrivacyView() => InitializeComponent(); }
 public partial class ProcessesView : UserControl { public ProcessesView() => InitializeComponent(); }
 public partial class StartupView : UserControl { public StartupView() => InitializeComponent(); }
+public partial class AppearanceView : UserControl { public AppearanceView() => InitializeComponent(); }
 public partial class LauncherView : UserControl { public LauncherView() => InitializeComponent(); }
 public partial class KeyboardView : UserControl { public KeyboardView() => InitializeComponent(); }
 public partial class SettingsView : UserControl { public SettingsView() => InitializeComponent(); }
