@@ -190,7 +190,8 @@ public partial class PerformanceViewModel : PageViewModel
         "Usa las herramientas DISM y SFC de Windows para encontrar y reparar archivos dañados. DISM puede descargar piezas de Windows Update. Puede tardar bastante; se abre una ventana aparte.",
         "DISM /Online /Cleanup-Image /RestoreHealth & sfc /scannow");
 
-    private static readonly UpdatePolicies Policies = new(Services.Registry, Path.Combine(Services.DataFolder, "directivas-actualizacion.json"));
+    private static readonly UpdatePolicies Policies = new(Services.Registry, Path.Combine(Services.DataFolder, "directivas-actualizacion.json"),
+        Path.Combine(Environment.SystemDirectory, @"GroupPolicy\Machine\Registry.pol"));
     [ObservableProperty] public partial bool HasOldPolicies { get; set; } = Policies.HasBackup;
 
     [RelayCommand]
@@ -198,26 +199,34 @@ public partial class PerformanceViewModel : PageViewModel
     {
         const string title = "Windows Update";
         var found = await Task.Run(Policies.Read);
-        var others = found.Others.Count == 0 ? "" : $"\n\nTambién hay otras directivas de Windows Update, que Axentra no toca: {string.Join(", ", found.Others)}.";
-        Services.Log.Write($"Windows Update: bloquean {string.Join(", ", found.Blocking.DefaultIfEmpty("ninguna"))}; otras {string.Join(", ", found.Others.DefaultIfEmpty("ninguna"))}; administrado {found.IsManaged}");
+        Services.Log.Write($"Windows Update: reglas {string.Join(", ", found.Rules.Select(r => r.Name).DefaultIfEmpty("ninguna"))}; administrado {found.IsManaged}; deja elegir {found.LetsUserChoose}; en directivas {found.ComesBack}; servicio apagado {found.IsServiceOff}; en pausa {found.IsPaused}");
+        var also = (found.IsServiceOff ? "\n\nAdemás, el servicio de Windows Update está desactivado: así no llega ninguna actualización. Se enciende en la app Servicios, en «Windows Update», con el inicio en Manual." : "")
+            + (found.IsPaused ? "\n\nAdemás, las actualizaciones están en pausa. Pulsa «Reanudar actualizaciones» en Windows Update." : "");
         if (found.IsManaged)
         {
-            await Dialogs.Current.ShowAsync(title, "Este PC lo administra una empresa o un colegio, así que esas opciones las decide su equipo de informática. Axentra no las cambia." + others);
+            await Dialogs.Current.ShowAsync(title, "Está gris porque este PC lo administra una empresa o un colegio, y esas opciones las decide su equipo de informática. Axentra no las cambia. Si el PC es tuyo, mira en Configuración, Cuentas, «Obtener acceso a trabajo o escuela» si hay una cuenta conectada." + also);
             return;
         }
-        if (found.Blocking.Count == 0)
+        if (found.LetsUserChoose)
         {
-            await Dialogs.Current.ShowAsync(title, "No está puesta ninguna de las directivas que suelen bloquear «Obtén las últimas actualizaciones»." + others);
+            await Dialogs.Current.ShowAsync(title, "No hay nada que la bloquee, y Windows ya tiene la regla que te deja elegir. Si sigue gris, reinicia el PC y vuelve a mirar en Windows Update." + also);
             return;
         }
-        var list = $"La bloquean estas directivas, que suelen dejar otros programas de optimización: {string.Join(", ", found.Blocking)}.{others}";
-        if (!IsAdmin) { await Dialogs.Current.ShowAsync(title, list); await Permissions.OfferAsync("Quitarlas"); return; }
-        if (!await Dialogs.Current.AskAsync(title, list + "\n\nAxentra guarda una copia y las quita. Después reinicia el PC.", "Quitar el bloqueo")) return;
-        await RunAsync("Quitando el bloqueo…", async () =>
+        var isBlocked = found.Rules.Count > 0;
+        var text = isBlocked
+            ? "Está gris por estas reglas, que suelen dejar otros programas de optimización:\n\n" + string.Join("\n", found.Rules.GroupBy(r => r.Meaning).Select(g => $"•  Una {g.Key} ({string.Join(", ", g.Select(r => r.Name))})."))
+                + "\n\nAxentra guarda una copia y las quita. Después reinicia el PC."
+                + (found.ComesBack ? " También están en las directivas de grupo de Windows, que pueden volver a ponerlas. Si vuelven, abre gpedit.msc y ponlas en «No configurada»." : "")
+            : "No hay ninguna regla que la bloquee. Axentra puede poner la regla oficial de Windows que te deja elegir a ti. Después reinicia el PC. Windows puede decir que una directiva lo controla: es esta, y se quita con Deshacer.";
+        if (!await Dialogs.Current.AskAsync(title, text + also, isBlocked ? "Quitar el bloqueo" : "Dejarme elegir")) return;
+        if (!IsAdmin) { await Permissions.OfferAsync("Cambiar las reglas de Windows Update"); return; }
+        await RunAsync(isBlocked ? "Quitando el bloqueo…" : "Poniendo la regla…", async () =>
         {
-            await Task.Run(Policies.Unlock);
+            await Task.Run(isBlocked ? Policies.Unlock : Policies.LetUserChoose);
             HasOldPolicies = Policies.HasBackup;
-            Status = "Bloqueo quitado. Reinicia el PC para verlo en Windows Update.";
+            var now = await Task.Run(Policies.Read);
+            Status = now.Rules.Count > 0 ? $"No se han podido quitar todas: {string.Join(", ", now.Rules.Select(r => r.Name))}."
+                : isBlocked ? "Bloqueo quitado. Reinicia el PC y, si sigue gris, pulsa Validar otra vez." : "Listo. Reinicia el PC y mira en Windows Update.";
         });
     }
 

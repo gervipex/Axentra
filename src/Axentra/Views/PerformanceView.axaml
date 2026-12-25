@@ -95,9 +95,9 @@
         </Border>
         <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto,Auto">
-            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Opciones de Windows Update en gris"/><TextBlock Classes="muted" Text="Busca qué bloquea «Obtén las últimas actualizaciones en cuanto estén disponibles»."/></StackPanel>
+            <StackPanel Spacing="3"><TextBlock Classes="strong" Text="Opciones de Windows Update en gris"/><TextBlock Classes="muted" Text="Dice por qué está gris «Obtén las últimas actualizaciones en cuanto estén disponibles» y la desbloquea."/></StackPanel>
             <Button Grid.Column="1" Margin="12,0,0,0" IsVisible="{Binding HasOldPolicies}" IsEnabled="{Binding IsIdle}" Command="{Binding RestorePoliciesCommand}">Deshacer</Button>
-            <Button Grid.Column="2" Margin="12,0,0,0" IsEnabled="{Binding IsIdle}" Command="{Binding CheckUpdatesCommand}">Revisar</Button>
+            <Button Grid.Column="2" Margin="12,0,0,0" IsEnabled="{Binding IsIdle}" Command="{Binding CheckUpdatesCommand}">Validar</Button>
           </Grid>
         </Border>
       </StackPanel></Border>

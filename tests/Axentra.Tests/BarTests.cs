@@ -89,18 +89,29 @@ public class BarTests : TempFolder
         var before = registry.Values.ToDictionary();
         var policies = new UpdatePolicies(registry, Path.Combine(Root, "directivas.json"));
         var found = policies.Read();
-        Assert.Equal(["TargetReleaseVersion", "TargetReleaseVersionInfo"], found.Blocking);
-        Assert.Equal(["WUServer", @"AU\NoAutoUpdate"], found.Others);
-        Assert.False(found.IsManaged);
+        Assert.Equal(["TargetReleaseVersion", "TargetReleaseVersionInfo", "WUServer", @"AU\NoAutoUpdate"], found.Rules.Select(r => r.Name));
+        Assert.False(found.IsManaged || found.LetsUserChoose || found.IsServiceOff || found.IsPaused || found.ComesBack);
         policies.Unlock();
-        Assert.Empty(policies.Read().Blocking);
-        Assert.Equal(2, registry.Values.Count);
+        Assert.Empty(policies.Read().Rules);
+        Assert.Empty(registry.Values);
+        policies.LetUserChoose();
+        Assert.True(policies.Read() is { LetsUserChoose: true, Rules.Count: 0 });
         Assert.True(policies.HasBackup);
         policies.Restore();
         Assert.Equal(before.OrderBy(v => v.Key.ToString()), registry.Values.OrderBy(v => v.Key.ToString()));
         Assert.False(policies.HasBackup);
         registry.Set(Hive.Machine, @"SOFTWARE\Microsoft\Enrollments\A", "ProviderID", "MS DM Server");
-        Assert.True(policies.Read().IsManaged);
+        registry.Set(Hive.Machine, @"SYSTEM\CurrentControlSet\Services\wuauserv", "Start", 4);
+        registry.Set(Hive.Machine, @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseUpdatesExpiryTime", "2199-01-01T00:00:00Z");
+        Assert.True(policies.Read() is { IsManaged: true, IsServiceOff: true, IsPaused: true });
+    }
+
+    [Fact]
+    public void Finds_the_rules_that_windows_puts_back()
+    {
+        var file = Path.Combine(Root, "Registry.pol");
+        File.WriteAllBytes(file, [.. "PReg"u8, 1, 0, 0, 0, .. System.Text.Encoding.Unicode.GetBytes(@"[Software\Policies\Microsoft\Windows\WindowsUpdate;NoAutoUpdate]")]);
+        Assert.True(new UpdatePolicies(new FakeRegistry(), Path.Combine(Root, "d.json"), file).Read().ComesBack);
     }
 
     [Theory, InlineData(100, "100 Mbps"), InlineData(1000, "1 Gbps")]
