@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Classes.Add("m" + Environment.GetEnvironmentVariable("AXENTRA_MENU"));
         MaximizeIcon.Data = Single;
         Classes.Set("motion", Motion.IsEnabled);
         Opened += (_, _) => FitToScreen();

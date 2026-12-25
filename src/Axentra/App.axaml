@@ -5,6 +5,10 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="NavGlass" Color="#73FFFFFF"/>
+          <LinearGradientBrush x:Key="NavSolid" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#238C7C"/><GradientStop Offset="1" Color="#19796B"/></LinearGradientBrush>
+          <SolidColorBrush x:Key="NavTint" Color="#2619796B"/>
+          <SolidColorBrush x:Key="NavTintEdge" Color="#3319796B"/>
           <SolidColorBrush x:Key="ButtonBg" Color="#F2FFFFFF"/>
           <SolidColorBrush x:Key="ButtonOver" Color="#FFFFFF"/>
           <SolidColorBrush x:Key="Edge" Color="#290F1D2B"/>
@@ -50,6 +54,10 @@
           <SolidColorBrush x:Key="Amber" Color="#9A5B00"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="NavGlass" Color="#1FFFFFFF"/>
+          <LinearGradientBrush x:Key="NavSolid" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#2A9483"/><GradientStop Offset="1" Color="#1F7D6E"/></LinearGradientBrush>
+          <SolidColorBrush x:Key="NavTint" Color="#2E55C7B3"/>
+          <SolidColorBrush x:Key="NavTintEdge" Color="#3D55C7B3"/>
           <SolidColorBrush x:Key="ButtonBg" Color="#1AFFFFFF"/>
           <SolidColorBrush x:Key="ButtonOver" Color="#2BFFFFFF"/>
           <SolidColorBrush x:Key="Edge" Color="#2EFFFFFF"/>
@@ -250,6 +258,29 @@
     <Style Selector="Button.nav.active"><Setter Property="Background" Value="{DynamicResource ButtonBg}"/><Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="Button.nav Path"><Setter Property="Stroke" Value="{DynamicResource Muted}"/></Style>
     <Style Selector="Button.nav.active Path"><Setter Property="Stroke" Value="{DynamicResource Accent}"/></Style>
+    <Style Selector="Window.m1 Button.nav"><Setter Property="CornerRadius" Value="8"/><Setter Property="MinHeight" Value="34"/></Style>
+    <Style Selector="Window.m1 Button.nav.active"><Setter Property="Background" Value="{DynamicResource NavGlass}"/><Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/></Style>
+    <Style Selector="Window.m1 Border.bar"><Setter Property="Width" Value="3"/><Setter Property="Height" Value="16"/></Style>
+    <Style Selector="Window.m2 Button.nav"><Setter Property="CornerRadius" Value="8"/><Setter Property="MinHeight" Value="34"/></Style>
+    <Style Selector="Window.m2 Button.nav.active"><Setter Property="Background" Value="{DynamicResource NavSolid}"/><Setter Property="BorderBrush" Value="#33FFFFFF"/><Setter Property="Foreground" Value="White"/></Style>
+    <Style Selector="Window.m2 Button.nav.active Path"><Setter Property="Stroke" Value="White"/></Style>
+    <Style Selector="Window.m2 Border.bar"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="Window.m3 Button.nav"><Setter Property="CornerRadius" Value="8"/><Setter Property="MinHeight" Value="34"/></Style>
+    <Style Selector="Window.m3 Button.nav.active"><Setter Property="Background" Value="{DynamicResource NavTint}"/><Setter Property="BorderBrush" Value="{DynamicResource NavTintEdge}"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Style>
+    <Style Selector="Window.m3 Border.bar"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="Window.motion Arc.ring"><Setter Property="Transitions"><Transitions><DoubleTransition Property="SweepAngle" Duration="0:0:0.7" Easing="CubicEaseOut"/></Transitions></Setter></Style>
+    <Style Selector="Window.motion Arc.spin[IsVisible=True]"><Style.Animations><Animation Duration="0:0:1.1" IterationCount="INFINITE"><KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360"/></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window.motion Border.row, Window.motion Border.lift"><Setter Property="Transitions"><Transitions><BrushTransition Property="Background" Duration="0:0:0.14"/><BrushTransition Property="BorderBrush" Duration="0:0:0.14"/><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut"/></Transitions></Setter></Style>
+    <Style Selector="Window.motion Button"><Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut"/></Transitions></Setter></Style>
+    <Style Selector="Window.motion Button.lift:pointerover, Window.motion Border.lift:pointerover"><Setter Property="RenderTransform" Value="translateY(-3px)"/></Style>
+    <Style Selector="Window.motion ToggleSwitch /template/ Border#On"><Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.2"/></Transitions></Setter></Style>
+    <Style Selector="Window.motion ToggleSwitch /template/ Border#Knob"><Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="CubicEaseOut"/></Transitions></Setter></Style>
+    <Style Selector="Window.motion ToggleSwitch"><Setter Property="KnobTransitions"><Transitions><DoubleTransition Property="Canvas.Left" Duration="0:0:0.24" Easing="CubicEaseOut"/></Transitions></Setter></Style>
+    <Style Selector="Window.motion Button:pressed"><Setter Property="RenderTransform" Value="scale(0.96)"/></Style>
+    <Style Selector="Window.motion Border.bar[IsVisible=True]"><Style.Animations><Animation Duration="0:0:0.22" Easing="CubicEaseOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.1"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window.motion Border.toast[IsVisible=True]"><Style.Animations><Animation Duration="0:0:0.26" Easing="CubicEaseOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="0"/><Setter Property="TranslateTransform.Y" Value="24"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1"/><Setter Property="TranslateTransform.Y" Value="0"/></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window.motion Border.veil[IsVisible=True]"><Style.Animations><Animation Duration="0:0:0.16"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="0"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1"/></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window.motion Border.dialog[IsVisible=True]"><Style.Animations><Animation Duration="0:0:0.22" Easing="CubicEaseOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleX" Value="0.94"/><Setter Property="ScaleTransform.ScaleY" Value="0.94"/></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleX" Value="1"/><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame></Animation></Style.Animations></Style>
     <Style Selector="Button.choice"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Padding" Value="14,0"/><Setter Property="MinHeight" Value="28"/><Setter Property="MinWidth" Value="0"/><Setter Property="CornerRadius" Value="6"/></Style>
     <Style Selector="Border.choices Button"><Setter Property="MinWidth" Value="88"/></Style>
     <Style Selector="Button.choice.active"><Setter Property="Background" Value="{DynamicResource ButtonOver}"/><Setter Property="BorderBrush" Value="{DynamicResource Edge}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
