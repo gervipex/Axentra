@@ -16,11 +16,11 @@ public sealed record KeyReading(string Plain, string? WithFn, string Icon)
     /// <summary>Tecla de Windows que manda sola cuando el teclado ya le da una función, como la de subir el volumen; null si manda F1 a F12, nada o una combinación.</summary>
     public int? OwnKey => Plain != KeyAction.Original && KeyActions.Find(Plain).Keys is [var key] ? key : null;
 
-    /// <summary>Se puede cambiar si a Windows le llega una tecla suelta: su F, con Fn o sin ella, o la de su función.</summary>
-    public bool CanChange => Plain == KeyAction.Original || WithFn == KeyAction.Original || OwnKey is not null;
+    /// <summary>A Windows le llega una tecla suelta: su F, con Fn o sin ella, o la de su función. Si no, cambiarla solo sirve cuando el teclado pasa a otro modo.</summary>
+    public bool Arrives => Plain == KeyAction.Original || WithFn == KeyAction.Original || OwnKey is not null;
 
     /// <summary>Lo que conviene que haga: su dibujo, salvo que el teclado ya lo haga por su cuenta sin Fn.</summary>
-    public KeyAction Suggested => Plain == KeyAction.Original && Icon != Other ? new(Icon) : KeyAction.Keep;
+    public KeyAction Suggested => (Plain == KeyAction.Original || !Arrives) && Icon != Other ? new(Icon) : KeyAction.Keep;
 }
 
 public sealed record KeyTemplate(string Id, string Name, params string[] Icons);

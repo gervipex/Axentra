@@ -189,7 +189,7 @@ public partial class KeySetupViewModel(Action<string> report, Action<IReadOnlyDi
         ChosenIcon = IconOptions.First(o => o.Id == known);
         Prompt = $"¿Qué dibujo tiene {Steps[_index].Name}?";
         Hint = (_plain == KeyAction.Original || _withFn == KeyAction.Original) ? "Windows no sabe qué hay dibujado en la tecla. Elígelo tú."
-            : "Esta tecla no llega a Windows: la controla el propio teclado y no se puede cambiar. Elige su dibujo para recordarlo.";
+            : "Esta tecla no ha llegado a Windows como tecla F. Elige su dibujo: lo hará si tu teclado la envía en otro modo.";
         Now = Stage.Icon;
     }
 

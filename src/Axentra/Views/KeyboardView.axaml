@@ -71,7 +71,7 @@
             <DataTemplate DataType="vm:ActionKey">
               <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="3" Margin="0,5,16,5">
                 <Border Classes="keycap"><TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Name}"/></Border>
-                <ComboBox Grid.Column="1" IsEnabled="{Binding CanChange}" HorizontalAlignment="Stretch" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Name}">
+                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Name}">
                   <ComboBox.ItemTemplate><DataTemplate DataType="vm:ActionOption">
                     <StackPanel Orientation="Horizontal" Spacing="10"><Path Classes="line" Data="{Binding Icon}"/><TextBlock VerticalAlignment="Center" Text="{Binding Name}"/></StackPanel>
                   </DataTemplate></ComboBox.ItemTemplate>
@@ -82,7 +82,18 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </Border>
-      <Button HorizontalAlignment="Center" Command="{Binding ResetFunctionsCommand}">Volver a los valores de fábrica de F1 a F12</Button>
+      <Border Classes="card"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+        <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Poner todas de una vez"/><TextBlock Classes="muted" Text="Elige un teclado parecido al tuyo. Después puedes cambiar cualquiera."/></StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <ItemsControl ItemsSource="{Binding Templates}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate DataType="core:KeyTemplate">
+              <Button Content="{Binding Name}" Command="{Binding $parent[UserControl].((vm:KeyboardViewModel)DataContext).UseTemplateCommand}" CommandParameter="{Binding}"/>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Command="{Binding ResetFunctionsCommand}">Restablecer</Button>
+        </StackPanel>
+      </Grid></Border>
       <TextBlock Classes="group" Margin="0,6,0,0" Text="Otras teclas"/>
       <Border Classes="card"><StackPanel Spacing="10">
         <TextBlock Classes="muted" IsVisible="{Binding HasNoOthers}" Text="Aún no has añadido ninguna. Sirven Insertar, Bloq Despl, la tecla Menú, las teclas multimedia…"/>

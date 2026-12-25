@@ -57,26 +57,22 @@ public partial class ActionKey : ObservableObject
     private bool _loading;
     public int Key { get; }
     public string Name { get; }
-    /// <summary>Se guarda por la tecla que llega a Windows, no por su número de F.</summary>
-    public bool IsOther { get; }
     public bool CanRemove { get; }
     public ObservableCollection<ActionOption> Options { get; } = [];
     /// <summary>Lo que se sabe de la tecla en este teclado; vacío si no se ha reconocido.</summary>
     public string Note { get; }
     public bool HasNote => Note.Length > 0;
-    public bool CanChange { get; }
     [ObservableProperty] public partial ActionOption? Selected { get; set; }
 
     public ActionKey(int key, string name, bool canRemove, KeyAction action, Func<ActionKey, KeyAction, Task> changed, KeyReading? reading = null)
     {
         var own = reading?.OwnKey;
-        (Key, Name, CanRemove, IsOther, _changed) = (own ?? key, name, canRemove, canRemove || own is not null, changed);
+        (Key, Name, CanRemove, _changed) = (key, name, canRemove, changed);
         _original = own is null ? $"Tecla original ({name})" : $"Lo de siempre ({KeySetupViewModel.NameOf(reading!.Plain)})";
-        CanChange = reading?.CanChange ?? true;
         Note = reading switch
         {
             null => "",
-            { CanChange: false } => "La controla el propio teclado: no se puede cambiar.",
+            { Arrives: false } => $"No llegó a Windows como {name}. Elige qué quieres que haga; si no responde, pulsa «Repetir» arriba.",
             { Plain: KeyAction.Original, Icon: KeyAction.Original } => "",
             { OwnKey: not null } => "Si otra tecla o la rueda hacen lo mismo, también cambian.",
             { Plain: KeyAction.Original } => $"Dibujo: {KeySetupViewModel.NameOf(reading.Icon)}",
@@ -138,23 +134,26 @@ public partial class KeyboardViewModel : PageViewModel
     private void LoadActions()
     {
         var settings = SharedFile.Load<KeySettings>(Services.KeysFile);
+        // Si no llegó ninguna, el reconocimiento no salió: es como no haberlo hecho.
+        if (settings.Readings.Values.All(r => r is { Plain: KeyReading.Silent, WithFn: null or KeyReading.Silent })) settings.Readings.Clear();
         _loading = true;
         (IsRemapping, ActionsFirst) = (settings.Enabled, settings.ActionsFirst);
         _loading = false;
         Functions.Clear();
         for (var key = KeySettings.F1; key <= KeySettings.F12; key++)
         {
-            var reading = settings.Readings.GetValueOrDefault(key);
-            var action = reading?.OwnKey is { } own ? settings.Others.GetValueOrDefault(own) : settings.Functions.GetValueOrDefault(key);
-            Functions.Add(new(key, $"F{key - KeySettings.F1 + 1}", false, action ?? KeyAction.Keep, SetActionAsync, reading));
+            Functions.Add(new(key, $"F{key - KeySettings.F1 + 1}", false, settings.FunctionOf(key), SetActionAsync, settings.Readings.GetValueOrDefault(key)));
         }
-        var inFunctions = Functions.Where(f => f.IsOther).Select(f => f.Key).ToHashSet();
+        var inFunctions = settings.Readings.Values.Select(r => r.OwnKey).ToHashSet();
         Others.Clear();
         foreach (var (key, action) in settings.Others.Where(o => !inFunctions.Contains(o.Key)))
             Others.Add(new(key, settings.Names.GetValueOrDefault(key) ?? $"Tecla {key}", true, action, SetActionAsync));
         HasNoOthers = Others.Count == 0;
         var known = settings.Readings.Count > 0;
-        SetupText = known ? "Axentra ya conoce sus teclas F. Repítelo si cambias de teclado." : "Pulsa tus teclas F una vez y Axentra aprende cuáles son y qué dibujo tienen.";
+        // La mitad o más: no son teclas sueltas, es el modo en el que está el teclado.
+        var wrongMode = settings.Readings.Values.Count(r => r.Plain is not (KeyAction.Original or KeyReading.Silent) && r.WithFn != KeyAction.Original) >= 6;
+        SetupText = wrongMode ? "Casi ninguna tecla F llega a Windows como F1 a F12. Si tu teclado tiene modo Windows (en algunos, mantener Fn + W), ponlo y pulsa Repetir."
+            : known ? "Axentra ya conoce sus teclas F. Repítelo si cambias de teclado." : "Pulsa tus teclas F una vez y Axentra aprende cuáles son y qué dibujo tienen.";
         SetupAction = known ? "Repetir" : "Reconocer teclas";
     }
 
@@ -188,7 +187,7 @@ public partial class KeyboardViewModel : PageViewModel
             if (files.Count == 0 || Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(files[0]) is not { } path)
             {
                 var saved = SharedFile.Load<KeySettings>(Services.KeysFile);
-                key.Show((key.IsOther ? saved.Others : saved.Functions).GetValueOrDefault(key.Key) ?? KeyAction.Keep);
+                key.Show(key.CanRemove ? saved.Others.GetValueOrDefault(key.Key) ?? KeyAction.Keep : saved.FunctionOf(key.Key));
                 return;
             }
             action = action with { Path = path };
@@ -197,9 +196,9 @@ public partial class KeyboardViewModel : PageViewModel
         }
         try
         {
-            Save(s => (key.IsOther ? s.Others : s.Functions)[key.Key] = action);
+            var saved = Save(s => { if (key.CanRemove) s.Others[key.Key] = action; else s.SetFunction(key.Key, action); });
             // Dos teclas F pueden mandar lo mismo.
-            foreach (var same in Functions.Where(f => f != key && f.IsOther == key.IsOther && f.Key == key.Key)) same.Show(action);
+            foreach (var other in Functions.Where(f => f != key)) other.Show(saved.FunctionOf(other.Key));
             Status = IsRemapping ? $"{key.Name} ya funciona así." : $"{key.Name} guardada. Activa el interruptor de arriba para usarla.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"No se ha podido guardar: {e.Message}"; }
@@ -259,6 +258,16 @@ public partial class KeyboardViewModel : PageViewModel
         Save(s => s.ResetFunctions());
         LoadActions();
         Status = "F1 a F12 vuelven a su acción de partida.";
+    }
+
+    public IReadOnlyList<KeyTemplate> Templates { get; } = KeyTemplates.All.Where(t => t.Icons.Length > 0).ToList();
+
+    [RelayCommand]
+    private void UseTemplate(KeyTemplate template)
+    {
+        Save(s => s.Use(template));
+        LoadActions();
+        Status = IsRemapping ? $"Puestos los dibujos de «{template.Name}»." : $"Puestos los dibujos de «{template.Name}». Activa el interruptor de arriba para usarlos.";
     }
 
     public override void Hide()

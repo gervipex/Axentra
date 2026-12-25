@@ -76,6 +76,28 @@ public sealed class KeySettings
         ActionsFirst = true;
     }
 
+    /// <summary>Cambia lo que hace una tecla F. Si el teclado ya le da una función, llega a Windows como otra tecla.</summary>
+    public void SetFunction(int key, KeyAction action)
+    {
+        var reading = Readings.GetValueOrDefault(key);
+        if (reading?.OwnKey is { } own) Others[own] = action;
+        // Con Fn sigue siendo la tecla F normal.
+        if (reading?.OwnKey is null || reading.WithFn != KeyAction.Original) Functions[key] = action;
+    }
+
+    public KeyAction FunctionOf(int key) =>
+        (Readings.GetValueOrDefault(key)?.OwnKey is { } own ? Others.GetValueOrDefault(own) : Functions.GetValueOrDefault(key)) ?? KeyAction.Keep;
+
+    /// <summary>Pone los dibujos de un teclado conocido. Las teclas que ya hacen lo suyo solas se quedan igual.</summary>
+    public void Use(KeyTemplate template)
+    {
+        ResetFunctions();
+        for (var i = 0; i < template.Icons.Length; i++)
+            if (Readings.GetValueOrDefault(F1 + i)?.OwnKey is null)
+                Functions[F1 + i] = template.Icons[i] == KeyReading.Other ? KeyAction.Keep : new(template.Icons[i]);
+        ActionsFirst = true;
+    }
+
     /// <summary>Lo aprendido de este teclado, o la lista de fábrica en las teclas que no se han reconocido.</summary>
     public void ResetFunctions()
     {

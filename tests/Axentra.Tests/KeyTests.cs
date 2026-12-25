@@ -114,8 +114,8 @@ public class KeyTests : TempFolder
         Assert.Equal("silenciar", read.Functions[F4].Id);
         Assert.Equal(KeyAction.Original, read.Functions[F5].Id);
         Assert.Equal(KeyAction.Original, read.Functions[F6].Id);
-        Assert.True(read.Readings[F5].CanChange);
-        Assert.False(read.Readings[F6].CanChange);
+        Assert.True(read.Readings[F5].Arrives);
+        Assert.False(read.Readings[F6].Arrives);
         Assert.All(KeyTemplates.All.Where(t => t.Icons.Length > 0), t =>
         {
             Assert.Equal(12, t.Icons.Length);
@@ -221,19 +221,22 @@ public class WifiTests
         var settings = new KeySettings { Enabled = true };
         settings.Others[volumeUp] = new("calculadora");
         settings.Learn(new Dictionary<int, KeyReading> { [f3] = new("subir-volumen", null, "subir-volumen") });
-        Assert.True(settings.Readings[f3].CanChange);
+        Assert.True(settings.Readings[f3].Arrives);
         Assert.Equal(volumeUp, settings.Readings[f3].OwnKey);
         Assert.Empty(settings.Others); // reconocer de nuevo empieza de cero
 
-        settings.Others[volumeUp] = new("calculadora");
+        settings.SetFunction(f3, new("calculadora"));
+        Assert.Equal("calculadora", settings.FunctionOf(f3).Id);
         var router = new KeyRouter { Keys = settings };
         Assert.Equal((KeyOutcome.Run, new KeyAction("calculadora")), router.Handle(volumeUp, true, false, false));
         Assert.Equal(KeyOutcome.Block, router.Handle(volumeUp, false, false, false).Outcome);
 
-        settings.ResetFunctions();
+        settings.Use(KeyTemplates.All.First(t => t.Id == "perilla"));
+        Assert.Equal("silenciar", settings.FunctionOf(0x79).Id);
+        Assert.Equal(KeyAction.Original, settings.FunctionOf(f3).Id);
         Assert.Equal(KeyOutcome.Pass, router.Handle(volumeUp, true, false, false).Outcome);
         // Una combinación, como Windows + P, no es una tecla suelta.
-        Assert.False(new KeyReading("proyectar", null, "proyectar").CanChange);
+        Assert.False(new KeyReading("proyectar", null, "proyectar").Arrives);
         Assert.Null(new KeyReading(KeyReading.Silent, null, "recortar").OwnKey);
     }
 }
