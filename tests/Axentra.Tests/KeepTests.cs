@@ -205,3 +205,16 @@ public sealed class LoginTimeTests
         LoginTime.Now();
     }
 }
+
+public sealed class TrayTests
+{
+    [Fact]
+    public void Same_program_once_but_different_ones_stay()
+    {
+        var registry = new FakeRegistry();
+        foreach (var (id, path) in new[] { ("1", @"C:\N\a.exe"), ("2", @"C:\N\a.exe"), ("3", @"C:\N\b.exe"), ("4", @"C:\N\c.exe") })
+            registry.Set(Hive.User, $@"Control Panel\NotifyIconSettings\{id}", "ExecutablePath", path);
+        var found = TrayApps.List(registry, new HashSet<string> { @"C:\N\a.exe", @"C:\N\b.exe", @"C:\N\c.exe" }, p => p.EndsWith("c.exe") ? "Panel" : "Servicio");
+        Assert.Equal(["Panel", "Servicio"], found.Select(a => a.Name));
+    }
+}

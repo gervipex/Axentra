@@ -103,7 +103,7 @@ public sealed class TopBarWindow : Window
         var charge = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } };
         _charge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
         _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { charge, _battery } }, "Batería", () => new BatteryPanel());
-        _trayButton = PanelButton(new BarGlyph(BarDrawing.More), "Apps en segundo plano", () => new TrayPanel(_tray, showTaskbar));
+        _trayButton = PanelButton(new BarGlyph(BarDrawing.More), "Apps en segundo plano", () => new TrayPanel(_tray, _screen.Scale, showTaskbar));
         _languageButton = PanelButton(_language, "Idioma del teclado", () => new LanguagePanel(OpenWindows.Foreground));
         _bluetoothButton = PanelButton(new BarGlyph(BarDrawing.Bluetooth), "Bluetooth", () => new BluetoothPanel());
         foreach (var hidden in new[] { _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;

@@ -58,7 +58,9 @@ public partial class LazyIcon : ObservableObject
         using var bitmap = Convert(icon)!;
         var tile = new RenderTargetBitmap(new PixelSize(size, size));
         using var canvas = tile.CreateDrawingContext();
-        using var options = canvas.PushRenderOptions(new() { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality });
+        // Al reducir mucho, el método fino se salta píxeles y los bordes salen a dientes: el medio los promedia.
+        var isMuchSmaller = Math.Max(shape.Width, shape.Height) > size * 1.5;
+        using var options = canvas.PushRenderOptions(new() { BitmapInterpolationMode = isMuchSmaller ? BitmapInterpolationMode.MediumQuality : BitmapInterpolationMode.HighQuality });
         var box = new Rect(0, 0, size, size).Deflate(size * 0.045);
         var corner = box.Width * 0.225;
         var drawn = new Rect(shape.Left, shape.Top, shape.Width, shape.Height);
@@ -77,6 +79,41 @@ public partial class LazyIcon : ObservableObject
         }
         canvas.DrawRectangle(null, new ImmutablePen(0x14000000u, Math.Max(1, size / 128.0)), box, corner, corner);
         return tile;
+    }
+
+    /// <summary>Icono de un programa en segundo plano: el mejor que traiga, y si no trae, la copia pequeña que guarda Windows.</summary>
+    public static LazyIcon ForTray(TrayApp app, int size)
+    {
+        if (Tray.TryGetValue((app.Path, size), out var known)) return known;
+        var lazy = new LazyIcon();
+        Pending.Add(() =>
+        {
+            IconImage? icon = null;
+            try
+            {
+                icon = PackageFamily.Of(app.Path) is { } family && Dock.DockWindow.StoreNames.Keys.FirstOrDefault(p => PackageFamily.Of(p) == family) is { } store ? IconReader.ForShellItem(store, 256)
+                    : IconReader.HasOwn(app.Path) ? IconReader.LargeForPath(app.Path) : null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            Dispatcher.UIThread.Post(() => lazy.Image = Read(() => MacTile(icon, size) ?? MacTile(FromPng(app.Icon), size)) ?? Dock.Artwork.Letter(app.Name));
+        });
+        return Tray[(app.Path, size)] = lazy;
+    }
+
+    private static readonly Dictionary<(string Path, int Size), LazyIcon> Tray = [];
+    private LazyIcon() { }
+
+    private static IconImage? FromPng(byte[]? png)
+    {
+        if (png is not { Length: > 0 }) return null;
+        using var picture = WriteableBitmap.Decode(new MemoryStream(png));
+        var side = Math.Min(picture.PixelSize.Width, picture.PixelSize.Height);
+        using var copy = new WriteableBitmap(new PixelSize(side, side), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+        using var frame = copy.Lock();
+        picture.CopyPixels(frame);
+        var pixels = new byte[side * side * 4];
+        for (var y = 0; y < side; y++) System.Runtime.InteropServices.Marshal.Copy(frame.Address + y * frame.RowBytes, pixels, y * side * 4, side * 4);
+        return new(side, pixels);
     }
 
     public static LazyIcon FromImageFile(string? file) => new(() =>

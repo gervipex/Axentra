@@ -241,6 +241,20 @@ jobs:
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
             if ([W.Api]::FindWindowW([NullString]::Value, $name) -ne [IntPtr]::Zero) { throw "No se ha cerrado $name" }
           }
+          # Panel de apps en segundo plano, con programas abiertos de verdad y uno sin icono propio.
+          $open = @(); $n = 0
+          foreach ($file in "$env:WINDIR/System32/notepad.exe", "$env:ProgramFiles/Google/Chrome/Application/chrome.exe", "${env:ProgramFiles(x86)}/Microsoft/Edge/Application/msedge.exe", "$env:ProgramFiles/Mozilla Firefox/firefox.exe", "$env:WINDIR/System32/charmap.exe", "$env:WINDIR/regedit.exe", "$env:WINDIR/System32/ping.exe") {
+            if (-not (Test-Path $file)) { continue }
+            $open += if ($file -like '*ping.exe') { Start-Process $file '-n 200 127.0.0.1' -WindowStyle Hidden -PassThru } else { Start-Process $file -WindowStyle Minimized -PassThru }
+            foreach ($copy in 1..2) { $n++; $key = "HKCU:/Control Panel/NotifyIconSettings/9900$n"; New-Item $key -Force | Out-Null; Set-ItemProperty $key ExecutablePath (Resolve-Path $file).Path; Set-ItemProperty $key IsPromoted 0 }
+          }
+          Start-Sleep 24
+          $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Apps en segundo plano'))
+          if (-not $button) { throw 'No sale el botón de apps en segundo plano' }
+          $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3; Capture 'panel-segundo-plano'
+          $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
+          $open | Stop-Process -Force -ErrorAction SilentlyContinue; Get-Process chrome, msedge, firefox, notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+          Remove-Item 'HKCU:/Control Panel/NotifyIconSettings/9900*' -Recurse
           # Un programa de fondos cuelga su ventana del escritorio: la barra enseña lo que hay de verdad detrás, no la imagen que Windows tiene guardada.
           # Aquí Windows la pinta oscura: basta con que la barra se vea igual que el escritorio de abajo.
           Set-Content fondo.ps1 @'

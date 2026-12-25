@@ -19,7 +19,7 @@ public abstract class BarPanel : Window
     private const double Shadow = 14;
     private readonly DispatcherTimer _timer = new();
     private readonly Panel _card;
-    private readonly LiquidGlass _glass = new() { Radius = 24, Strength = 0.6, Adapts = true };
+    private readonly LiquidGlass _glass = new() { Radius = 24, Strength = 0.5, Adapts = true };
     protected StackPanel Body { get; } = new() { Spacing = 10 };
 
     protected BarPanel(string title, double width, TimeSpan refresh)
@@ -68,6 +68,8 @@ public abstract class BarPanel : Window
         // Se mira lo que hay debajo justo antes de taparlo.
         const double tallest = 620;
         _glass.Behind = Backdrop.Capture(new PixelRect(Position, new PixelSize(width, (int)Math.Min(tallest * scale, screen.Bottom - top))));
+        // Sobre un fondo oscuro, cristal oscuro: uno claro tendría que taparlo casi entero para poder leerse.
+        if (_glass.Behind is { } behind) RequestedThemeVariant = behind.Light < 0.55 ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
         Show();
         Activate();
         (_card.Opacity, _card.RenderTransform) = (1, TransformOperations.Parse("translateY(0px)"));
@@ -350,39 +352,45 @@ public sealed class WifiPanel : BarPanel
 /// <summary>Programas abiertos que en Windows están junto al reloj.</summary>
 public sealed class TrayPanel : BarPanel
 {
-    public TrayPanel(IReadOnlyList<TrayApp> apps, Action showTaskbar) : base("Apps en segundo plano", 300, TimeSpan.FromMinutes(1))
+    private const double Icon = 26;
+
+    /// <param name="scale">La de la pantalla: los iconos se preparan con sus píxeles justos para que salgan nítidos.</param>
+    public TrayPanel(IReadOnlyList<TrayApp> apps, double scale, Action showTaskbar) : base("Apps en segundo plano", 286, TimeSpan.FromMinutes(1))
     {
         // Solo los iconos; el nombre sale al pasar el ratón.
-        var grid = new Avalonia.Controls.Primitives.UniformGrid { Columns = 5, ColumnSpacing = 3, RowSpacing = 3 };
+        var grid = new Avalonia.Controls.Primitives.UniformGrid { Columns = 6, ColumnSpacing = 2, RowSpacing = 2 };
         foreach (var app in apps)
         {
-            var button = new Button { Content = Tile(app, 28), Classes = { "flat" }, Height = 50, Padding = new(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+            var button = new Button { Content = Tile(app, scale), Classes = { "flat" }, Height = 40, MinHeight = 0, Padding = new(0), CornerRadius = new(10), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
             Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
             ToolTip.SetTip(button, app.Name);
             ToolTip.SetShowDelay(button, 150);
             button.Click += (_, _) => { Open(app); Close(); };
             grid.Children.Add(button);
         }
-        var original = new Button { Content = "Ver los iconos de Windows", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var original = new Button { Content = "Ver los iconos de Windows", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
         ToolTip.SetTip(original, "La barra de Windows sale 20 segundos");
         original.Click += (_, _) => { showTaskbar(); Close(); };
-        Body.Children.AddRange([Text("Apps en segundo plano", "h2"), new ScrollViewer { MaxHeight = 380, Content = grid }, original]);
+        Body.Children.AddRange([Row(Text("Apps en segundo plano", "h2"), Text($"{apps.Count}", "muted")), new ScrollViewer { MaxHeight = 380, Content = grid }, original]);
     }
 
     protected override void Refresh() { }
 
-    // Un cuadro vacío no diría qué app es.
-    private static Control Tile(TrayApp app, double size)
+    private static Image Tile(TrayApp app, double scale)
     {
-        var image = Picture(app, size);
-        return image.Source is not null ? image : new Image { Width = size, Height = size, Source = Artwork.Letter(app.Name) };
+        var lazy = LazyIcon.ForTray(app, (int)Math.Round(Icon * scale));
+        var image = new Image { Width = Icon, Height = Icon, Source = lazy.Image, UseLayoutRounding = true };
+        if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => image.Source = lazy.Image;
+        return image;
     }
 
+    /// <summary>Para la barra: suelto y pequeño, sin base.</summary>
     public static Image Picture(TrayApp app, double size)
     {
         var image = new Image { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
-        RenderOptions.SetBitmapInterpolationMode(image, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
-        try { if (app.Icon is { Length: > 0 } png) image.Source = new Avalonia.Media.Imaging.Bitmap(new MemoryStream(png)); }
+        RenderOptions.SetBitmapInterpolationMode(image, Avalonia.Media.Imaging.BitmapInterpolationMode.MediumQuality);
+        if (IconReader.HasOwn(app.Path)) image.Source = LazyIcon.Convert(IconReader.LargeForPath(app.Path, huge: false));
+        try { if (image.Source is null && app.Icon is { Length: > 0 } png) image.Source = new Avalonia.Media.Imaging.Bitmap(new MemoryStream(png)); }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
         image.Source ??= LazyIcon.Convert(IconReader.ForPath(app.Path));
         return image;

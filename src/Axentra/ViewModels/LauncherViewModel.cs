@@ -37,7 +37,26 @@ public partial class LauncherViewModel : PageViewModel
         : "Al activarlo, la tecla Windows abre todas tus apps a pantalla completa en lugar del menú Inicio.";
     public string ActionText => IsOn ? "Desactivar" : "Activar";
 
-    private void LoadState() => IsOn = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || DockSettings.Load(Services.DockFile) is { Enabled: true, WindowsKey: true };
+    /// <summary>Solo las que más se abren, sin las del sistema.</summary>
+    [ObservableProperty] public partial bool OnlyUsed { get; set; }
+
+    private bool _loading;
+
+    private void LoadState()
+    {
+        var settings = SharedFile.Load<LauncherSettings>(Services.LauncherFile);
+        IsOn = settings.Enabled || DockSettings.Load(Services.DockFile) is { Enabled: true, WindowsKey: true };
+        _loading = true;
+        OnlyUsed = settings.OnlyUsed;
+        _loading = false;
+    }
+
+    partial void OnOnlyUsedChanged(bool value)
+    {
+        if (_loading) return;
+        SharedFile.Change<LauncherSettings>(Services.LauncherFile, s => s.OnlyUsed = value);
+        Status = value ? "El lanzador enseña las apps que más usas, sin las del sistema." : "El lanzador enseña todas tus apps.";
+    }
 
     [RelayCommand]
     private Task Toggle() => RunAsync(IsOn ? "Desactivando…" : "Activando…", async () =>

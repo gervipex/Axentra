@@ -15,6 +15,13 @@
           </UniformGrid>
         </Grid>
       </Border>
+      <Border Classes="card">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+          <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Mostrar solo las que más uso"/>
+            <TextBlock Classes="muted" Text="Las más usadas salen delante y las herramientas del sistema no salen. El buscador encuentra todas."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding OnlyUsed}" AutomationProperties.Name="Mostrar solo las que más uso"/>
+        </Grid>
+      </Border>
       <DockPanel>
         <UniformGrid DockPanel.Dock="Right" Rows="1" ColumnSpacing="10">
           <Button Command="{Binding AddFileCommand}">Añadir archivo</Button>

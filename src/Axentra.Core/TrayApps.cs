@@ -24,9 +24,12 @@ public static class TrayApps
             if (!running.Contains(path) || IsOwn(path)) continue;
             found.Add(new(path, nameOf(path), registry.Get(Hive.User, key, "IconSnapshot") as byte[], registry.Get(Hive.User, key, "IsPromoted") is 1));
         }
-        return found.GroupBy(a => a.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.FirstOrDefault(a => a.IsPromoted) ?? g.First())
-            .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        return Single(Single(found, a => a.Path), a => a.Name).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
+
+    // Un programa puede tener varios iconos, o varios procesos con el mismo nombre: sale una vez. Si se llaman distinto son cosas distintas.
+    private static IEnumerable<TrayApp> Single(IEnumerable<TrayApp> apps, Func<TrayApp, string> by) =>
+        apps.GroupBy(by, StringComparer.CurrentCultureIgnoreCase).Select(g => g.FirstOrDefault(a => a.IsPromoted) ?? g.First());
 
     // Los de Windows (red, sonido, batería) ya tienen su propio botón.
     private static bool IsOwn(string path) => path.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase) || path.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);

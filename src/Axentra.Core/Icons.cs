@@ -74,6 +74,10 @@ public static class IconReader
         return Read(path, ref info, systemIndex) ? FromSystemList(info.Index, huge) : null;
     }
 
+    /// <summary>El programa trae icono propio. Si no, Windows enseña uno en blanco igual para todos.</summary>
+    public static bool HasOwn(string file) => ExtractIconExW(file, -1, 0, 0, 0) is > 0 and < uint.MaxValue;
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern uint ExtractIconExW(string file, int index, nint large, nint small, uint count);
+
     public static IconImage? RecycleBin(bool full)
     {
         const uint systemIndex = 0x4000;
