@@ -35,6 +35,7 @@ public sealed class DockHost(Action shutdown)
         _timer.Start();
         Update();
         await LaunchpadModel.PreloadAsync();
+        DispatcherTimer.RunOnce(FreeMemory, TimeSpan.FromSeconds(8)); // lo que ha hecho falta solo para arrancar
     }
 
     /// <summary>Pone o quita cada parte según las opciones guardadas, sin cerrar lo que no cambia.</summary>
@@ -201,11 +202,21 @@ public sealed class DockHost(Action shutdown)
         finally { _reading = false; }
     }
 
+    /// <summary>Devuelve a Windows la memoria que usó el lanzador.</summary>
+    private void FreeMemory()
+    {
+        if (_launchpad is null) _ = Task.Run(() => GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true));
+    }
+
     private void ToggleLaunchpad()
     {
         if (_launchpad is not null) { _launchpad.Leave(); return; }
         _launchpad = new LaunchpadWindow(_dock?.TakenHeight ?? 0);
-        _launchpad.Closed += (_, _) => _launchpad = null;
+        _launchpad.Closed += (_, _) =>
+        {
+            _launchpad = null;
+            DispatcherTimer.RunOnce(FreeMemory, TimeSpan.FromSeconds(3));
+        };
         _launchpad.Show();
         _launchpad.Activate();
         _dock?.Raise(); // como en el Mac, el dock sigue a la vista
