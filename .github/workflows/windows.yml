@@ -80,7 +80,7 @@ jobs:
             Start-Sleep -Milliseconds 700
             $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
             $names = [System.Windows.Automation.AutomationElement]::NameProperty
-            $subtitles = @{ Rendimiento = 'Procesador, memoria*'; Procesos = 'Todo lo que se*'; Limpieza = 'Restos que*'; Privacidad = 'Apaga la tele*'; Aplicaciones = 'Desinstala programas*'; Arranque = 'Programas que se abren*'; Apariencia = 'Dale a Windows*'; Lanzador = 'Todas tus apps*'; Teclado = 'Decide qu*'; Inicio = '*encendido desde*' }
+            $subtitles = @{ Rendimiento = 'Procesador, memoria*'; Procesos = 'Todo lo que se*'; Limpieza = 'Restos que*'; Privacidad = 'Apaga la tele*'; Aplicaciones = 'Desinstala programas*'; Arranque = 'Programas que se abren*'; Apariencia = 'Dale a Windows*'; Lanzador = 'Todas tus apps*'; Teclado = 'Toca una tecla*'; Inicio = '*encendido desde*' }
             $boxes = @{}
             foreach ($name in $subtitles.Keys) {
               $both = [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new($names, $name), [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))
