@@ -21,6 +21,16 @@
           <SolidColorBrush x:Key="Off" Color="#D3D9E1"/>
           <SolidColorBrush x:Key="Warn" Color="#8A5200"/>
           <SolidColorBrush x:Key="WarnBg" Color="#FDF0DA"/>
+          <SolidColorBrush x:Key="NavActive" Color="#D9E0E8"/>
+          <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#B8C1CC"/>
+          <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#B8C1CC"/>
+          <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="#B8C1CC"/>
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#B8C1CC"/>
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="#B8C1CC"/>
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="#B8C1CC"/>
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="#FFFFFF"/>
           <SolidColorBrush x:Key="Violet" Color="#6A3FC8"/>
           <SolidColorBrush x:Key="Blue" Color="#2A62D0"/>
           <SolidColorBrush x:Key="Rose" Color="#B52A5C"/>
@@ -43,6 +53,16 @@
           <SolidColorBrush x:Key="Off" Color="#3A434F"/>
           <SolidColorBrush x:Key="Warn" Color="#F5C06A"/>
           <SolidColorBrush x:Key="WarnBg" Color="#352812"/>
+          <SolidColorBrush x:Key="NavActive" Color="#232932"/>
+          <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#4A5563"/>
+          <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#4A5563"/>
+          <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="#4A5563"/>
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#4A5563"/>
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="#4A5563"/>
+          <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="#4A5563"/>
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="#FFFFFF"/>
           <SolidColorBrush x:Key="Violet" Color="#A992FA"/>
           <SolidColorBrush x:Key="Blue" Color="#7FA8FA"/>
           <SolidColorBrush x:Key="Rose" Color="#F48BA8"/>
@@ -145,7 +165,7 @@
       <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
       <Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="12,9"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     </Style>
-    <Style Selector="Button.nav.active"><Setter Property="Background" Value="{DynamicResource Raised}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.nav.active"><Setter Property="Background" Value="{DynamicResource NavActive}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="Button.nav:disabled /template/ ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
     <Style Selector="Button.nav Path"><Setter Property="Stroke" Value="{DynamicResource Muted}"/></Style>
     <Style Selector="Button.nav.active Path"><Setter Property="Stroke" Value="{DynamicResource Accent}"/></Style>
@@ -171,8 +191,6 @@
     <Style Selector="Border.banner"><Setter Property="BorderBrush" Value="{DynamicResource NoteLine}"/><Setter Property="Background" Value="{DynamicResource Note}"/></Style>
     <Style Selector="c|LineChart"><Setter Property="Stroke" Value="{DynamicResource Accent}"/><Setter Property="GridBrush" Value="{DynamicResource Line}"/><Setter Property="TextBrush" Value="{DynamicResource Muted}"/><Setter Property="Height" Value="130"/></Style>
 
-    <Style Selector="ToggleSwitch /template/ Border#OuterBorder"><Setter Property="Background" Value="{DynamicResource Off}"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
-    <Style Selector="ToggleSwitch /template/ Ellipse#SwitchKnobOff"><Setter Property="Fill" Value="White"/></Style>
 
     <Style Selector="Border.state"><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="10,4"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
     <Style Selector="Border.state > TextBlock"><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/></Style>

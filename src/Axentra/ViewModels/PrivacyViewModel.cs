@@ -42,7 +42,7 @@ public partial class PrivacyViewModel : PageViewModel
     {
         var available = Items.Where(i => i.IsAvailable).ToList();
         var on = available.Count(i => i.IsOn);
-        Headline = $"{on} de {available.Count} protecciones activas";
+        Headline = $"{on} de {available.Count} activas";
         Sweep = available.Count == 0 ? 0 : 360.0 * on / available.Count;
         var missing = Missing.ToList();
         var locked = missing.Count(i => i.ShowAdminTag);

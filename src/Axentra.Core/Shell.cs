@@ -109,7 +109,7 @@ public static partial class WindowsApps
         "Microsoft.WindowsTerminal", "MicrosoftWindows.", "Microsoft.Windows.", "Microsoft.UI.", "Microsoft.VCLibs", "Microsoft.NET",
         "Microsoft.WindowsAppRuntime", "Microsoft.HEIFImageExtension", "Microsoft.HEVCVideoExtension", "Microsoft.VP9VideoExtensions",
         "Microsoft.WebpImageExtension", "Microsoft.WebMediaExtensions", "Microsoft.RawImageExtension", "Microsoft.AV1VideoExtension",
-        "Microsoft.AVCEncoderVideoExtension", "Microsoft.MPEG2VideoExtension", "Microsoft.LanguageExperiencePack",
+        "Microsoft.MicrosoftEdge", "Microsoft.AVCEncoderVideoExtension", "Microsoft.MPEG2VideoExtension", "Microsoft.LanguageExperiencePack",
     ];
 
     private static readonly Dictionary<string, string> Titles = new(StringComparer.OrdinalIgnoreCase)

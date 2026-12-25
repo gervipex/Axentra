@@ -54,7 +54,7 @@
               <Arc Classes="ring" Stroke="{DynamicResource Amber}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding DiskSweep}"/>
               <TextBlock Classes="h2" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Disk}"/>
             </Panel>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="DISCO DEL SISTEMA"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="DISCO"/>
               <TextBlock Classes="strong" Text="{Binding DiskDetail}"/><TextBlock Classes="muted" Text="{Binding DiskTotal}"/></StackPanel>
           </Grid>
         </Border>
@@ -92,8 +92,8 @@
         <Border Grid.Column="1" Classes="card">
           <StackPanel Spacing="8">
             <DockPanel>
-              <Button Classes="choice" DockPanel.Dock="Right" Command="{Binding OpenCommand}" CommandParameter="procesos">Ver procesos</Button>
-              <TextBlock Classes="h2" VerticalAlignment="Center" Text="Lo que más consume ahora"/>
+              <Button Classes="choice" DockPanel.Dock="Right" Command="{Binding OpenCommand}" CommandParameter="procesos">Ver todos</Button>
+              <TextBlock Classes="h2" VerticalAlignment="Center" TextWrapping="Wrap" Text="Lo que más consume ahora"/>
             </DockPanel>
             <Grid ColumnDefinitions="*,70,84"><TextBlock Grid.Column="1" Classes="group number" Text="CPU"/><TextBlock Grid.Column="2" Classes="group number" Text="MEMORIA"/></Grid>
             <ItemsControl ItemsSource="{Binding Top}">

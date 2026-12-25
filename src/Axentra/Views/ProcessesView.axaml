@@ -5,7 +5,7 @@
       <Border Classes="chip"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="muted" VerticalAlignment="Center" Text="Procesos"/><TextBlock Classes="strong" Foreground="{DynamicResource Ink}" Text="{Binding Count}"/></StackPanel></Border><Border Classes="chip"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="muted" VerticalAlignment="Center" Text="CPU"/><TextBlock Classes="strong" Foreground="{DynamicResource Accent}" Text="{Binding Cpu}"/></StackPanel></Border><Border Classes="chip"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="muted" VerticalAlignment="Center" Text="RAM"/><TextBlock Classes="strong" Foreground="{DynamicResource Violet}" Text="{Binding Memory}"/></StackPanel></Border>
     </StackPanel>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="14">
-      <TextBox Width="320" HorizontalAlignment="Left" PlaceholderText="Buscar por nombre o PID" Text="{Binding Search}"/>
+      <TextBox PlaceholderText="Buscar por nombre o PID" Text="{Binding Search}"/>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
         <Button VerticalAlignment="Center" Command="{Binding OpenLocationCommand}" IsEnabled="{Binding CanOpen}">
               <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="line" Stroke="{Binding $parent[Button].Foreground}" Data="M2.5,5 H8 L9.5,7 H17.5 V16 H2.5 Z"/><TextBlock VerticalAlignment="Center" Text="Abrir ubicación"/></StackPanel>
