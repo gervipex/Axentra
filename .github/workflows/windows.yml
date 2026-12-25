@@ -5,22 +5,39 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 30
-    env:
-      AVALONIA_TELEMETRY_OPTOUT: 1
-      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
       - shell: pwsh
         run: |
-          Add-Type -AssemblyName System.Windows.Forms
-          $common = 'publish','src/Axentra','-c','Release','-r','win-x64','--self-contained','-p:PublishSingleFile=true','-p:IncludeNativeLibrariesForSelfExtract=true','-p:DebugType=none','-v','q'
-          $kinds = [ordered]@{ 'E-nuevo' = @('-v:q'); 'F-skia16' = @('-p:DefineConstants=SKIA16'); 'G-software' = @('-v:q') }
-          foreach ($k in $kinds.Keys) {
-            $folder = "salida/$k"; dotnet @common @($kinds[$k]) -o $folder | Out-Null
-            Write-Host ("MEDIDA {0} archivo={1:N0} MB" -f $k, ((Get-Item "$folder/Axentra.exe").Length / 1MB))
-            ./.github/medir.ps1 "$folder/Axentra.exe" $k
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Set-Content fondo.ps1 @'
+            param([int]$kind)
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            Add-Type -Namespace F -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetShellWindow(); [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr child, IntPtr parent); [DllImport("user32.dll")] public static extern int SetWindowLongW(IntPtr window, int index, int value); [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr window, int index); [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr window, uint key, byte alpha, uint flags); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint flags); [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeoutW(IntPtr window, uint message, IntPtr a, IntPtr b, uint flags, uint wait, out IntPtr result); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+            [F.Api]::SetProcessDPIAware() | Out-Null
+            $form = [System.Windows.Forms.Form]::new(); $form.FormBorderStyle = 'None'; $form.ShowInTaskbar = $false; $form.StartPosition = 'Manual'; $form.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $form.Add_Paint({ param($s, $e) $b = [System.Drawing.Drawing2D.LinearGradientBrush]::new($form.ClientRectangle, [System.Drawing.Color]::FromArgb(150, 40, 10), [System.Drawing.Color]::FromArgb(250, 170, 20), 0.0); $e.Graphics.FillRectangle($b, $form.ClientRectangle) })
+            $form.Add_Shown({
+              $shell = [F.Api]::GetShellWindow(); $r = [IntPtr]::Zero; $h = $form.Handle
+              if ($kind -ne 2) { [F.Api]::SendMessageTimeoutW($shell, 0x52C, [IntPtr]0xD, [IntPtr]1, 0, 1000, [ref]$r) | Out-Null; Start-Sleep 1 }
+              "progman ex: {0:X}" -f [F.Api]::GetWindowLongW($shell, -20) | Add-Content fondo.txt
+              if ($kind -eq 3) { [F.Api]::SetParent($h, $shell) | Out-Null } else {
+                [F.Api]::SetWindowLongW($h, -16, 0x56000000) | Out-Null
+                [F.Api]::SetWindowLongW($h, -20, 0x08080000) | Out-Null
+                [F.Api]::SetLayeredWindowAttributes($h, 0, 255, 2) | Out-Null
+                [F.Api]::SetParent($h, $shell) | Out-Null
+                if ($kind -eq 4) { [F.Api]::SetWindowLongW($h, -20, 0x08080000) | Out-Null; [F.Api]::SetLayeredWindowAttributes($h, 0, 255, 2) | Out-Null }
+              }
+              [F.Api]::SetWindowPos($h, [IntPtr]0, 0, 0, $form.Width, $form.Height, 0x70) | Out-Null; $form.Invalidate()
+              "form: {0:X} {1:X}" -f [F.Api]::GetWindowLongW($h, -16), [F.Api]::GetWindowLongW($h, -20) | Add-Content fondo.txt
+            })
+            $t = [System.Windows.Forms.Timer]::new(); $t.Interval = 500; $t.Add_Tick({ $form.Invalidate() }); $t.Start()
+            [System.Windows.Forms.Application]::Run($form)
+          '@
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          foreach ($k in 1..4) {
+            $wall = Start-Process pwsh -ArgumentList '-NoProfile','-WindowStyle','Hidden','-STA','-File','fondo.ps1',$k -PassThru; Start-Sleep 10
+            $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+            Write-Host "FORMA $k arriba $($image.GetPixel(600, 10)) abajo $($image.GetPixel(200, 740)) $(Get-Content fondo.txt -Raw)"; Remove-Item fondo.txt
+            Stop-Process $wall; Start-Sleep 3
           }
