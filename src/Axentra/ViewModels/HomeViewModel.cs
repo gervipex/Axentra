@@ -34,6 +34,7 @@ public partial class HomeViewModel : PageViewModel
     private readonly Action _smartClean;
     private readonly ProcessService _processes = new();
     private SystemMonitor? _monitor;
+    private GraphicsMeter? _graphics;
     private bool _sampling;
     private readonly HomeCheck _disk = new("limpieza", "Espacio en disco", Icons.Drive);
     private readonly HomeCheck _clean = new("limpieza", "Archivos sobrantes", Icons.Trash);
@@ -53,6 +54,10 @@ public partial class HomeViewModel : PageViewModel
     [ObservableProperty] public partial string Disk { get; set; } = "—";
     [ObservableProperty] public partial string DiskDetail { get; set; } = "";
     [ObservableProperty] public partial double DiskSweep { get; set; }
+    [ObservableProperty] public partial string Graphics { get; set; } = "—";
+    [ObservableProperty] public partial double GraphicsSweep { get; set; }
+    [ObservableProperty] public partial string GraphicsName { get; set; } = "";
+    [ObservableProperty] public partial string GraphicsDetail { get; set; } = "";
     [ObservableProperty] public partial string Processor { get; set; } = "";
     [ObservableProperty] public partial string ProcessorDetail { get; set; } = "";
     [ObservableProperty] public partial string MemoryFree { get; set; } = "";
@@ -78,6 +83,10 @@ public partial class HomeViewModel : PageViewModel
         await Review();
     }
 
+    // Minimizada no hay nada que enseñar.
+    private static bool IsWindowMinimized =>
+        Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow.WindowState: Avalonia.Controls.WindowState.Minimized };
+
     public override void Hide() => _timer.Stop();
 
     private static DriveInfo WindowsDrive => new(Path.GetPathRoot(Environment.SystemDirectory)!);
@@ -87,6 +96,7 @@ public partial class HomeViewModel : PageViewModel
         var info = await Services.Hardware;
         Processor = info.Processor;
         ProcessorDetail = info.Cores > 0 ? $"{info.Cores} núcleos  ·  {info.Threads} hilos" : $"{info.Threads} hilos";
+        GraphicsName = info.Graphics.Length > 0 ? info.Graphics : "No se ha encontrado";
         Hardware = new HardwareRow[]
         {
             new("Procesador", info.Processor), new("Memoria", info.Memory), new("Gráfica", info.Graphics),
@@ -97,11 +107,13 @@ public partial class HomeViewModel : PageViewModel
 
     private async Task Update()
     {
-        if (_sampling) return;
+        if (_sampling || IsWindowMinimized) return;
         _sampling = true;
         try
         {
-            var samples = await Task.Run(_processes.Sample);
+            var (samples, use, degrees, memoryUsed) = await Task.Run(() => (_processes.Sample(), (_graphics ??= new()).Percent(), GraphicsMeter.Temperature(), _graphics.MemoryBytes()));
+            (Graphics, GraphicsSweep) = use is { } percent ? ($"{percent} %", percent * 3.6) : ("—", 0);
+            GraphicsDetail = string.Join("  ·  ", new[] { degrees is { } d ? $"{d} °C" : "Temperatura no disponible", memoryUsed > 0 ? $"{Format.Bytes(memoryUsed)} en uso" : "" }.Where(t => t.Length > 0));
             var own = samples.Where(s => s.Name.StartsWith("Axentra", StringComparison.OrdinalIgnoreCase)).ToList();
             OwnUse = $"Axentra: {own.Sum(s => s.CpuPercent ?? 0):0.0} % de procesador y {Format.Bytes(own.Sum(s => s.MemoryBytes))} de memoria, con el dock incluido.";
             ProcessItem.Sync(Top, samples.OrderByDescending(s => s.CpuPercent ?? 0).ThenByDescending(s => s.MemoryBytes).Take(6));

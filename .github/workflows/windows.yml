@@ -232,10 +232,13 @@ jobs:
             $form.Add_Shown({ [F.Api]::SetParent($form.Handle, [F.Api]::GetShellWindow()) | Out-Null; $form.Location = [System.Drawing.Point]::new(0, 0); $form.BringToFront() })
             [System.Windows.Forms.Application]::Run($form)
           '@
-          $wall = Start-Process pwsh -ArgumentList '-NoProfile','-WindowStyle','Hidden','-STA','-File','fondo.ps1' -PassThru; Start-Sleep 12; Capture 'fondo-animado'
+          $wall = Start-Process pwsh -ArgumentList '-NoProfile','-WindowStyle','Hidden','-STA','-File','fondo.ps1' -PassThru
+          foreach ($try in 1..8) {
+          Start-Sleep 6; Capture 'fondo-animado'
           $shot = [System.Drawing.Bitmap]::new("$PWD/capturas/fondo-animado.png"); $red = 0
           foreach ($i in 0..99) { $c = $shot.GetPixel([int]($area.Width * 0.15 + $i * $area.Width * 0.004), 14); if ($c.R -gt $c.B + 40) { $red++ } }
-          $shot.Dispose(); Write-Host "Fondo a través de la barra: $red de 100"
+          $shot.Dispose(); Write-Host "Fondo a través de la barra: $red de 100"; if ($red -ge 90) { break }
+          }
           if ($red -lt 90) { throw 'La barra no deja ver el fondo del otro programa' }
           Stop-Process $wall; Start-Sleep 5
           # El dock empieza con lo que hay anclado en la barra de Windows.

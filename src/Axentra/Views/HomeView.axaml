@@ -24,8 +24,8 @@
           </StackPanel>
         </Grid>
       </Border>
-      <UniformGrid Columns="3" Margin="0,0,-12,0">
-        <Border Classes="card lift" Margin="0,0,12,0">
+      <UniformGrid Columns="2" Margin="0,0,-12,-12">
+        <Border Classes="card lift" Margin="0,0,12,12">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
             <Panel Width="84" Height="84">
               <Ellipse Stroke="{DynamicResource Raised}" StrokeThickness="8"/>
@@ -36,7 +36,18 @@
               <TextBlock Classes="strong" Text="{Binding Processor}"/><TextBlock Classes="muted" Text="{Binding ProcessorDetail}"/></StackPanel>
           </Grid>
         </Border>
-        <Border Classes="card lift" Margin="0,0,12,0">
+        <Border Classes="card lift" Margin="0,0,12,12">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+            <Panel Width="84" Height="84">
+              <Ellipse Stroke="{DynamicResource Raised}" StrokeThickness="8"/>
+              <Arc Classes="ring" Stroke="{DynamicResource Blue}" StrokeThickness="8" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding GraphicsSweep}"/>
+              <TextBlock Classes="h2" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Graphics}"/>
+            </Panel>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3"><TextBlock Classes="group" Text="Tarjeta gráfica"/>
+              <TextBlock Classes="strong" Text="{Binding GraphicsName}"/><TextBlock Classes="muted" Text="{Binding GraphicsDetail}"/></StackPanel>
+          </Grid>
+        </Border>
+        <Border Classes="card lift" Margin="0,0,12,12">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
             <Panel Width="84" Height="84">
               <Ellipse Stroke="{DynamicResource Raised}" StrokeThickness="8"/>
@@ -47,7 +58,7 @@
               <TextBlock Classes="strong" Text="{Binding MemoryDetail}"/><TextBlock Classes="muted" Text="{Binding MemoryFree}"/></StackPanel>
           </Grid>
         </Border>
-        <Border Classes="card lift" Margin="0,0,12,0">
+        <Border Classes="card lift" Margin="0,0,12,12">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
             <Panel Width="84" Height="84">
               <Ellipse Stroke="{DynamicResource Raised}" StrokeThickness="8"/>
