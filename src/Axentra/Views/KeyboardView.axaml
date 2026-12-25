@@ -1,7 +1,55 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.KeyboardView" x:DataType="vm:KeyboardViewModel">
+             xmlns:a="using:Axentra" xmlns:core="using:Axentra.Core" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.KeyboardView" x:DataType="vm:KeyboardViewModel">
   <ScrollViewer Classes="page" Padding="0,0,14,34">
     <StackPanel Spacing="12">
+      <Border Classes="card hero" IsVisible="{Binding !Setup.IsOpen}">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
+          <Border Classes="icon" Width="56" Height="56"><Path Classes="line" Data="{x:Static a:Icons.Keyboard}"/></Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+            <TextBlock Classes="h2" TextWrapping="Wrap" Text="{Binding DeviceText}"/><TextBlock Classes="muted" Text="{Binding SetupText}"/>
+          </StackPanel>
+          <Button Grid.Column="2" Classes="primary" Command="{Binding StartSetupCommand}" Content="{Binding SetupAction}"/>
+        </Grid>
+      </Border>
+      <Panel DataContext="{Binding Setup}"><Border Classes="card" Padding="24" x:DataType="vm:KeySetupViewModel" IsVisible="{Binding IsOpen}"><StackPanel Spacing="18">
+        <StackPanel Spacing="5">
+          <TextBlock Classes="title" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Text="{Binding Prompt}" AutomationProperties.LiveSetting="Polite"/>
+          <TextBlock Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" MinHeight="18" Text="{Binding Hint}"/>
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Steps}" IsVisible="{Binding HasKeys}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" ColumnSpacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate><DataTemplate DataType="vm:KeyStep">
+            <Border Classes="fkey" Classes.now="{Binding IsNow}" ToolTip.Tip="{Binding Text}"><StackPanel Spacing="3" VerticalAlignment="Center">
+              <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="12" Text="{Binding Name}"/>
+              <Panel Height="20"><Path Classes="line" HorizontalAlignment="Center" VerticalAlignment="Center" Data="{Binding Icon}"/></Panel>
+            </StackPanel></Border>
+          </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid IsVisible="{Binding IsStart}" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="14" ColumnSpacing="16">
+          <StackPanel Spacing="2"><TextBlock Classes="strong" Text="Mi teclado tiene tecla Fn"/><TextBlock Classes="muted" Text="Suele estar junto a Ctrl, abajo."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" HorizontalAlignment="Right" IsChecked="{Binding HasFn}" AutomationProperties.Name="Mi teclado tiene tecla Fn"/>
+          <StackPanel Grid.Row="1" Spacing="2"><TextBlock Classes="strong" Text="Plantilla para empezar"/><TextBlock Classes="muted" Text="Rellena los dibujos que Windows no pueda ver. Tú los confirmas."/></StackPanel>
+          <ComboBox Grid.Row="1" Grid.Column="1" Width="240" VerticalAlignment="Center" ItemsSource="{Binding Templates}" SelectedItem="{Binding Template}" AutomationProperties.Name="Plantilla para empezar">
+            <ComboBox.ItemTemplate><DataTemplate DataType="core:KeyTemplate"><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+        </Grid>
+        <ComboBox IsVisible="{Binding IsChoosing}" Width="380" HorizontalAlignment="Center" ItemsSource="{Binding IconOptions}" SelectedItem="{Binding ChosenIcon}" AutomationProperties.Name="Dibujo de la tecla">
+          <ComboBox.ItemTemplate><DataTemplate DataType="vm:IconOption">
+            <StackPanel Orientation="Horizontal" Spacing="10"><Path Classes="line" Data="{Binding Icon}"/><TextBlock VerticalAlignment="Center" Text="{Binding Name}"/></StackPanel>
+          </DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10">
+          <Button Command="{Binding CloseCommand}">Cancelar</Button>
+          <Button IsVisible="{Binding IsListening}" Command="{Binding BackCommand}">Volver</Button>
+          <Button IsVisible="{Binding IsListening}" Command="{Binding NothingCommand}">La pulso y no pasa nada</Button>
+          <Button IsVisible="{Binding IsStart}" Classes="primary" Command="{Binding BeginCommand}">Empezar</Button>
+          <Button IsVisible="{Binding IsChoosing}" Classes="primary" Command="{Binding NextCommand}">Siguiente</Button>
+          <Button IsVisible="{Binding IsSummary}" Command="{Binding BeginCommand}">Repetir</Button>
+          <Button IsVisible="{Binding IsSummary}" Command="{Binding SaveOnlyCommand}">Guardar sin activar</Button>
+          <Button IsVisible="{Binding IsSummary}" Classes="primary" Command="{Binding SaveAndUseCommand}">Guardar y activar</Button>
+        </StackPanel>
+      </StackPanel></Border></Panel>
+      <StackPanel Spacing="12" IsVisible="{Binding !Setup.IsOpen}">
       <Border Classes="card"><StackPanel Spacing="14">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="3"><TextBlock Classes="h2" Text="Reasignar teclas con Axentra"/><TextBlock Classes="muted" Text="{Binding RemapText}"/></StackPanel>
@@ -21,14 +69,14 @@
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:ActionKey">
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,5,16,5">
+              <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="3" Margin="0,5,16,5">
                 <Border Classes="keycap"><TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Name}"/></Border>
-                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Name}">
+                <ComboBox Grid.Column="1" IsEnabled="{Binding CanChange}" HorizontalAlignment="Stretch" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Name}">
                   <ComboBox.ItemTemplate><DataTemplate DataType="vm:ActionOption">
                     <StackPanel Orientation="Horizontal" Spacing="10"><Path Classes="line" Data="{Binding Icon}"/><TextBlock VerticalAlignment="Center" Text="{Binding Name}"/></StackPanel>
                   </DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
-                <Button Grid.Column="2" IsVisible="{Binding CanRemove}" Command="{Binding $parent[UserControl].((vm:KeyboardViewModel)DataContext).RemoveKeyCommand}" CommandParameter="{Binding}">Quitar</Button>
+                <TextBlock Grid.Row="1" Grid.Column="1" Classes="muted" FontSize="12" IsVisible="{Binding HasNote}" Text="{Binding Note}"/>
               </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
@@ -77,6 +125,7 @@
       </ItemsControl></Border>
       <TextBlock Classes="group" Margin="0,8,0,0" Text="Comportamiento"/>
       <Border Classes="list"><ItemsControl ItemsSource="{Binding Items}"/></Border>
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

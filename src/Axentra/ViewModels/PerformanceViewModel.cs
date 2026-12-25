@@ -190,6 +190,46 @@ public partial class PerformanceViewModel : PageViewModel
         "Usa las herramientas DISM y SFC de Windows para encontrar y reparar archivos dañados. DISM puede descargar piezas de Windows Update. Puede tardar bastante; se abre una ventana aparte.",
         "DISM /Online /Cleanup-Image /RestoreHealth & sfc /scannow");
 
+    private static readonly UpdatePolicies Policies = new(Services.Registry, Path.Combine(Services.DataFolder, "directivas-actualizacion.json"));
+    [ObservableProperty] public partial bool HasOldPolicies { get; set; } = Policies.HasBackup;
+
+    [RelayCommand]
+    private async Task CheckUpdates()
+    {
+        const string title = "Windows Update";
+        var found = await Task.Run(Policies.Read);
+        var others = found.Others.Count == 0 ? "" : $"\n\nTambién hay otras directivas de Windows Update, que Axentra no toca: {string.Join(", ", found.Others)}.";
+        Services.Log.Write($"Windows Update: bloquean {string.Join(", ", found.Blocking.DefaultIfEmpty("ninguna"))}; otras {string.Join(", ", found.Others.DefaultIfEmpty("ninguna"))}; administrado {found.IsManaged}");
+        if (found.IsManaged)
+        {
+            await Dialogs.Current.ShowAsync(title, "Este PC lo administra una empresa o un colegio, así que esas opciones las decide su equipo de informática. Axentra no las cambia." + others);
+            return;
+        }
+        if (found.Blocking.Count == 0)
+        {
+            await Dialogs.Current.ShowAsync(title, "No está puesta ninguna de las directivas que suelen bloquear «Obtén las últimas actualizaciones»." + others);
+            return;
+        }
+        var list = $"La bloquean estas directivas, que suelen dejar otros programas de optimización: {string.Join(", ", found.Blocking)}.{others}";
+        if (!IsAdmin) { await Dialogs.Current.ShowAsync(title, list + "\n\nPara quitarlas, reinicia Axentra con permisos."); return; }
+        if (!await Dialogs.Current.AskAsync(title, list + "\n\nAxentra guarda una copia y las quita. Después reinicia el PC.", "Quitar el bloqueo")) return;
+        await RunAsync("Quitando el bloqueo…", async () =>
+        {
+            await Task.Run(Policies.Unlock);
+            HasOldPolicies = Policies.HasBackup;
+            Status = "Bloqueo quitado. Reinicia el PC para verlo en Windows Update.";
+        });
+    }
+
+    [RelayCommand]
+    private Task RestorePolicies() => RunAsync("Volviendo a poner las directivas…", async () =>
+    {
+        await Task.Run(Policies.Restore);
+        HasOldPolicies = Policies.HasBackup;
+        Services.Log.Write("Windows Update: directivas repuestas");
+        Status = "Windows Update vuelve a estar como antes. Reinicia el PC.";
+    });
+
     private async Task OpenTool(string title, string message, string command)
     {
         if (!await Dialogs.Current.AskAsync(title, message, "Abrir")) return;

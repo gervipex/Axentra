@@ -3,11 +3,56 @@ using System.Globalization;
 using System.Net.NetworkInformation;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Axentra.Core;
 
 namespace Axentra.Dock;
+
+/// <summary>Lo que enseña la barra en un momento dado.</summary>
+public sealed record BarState(string? App, bool HasNetwork, bool ShowsCable, (int Percent, bool Muted)? Volume, (int Percent, bool Charging)? Battery,
+    bool Bluetooth, InputLanguage? Language, IReadOnlyList<TrayApp> Tray);
+
+/// <summary>Lee el estado del PC fuera del hilo que dibuja. Lo que cambia poco se mira cada varios segundos.</summary>
+public sealed class BarReader
+{
+    private BarState _last = new(null, true, false, null, null, false, null, []);
+    private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
+    private DateTime _read, _trayRead;
+    private nint _shown = -1;
+    private bool _hasWifi = true;
+
+    public BarState Read(nint foreground)
+    {
+        var owner = OpenWindows.ProcessOf(foreground);
+        if (foreground != _shown && owner != Environment.ProcessId)
+        {
+            _shown = foreground;
+            var path = ProcessService.PathOf(owner);
+            var name = path is not null && File.Exists(path) ? FileVersionInfo.GetVersionInfo(path).FileDescription : null;
+            _last = _last with { App = string.IsNullOrWhiteSpace(name) ? "Escritorio" : name };
+        }
+        if (owner != Environment.ProcessId) _last = _last with { Language = InputLanguages.All().Count > 1 ? InputLanguages.Current(foreground) : null };
+        var now = DateTime.UtcNow;
+        if (now - _read > TimeSpan.FromSeconds(3))
+        {
+            _read = now;
+            using (var wifi = Wifi.Open()) _hasWifi = wifi is not null;
+            _last = _last with
+            {
+                HasNetwork = NetworkInterface.GetIsNetworkAvailable(), ShowsCable = !_hasWifi || Wifi.HasCable, Battery = Desktop.Battery(), Bluetooth = Core.Bluetooth.IsOn,
+                Volume = Core.Volume.Read() is { } volume ? (volume.Percent, volume.Muted) : null,
+            };
+        }
+        if (now - _trayRead > TimeSpan.FromSeconds(10))
+        {
+            _trayRead = now;
+            _last = _last with { Tray = TrayApps.List(Services.Registry, TrayApps.RunningPaths(), p => _names.TryGetValue(p, out var name) ? name : _names[p] = TrayApps.NameOf(p)) };
+        }
+        return _last;
+    }
+}
 
 /// <summary>Barra superior: menú del equipo, app activa y estado del PC.</summary>
 public sealed class TopBarWindow : Window
@@ -16,12 +61,15 @@ public sealed class TopBarWindow : Window
     private readonly TextBlock _app = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 460, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _battery = new() { VerticalAlignment = VerticalAlignment.Center }, _clock = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Avalonia.Controls.Shapes.Path _network, _volume;
+    private readonly TextBlock _language = new() { FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _promoted = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
+    private readonly Button _trayButton, _languageButton, _bluetoothButton;
+    private IReadOnlyList<TrayApp> _tray = [];
     private readonly Border _charge = new() { Height = 6, CornerRadius = new(1.5), Margin = new(3, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _batteryButton;
     private BarPanel? _panel;
     private (string? Title, DateTime At) _closed;
-    private nint _handle, _shown = -1;
-    private DateTime _slowRead;
+    private nint _handle;
 
     public TopBarWindow(Action toggleLaunchpad, Action close, Action showTaskbar)
     {
@@ -47,16 +95,27 @@ public sealed class TopBarWindow : Window
         var charge = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } };
         _charge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
         _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { charge, _battery } }, "Batería", () => new BatteryPanel());
+        _trayButton = PanelButton(Line("M5,7.5 L10,12.5 L15,7.5"), "Apps en segundo plano", () => new TrayPanel(_tray, showTaskbar));
+        _languageButton = PanelButton(_language, "Idioma del teclado", () => new LanguagePanel(OpenWindows.Foreground));
+        _bluetoothButton = PanelButton(Line(Icons.Bluetooth), "Bluetooth", () => new BluetoothPanel());
+        foreach (var hidden in new[] { _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;
+        var networkButton = PanelButton(_network, "Red", () => new WifiPanel());
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { logo, _app } };
         var right = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right,
             Children =
             {
+                _trayButton,
+                _promoted,
                 Button(Line(Icons.Search), "Buscar una app", toggleLaunchpad),
-                PanelButton(_network, "Wifi", () => new WifiPanel()),
+                _languageButton,
+                _bluetoothButton,
+                networkButton,
                 PanelButton(_volume, "Volumen", () => new VolumePanel()),
                 _batteryButton,
+                PanelButton(Line(Icons.Controls), "Centro de control", () => new ControlPanel(() => networkButton.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)))),
+                Button(Line(Icons.Bell), "Avisos", () => Desktop.PressWindowsKey('N')),
                 PanelButton(_clock, "Calendario", () => new CalendarPanel()),
             },
         };
@@ -173,24 +232,35 @@ public sealed class TopBarWindow : Window
     private void FitColors() =>
         RequestedThemeVariant = Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), RenderScaling)));
 
-    public void Refresh(nint foreground)
+    public void Refresh(BarState state)
     {
         var now = DateTime.Now;
         _clock.Text = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMM")) + now.ToString("   HH:mm");
-        if (foreground != _shown && OpenWindows.ProcessOf(foreground) != Environment.ProcessId)
-        {
-            _shown = foreground;
-            var path = ProcessService.PathOf(OpenWindows.ProcessOf(foreground));
-            var name = path is not null && File.Exists(path) ? FileVersionInfo.GetVersionInfo(path).FileDescription : null;
-            _app.Text = string.IsNullOrWhiteSpace(name) ? "Escritorio" : name;
-        }
-        if (now - _slowRead < TimeSpan.FromSeconds(5)) return;
-        _slowRead = now;
-        _battery.Text = Desktop.Battery() is { } battery ? $"{battery.Percent} %{(battery.Charging ? " ⚡" : "")}" : "";
+        if (state.App is not null) _app.Text = state.App;
+        _battery.Text = state.Battery is { } battery ? $"{battery.Percent} %{(battery.Charging ? " ⚡" : "")}" : "";
         _batteryButton.IsVisible = _battery.Text.Length > 0;
-        _charge.Width = 15.0 * (Desktop.Battery()?.Percent ?? 0) / 100;
-        _volume.Data = Geometry.Parse(Icons.ForAction(Volume.Read() switch { null or { Muted: true } or { Percent: 0 } => "silenciar", { Percent: < 50 } => "bajar-volumen", _ => "subir-volumen" }));
-        _network.Data = Geometry.Parse(Wifi.HasCable ? Icons.Cable : Icons.Wifi);
-        _network.Opacity = NetworkInterface.GetIsNetworkAvailable() ? 1 : 0.35;
+        _charge.Width = 15.0 * (state.Battery?.Percent ?? 0) / 100;
+        _volume.Data = Geometry.Parse(Icons.ForAction(state.Volume switch { null or { Muted: true } or { Percent: 0 } => "silenciar", { Percent: < 50 } => "bajar-volumen", _ => "subir-volumen" }));
+        _network.Data = Geometry.Parse(state.ShowsCable ? Icons.Cable : Icons.Wifi);
+        _network.Opacity = state.HasNetwork ? 1 : 0.35;
+        _bluetoothButton.IsVisible = state.Bluetooth;
+        _language.Text = state.Language?.Short;
+        _languageButton.IsVisible = state.Language is not null;
+        ShowTray(state.Tray);
+    }
+
+    private void ShowTray(IReadOnlyList<TrayApp> apps)
+    {
+        if (apps.Select(a => (a.Path, a.IsPromoted)).SequenceEqual(_tray.Select(a => (a.Path, a.IsPromoted)))) return;
+        _tray = apps;
+        _trayButton.IsVisible = apps.Count > 0;
+        _promoted.Children.Clear();
+        const int most = 6;
+        foreach (var app in apps.Where(a => a.IsPromoted).Take(most))
+        {
+            var button = Button(TrayPanel.Picture(app, 16), app.Name, () => TrayPanel.Open(app));
+            button.Padding = new(6, 2);
+            _promoted.Children.Add(button);
+        }
     }
 }

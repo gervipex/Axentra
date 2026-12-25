@@ -59,11 +59,25 @@ public partial class ActionKey : ObservableObject
     public string Name { get; }
     public bool CanRemove { get; }
     public ObservableCollection<ActionOption> Options { get; } = [];
+    /// <summary>Lo que se sabe de la tecla en este teclado; vacío si no se ha reconocido.</summary>
+    public string Note { get; }
+    public bool HasNote => Note.Length > 0;
+    public bool CanChange { get; }
     [ObservableProperty] public partial ActionOption? Selected { get; set; }
 
-    public ActionKey(int key, string name, bool canRemove, KeyAction action, Func<ActionKey, KeyAction, Task> changed)
+    public ActionKey(int key, string name, bool canRemove, KeyAction action, Func<ActionKey, KeyAction, Task> changed, KeyReading? reading = null)
     {
         (Key, Name, CanRemove, _changed, _original) = (key, name, canRemove, changed, $"Tecla original ({name})");
+        CanChange = reading?.CanChange ?? true;
+        Note = reading switch
+        {
+            null => "",
+            { CanChange: false } => "La controla el propio teclado: no se puede cambiar.",
+            { Plain: KeyAction.Original, Icon: KeyAction.Original } => "",
+            { Plain: KeyAction.Original } => $"Dibujo: {KeySetupViewModel.NameOf(reading.Icon)}",
+            { Plain: KeyReading.Silent } => $"Sola no llega a Windows. Esto es para Fn + {name}.",
+            _ => $"Sola ya hace: {KeySetupViewModel.NameOf(reading.Plain)}. Esto es para Fn + {name}.",
+        };
         foreach (var info in KeyActions.All) Options.Add(ActionOption.For(new(info.Id), _original));
         Show(action);
     }
@@ -97,9 +111,15 @@ public partial class KeyboardViewModel : PageViewModel
     {
         Keys = KeyMapService.Keys.Select(k => new KeyItem(k, Change)).ToList();
         Items = TweakCatalog.Keyboard.Select(t => new TweakItem(t, s => Status = s)).ToList();
+        Setup = new(s => Status = s, Learn);
     }
 
     private bool _loading;
+    private ComputerInfo _computer = new(false, "");
+    public KeySetupViewModel Setup { get; }
+    [ObservableProperty] public partial string DeviceText { get; set; } = "Tu teclado";
+    [ObservableProperty] public partial string SetupText { get; set; } = "";
+    [ObservableProperty] public partial string SetupAction { get; set; } = "";
     public ObservableCollection<ActionKey> Functions { get; } = [];
     public ObservableCollection<ActionKey> Others { get; } = [];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RemapText))] public partial bool IsRemapping { get; set; }
@@ -118,11 +138,34 @@ public partial class KeyboardViewModel : PageViewModel
         _loading = false;
         Functions.Clear();
         for (var key = KeySettings.F1; key <= KeySettings.F12; key++)
-            Functions.Add(new(key, $"F{key - KeySettings.F1 + 1}", false, settings.Functions.GetValueOrDefault(key) ?? KeyAction.Keep, SetActionAsync));
+            Functions.Add(new(key, $"F{key - KeySettings.F1 + 1}", false, settings.Functions.GetValueOrDefault(key) ?? KeyAction.Keep, SetActionAsync, settings.Readings.GetValueOrDefault(key)));
         Others.Clear();
         foreach (var (key, action) in settings.Others)
             Others.Add(new(key, settings.Names.GetValueOrDefault(key) ?? $"Tecla {key}", true, action, SetActionAsync));
         HasNoOthers = Others.Count == 0;
+        var known = settings.Readings.Count > 0;
+        SetupText = known ? "Axentra ya conoce sus teclas F. Repítelo si cambias de teclado." : "Pulsa tus teclas F una vez y Axentra aprende cuáles son y qué dibujo tienen.";
+        SetupAction = known ? "Repetir" : "Reconocer teclas";
+    }
+
+    [RelayCommand] private void StartSetup() => Setup.Open(_computer);
+
+    private void Learn(IReadOnlyDictionary<int, KeyReading> readings, bool use)
+    {
+        Save(s => s.Learn(readings));
+        Services.Log.Write("Teclas F del teclado reconocidas");
+        LoadActions();
+        if (use && !IsRemapping) IsRemapping = true;
+        else Status = use ? "Guardado. Ya puedes probar las teclas." : "Guardado. Activa el interruptor cuando quieras usarlo.";
+    }
+
+    private async Task ReadDevices()
+    {
+        IReadOnlyList<string> keyboards;
+        (_computer, keyboards) = await Task.Run(() => (ComputerInfo.Read(Services.Registry), ConnectedKeyboards.External()));
+        var parts = new List<string> { $"{(_computer.IsLaptop ? "Portátil" : "PC de escritorio")} {_computer.Brand}".Trim() };
+        if (keyboards.Count > 0) parts.Add("conectado: " + string.Join(", ", keyboards));
+        DeviceText = string.Join("  ·  ", parts);
     }
 
     private static KeySettings Save(Action<KeySettings> change) => SharedFile.Change(Services.KeysFile, change);
@@ -206,12 +249,17 @@ public partial class KeyboardViewModel : PageViewModel
         Status = "F1 a F12 vuelven a las acciones de fábrica de Axentra.";
     }
 
-    public override void Hide() => _capture?.Cancel();
+    public override void Hide()
+    {
+        _capture?.Cancel();
+        Setup.Close();
+    }
 
     public override async Task ShowAsync()
     {
         LoadActions();
         LoadKeys();
+        await ReadDevices();
         await Task.WhenAll(Items.Select(i => i.RefreshAsync()));
     }
 

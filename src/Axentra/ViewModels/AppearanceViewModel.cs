@@ -12,6 +12,14 @@ public sealed record SceneItem(Artwork.Scene Scene, Bitmap Preview)
     public string Name => Scene.Name;
 }
 
+public partial class AccentItem(string name, int color) : ObservableObject
+{
+    public string Name { get; } = name;
+    public int Color { get; } = color;
+    public Avalonia.Media.IBrush Fill { get; } = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(0xFF000000 | (uint)color);
+    [ObservableProperty] public partial bool IsActive { get; set; }
+}
+
 public partial class AppearanceViewModel : PageViewModel
 {
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
@@ -29,7 +37,6 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty] public partial bool Zoom { get; set; }
     [ObservableProperty] public partial bool OpensWithWindows { get; set; }
     [ObservableProperty] public partial int IconSize { get; set; }
-    [ObservableProperty] public partial bool IsDark { get; set; }
     [ObservableProperty] public partial bool HasOldWallpaper { get; set; }
     [ObservableProperty] public partial IReadOnlyList<SceneItem> Scenes { get; set; } = [];
 
@@ -47,7 +54,7 @@ public partial class AppearanceViewModel : PageViewModel
         IsOn = settings.Enabled;
         (TopBar, HideTaskbar, Zoom, IconSize) = (settings.TopBar, settings.HideTaskbar, settings.Zoom, settings.IconSize);
         OpensWithWindows = settings.AtLogin;
-        IsDark = Desktop.IsDark(Services.Registry);
+        LoadColors();
         HasOldWallpaper = settings.OriginalWallpaper is not null;
         _loading = false;
     }
@@ -95,13 +102,61 @@ public partial class AppearanceViewModel : PageViewModel
         DockControl.SetLogin();
     }
 
-    [RelayCommand]
-    private void SetDark(string dark)
+    private void LoadColors()
     {
-        Desktop.SetDark(Services.Registry, dark == "sí");
-        IsDark = dark == "sí";
-        Services.Log.Write($"Modo {(IsDark ? "oscuro" : "claro")} de Windows");
+        (AppsAreDark, SystemIsDark, IsAutomatic, HasOldColors) = (Colors.AppsAreDark, Colors.SystemIsDark, Colors.IsAutomatic, Colors.HasBackup);
+        var before = _loading;
+        _loading = true;
+        (ColorsTaskbar, ColorsTitles) = (Colors.ColorsTaskbar, Colors.ColorsTitles);
+        _loading = before;
+        foreach (var accent in Accents) accent.IsActive = !IsAutomatic && Colors.Color is { } now && now == accent.Color;
     }
+
+    private async void ChangeColors(string text, Action change)
+    {
+        if (_loading) return;
+        try
+        {
+            await Task.Run(change);
+            Services.Log.Write($"Colores de Windows: {text}");
+            Status = $"{text}. Las ventanas abiertas pueden tardar un momento.";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Status = $"No se ha podido cambiar: {e.Message}"; }
+        LoadColors();
+    }
+
+    internal static readonly WindowsColors Colors = new(Services.Registry, Path.Combine(Services.DataFolder, "colores.json"), () => LiveSettings.Broadcast("ImmersiveColorSet"));
+    public IReadOnlyList<AccentItem> Accents { get; } = WindowsColors.Accents.Select(a => new AccentItem(a.Name, a.Color)).ToList();
+    [ObservableProperty] public partial bool AppsAreDark { get; set; }
+    [ObservableProperty] public partial bool SystemIsDark { get; set; }
+    [ObservableProperty] public partial bool IsAutomatic { get; set; }
+    [ObservableProperty] public partial bool ColorsTaskbar { get; set; }
+    [ObservableProperty] public partial bool ColorsTitles { get; set; }
+    [ObservableProperty] public partial bool HasOldColors { get; set; }
+
+    partial void OnColorsTaskbarChanged(bool value) => ChangeColors(value ? "Color en Inicio y la barra" : "Inicio y la barra sin color", () => Colors.SetColorsTaskbar(value));
+    partial void OnColorsTitlesChanged(bool value) => ChangeColors(value ? "Color en el borde de las ventanas" : "Ventanas sin color", () => Colors.SetColorsTitles(value));
+    [RelayCommand] private void SetAppsDark(string dark) => ChangeColors(dark == "sí" ? "Apps en oscuro" : "Apps en claro", () => Colors.SetAppsDark(dark == "sí"));
+    [RelayCommand] private void SetSystemDark(string dark) => ChangeColors(dark == "sí" ? "Windows en oscuro" : "Windows en claro", () => Colors.SetSystemDark(dark == "sí"));
+    [RelayCommand] private void SetAccent(AccentItem item) => ChangeColors($"Color {item.Name.ToLower()}", () => Colors.SetColor(item.Color));
+    [RelayCommand] private void RestoreColors() => ChangeColors("Has vuelto a tus colores de antes", Colors.Restore);
+
+    [RelayCommand]
+    private void SetAutomaticAccent() => ChangeColors("Color según el fondo", () =>
+    {
+        Colors.SetAutomatic();
+        Desktop.Wallpaper = Desktop.Wallpaper; // Windows calcula el color al poner el fondo
+    });
+
+    [RelayCommand]
+    private Task CopyTaskbar() => RunAsync("Leyendo la barra de Windows…", async () =>
+    {
+        var pins = await Task.Run(() => TaskbarPins.Read(Services.Registry));
+        if (pins.Count == 0) { Status = "No hay apps ancladas en la barra de Windows."; return; }
+        DockSettings.Change(Services.DockFile, s => (s.Pinned, s.HasTaskbarPins) = ([.. pins], true));
+        Services.Log.Write("Dock: apps copiadas de la barra de Windows");
+        Status = $"Listo: el dock tiene ahora {(pins.Count == 1 ? "1 app" : $"{pins.Count} apps")}, en el mismo orden que tu barra.";
+    });
 
     [RelayCommand]
     private Task SetScene(SceneItem item) => RunAsync("Poniendo el fondo…", async () =>

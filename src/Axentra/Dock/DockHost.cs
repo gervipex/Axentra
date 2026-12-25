@@ -16,12 +16,13 @@ public sealed class DockHost(Action shutdown)
     private DateTime _keysRead;
     private readonly SemaphoreSlim _turn = new(1);
     private DateTime _taskbarUntil, _wallpaperRead;
-    private bool _covered, _hidesTaskbar;
+    private readonly BarReader _barReader = new();
+    private bool _covered, _hidesTaskbar, _reading;
 
     public async void Start(bool atLogin)
     {
         _running = new Mutex(true, DockControl.RunningName, out var first);
-        if (!first) { shutdown(); return; }
+        if (!first) { Dispatcher.UIThread.Post(shutdown); return; } // antes de arrancar del todo no se puede cerrar
         var quit = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.QuitName);
         ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => Dispatcher.UIThread.Post(Quit), null, Timeout.Infinite, true);
         // Al apagar el PC también se devuelve la barra de Windows.
@@ -52,9 +53,11 @@ public sealed class DockHost(Action shutdown)
 
             var settings = DockSettings.Load(Services.DockFile);
             if (!settings.Enabled || atLogin && !settings.AtLogin) { CloseDock(); return; }
+            var (pins, first) = settings is { HasTaskbarPins: true, Pinned: not null } ? ([], []) : await Task.Run(() => (TaskbarPins.Read(Services.Registry), FirstPins()));
+            if (DockWindow.StoreNames.Count == 0) DockWindow.StoreNames = await Task.Run(() => StoreApps.List().DistinctBy(a => a.Path).ToDictionary(a => a.Path, a => a.Name, StringComparer.OrdinalIgnoreCase));
             settings = DockSettings.Change(Services.DockFile, s =>
             {
-                s.Pinned ??= FirstPins();
+                if (!s.HasTaskbarPins || s.Pinned is null) (s.Pinned, s.HasTaskbarPins) = (TaskbarPins.Merge(pins, s.Pinned, first), true);
                 if (s.HideTaskbar) s.TaskbarWasHidden ??= Taskbar.AutoHide;
             });
             if (!settings.HideTaskbar) DockControl.RestoreTaskbar();
@@ -166,7 +169,7 @@ public sealed class DockHost(Action shutdown)
         return Backdrop.CheckAsync(new(0, 0, width, height));
     }
 
-    private void Update()
+    private async void Update()
     {
         if (DateTime.UtcNow - _wallpaperRead > TimeSpan.FromSeconds(3))
         {
@@ -185,8 +188,18 @@ public sealed class DockHost(Action shutdown)
             if (_bar is not null) _bar.IsVisible = !covered;
         }
         if (covered) return;
-        _dock.Refresh(OpenWindows.List().Where(w => w.ProcessId != Environment.ProcessId).ToList());
-        _bar?.Refresh(foreground);
+        if (_reading) return;
+        _reading = true;
+        try
+        {
+            // Preguntar a Windows tarda a ratos: en este hilo cortaría la animación.
+            var (windows, state) = await Task.Run(() => (OpenWindows.List().Where(w => w.ProcessId != Environment.ProcessId).ToList(), _barReader.Read(foreground)));
+            if (_running is null) return;
+            _dock?.Refresh(windows);
+            _bar?.Refresh(state);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al actualizar el dock: {e.Message}"); }
+        finally { _reading = false; }
     }
 
     private void ToggleLaunchpad()

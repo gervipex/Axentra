@@ -1,0 +1,103 @@
+using System.Text;
+using Axentra.Core;
+using Xunit;
+
+namespace Axentra.Tests;
+
+public class BarTests : TempFolder
+{
+    private const string Store = StoreApps.Prefix + "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App";
+
+    [Fact]
+    public void Taskbar_pins_follow_the_saved_order_and_skip_leftovers()
+    {
+        var links = new[] { "/p/Chrome.lnk", "/p/OBS.lnk", "/p/Viejo.lnk" };
+        byte[] order = [1, .. Encoding.Unicode.GetBytes("xxOBS.lnk\0"), .. Encoding.Unicode.GetBytes("5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App\0"), .. Encoding.Unicode.GetBytes("Chrome.lnk\0")];
+        Assert.Equal(["/p/OBS.lnk", Store, "/p/Chrome.lnk"], TaskbarPins.Sort(links, order));
+        Assert.Equal(links, TaskbarPins.Sort(links, null));
+    }
+
+    [Fact]
+    public void Taskbar_pins_replace_the_automatic_ones_and_keep_what_the_person_chose()
+    {
+        Assert.Equal(["a", "b"], TaskbarPins.Merge(["a", "b"], null, ["z"]));
+        Assert.Equal(["a", "b"], TaskbarPins.Merge(["a", "b"], ["z"], ["z"]));
+        Assert.Equal(["a", "b", "mía"], TaskbarPins.Merge(["a", "b"], ["b", "mía"], ["z"]));
+        Assert.Equal(["z"], TaskbarPins.Merge([], null, ["z"]));
+    }
+
+    [Fact]
+    public void Store_apps_are_recognised_by_folder_and_by_id()
+    {
+        const string family = "5319275a.whatsappdesktop_cv1g1gvanyjgm";
+        Assert.Equal(family, PackageFamily.Of(Store));
+        Assert.Equal(family, PackageFamily.Of(@"C:\Program Files\WindowsApps\5319275A.WhatsAppDesktop_2.24.1.0_x64__cv1g1gvanyjgm\WhatsApp.exe"));
+        Assert.Null(PackageFamily.Of(@"C:\Program Files\OBS\obs64.exe"));
+    }
+
+    [Fact]
+    public void Windows_colours_go_back_exactly()
+    {
+        var registry = new FakeRegistry();
+        const string personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+        registry.Set(Hive.User, personalize, "AppsUseLightTheme", 1);
+        registry.Set(Hive.User, @"Software\Microsoft\Windows\DWM", "AccentColor", unchecked((int)0xFFD47800));
+        var before = registry.Values.ToDictionary();
+        var announced = 0;
+        var colors = new WindowsColors(registry, Path.Combine(Root, "colores.json"), () => announced++);
+        Assert.Equal(0x0078D4, colors.Color);
+        colors.SetSystemDark(true);
+        colors.SetAppsDark(false);
+        Assert.True(colors.SystemIsDark);
+        Assert.False(colors.AppsAreDark);
+        colors.SetColor(0xC03060);
+        colors.SetColorsTitles(true);
+        Assert.Equal(0xC03060, colors.Color);
+        colors.Restore();
+        Assert.Equal(before.OrderBy(v => v.Key.ToString()), registry.Values.OrderBy(v => v.Key.ToString()));
+        Assert.False(colors.HasBackup);
+        Assert.True(announced >= 5);
+    }
+
+    [Fact]
+    public void Update_block_is_removed_with_a_copy_and_nothing_else_is_touched()
+    {
+        var registry = new FakeRegistry();
+        registry.Set(Hive.Machine, UpdatePolicies.Key, "TargetReleaseVersion", 1);
+        registry.Set(Hive.Machine, UpdatePolicies.Key, "TargetReleaseVersionInfo", "24H2");
+        registry.Set(Hive.Machine, UpdatePolicies.Key, "WUServer", "http://x");
+        registry.Set(Hive.Machine, UpdatePolicies.Key + @"\AU", "NoAutoUpdate", 1);
+        var before = registry.Values.ToDictionary();
+        var policies = new UpdatePolicies(registry, Path.Combine(Root, "directivas.json"));
+        var found = policies.Read();
+        Assert.Equal(["TargetReleaseVersion", "TargetReleaseVersionInfo"], found.Blocking);
+        Assert.Equal(["WUServer", @"AU\NoAutoUpdate"], found.Others);
+        Assert.False(found.IsManaged);
+        policies.Unlock();
+        Assert.Empty(policies.Read().Blocking);
+        Assert.Equal(2, registry.Values.Count);
+        Assert.True(policies.HasBackup);
+        policies.Restore();
+        Assert.Equal(before.OrderBy(v => v.Key.ToString()), registry.Values.OrderBy(v => v.Key.ToString()));
+        Assert.False(policies.HasBackup);
+        registry.Set(Hive.Machine, @"SOFTWARE\Microsoft\Enrollments\A", "ProviderID", "MS DM Server");
+        Assert.True(policies.Read().IsManaged);
+    }
+
+    [Theory, InlineData(100, "100 Mbps"), InlineData(1000, "1 Gbps")]
+    public void Cable_speed_is_readable(long speed, string text) => Assert.Equal(text, Wifi.SpeedText(speed));
+
+    [Fact]
+    public async Task Windows_answers_about_bluetooth_and_sound()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Solo en Windows");
+        var log = new List<string>();
+        log.Add($"bluetooth={await Bluetooth.ReadAsync()}");
+        log.Add($"salidas={string.Join(";", Volume.Outputs())}");
+        log.Add($"cable={Wifi.Cable}");
+        log.Add($"subtítulos={Desktop.LiveCaptions}");
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Join("\n", log));
+        // Sin antena la consulta tiene que contestar igualmente y no dar error.
+        Assert.NotNull(Wifi.Cable);
+    }
+}

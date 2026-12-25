@@ -1,0 +1,182 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace Axentra.Core;
+
+/// <param name="Icon">Imagen PNG que guarda Windows, si la tiene.</param>
+/// <param name="IsPromoted">La persona la tiene a la vista, no dentro de los iconos ocultos.</param>
+public sealed record TrayApp(string Path, string Name, byte[]? Icon, bool IsPromoted);
+
+/// <summary>Programas abiertos que tienen icono junto al reloj. Windows 11 guarda la lista; en Windows 10 no se puede saber.</summary>
+public static class TrayApps
+{
+    private const string Key = @"Control Panel\NotifyIconSettings";
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHGetKnownFolderPath(in Guid folder, uint flags, nint user, out nint path);
+
+    public static IReadOnlyList<TrayApp> List(IRegistryStore registry, IReadOnlySet<string> running, Func<string, string> nameOf)
+    {
+        var found = new List<TrayApp>();
+        foreach (var id in registry.SubKeys(Hive.User, Key))
+        {
+            var key = $@"{Key}\{id}";
+            if (registry.Get(Hive.User, key, "ExecutablePath") is not string stored) continue;
+            var path = Expand(stored);
+            if (!running.Contains(path) || IsOwn(path)) continue;
+            found.Add(new(path, nameOf(path), registry.Get(Hive.User, key, "IconSnapshot") as byte[], registry.Get(Hive.User, key, "IsPromoted") is 1));
+        }
+        return found.GroupBy(a => a.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.FirstOrDefault(a => a.IsPromoted) ?? g.First())
+            .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    // Los de Windows (red, sonido, batería) ya tienen su propio botón.
+    private static bool IsOwn(string path) => path.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase) || path.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Windows escribe «{identificador}\App\app.exe» para no poner la carpeta entera.</summary>
+    public static string Expand(string path)
+    {
+        var end = path.IndexOf('}');
+        if (end < 0 || !Guid.TryParse(path[..(end + 1)], out var folder) || !OperatingSystem.IsWindows()) return path;
+        var failed = SHGetKnownFolderPath(folder, 0, 0, out var text) != 0;
+        try { return failed ? path : Marshal.PtrToStringUni(text) + path[(end + 1)..]; }
+        finally { Marshal.FreeCoTaskMem(text); }
+    }
+
+    public static IReadOnlySet<string> RunningPaths()
+    {
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var process in Process.GetProcesses())
+            using (process)
+                if (ProcessService.PathOf(process.Id) is { } path) paths.Add(path);
+        return paths;
+    }
+
+    public static string NameOf(string path)
+    {
+        var name = File.Exists(path) ? FileVersionInfo.GetVersionInfo(path).FileDescription : null;
+        return string.IsNullOrWhiteSpace(name) ? System.IO.Path.GetFileNameWithoutExtension(path) : name;
+    }
+
+    /// <summary>Casi todos estos programas enseñan su ventana cuando se abren otra vez.</summary>
+    public static void Open(TrayApp app)
+    {
+        if (app.Path.EndsWith("SecurityHealthSystray.exe", StringComparison.OrdinalIgnoreCase)) { Process.Start(new ProcessStartInfo("explorer.exe", "windowsdefender:"))?.Dispose(); return; }
+        // Las de la tienda no se pueden abrir por su archivo.
+        var store = PackageFamily.Of(app.Path) is { } family ? StoreApps.List().FirstOrDefault(i => PackageFamily.Of(i.Path) == family) : null;
+        Launcher.Open(store ?? new(app.Name, app.Path));
+    }
+}
+
+public static class Bluetooth
+{
+    [StructLayout(LayoutKind.Sequential)] private struct RadioSearch { public uint Size; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DeviceSearch { public uint Size; public int Authenticated, Remembered, Unknown, Connected, Inquiry; public byte Timeout; public nint Radio; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct Device
+    {
+        public uint Size; public ulong Address; public uint Class; public int Connected, Remembered, Authenticated;
+        public ulong Seen1, Seen2, Used1, Used2; // dos fechas de 16 bytes
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 248)] public string Name;
+    }
+    [DllImport("bthprops.cpl")] private static extern nint BluetoothFindFirstRadio(ref RadioSearch search, out nint radio);
+    [DllImport("bthprops.cpl")] private static extern bool BluetoothFindRadioClose(nint find);
+    [DllImport("bthprops.cpl")] private static extern nint BluetoothFindFirstDevice(ref DeviceSearch search, ref Device device);
+    [DllImport("bthprops.cpl")] private static extern bool BluetoothFindNextDevice(nint find, ref Device device);
+    [DllImport("bthprops.cpl")] private static extern bool BluetoothFindDeviceClose(nint find);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(nint handle);
+
+    /// <summary>Tiene Bluetooth y está encendido.</summary>
+    public static bool IsOn
+    {
+        get
+        {
+            try
+            {
+                var search = new RadioSearch { Size = 4 };
+                var find = BluetoothFindFirstRadio(ref search, out var radio);
+                if (find == 0) return false;
+                CloseHandle(radio);
+                BluetoothFindRadioClose(find);
+                return true;
+            }
+            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { return false; }
+        }
+    }
+
+    public static IReadOnlyList<string> Connected()
+    {
+        var names = new List<string>();
+        try
+        {
+            var search = new DeviceSearch { Size = (uint)Marshal.SizeOf<DeviceSearch>(), Connected = 1 };
+            var device = new Device { Size = (uint)Marshal.SizeOf<Device>() };
+            var find = BluetoothFindFirstDevice(ref search, ref device);
+            if (find == 0) return names;
+            do { if (device.Name.Length > 0) names.Add(device.Name); } while (BluetoothFindNextDevice(find, ref device));
+            BluetoothFindDeviceClose(find);
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
+        return names;
+    }
+
+    // La antena solo se enciende y se apaga con una función de Windows que .NET no trae: se llama desde PowerShell.
+    private const string FindRadio = """
+        Add-Type -AssemblyName System.Runtime.WindowsRuntime
+        $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+        function Wait-For($operation, $type) { $task = $asTask.MakeGenericMethod($type).Invoke($null, @($operation)); [void]$task.Wait(8000); $task.Result }
+        [void][Windows.Devices.Radios.Radio, Windows.System.Devices, ContentType = WindowsRuntime]
+        $radio = Wait-For ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]]) | Where-Object { $_.Kind -eq 'Bluetooth' } | Select-Object -First 1
+
+        """;
+
+    /// <summary>null si el PC no tiene Bluetooth.</summary>
+    public static async Task<bool?> ReadAsync()
+    {
+        if (IsOn) return true;
+        var result = await Shell.PowerShellAsync(FindRadio + "if ($radio) { \"$($radio.State)\" } else { 'None' }", 20);
+        return result.ExitCode == 0 ? result.Output.Trim() switch { "On" => true, "Off" => false, _ => null } : null;
+    }
+
+    public static async Task<bool> TurnAsync(bool on)
+    {
+        var state = on ? "On" : "Off";
+        var result = await Shell.PowerShellAsync(FindRadio + $$"""
+            [void](Wait-For ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.Radios.RadioAccessStatus]))
+            "$(Wait-For ($radio.SetStateAsync('{{state}}')) ([Windows.Devices.Radios.RadioAccessStatus]))"
+            """, 30);
+        return result.ExitCode == 0 && result.Output.Contains("Allowed");
+    }
+}
+
+public sealed record InputLanguage(nint Layout, string Short, string Name);
+
+/// <summary>Idiomas del teclado, los que se cambian con Windows + Espacio.</summary>
+public static class InputLanguages
+{
+    [DllImport("user32.dll")] private static extern int GetKeyboardLayoutList(int count, [Out] nint[]? layouts);
+    [DllImport("user32.dll")] private static extern nint GetKeyboardLayout(uint thread);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out int id);
+    [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint message, nint w, nint l);
+
+    public static IReadOnlyList<InputLanguage> All()
+    {
+        var layouts = new nint[GetKeyboardLayoutList(0, null)];
+        GetKeyboardLayoutList(layouts.Length, layouts);
+        return layouts.Select(Describe).ToList();
+    }
+
+    public static InputLanguage Current(nint window) => Describe(GetKeyboardLayout(GetWindowThreadProcessId(window, out _)));
+
+    public static InputLanguage Describe(nint layout)
+    {
+        try
+        {
+            var culture = System.Globalization.CultureInfo.GetCultureInfo((int)((long)layout & 0xFFFF));
+            var name = culture.NativeName;
+            return new(layout, culture.TwoLetterISOLanguageName.ToUpperInvariant(), char.ToUpper(name[0], culture) + name[1..]);
+        }
+        catch (System.Globalization.CultureNotFoundException) { return new(layout, "?", "Otro teclado"); }
+    }
+
+    public static void Use(InputLanguage language, nint window) => PostMessageW(window, 0x50, 0, language.Layout);
+}
