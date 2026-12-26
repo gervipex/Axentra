@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Axentra.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -65,7 +66,7 @@ public sealed class TopBarWindow : Window
     private readonly TextBlock _degrees = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly Avalonia.Controls.Shapes.Path _sky;
     private readonly Weather _weather;
-    private readonly TextBlock _battery = new() { VerticalAlignment = VerticalAlignment.Center }, _clock = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _battery = new() { FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center }, _clock = new() { FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center };
     private readonly BarGlyph _network = new(BarDrawing.Wifi), _volume = new(BarDrawing.Loud);
     private readonly TextBlock _language = new() { FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _promoted = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
@@ -199,6 +200,7 @@ public sealed class TopBarWindow : Window
         _glass.Strength = _settings.BarStrength;
         var scale = BarHeight / DockSettings.NormalBar;
         _scaled.LayoutTransform = scale == 1 ? null : new ScaleTransform(scale, scale);
+        CrispText.SetScale(_row, scale * _screen.Scale);
         // Con las apps a la izquierda, el tiempo pasa con lo demás.
         _row.Children.Remove(_skyButton);
         _right.Children.Remove(_skyButton);

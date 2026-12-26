@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Axentra.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -75,6 +76,7 @@ public abstract class BarPanel : Window
         {
             var size = Math.Clamp(0.86 * tallness / DockSettings.NormalBar, 0.8, 1);
             _scaled.LayoutTransform = new ScaleTransform(size, size);
+            CrispText.SetScale(Body, size * scale);
             Width = (Width - 2 * Shadow) * size + 2 * Shadow;
             _glass.Radius = 24 * size;
             _shade.CornerRadius = new(24 * size);

@@ -27,6 +27,7 @@ public class App : Application
             };
             SettingsViewModel.ApplyTheme(Services.Settings.Theme);
             SettingsViewModel.ApplyFont();
+            Controls.CrispText.Start();
             if ((desktop.Args ?? []).Contains(Installation.UninstallArgument))
             {
                 Installation.PrepareUninstall(() => desktop.Shutdown());
