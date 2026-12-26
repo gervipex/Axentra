@@ -249,13 +249,13 @@ public sealed class LauncherChoiceTests
 
     private static readonly LaunchItem[] All = [Settings, Snip, Outlook, WhatsApp, Game, .. Enumerable.Range(1, 6).Select(i => new LaunchItem($"App {i}", $@"C:\p\{i}.exe"))];
 
-    private static IReadOnlyList<LaunchItem> Select(string mode, params string[] chosen) => LauncherSettings.Select(mode, All, chosen, i => i == Settings ? 90 : i == Game || i == Outlook ? 0 : 5, _ => false, i => i == Snip);
+    private static IReadOnlyList<LaunchItem> Select(string mode, params string[] chosen) => LauncherSettings.Select(mode, All, chosen, i => i == Settings || i == Game || i == Outlook ? 0 : 5, _ => false, i => i == Snip);
 
     [Fact]
     public void Automatic_leaves_out_windows_apps_and_keeps_games()
     {
         var shown = Select(LauncherSettings.Automatic);
-        Assert.DoesNotContain(Settings, shown);
+        Assert.Contains(Settings, shown); // la única de Windows que sale
         Assert.DoesNotContain(Snip, shown);
         Assert.DoesNotContain(Outlook, shown); // no se usa
         Assert.Contains(Game, shown);
@@ -265,7 +265,7 @@ public sealed class LauncherChoiceTests
     [Fact]
     public void Installed_picked_and_everything()
     {
-        Assert.Equal(All.Length - 2, Select(LauncherSettings.Installed).Count);
+        Assert.Equal(All.Length - 1, Select(LauncherSettings.Installed).Count);
         Assert.Equal([Snip], Select(LauncherSettings.Picked, Snip.Path));
         Assert.Equal(All, Select(LauncherSettings.Everything));
     }

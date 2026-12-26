@@ -311,6 +311,14 @@ jobs:
             [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 3; $sizes += Dock-Size
           }
           [W.Api]::Press(0x5B); Start-Sleep 4; Capture 'todas-las-apps'
+          # Configuración sale siempre, en la primera página o en otra.
+          $found = $false
+          foreach ($turn in 1..6) {
+            $sheet = [System.Windows.Automation.AutomationElement]::FromHandle([W.Api]::GetForegroundWindow())
+            foreach ($name in 'Settings','Configuración') { if ($sheet.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name))) { $found = $true } }
+            if ($found) { break }; [W.Api]::Press(0x22); Start-Sleep 1
+          }
+          Capture 'lanzador-configuracion'; Write-Host "MEDIDA Configuración en el lanzador: $found, vuelta $turn"; if (-not $found) { throw 'Configuración no sale en el lanzador' }
           $away = Dock-Size; Write-Host "MEDIDA dock con el lanzador abierto: $away"; if ([int]($away -split 'x')[1] -gt 4) { throw 'El dock se queda a la vista con el lanzador abierto' }
           [W.Api]::Press(0x5B); Start-Sleep 3; $sizes += Dock-Size; [W.Api]::Press(0x5B); Start-Sleep 3
           Write-Host "MEDIDA tamaño del dock con el lanzador: $($sizes -join ', ')"

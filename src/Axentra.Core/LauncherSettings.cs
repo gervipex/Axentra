@@ -47,9 +47,11 @@ public sealed class LauncherSettings
         if (mode == Picked && items.Where(i => chosen.Contains(i.Path, StringComparer.OrdinalIgnoreCase)).ToList() is { Count: > 0 } picked) return picked;
         var tools = Apps.Tools(items);
         bool IsExtra(LaunchItem item) => tools.Contains(item) || Apps.IsExtra(item);
-        var own = items.Where(i => isFavorite(i) || !Apps.IsSystem(i)).ToList();
-        return mode == Installed ? own.Where(i => isFavorite(i) || !IsExtra(i)).OrderByDescending(use).ToList()
-            : Used(own, use, IsExtra, i => isFavorite(i) || isInDock(i) || Apps.IsGame(i), most);
+        // Configuración es la única de Windows que sale siempre: se busca a menudo. Quien no la quiera la quita con el botón derecho.
+        bool IsKept(LaunchItem item) => isFavorite(item) || Apps.IsSettings(item);
+        var own = items.Where(i => IsKept(i) || !Apps.IsSystem(i)).ToList();
+        return mode == Installed ? own.Where(i => IsKept(i) || !IsExtra(i)).OrderByDescending(use).ToList()
+            : Used(own, use, IsExtra, i => IsKept(i) || isInDock(i) || Apps.IsGame(i), most);
     }
 
     /// <summary>Quien no había tocado la cuadrícula pasa a la nueva; quien la eligió se queda con la suya.</summary>

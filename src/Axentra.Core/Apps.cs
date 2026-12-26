@@ -92,6 +92,8 @@ public static partial class Apps
         return Known.TryGetValue(name, out var app) ? app : null;
     }
 
+    public static bool IsSettings(LaunchItem item) => PackageFamily.Of(item.Path)?.StartsWith("windows.immersivecontrolpanel_", StringComparison.OrdinalIgnoreCase) == true;
+
     /// <summary>Viene con Windows: no la ha instalado la persona.</summary>
     public static bool IsSystem(LaunchItem item)
     {

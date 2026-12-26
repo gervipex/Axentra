@@ -42,10 +42,10 @@ public partial class LauncherViewModel : PageViewModel
     public bool IsPicking => Shows == LauncherSettings.Picked;
     public string ShowsText => Shows switch
     {
-        LauncherSettings.Installed => "Todo lo que has instalado, juegos incluidos. No salen las apps que vienen con Windows.",
+        LauncherSettings.Installed => "Todo lo que has instalado, juegos incluidos. De las que vienen con Windows solo sale Configuración.",
         LauncherSettings.Picked => "Solo las que marques. Pulsa «Elegir apps» para cambiarlas.",
         LauncherSettings.Everything => "Todas, también las del sistema.",
-        _ => "Axentra elige las que más usas y tus juegos. No salen las apps que vienen con Windows.",
+        _ => "Axentra elige las que más usas y tus juegos. De las que vienen con Windows solo sale Configuración.",
     };
 
     [RelayCommand]
