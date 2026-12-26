@@ -285,8 +285,8 @@ jobs:
             foreach ($wanted in $true, $false) { Click-Spot ($spot.X + $spot.Width / 2) $border; Start-Sleep 2; if ([W.Api]::IsWindowVisible($flyout) -ne $wanted) { throw "Con $style la flecha no abre y cierra los iconos ocultos" } }
             Start-Sleep 2; Capture "ocultos-$style-cerrado"; Stop-Process $lone -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null
             Get-BarButton 'Notificaciones' | ForEach-Object { $r = $_.Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2) }; Start-Sleep 3; Capture "notificaciones-$style"
-            $front = [System.Windows.Automation.AutomationElement]::FromHandle([W.Api]::GetForegroundWindow()).Current; Write-Host "MEDIDA notificaciones con ${style}: delante $($front.ClassName) $($front.Name)"
-            if ($front.Name -notmatch 'otific') { throw "Con $style no salen las notificaciones de Windows" }
+            $front = [System.Windows.Automation.AutomationElement]::FromHandle([W.Api]::GetForegroundWindow()).Current; $owner = (Get-Process -Id $front.ProcessId).ProcessName; Write-Host "MEDIDA notificaciones con ${style}: delante $owner"
+            if ($owner -ne 'ShellExperienceHost') { throw "Con $style no salen las notificaciones de Windows" }
             [W.Api]::Press(0x1B); [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2
           }
           Test-HiddenIcons 'mac' $false
