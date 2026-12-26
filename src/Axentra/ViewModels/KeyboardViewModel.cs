@@ -81,7 +81,7 @@ public partial class KeyboardViewModel : PageViewModel
     public override string Title => "Teclado";
     public override string Subtitle => "Toca una tecla y elige qué quieres que haga.";
 
-    private const string Invitation = "Pulsa en tu teclado la tecla que quieras cambiar, o tócala aquí";
+    private const string Invitation = "Pulsa la tecla que quieras cambiar, o tócala aquí";
     private readonly KeyMapService _map = new(Services.Registry);
     private Dictionary<int, Keycap> _byKey = [];
     private string _board = "";
