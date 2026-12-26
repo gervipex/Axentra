@@ -378,70 +378,58 @@ public sealed class WifiPanel : BarPanel
 /// <summary>Programas abiertos que en Windows están junto al reloj.</summary>
 public sealed class TrayPanel : BarPanel
 {
-    private const double IconSide = 26;
+    private const double IconSide = 34;
 
     public const string PanelName = "Programas activos";
     private readonly IReadOnlyList<TrayApp> _apps;
     private readonly double _scale;
     private readonly Action _changed;
-    private readonly Avalonia.Controls.Primitives.UniformGrid _grid = new() { Columns = 6, ColumnSpacing = 2, RowSpacing = 2 };
-    private readonly TextBlock _count = Text("", "muted"), _help = Text("", "muted");
-    private readonly Button _choose = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
-    private bool _isChoosing;
+    private readonly Avalonia.Controls.Primitives.UniformGrid _grid = new() { ColumnSpacing = 4, RowSpacing = 4 };
 
     /// <param name="scale">La de la pantalla: los iconos se preparan con sus píxeles justos para que salgan nítidos.</param>
-    /// <param name="changed">Se ha ocultado o devuelto alguno.</param>
-    public TrayPanel(IReadOnlyList<TrayApp> apps, double scale, Action showTaskbar, Action changed) : base(PanelName, 286, TimeSpan.FromMinutes(1))
+    /// <param name="changed">Se ha ocultado alguno.</param>
+    public TrayPanel(IReadOnlyList<TrayApp> apps, double scale, Action changed) : base(PanelName, WidthFor(apps.Count(a => !IsHidden(a))), TimeSpan.FromMinutes(1))
     {
         (_apps, _scale, _changed) = (apps, scale, changed);
-        _choose.Click += (_, _) => { _isChoosing = !_isChoosing; Fill(); };
-        var original = new Button { Content = "Ver los iconos de Windows", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
-        ToolTip.SetTip(original, "La barra de Windows sale 20 segundos");
-        original.Click += (_, _) => { showTaskbar(); Close(); };
-        Body.Children.AddRange([Row(Text(PanelName, "h2"), _count), _help, new ScrollViewer { MaxHeight = 380, Content = _grid }, _choose, original]);
+        Body.Children.Add(new ScrollViewer { MaxHeight = 420, Content = _grid });
         Fill();
     }
 
-    /// <summary>Lo que se ha ocultado, para todas las barras. Solo se cambia desde aquí.</summary>
-    private static readonly Lazy<HashSet<string>> Hidden = new(() => [.. DockSettings.Load(Services.DockFile).HiddenPrograms]);
-    public static bool IsHidden(TrayApp app) => Hidden.Value.Contains(TrayApps.IdOf(app.Path));
+    private const int MostColumns = 4;
+    private static int ColumnsFor(int count) => count <= MostColumns ? Math.Max(count, 2) : count is 5 or 6 or 9 ? 3 : MostColumns;
+    private static double WidthFor(int count) => 32 + ColumnsFor(count) * 76;
 
-    private void Toggle(TrayApp app)
-    {
-        var id = TrayApps.IdOf(app.Path);
-        if (!Hidden.Value.Remove(id)) Hidden.Value.Add(id);
-        DockSettings.Change(Services.DockFile, s => s.HiddenPrograms = [.. Hidden.Value]);
-        _changed();
-        Fill();
-    }
+    /// <summary>Lo que se ha ocultado, para todas las barras. Se elige en Apariencia o con el botón derecho.</summary>
+    public static IReadOnlySet<string> Hidden { private get; set; } = new HashSet<string>();
+    public static bool IsHidden(TrayApp app) => Hidden.Contains(TrayApps.IdOf(app.Path));
 
-    // Solo los iconos; el nombre sale al pasar el ratón. Al elegir salen todos, y los ocultos medio borrados.
+    // Icono y nombre, sin nada más.
     private void Fill()
     {
+        var shown = _apps.Where(a => !IsHidden(a)).ToList();
+        _grid.Columns = ColumnsFor(shown.Count);
         _grid.Children.Clear();
-        foreach (var app in _apps.Where(a => _isChoosing || !IsHidden(a)))
+        foreach (var app in shown)
         {
-            var hidden = IsHidden(app);
-            var picture = Tile(app, _scale);
-            picture.Opacity = hidden ? 0.28 : 1;
-            var button = new Button { Content = picture, Classes = { "flat" }, Height = 40, MinHeight = 0, Padding = new(0), CornerRadius = new(10), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
-            Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
-            ToolTip.SetTip(button, !_isChoosing ? app.Name : hidden ? $"{app.Name}: oculto" : $"{app.Name}: a la vista");
-            ToolTip.SetShowDelay(button, 150);
-            button.Click += (_, _) => { if (_isChoosing) { Toggle(app); return; } Open(app); Close(); };
-            if (!_isChoosing)
+            var name = new TextBlock { Text = app.Name, FontSize = 11, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            var hide = new MenuItem { Header = "Ocultar" };
+            hide.Click += (_, _) =>
             {
-                var hide = new MenuItem { Header = "Ocultar" };
-                hide.Click += (_, _) => Toggle(app);
-                button.ContextMenu = new ContextMenu { Items = { hide } };
-            }
+                Hidden = DockSettings.Change(Services.DockFile, s => s.HiddenPrograms = [.. s.HiddenPrograms.Append(TrayApps.IdOf(app.Path)).Distinct()]).HiddenPrograms.ToHashSet();
+                _changed();
+                if (_apps.All(IsHidden)) Close(); else Fill();
+            };
+            var button = new Button
+            {
+                Content = new StackPanel { Spacing = 6, Children = { Tile(app, _scale), name } }, Classes = { "flat" }, Height = 72, MinWidth = 0, Padding = new(4, 0), CornerRadius = new(14),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
+                ContextMenu = new ContextMenu { Items = { hide } },
+            };
+            Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
+            ToolTip.SetTip(button, app.Name);
+            button.Click += (_, _) => { Open(app); Close(); };
             _grid.Children.Add(button);
         }
-        var shown = _apps.Count(a => !IsHidden(a));
-        _count.Text = _isChoosing ? $"{shown} de {_apps.Count}" : $"{shown}";
-        _help.Text = _isChoosing ? "Toca los que no quieras ver. Tócalos otra vez para que vuelvan." : "Los has ocultado todos.";
-        _help.IsVisible = _isChoosing || shown == 0;
-        _choose.Content = _isChoosing ? "Listo" : "Elegir cuáles salen";
     }
 
     protected override void Refresh() { }
@@ -449,7 +437,7 @@ public sealed class TrayPanel : BarPanel
     private static Image Tile(TrayApp app, double scale)
     {
         var lazy = LazyIcon.ForTray(app, (int)Math.Round(IconSide * scale));
-        var image = new Image { Width = IconSide, Height = IconSide, Source = lazy.Image, UseLayoutRounding = true };
+        var image = new Image { Width = IconSide, Height = IconSide, Source = lazy.Image, UseLayoutRounding = true, HorizontalAlignment = HorizontalAlignment.Center };
         if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => image.Source = lazy.Image;
         return image;
     }

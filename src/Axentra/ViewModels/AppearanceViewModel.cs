@@ -20,6 +20,26 @@ public partial class AccentItem(string name, int color) : ObservableObject
     [ObservableProperty] public partial bool IsActive { get; set; }
 }
 
+/// <summary>Un programa con icono junto al reloj, y si sale en la barra.</summary>
+public partial class ActiveProgram(TrayApp app) : ObservableObject
+{
+    private Action<Action<DockSettings>>? _save;
+    public TrayApp App { get; } = app;
+    public string Id { get; } = TrayApps.IdOf(app.Path);
+    public string Name => App.Name;
+    public LazyIcon Icon { get; } = LazyIcon.ForTray(app, 64);
+    [ObservableProperty] public partial bool IsShown { get; set; }
+
+    public void Load(bool isShown, Action<Action<DockSettings>> save)
+    {
+        _save = null;
+        IsShown = isShown;
+        _save = save;
+    }
+
+    partial void OnIsShownChanged(bool value) => _save?.Invoke(s => s.HiddenPrograms = value ? [.. s.HiddenPrograms.Where(h => h != Id)] : [.. s.HiddenPrograms.Append(Id).Distinct()]);
+}
+
 public partial class AppearanceViewModel : PageViewModel
 {
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
@@ -55,11 +75,23 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty] public partial bool HasOldWallpaper { get; set; }
     [ObservableProperty] public partial IReadOnlyList<SceneItem> Scenes { get; set; } = [];
 
-    public override Task ShowAsync()
+    /// <summary>Los abiertos ahora con icono junto al reloj.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPrograms))] public partial IReadOnlyList<ActiveProgram> ActivePrograms { get; set; } = [];
+    public bool HasPrograms => ActivePrograms.Count > 0;
+
+    public override async Task ShowAsync()
     {
         Load();
         if (Scenes.Count == 0) Scenes = Artwork.Scenes.Select(s => new SceneItem(s, Artwork.Wallpaper(s, 320, 180))).ToList();
-        return Task.CompletedTask;
+        var apps = await Task.Run(() => TrayApps.List(Services.Registry, TrayApps.RunningPaths(), TrayApps.NameOf));
+        var hidden = DockSettings.Load(Services.DockFile).HiddenPrograms;
+        var known = ActivePrograms.ToDictionary(p => p.App.Path, StringComparer.OrdinalIgnoreCase);
+        ActivePrograms = apps.Select(a =>
+        {
+            var program = known.GetValueOrDefault(a.Path) ?? new(a);
+            program.Load(!hidden.Contains(program.Id), Apply);
+            return program;
+        }).ToList();
     }
 
     private void Load()

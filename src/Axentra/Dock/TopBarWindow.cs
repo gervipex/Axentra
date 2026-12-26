@@ -87,6 +87,7 @@ public sealed class TopBarWindow : Window
     public TopBarWindow(Core.Monitor screen, Weather weather, DockSettings settings, Action openSearch, Action close, Action showTaskbar)
     {
         (_screen, _weather, _settings, _atBottom) = (screen, weather, settings, settings.IsBar);
+        TrayPanel.Hidden = settings.HiddenPrograms.ToHashSet();
         var atBottom = _atBottom;
         Position = new PixelPoint(screen.Area.Left, screen.Area.Top);
         Title = "Barra de Axentra";
@@ -113,7 +114,7 @@ public sealed class TopBarWindow : Window
         var charge = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } };
         _charge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
         _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { charge, _battery } }, "Batería", () => new BatteryPanel());
-        _trayButton = PanelButton(new BarGlyph(BarDrawing.More), TrayPanel.PanelName, () => new TrayPanel(_tray, _screen.Scale, showTaskbar, () => ShowTray(_tray)));
+        _trayButton = PanelButton(new BarGlyph(BarDrawing.More), TrayPanel.PanelName, () => new TrayPanel(_tray, _screen.Scale, () => ShowTray(_tray)));
         _languageButton = PanelButton(_language, "Idioma del teclado", () => new LanguagePanel(OpenWindows.Foreground));
         _bluetoothButton = PanelButton(new BarGlyph(BarDrawing.Bluetooth), "Bluetooth", () => new BluetoothPanel());
         foreach (var hidden in new[] { _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;
@@ -167,6 +168,8 @@ public sealed class TopBarWindow : Window
     {
         var resized = settings.BarTall != _settings.BarTall;
         _settings = settings;
+        TrayPanel.Hidden = settings.HiddenPrograms.ToHashSet();
+        ShowTray(_tray);
         if (!_atBottom) return;
         Arrange();
         if (!resized || _handle == 0) return;
@@ -378,7 +381,7 @@ public sealed class TopBarWindow : Window
     private void ShowTray(IReadOnlyList<TrayApp> apps)
     {
         _tray = apps;
-        _trayButton.IsVisible = apps.Count > 0; // también con todos ocultos: desde ahí se devuelven
+        _trayButton.IsVisible = apps.Any(a => !TrayPanel.IsHidden(a));
         const int most = 6;
         var shown = apps.Where(a => a.IsPromoted && !TrayPanel.IsHidden(a)).Take(most).ToList();
         if (shown.Select(a => a.Path).SequenceEqual(_inBar)) return;

@@ -59,6 +59,20 @@
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Apps ancladas"/><TextBlock Classes="muted" Text="Copia las que tienes ancladas en la barra de Windows, en el mismo orden."/></StackPanel>
           <Button Grid.Column="1" IsEnabled="{Binding IsIdle}" Command="{Binding CopyTaskbarCommand}">Copiar</Button></Grid></Border>
       </StackPanel></Border>
+      <TextBlock Classes="group" Margin="0,6,0,0" Text="Programas activos" IsVisible="{Binding HasPrograms}"/>
+      <Border Classes="card" Padding="16,12" IsVisible="{Binding HasPrograms}"><StackPanel Spacing="8">
+        <TextBlock Classes="muted" Text="Los que están abiertos ahora junto al reloj. Apaga los que no quieras ver en la barra: siguen funcionando igual."/>
+        <ItemsControl ItemsSource="{Binding ActivePrograms}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="28"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate><DataTemplate DataType="vm:ActiveProgram">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Height="46">
+              <Image Width="28" Height="28" Source="{Binding Icon.Image}" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+              <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsShown}" AutomationProperties.Name="{Binding Name}"/>
+            </Grid>
+          </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel></Border>
       <TextBlock Classes="group" Margin="0,6,0,0" Text="Colores y fondo de Windows"/>
       <Border Classes="list"><StackPanel>
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Barra de Windows e Inicio"/><TextBlock Classes="muted" Text="También los paneles de Windows."/></StackPanel>

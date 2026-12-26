@@ -275,14 +275,19 @@ jobs:
           # Se oculta uno, sigue sin salir al volver a abrir el panel, y se puede devolver.
           function Test-Program($name) { $null -ne [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Programas activos')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)) }
           if (-not (Test-Program 'Google Chrome')) { throw 'Chrome no sale entre los programas activos' }
-          Invoke-Named 'Programas activos' 'Elegir cuáles salen'; Invoke-Named 'Programas activos' 'Google Chrome'; Capture 'panel-elegir'; Invoke-Named 'Programas activos' 'Listo'; Capture 'panel-oculto'
-          if ((Test-Program 'Google Chrome') -or -not (Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).HiddenPrograms) { throw 'El programa no se ha ocultado' }
-          $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1; $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2
-          if (Test-Program 'Google Chrome') { throw 'El programa oculto ha vuelto solo' }
-          Invoke-Named 'Programas activos' 'Elegir cuáles salen'; Invoke-Named 'Programas activos' 'Google Chrome'
-          # La bienvenida de los navegadores puede ponerse delante, y entonces el panel se cierra: ya está guardado y se vuelve a abrir.
-          try { Invoke-Named 'Programas activos' 'Listo' } catch { Write-Host 'El panel se ha cerrado solo'; $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2 }
+          # Se elige en Apariencia, y la barra lo recoge al momento. El panel se cierra al abrirse la ventana.
+          $names = [System.Windows.Automation.AutomationElement]::NameProperty
+          function Set-Chrome { $all = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, 'Axentra')).FindAll('Descendants', [System.Windows.Automation.PropertyCondition]::new($names, 'Google Chrome'))
+            $switch = $all | Where-Object { $_.GetSupportedPatterns().ProgrammaticName -contains 'TogglePatternIdentifiers.Pattern' } | Select-Object -First 1; if (-not $switch) { throw 'Chrome no sale en Apariencia' }
+            $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep 3 }
+          $page = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','apariencia' -PassThru; Start-Sleep 8; Set-Chrome
+          if (-not (Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).HiddenPrograms) { throw 'El programa no se ha ocultado' }
+          $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture 'panel-oculto'; if (Test-Program 'Google Chrome') { throw 'El programa oculto sigue en la barra' }
+          Set-Chrome; Start-Sleep 1
+          if (-not [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, 'Programas activos'))) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2 }
+          else { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1; $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2 }
           if (-not (Test-Program 'Google Chrome')) { throw 'El programa oculto no se puede devolver' }
+          Stop-Process $page; $page.WaitForExit()
           $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
           $open | Stop-Process -Force -ErrorAction SilentlyContinue; Get-Process chrome, msedge, firefox, notepad -ErrorAction SilentlyContinue | Stop-Process -Force
           Remove-Item 'HKCU:/Control Panel/NotifyIconSettings/9900*' -Recurse
