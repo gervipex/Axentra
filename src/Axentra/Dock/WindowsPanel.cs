@@ -9,21 +9,25 @@ using Axentra.Core;
 
 namespace Axentra.Dock;
 
-/// <summary>Las ventanas abiertas de un programa, con una foto de cada una, para elegir cuál se pone delante.</summary>
+/// <summary>Las ventanas abiertas de un programa, para elegir cuál se pone delante: con una foto de cada una en la barra, y solo sus nombres en el dock.</summary>
 public sealed class WindowsPanel : BarPanel
 {
     private const double TileWidth = 176, PictureHeight = 104, Gap = 8;
+    private const double ListWidth = 300, RowHeight = 34;
     private const int MostColumns = 4, MostPictures = 12;
+    private readonly bool _isList;
+    private readonly nint _front = OpenWindows.Foreground;
     private readonly DockIcon _icon;
     private readonly double _scale;
     private readonly UniformGrid _grid;
     private readonly Dictionary<nint, Bitmap?> _pictures = [];
     private IReadOnlyList<(nint, string)> _shown = [];
 
-    public WindowsPanel(DockIcon icon, double scale) : base($"Ventanas de {icon.Title}", WidthFor(icon.Windows.Count), TimeSpan.FromSeconds(1))
+    public WindowsPanel(DockIcon icon, double scale, bool isList) : base($"Ventanas de {icon.Title}", isList ? ListWidth : WidthFor(icon.Windows.Count), TimeSpan.FromSeconds(1))
     {
-        (_icon, _scale) = (icon, scale);
-        _grid = new() { Columns = Math.Min(icon.Windows.Count, MostColumns), ColumnSpacing = Gap, RowSpacing = Gap };
+        (_icon, _scale, _isList) = (icon, scale, isList);
+        _grid = new() { ColumnSpacing = Gap, RowSpacing = isList ? 2 : Gap };
+        if (isList) Body.Margin = new(10);
         Body.Children.Add(new ScrollViewer { MaxHeight = 460, Content = _grid });
     }
 
@@ -36,9 +40,9 @@ public sealed class WindowsPanel : BarPanel
         if (windows.Count == 0) { Close(); return; }
         if (_shown.SequenceEqual(windows.Select(w => (w.Handle, w.Title)))) return;
         _shown = windows.Select(w => (w.Handle, w.Title)).ToList();
-        _grid.Columns = Math.Min(windows.Count, MostColumns);
+        _grid.Columns = _isList ? 1 : Math.Min(windows.Count, MostColumns);
         _grid.Children.Clear();
-        foreach (var window in windows) _grid.Children.Add(Tile(window, windows.Count <= MostPictures));
+        foreach (var window in windows) _grid.Children.Add(_isList ? Row(window) : Tile(window, windows.Count <= MostPictures));
     }
 
     private Control Tile(OpenWindow window, bool hasPicture)
@@ -55,18 +59,34 @@ public sealed class WindowsPanel : BarPanel
             content.Children.Add(new Border { Height = PictureHeight, CornerRadius = new(8), ClipToBounds = true, Background = new SolidColorBrush(Colors.Gray, 0.18), Child = new Panel { Children = { icon, photo } } });
             _ = ShowAsync(window.Handle, photo, icon);
         }
-        var open = new Button { Content = content, Classes = { "flat" }, Padding = new(8), CornerRadius = new(12), Height = double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         name.Margin = new(2, 0, 26, 0);
+        var open = new Button { Content = content, Padding = new(8), CornerRadius = new(12), Height = double.NaN };
+        return WithClose(window, open, new() { Margin = new(0, 4, 6, 0), VerticalAlignment = VerticalAlignment.Top });
+    }
+
+    // Como el menú del dock de un Mac: una línea por ventana, y la marca en la que está delante.
+    private Control Row(OpenWindow window)
+    {
+        var name = Text(window.Title);
+        (name.TextWrapping, name.TextTrimming, name.FontSize, name.VerticalAlignment, name.Margin) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, 13, VerticalAlignment.Center, new(24, 0, 28, 0));
+        var mark = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0,4 L3.5,7.5 L10,0"), StrokeThickness = 1.6, IsVisible = window.Handle == _front, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new(4, 0, 0, 0) };
+        mark.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, mark.GetResourceObservable("Ink"));
+        var open = new Button { Content = new Panel { Children = { mark, name } }, Padding = new(6, 0), CornerRadius = new(9), Height = RowHeight, MinHeight = 0, VerticalContentAlignment = VerticalAlignment.Stretch };
+        return WithClose(window, open, new() { Margin = new(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
+    }
+
+    private Control WithClose(OpenWindow window, Button open, Button close)
+    {
+        open.Classes.Add("flat");
+        (open.HorizontalAlignment, open.HorizontalContentAlignment) = (HorizontalAlignment.Stretch, HorizontalAlignment.Stretch);
         Avalonia.Automation.AutomationProperties.SetName(open, window.Title);
         ToolTip.SetTip(open, window.Title);
         open.Click += (_, _) => { OpenWindows.Activate(window.Handle); Close(); };
         var cross = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0,0 L8,8 M8,0 L0,8"), StrokeThickness = 1.4 };
         cross.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, cross.GetResourceObservable("Ink"));
-        var close = new Button
-        {
-            Content = cross, Classes = { "flat" }, Width = 24, Height = 24, MinWidth = 0, MinHeight = 0, Padding = new(0), CornerRadius = new(8), Margin = new(0, 4, 6, 0),
-            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, HorizontalContentAlignment = HorizontalAlignment.Center,
-        };
+        close.Classes.Add("flat");
+        (close.Content, close.Width, close.Height, close.MinWidth, close.MinHeight, close.Padding, close.CornerRadius) = (cross, 24, 24, 0, 0, new(0), new(8));
+        (close.HorizontalAlignment, close.HorizontalContentAlignment) = (HorizontalAlignment.Right, HorizontalAlignment.Center);
         Avalonia.Automation.AutomationProperties.SetName(close, $"Cerrar {window.Title}");
         ToolTip.SetTip(close, "Cerrar esta ventana");
         close.Click += (_, _) => OpenWindows.Close(window.Handle);

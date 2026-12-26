@@ -450,7 +450,7 @@ public sealed class DockWindow : Window
 
     private void ChooseWindow(DockIcon icon)
     {
-        var panel = new WindowsPanel(icon, _screen.Scale);
+        var panel = new WindowsPanel(icon, _screen.Scale, isList: !_settings.IsBar);
         // Al pulsar el icono el panel pierde el foco y se cierra solo: eso ya es el segundo clic.
         if (_windows?.Title == panel.Title || _closed.Title == panel.Title && DateTime.UtcNow - _closed.At < TimeSpan.FromMilliseconds(400)) { _windows?.Close(); return; }
         _windows?.Close();

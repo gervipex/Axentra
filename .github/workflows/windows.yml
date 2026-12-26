@@ -430,16 +430,19 @@ jobs:
           Write-Host "MEDIDA abrir desde la barra: $bar ms, sin la barra $plain ms, copias $copies"
           if ($copies -ne 1) { throw 'El icono de la barra no abre su app, o la abre dos veces' }
           Get-Process mentira -ErrorAction SilentlyContinue | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
-          # Con dos ventanas de un programa, su icono las enseña con su foto y se elige una.
-          foreach ($i in 1..2) { New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/v$i" | Out-Null; Start-Process "$fake/mentira.exe" "$env:RUNNER_TEMP\v$i"; Start-Sleep 3 }
-          [W.Api]::SetCursorPos($x - [int](Dock-Size).Split('x')[0] / 2 + 112, $area.Height - 18) | Out-Null; Start-Sleep 1; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 3; Capture 'ventanas-varias'
-          $group = [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like 'Ventanas de*' }
-          if (-not $group) { throw 'No salen las ventanas del programa' }
-          $first = $group.FindAll('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)) | Where-Object { $_.Current.Name -like '*v1*' -and $_.Current.Name -notlike 'Cerrar*' } | Select-Object -First 1
-          Write-Host "MEDIDA ventanas: $($group.Current.Name), primera $($first.Current.Name)"; $wanted = $first.Current.Name
-          $first.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture 'ventanas-elegida'
-          $front = [System.Windows.Automation.AutomationElement]::FromHandle([W.Api]::GetForegroundWindow()).Current.Name; if ($front -ne $wanted) { throw "Delante está $front y no $wanted" }
-          Get-Process mentira -ErrorAction SilentlyContinue | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
+          # Con dos ventanas de un programa, su icono las enseña y se elige una: con fotos en la barra y en una lista en el dock.
+          function Test-Windows($style, $left, $top) {
+            foreach ($i in 1..2) { New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/v$i" | Out-Null; Start-Process "$fake/mentira.exe" "$env:RUNNER_TEMP\v$i"; Start-Sleep 3 }
+            [W.Api]::SetCursorPos($x - [int](Dock-Size).Split('x')[0] / 2 + $left, $top) | Out-Null; Start-Sleep 1; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 3; Capture "ventanas-$style"
+            $group = [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like 'Ventanas de*' }
+            if (-not $group) { throw "No salen las ventanas del programa con $style" }
+            $first = $group.FindAll('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)) | Where-Object { $_.Current.Name -like '*v1*' -and $_.Current.Name -notlike 'Cerrar*' } | Select-Object -First 1
+            $wanted = $first.Current.Name; Write-Host "MEDIDA ventanas con ${style}: $($group.Current.Name), primera $wanted"
+            $first.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture "ventanas-$style-elegida"
+            $front = [System.Windows.Automation.AutomationElement]::FromHandle([W.Api]::GetForegroundWindow()).Current.Name; if ($front -ne $wanted) { throw "Con $style delante está $front y no $wanted" }
+            Get-Process mentira -ErrorAction SilentlyContinue | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
+          }
+          Test-Windows 'barra' 112 ($area.Height - 18)
           # Al cerrar un juego la barra responde, también si Windows pone la suya encima.
           function Test-Bar($when) {
             foreach ($i in 1..12) { $dead = @(20, 200, $x, ($area.Width - 200), ($area.Width - 60) | Where-Object { [W.Api]::At($_, $area.Height - 18) -ne $dock.Id }); if (-not $dead) { break }; Start-Sleep -Milliseconds 500 }
@@ -474,6 +477,7 @@ jobs:
               Click-At ($x - $half + 19) ($area.Height - 18); Capture 'sin-lanzador-inicio-barra'; Test-Start 'el botón de la barra'
               Click-At ($x - $half + 50) ($area.Height - 18); Capture 'sin-lanzador-buscar-barra'; Test-Start 'la lupa de la barra'
             } else { Click-At ($x - $half + 50) ($area.Height - 60); Capture 'sin-lanzador-inicio-mac'; Test-Start 'el botón del dock' }
+            if ($style -eq 'mac') { Test-Windows 'mac' 240 ($area.Height - 60) }
             [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
           }
           Start-Process dist/Axentra/Axentra.exe -ArgumentList '--desinstalar' -Wait
