@@ -40,13 +40,26 @@ public sealed class DockIcon : Canvas
     public bool IsPinned { get; init; }
     public Action? Custom { get; init; }
     public long BounceStart { get; set; }
+    /// <summary>Se ha mandado abrir y su ventana aún no ha salido.</summary>
+    public DateTime Opening { get; set; }
+    /// <summary>Se abrió al apretar: soltar ya no hace nada.</summary>
+    public bool IsHandled { get; set; }
     public Bitmap? Image { set => _image.Source = value; }
     public IReadOnlyList<OpenWindow> Windows { get; private set; } = [];
 
     public void SetWindows(IReadOnlyList<OpenWindow> windows)
     {
         Windows = windows;
-        _dot.IsVisible = windows.Count > 0;
+        if (windows.Count > 0) Opening = default;
+        ShowDot();
+    }
+
+    /// <summary>El punto sale apagado mientras se abre, para que se vea que el clic ha llegado.</summary>
+    public void ShowDot()
+    {
+        const int longest = 8;
+        _dot.IsVisible = Windows.Count > 0 || DateTime.UtcNow - Opening < TimeSpan.FromSeconds(longest);
+        _dot.Opacity = Windows.Count > 0 ? 1 : 0.4;
     }
 
     private Viewbox? _drawing;
@@ -366,8 +379,20 @@ public sealed class DockWindow : Window
     private void Attach(DockIcon icon)
     {
         icon.Resize(_settings.ShownIcon);
+        icon.PointerPressed += (_, e) =>
+        {
+            icon.IsHandled = false;
+            if (!e.GetCurrentPoint(icon).Properties.IsLeftButtonPressed) return;
+            if (_settings.IsBar) Bounce();
+            // Abrir no espera a que se suelte el botón. Con ventanas abiertas sí, como en Windows.
+            if (icon.Custom is not null || icon.Windows.Count > 0) return;
+            icon.IsHandled = true;
+            Launch(icon);
+        };
+        void Bounce() { if (Motion.IsEnabled) { icon.BounceStart = Stopwatch.GetTimestamp(); Animate(); } }
         icon.PointerReleased += (_, e) =>
         {
+            if (icon.IsHandled) { icon.IsHandled = false; return; }
             if (e.InitialPressMouseButton == MouseButton.Left) Press(icon);
             else if (e.InitialPressMouseButton == MouseButton.Right) OpenMenu(icon);
         };
@@ -387,6 +412,9 @@ public sealed class DockWindow : Window
 
     private void Launch(DockIcon icon)
     {
+        // Un doble clic no la abre dos veces.
+        if (icon.Windows.Count == 0 && DateTime.UtcNow - icon.Opening < TimeSpan.FromSeconds(1.5)) return;
+        if (icon.Windows.Count == 0) { icon.Opening = DateTime.UtcNow; icon.ShowDot(); }
         if (Motion.IsEnabled) { icon.BounceStart = Stopwatch.GetTimestamp(); Animate(); }
         _ = Task.Run(() =>
         {
@@ -501,7 +529,8 @@ public sealed class DockWindow : Window
                 // En reposo caen en píxeles enteros para verse nítidos, y se llega ahí poco a poco.
                 var still = middle + rest[i].Center - _size / 2;
                 var snap = (Math.Round(still * _screen.Scale) / _screen.Scale - still) * (1 - _amount);
-                icon.Place(middle + center - size / 2 + snap, bottom - size - Bounce(icon), size);
+                var pressed = size * Shrink(icon);
+                icon.Place(middle + center - pressed / 2 + snap, bottom - (size + pressed) / 2 - Bounce(icon), pressed);
                 if (_goal == 1 && Math.Abs(_aim - center) <= (size + Gap) / 2) (near, nearAt) = (icon, placed[i]);
             }
             else
@@ -555,9 +584,19 @@ public sealed class DockWindow : Window
         });
     }
 
-    private static double Bounce(DockIcon icon)
+    /// <summary>En la barra de cristal el icono se hunde al apretar y vuelve enseguida.</summary>
+    private double Shrink(DockIcon icon)
     {
-        if (icon.BounceStart == 0) return 0;
+        if (!_settings.IsBar || icon.BounceStart == 0) return 1;
+        var time = Stopwatch.GetElapsedTime(icon.BounceStart).TotalSeconds;
+        if (time > 0.32) { icon.BounceStart = 0; return 1; }
+        return 1 - 0.24 * Math.Exp(-time * 13) * Math.Cos(time * 20);
+    }
+
+    // En el dock, saltos hasta que sale su ventana.
+    private double Bounce(DockIcon icon)
+    {
+        if (_settings.IsBar || icon.BounceStart == 0) return 0;
         var time = Stopwatch.GetElapsedTime(icon.BounceStart).TotalSeconds;
         if (time > 2.4 || time > 0.6 && icon.Windows.Count > 0) { icon.BounceStart = 0; return 0; }
         return Math.Abs(Math.Sin(time * Math.PI / 0.6)) * 26;

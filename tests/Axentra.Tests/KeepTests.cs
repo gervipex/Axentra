@@ -206,6 +206,49 @@ public sealed class LoginTimeTests
     }
 }
 
+public sealed class ReviewTests
+{
+    [Fact]
+    public void Startup_warns_again_only_when_something_new_appears()
+    {
+        string[] many = ["a", "b", "c", "d", "e", "f", "g"];
+        var first = ReviewNotes.Compare(many, null, false, false);
+        Assert.Equal(ReviewState.Pending, first.State);
+        var visited = ReviewNotes.Compare(many, first.Notes, false, true);
+        Assert.Equal(ReviewState.Seen, visited.State);
+        Assert.Equal(ReviewState.Seen, ReviewNotes.Compare(many, visited.Notes, false, false).State);
+        var added = ReviewNotes.Compare([.. many, "h"], visited.Notes, false, false);
+        Assert.Equal(ReviewState.Pending, added.State);
+        Assert.Equal(["h"], added.New);
+        // Sigue pendiente hasta que se mira, y lo que se quitó y vuelve avisa.
+        Assert.Equal(ReviewState.Pending, ReviewNotes.Compare([.. many, "h"], added.Notes, false, false).State);
+        var fewer = ReviewNotes.Compare(["a"], visited.Notes, true, false);
+        Assert.Equal(ReviewState.Good, fewer.State);
+        Assert.Equal(ReviewState.Pending, ReviewNotes.Compare(["a", "b"], fewer.Notes, true, false).State);
+    }
+
+    [Fact]
+    public void Notes_are_kept_on_disk()
+    {
+        var file = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        SharedFile.Change<ReviewNotes>(file, n => (n.Startup, n.Leftovers) = (["a"], 5));
+        var saved = SharedFile.Load<ReviewNotes>(file);
+        Assert.Equal(["a"], saved.Startup!);
+        Assert.Equal((5L, null), (saved.Leftovers, saved.Privacy));
+        foreach (var made in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(file) + "*")) File.Delete(made);
+    }
+
+    [Fact]
+    public void Amounts_warn_again_when_they_get_worse()
+    {
+        Assert.Equal((ReviewState.Pending, null), ReviewNotes.Compare(600, null, false, false, 600, 500));
+        Assert.Equal((ReviewState.Seen, 600L), ReviewNotes.Compare(600, null, false, true, 600, 500));
+        Assert.Equal((ReviewState.Seen, 600L), ReviewNotes.Compare(900, 600, false, false, 300, 500));
+        Assert.Equal((ReviewState.Pending, 600L), ReviewNotes.Compare(1200, 600, false, false, 600, 500));
+        Assert.Equal((ReviewState.Good, null), ReviewNotes.Compare(10, 600, true, false, -590, 500)); // limpio: la próxima vez avisa
+    }
+}
+
 public sealed class TrayTests
 {
     [Fact]

@@ -25,11 +25,16 @@ public partial class LauncherViewModel : PageViewModel
     public override string Title => "Lanzador";
     public override string Subtitle => "Todas tus apps en una pantalla, y tus favoritos a mano.";
 
+    private LauncherApps? _apps;
+    private Dictionary<LaunchItem, LaunchTile> _tiles = [];
     private IReadOnlyList<LaunchTile> _all = [];
     public ObservableCollection<LaunchTile> Pinned { get; } = [];
     public ObservableCollection<LaunchTile> Programs { get; } = [];
     [ObservableProperty] public partial string Search { get; set; } = "";
     [ObservableProperty] public partial bool HasNoPins { get; set; }
+    /// <summary>Cuántas salen en el lanzador con el filtro puesto.</summary>
+    [ObservableProperty] public partial string ListText { get; set; } = "En el lanzador";
+    [ObservableProperty] public partial string EmptyText { get; set; } = "";
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText), nameof(StateDetail), nameof(ActionText))] public partial bool IsOn { get; set; }
     public string StateText => IsOn ? "Activado" : "Pantalla de apps";
@@ -54,10 +59,11 @@ public partial class LauncherViewModel : PageViewModel
         if (mode == LauncherSettings.Picked && SharedFile.Load<LauncherSettings>(Services.LauncherFile).Chosen.Count == 0 && !await PickAsync()) return;
         SharedFile.Change<LauncherSettings>(Services.LauncherFile, s => s.Shows = mode);
         Shows = mode;
-        Status = "Guardado. Ábrelo para verlo.";
+        Status = "";
+        await ShowListAsync();
     }
 
-    [RelayCommand] private Task Pick() => PickAsync();
+    [RelayCommand] private async Task Pick() { if (await PickAsync()) await ShowListAsync(); }
 
     private async Task<bool> PickAsync()
     {
@@ -107,11 +113,24 @@ public partial class LauncherViewModel : PageViewModel
     {
         LoadState();
         ShowPins();
-        if (_all.Count > 0) return;
-        var items = await Task.Run(() => Launcher.StartMenu().Where(i => !Apps.IsGone(i.Path)).ToList());
-        _all = items.Select(i => new LaunchTile(i, IsPinned(i.Path))).ToList();
-        Filter();
+        if (_apps is not null) await ShowListAsync(); // sale al momento, y después se mira si hay apps nuevas
+        _apps = await Task.Run(() => new LauncherApps());
+        await ShowListAsync();
     });
+
+    // La lista es la del lanzador: cambia con el filtro, con los favoritos y con lo que se oculta en él.
+    private async Task ShowListAsync()
+    {
+        if (_apps is not { } apps) return;
+        var shown = await Task.Run(apps.Shown);
+        if (_apps != apps) return;
+        ListText = $"En el lanzador: {Format.Count(shown.Count, "app", "apps")}";
+        if (_all.Select(t => t.Item).SequenceEqual(shown)) return;
+        foreach (var item in shown) if (!_tiles.ContainsKey(item)) _tiles[item] = new(item, false);
+        _all = shown.Select(i => _tiles[i]).ToList();
+        foreach (var tile in _all) tile.IsPinned = IsPinned(tile.Path);
+        Filter();
+    }
 
     private static bool IsPinned(string path) => Services.Settings.Pinned.Contains(path, StringComparer.OrdinalIgnoreCase);
 
@@ -130,7 +149,9 @@ public partial class LauncherViewModel : PageViewModel
     {
         var turn = ++_filter;
         Programs.Clear();
-        foreach (var batch in _all.Where(t => WindowsNames.Matches(t.Item, Search.Trim())).Chunk(20))
+        var found = _all.Where(t => WindowsNames.Matches(t.Item, Search.Trim())).ToList();
+        EmptyText = found.Count > 0 ? "" : Shows == LauncherSettings.Everything ? "No hay ninguna app con ese nombre." : "No está entre las que salen con este filtro. Pulsa «Todas» para verlas todas.";
+        foreach (var batch in found.Chunk(20))
         {
             foreach (var tile in batch) Programs.Add(tile);
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
@@ -153,6 +174,7 @@ public partial class LauncherViewModel : PageViewModel
     {
         Status = Services.SaveSettings() ?? "";
         ShowPins();
+        _ = ShowListAsync();
     }
 
     [RelayCommand]

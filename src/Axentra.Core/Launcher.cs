@@ -48,6 +48,7 @@ public static class Launcher
     {
         if (item.Path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal))
         {
+            if (!asAdmin && !Shell.IsAdmin && StoreApps.Start(item.Path[StoreApps.Prefix.Length..])) return;
             Process.Start(new ProcessStartInfo(Explorer, $"\"{item.Path}\""))?.Dispose();
             return;
         }

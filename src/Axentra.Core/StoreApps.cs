@@ -22,6 +22,24 @@ public static class StoreApps
     [return: MarshalAs(UnmanagedType.Interface)]
     private static extern IItem SHCreateItemFromParsingName(string path, nint context, in Guid type);
 
+    [ComImport, Guid("2E941141-7F97-4756-BA1D-9DECDE894A3F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IActivation { [PreserveSig] int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string id, [MarshalAs(UnmanagedType.LPWStr)] string? arguments, int options, out uint process); }
+
+    [DllImport("ole32.dll")] private static extern int CoCreateInstance(in Guid type, nint outer, uint context, in Guid wanted, [MarshalAs(UnmanagedType.Interface)] out IActivation? activation);
+
+    /// <summary>La abre sin pasar por el Explorador, que tarda más. Devuelve false si no se ha podido.</summary>
+    public static bool Start(string id)
+    {
+        const uint anyServer = 0x17;
+        if (!id.Contains('!')) return false;
+        try
+        {
+            return CoCreateInstance(new("45BA127D-10A8-46EA-8AB7-56EA9078943C"), 0, anyServer, typeof(IActivation).GUID, out var activation) == 0
+                && activation is not null && activation.ActivateApplication(id, null, 0, out _) == 0;
+        }
+        catch (Exception e) when (e is COMException or InvalidCastException or DllNotFoundException or EntryPointNotFoundException) { return false; }
+    }
+
     public static IReadOnlyList<LaunchItem> List()
     {
         const uint normalName = 0, relativeId = 0x80018001;

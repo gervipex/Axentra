@@ -19,6 +19,7 @@ public partial class MainViewModel : ObservableObject
     public static string VersionText { get; } = $"Axentra {typeof(MainViewModel).Assembly.GetName().Version?.ToString(3)}";
 
     private readonly CleaningViewModel _cleaning = new();
+    private readonly HomeViewModel _home;
     public IReadOnlyList<NavGroup> Groups { get; }
     public UpdateViewModel Update => UpdateViewModel.Current;
     public Dialogs Dialogs => Dialogs.Current;
@@ -27,11 +28,12 @@ public partial class MainViewModel : ObservableObject
 
     public MainViewModel()
     {
+        _home = new(Go, SmartClean);
         Groups =
         [
             new("General",
             [
-                new("inicio", "Inicio", Icons.Home, new HomeViewModel(Go, SmartClean)),
+                new("inicio", "Inicio", Icons.Home, _home),
                 new("rendimiento", "Rendimiento", Icons.Pulse, new PerformanceViewModel()),
                 new("procesos", "Procesos", Icons.Windows, new ProcessesViewModel()),
             ]),
@@ -100,6 +102,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (CurrentPage == item.Page) return;
         CurrentPage?.Hide();
+        _home.Visit(item.Key);
         foreach (var other in Groups.SelectMany(g => g.Items)) other.IsActive = other == item;
         CurrentPage = item.Page;
         Permissions.Page = item.Key;

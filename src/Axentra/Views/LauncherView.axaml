@@ -61,9 +61,10 @@
       </ItemsControl>
       <DockPanel Margin="0,8,0,0">
         <TextBox DockPanel.Dock="Right" Width="260" PlaceholderText="Buscar programa" Text="{Binding Search}"/>
-        <TextBlock Classes="group" VerticalAlignment="Center" Text="Programas"/>
+        <TextBlock Classes="group" VerticalAlignment="Center" Text="{Binding ListText}"/>
       </DockPanel>
-      <Border Classes="card" Padding="8"><ItemsControl ItemsSource="{Binding Programs}">
+      <TextBlock Classes="muted" IsVisible="{Binding EmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Text="{Binding EmptyText}"/>
+      <Border Classes="card" Padding="8" IsVisible="{Binding Programs.Count}"><ItemsControl ItemsSource="{Binding Programs}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:LaunchTile">

@@ -16,10 +16,11 @@ public partial class HomeCheck(string page, string title, string icon) : Observa
     [ObservableProperty] public partial string Text { get; set; } = "Pendiente de revisar";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText))] public partial bool IsGood { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText))] public partial bool NeedsReview { get; set; }
-    public string StateText => IsGood ? "En orden" : NeedsReview ? "Revisar" : "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText))] public partial bool IsSeen { get; set; }
+    public string StateText => IsSeen ? "Revisado" : IsGood ? "En orden" : NeedsReview ? "Revisar" : "";
 
-    public void Reset() => (IsGood, NeedsReview, Text) = (false, false, "Revisando…");
-    public void Set(bool good, string text) => (IsGood, NeedsReview, Text) = (good, !good, text);
+    public void Reset() => (IsGood, IsSeen, NeedsReview, Text) = (false, false, false, "Revisando…");
+    public void Set(ReviewState state, string text) => (IsGood, IsSeen, NeedsReview, Text) = (state != ReviewState.Pending, state == ReviewState.Seen, state == ReviewState.Pending, text);
 }
 
 public sealed record HardwareRow(string Label, string Text);
@@ -175,6 +176,16 @@ public partial class HomeViewModel : PageViewModel
     private bool _checking, _reviewed;
     private (long Bytes, DateTime At) _leftovers;
 
+    // Lo que se ha abierto desde la última revisión: se da por mirado tal como quede.
+    private readonly HashSet<string> _visited = [];
+
+    /// <summary>Se ha abierto una sección, desde su tarjeta o desde el menú.</summary>
+    public void Visit(string page)
+    {
+        if (Checks.All(c => c.Page != page)) return;
+        _visited.Add(page);
+    }
+
     /// <param name="again">Al volver a Inicio lo que ya se sabe sigue a la vista y solo cambia si ha cambiado.</param>
     private async Task Review(bool again)
     {
@@ -201,12 +212,27 @@ public partial class HomeViewModel : PageViewModel
             foreach (var check in Checks) check.Reset();
         }
 
+        var visited = _visited.ToHashSet();
+        var notes = SharedFile.Load<ReviewNotes>(Services.ReviewFile);
         if (WindowsDrive is { IsReady: true, TotalSize: > 0 } drive)
-            _disk.Set(drive.AvailableFreeSpace > drive.TotalSize / 10, $"{Format.Bytes(drive.AvailableFreeSpace)} libres de {Format.Bytes(drive.TotalSize)}.");
+        {
+            var (state, free) = ReviewNotes.Compare(drive.AvailableFreeSpace, notes.DiskFree, drive.AvailableFreeSpace > drive.TotalSize / 10, visited.Contains(_disk.Page),
+                (notes.DiskFree ?? 0) - drive.AvailableFreeSpace, drive.TotalSize / 50);
+            notes.DiskFree = free;
+            _disk.Set(state, $"{Format.Bytes(drive.AvailableFreeSpace)} libres de {Format.Bytes(drive.TotalSize)}.");
+        }
         if (!again) Sweep = 90;
 
-        var entries = await Task.Run(() => Services.Startup.List().Count(e => e.Enabled));
-        _startup.Set(entries <= 6, entries switch
+        var programs = await Task.Run(() => Services.Startup.List().Where(e => e.Enabled).ToList());
+        var entries = programs.Count;
+        var startup = ReviewNotes.Compare(programs.Select(e => $"{e.Source}: {e.Name}").ToList(), notes.Startup, entries <= 6, visited.Contains(_startup.Page));
+        notes.Startup = startup.Notes;
+        _startup.Set(startup.State, startup.New.Count switch
+        {
+            1 => $"Nuevo: {Path.GetFileNameWithoutExtension(startup.New[0][(startup.New[0].IndexOf(' ') + 1)..])}.",
+            > 1 => $"{startup.New.Count} programas nuevos se abren con Windows.",
+            _ => null,
+        } ?? entries switch
         {
             0 => "Ningún programa se abre con Windows.",
             1 => "1 programa se abre con Windows.",
@@ -217,24 +243,34 @@ public partial class HomeViewModel : PageViewModel
         // Recorre miles de archivos: cede el paso a todo lo demás, y al volver solo se repite si se ha limpiado algo o ha pasado un rato.
         if (!again || _leftovers.At < CleaningViewModel.Cleaned || DateTime.UtcNow - _leftovers.At > TimeSpan.FromMinutes(10))
             _leftovers = (await Quiet.RunAsync(() => CleanCatalog.All.Where(t => t.SelectedByDefault && (IsAdmin || !t.NeedsAdmin)).Sum(t => Cleaner.Scan(t).Bytes)), DateTime.UtcNow);
+        const long many = 500L * 1024 * 1024;
         var bytes = _leftovers.Bytes;
-        _clean.Set(bytes < 500L * 1024 * 1024, bytes < 1024 * 1024 ? "No hay casi nada que limpiar." : $"Puedes recuperar {Format.Bytes(bytes)}.");
+        var (cleanState, seenBytes) = ReviewNotes.Compare(bytes, notes.Leftovers, bytes < many, visited.Contains(_clean.Page), bytes - (notes.Leftovers ?? 0), many);
+        notes.Leftovers = seenBytes;
+        _clean.Set(cleanState, bytes < 1024 * 1024 ? "No hay casi nada que limpiar." : $"Puedes recuperar {Format.Bytes(bytes)}.");
         if (!again) Sweep = 270;
 
-        var missing = await Task.Run(async () =>
+        var absent = await Task.Run(async () =>
         {
-            var count = 0;
+            var found = new List<string>();
             foreach (var tweak in TweakCatalog.Privacy.Where(t => t.Recommended))
-                if (await Services.Runner.IsAvailableAsync(tweak) && !await Services.Runner.IsAppliedAsync(tweak)) count++;
-            return count;
+                if (await Services.Runner.IsAvailableAsync(tweak) && !await Services.Runner.IsAppliedAsync(tweak)) found.Add(tweak.Id);
+            return found;
         });
-        _privacy.Set(missing == 0, missing == 0 ? "Tienes las protecciones recomendadas."
+        var missing = absent.Count;
+        var privacy = ReviewNotes.Compare(absent, notes.Privacy, missing == 0, visited.Contains(_privacy.Page));
+        notes.Privacy = privacy.Notes;
+        _privacy.Set(privacy.State, missing == 0 ? "Tienes las protecciones recomendadas."
             : missing == 1 ? "Falta 1 protección recomendada." : $"Faltan {missing} protecciones recomendadas.");
+
+        try { SharedFile.Change<ReviewNotes>(Services.ReviewFile, s => (s.Startup, s.Privacy, s.DiskFree, s.Leftovers) = (notes.Startup, notes.Privacy, notes.DiskFree, notes.Leftovers)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Services.Log.Write($"Error al guardar lo revisado: {e.Message}"); }
+        _visited.ExceptWith(visited);
 
         var review = Checks.Count(c => c.NeedsReview);
         Sweep = 360.0 * (Checks.Count - review) / Checks.Count;
         Headline = review switch { 0 => "Todo en orden", 1 => "1 cosa por revisar", _ => $"{review} cosas por revisar" };
-        Detail = review == 0 ? "No hay nada pendiente en lo que revisa Axentra." : "Pulsa las tarjetas marcadas para ver qué puedes hacer.";
+        Detail = review == 0 ? Checks.Any(c => c.IsSeen) ? "Lo que ya has revisado solo vuelve a avisar si cambia algo." : "No hay nada pendiente en lo que revisa Axentra." : "Pulsa las tarjetas marcadas para ver qué puedes hacer.";
     }
 
     // Limpieza se abre ya buscando: quien pulsa «Archivos sobrantes» quiere ver cuáles son.

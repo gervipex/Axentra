@@ -166,6 +166,15 @@ jobs:
           if (-not $read.Enabled -or $read.Functions.'112'.Id -ne 'bajar-brillo' -or $read.Functions.'118'.Id -ne 'siguiente' -or $read.Others.'174'.Id -ne 'calculadora') { throw 'Elegir una tecla no ha funcionado' }
           if (-not (Get-Process Axentra -ErrorAction SilentlyContinue)) { throw 'Las teclas no siguen al cerrar la ventana' }
           Get-Process Axentra | Stop-Process -Force; Start-Sleep 1
+          # La lista de la página es la del lanzador: cambia con cada filtro, y las de Windows solo salen con «Todas».
+          $page = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','lanzador' -PassThru; Start-Sleep 8
+          foreach ($mode in 'Instaladas','Todas','Automático') {
+            Invoke-Named 'Axentra' $mode; Start-Sleep 4; Capture "lista-$mode"
+            $names = @([System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Axentra')).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name })
+            Write-Host "MEDIDA lista ${mode}: $($names -like 'En el lanzador:*'), Panel de control $($names -contains 'Panel de control'), Configuración $($names -contains 'Configuración')"
+            if (($names -contains 'Panel de control') -ne ($mode -eq 'Todas') -or $names -notcontains 'Configuración') { throw "La lista de $mode no es la del lanzador" }
+          }
+          Stop-Process $page; $page.WaitForExit()
           # Una app de mentira anclada, para desinstalarla más tarde.
           $fake = "$env:LOCALAPPDATA\Programs\De mentira"; New-Item -ItemType Directory -Force $fake | Out-Null; Copy-Item C:/Windows/System32/charmap.exe "$fake/mentira.exe"
           @{ Enabled = $true; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe', "$fake\mentira.exe"); City = @{ Name = 'Medellín'; Country = 'CO'; Latitude = 6.25; Longitude = -75.56 } } | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"
@@ -381,6 +390,18 @@ jobs:
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1; Capture 'barra-pequena-despues'; Test-Icons 'barra-pequena-despues'
           }
           [W.Api]::Press(0x5B); Start-Sleep 3; Capture 'barra-pequena-lanzador'; [W.Api]::Press(0x5B); Start-Sleep 2; Capture 'barra-pequena-despues'; Test-Icons 'barra-pequena-despues'
+          # Lo que tarda en salir la ventana desde que se aprieta el icono, comparado con abrirla sin la barra.
+          New-Item -ItemType Directory -Force $fake | Out-Null; Copy-Item C:/Windows/System32/charmap.exe "$fake/mentira.exe"
+          $settings = Get-Content "$data/dock.json" | ConvertFrom-Json; $settings.Pinned = @('C:\Windows\explorer.exe', "$fake\mentira.exe"); $settings | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"; Start-Sleep 4
+          function Wait-Window($clock) { while ($clock.ElapsedMilliseconds -lt 8000) { if ((Get-Process mentira -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })) { return $clock.ElapsedMilliseconds }; Start-Sleep -Milliseconds 5 }; 'no ha salido' }
+          $clock = [Diagnostics.Stopwatch]::StartNew(); Start-Process "$fake/mentira.exe"; $plain = Wait-Window $clock; Get-Process mentira | Stop-Process -Force; Start-Sleep 3
+          $half = [int](Dock-Size).Split('x')[0] / 2
+          [W.Api]::SetCursorPos($x - $half + 112, $area.Height - 18) | Out-Null; Start-Sleep 1
+          $clock = [Diagnostics.Stopwatch]::StartNew(); [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; Capture 'barra-apretada'; $bar = Wait-Window $clock; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep 2; Capture 'barra-abierta'; $copies = @(Get-Process mentira -ErrorAction SilentlyContinue).Count
+          Write-Host "MEDIDA abrir desde la barra: $bar ms, sin la barra $plain ms, copias $copies"
+          if ($copies -ne 1) { throw 'El icono de la barra no abre su app, o la abre dos veces' }
+          Get-Process mentira | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
           # Con el lanzador desactivado, la tecla y los botones abren lo de Windows y nunca el lanzador, con los dos estilos.
           function Test-Start($when) {
             $front = 0; [W.Front]::GetWindowThreadProcessId([W.Front]::GetForegroundWindow(), [ref]$front) | Out-Null; $name = (Get-Process -Id $front -ErrorAction SilentlyContinue).ProcessName

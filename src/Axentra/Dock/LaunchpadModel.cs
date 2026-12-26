@@ -70,14 +70,11 @@ public partial class LaunchpadModel : ObservableObject
     public static async Task<bool> PreloadAsync()
     {
         var dock = DockSettings.Load(Services.DockFile);
-        var settings = SharedFile.Load<LauncherSettings>(Services.LauncherFile);
-        var (favorites, inDock) = (Services.Settings.Pinned.Select(AppUse.KeyOf).ToHashSet(), (dock.Pinned ?? []).Select(AppUse.KeyOf).ToHashSet());
         var (items, used, extras) = await Task.Run(() =>
         {
-            var all = Core.Launcher.AllApps();
-            var ranking = new AppRanking(Services.Registry, SharedFile.Load<AppUse>(Services.UseFile), DateTime.UtcNow);
-            var most = LauncherSettings.Select(settings.Mode, all, settings.Chosen, ranking.Of, i => favorites.Contains(AppUse.KeyOf(i.Path)), i => inDock.Contains(AppUse.KeyOf(i.Path)));
-            return (all, most, all.Where(Core.Apps.IsExtra).Concat(Core.Apps.Tools(all)).ToHashSet());
+            var apps = new LauncherApps();
+            var all = apps.All;
+            return (all, apps.Select(), all.Where(Core.Apps.IsExtra).Concat(Core.Apps.Tools(all)).ToHashSet());
         });
         var likeMac = dock.MacIcons;
         var isSame = used.SequenceEqual(_used);
