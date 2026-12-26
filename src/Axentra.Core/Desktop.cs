@@ -398,6 +398,8 @@ public static class OpenWindows
         if (found.Count == 0) return false;
         var main = found.MaxBy(f => f.Size).Window;
         ShowWindowAsync(main, show);
+        // La enseña su programa cuando puede. Ponerla delante antes no sirve: al salir, Windows la deja detrás.
+        for (var i = 0; i < 40 && !IsWindowVisible(main); i++) Thread.Sleep(25);
         Activate(main);
         // Windows no siempre deja que otro programa la active: así al menos sale por delante.
         const nint notTopmost = -2;
