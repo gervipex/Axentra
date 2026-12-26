@@ -30,7 +30,7 @@ public sealed class GameNumbers : Control
     public GameData Data { get => GetValue(DataProperty); set => SetValue(DataProperty, value); }
 
     private static readonly IImmutableBrush Green = new ImmutableSolidColorBrush(0xFF5FE0C8), Soft = new ImmutableSolidColorBrush(0xFFD5DAE0), Back = new ImmutableSolidColorBrush(0xB80C1118);
-    private static readonly ImmutablePen Outline = new(new ImmutableSolidColorBrush(0xB0000000), 3, lineJoin: PenLineJoin.Round), Edge = new(new ImmutableSolidColorBrush(0x2EFFFFFF)),
+    private static readonly ImmutablePen Outline = new(new ImmutableSolidColorBrush(0xC8000000), 2.4, lineJoin: PenLineJoin.Round), Edge = new(new ImmutableSolidColorBrush(0x2EFFFFFF)),
         Graph = new(Green, 2, lineJoin: PenLineJoin.Round), GraphOutline = new(new ImmutableSolidColorBrush(0x90000000), 4, lineJoin: PenLineJoin.Round);
     private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");
 
@@ -39,11 +39,14 @@ public sealed class GameNumbers : Control
 
     protected override Size MeasureOverride(Size availableSize) => Natural * Zoom;
 
-    private static double Text(DrawingContext context, string text, double size, double x, double baseline, IBrush brush, bool right = false, bool bold = true, bool outline = true)
+    // Las letras empiezan en un píxel entero: a medias salen borrosas.
+    private double Snap(double at) => Zoom * (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) is var dots ? Math.Round(at * dots) / dots : at;
+
+    private double Text(DrawingContext context, string text, double size, double x, double baseline, IBrush brush, bool right = false, bool bold = true, bool outline = true)
     {
         var shaped = new FormattedText(text, Spanish, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, weight: bold ? FontWeight.Bold : FontWeight.SemiBold), size, brush);
         var start = right ? x - shaped.WidthIncludingTrailingWhitespace : x;
-        var origin = new Point(start, baseline - shaped.Baseline);
+        var origin = new Point(Snap(start), Snap(baseline) - shaped.Baseline);
         if (outline && shaped.BuildGeometry(origin) is { } shape) context.DrawGeometry(null, Outline, shape);
         context.DrawText(shaped, origin);
         return start + shaped.WidthIncludingTrailingWhitespace;
@@ -84,13 +87,13 @@ public sealed class GameNumbers : Control
         }
     }
 
-    private static void Pair(DrawingContext context, string name, string value, double left, double right)
+    private void Pair(DrawingContext context, string name, string value, double left, double right)
     {
         Text(context, name, 13, left, 23, Soft, outline: false, bold: false);
         Text(context, value, 14, right, 23, Brushes.White, right: true, outline: false);
     }
 
-    private static void Row(DrawingContext context, int row, string name, string value, string unit, string? second, string secondUnit)
+    private void Row(DrawingContext context, int row, string name, string value, string unit, string? second, string secondUnit)
     {
         var baseline = 17 + row * 23;
         Text(context, name, 14, 4, baseline, Green);
@@ -102,7 +105,7 @@ public sealed class GameNumbers : Control
     }
 
     // Cada pico hacia abajo es un tirón.
-    private static void DrawHistory(DrawingContext context, Rect area, IReadOnlyList<double> times)
+    private void DrawHistory(DrawingContext context, Rect area, IReadOnlyList<double> times)
     {
         if (times.Count < 2) return;
         var usual = times.Order().ElementAt(times.Count / 2);
