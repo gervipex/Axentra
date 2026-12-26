@@ -274,6 +274,47 @@ public static class OpenWindows
         public void Dispose() => UnhookWinEvent(_hook);
     }
 
+    /// <summary>Avisa cuando se abre, se cierra, se esconde o cambia de nombre una ventana de cualquier programa. Hay que crearlo en un hilo que atienda mensajes.</summary>
+    public sealed class ListWatch : IDisposable
+    {
+        private delegate void Heard(nint hook, uint what, nint window, int part, int child, uint thread, uint time);
+        [DllImport("user32.dll")] private static extern nint SetWinEventHook(uint first, uint last, nint module, Heard heard, int process, uint thread, uint how);
+        [DllImport("user32.dll")] private static extern bool UnhookWinEvent(nint hook);
+
+        private readonly Heard _heard; // Windows no la guarda: sin esto se perdería
+        private readonly nint[] _hooks;
+
+        /// <param name="changed">Recibe true si ha salido o se ha ido una ventana, y false si puede esperar.</param>
+        public ListWatch(Action<bool> changed)
+        {
+            const uint minimizeStart = 0x16, minimizeEnd = 0x17, destroyed = 0x8001, hidden = 0x8003, renamed = 0x800C, cloaked = 0x8017, uncloaked = 0x8018, parent = 1;
+            _heard = (_, what, window, part, child, _, _) =>
+            {
+                // Los mismos avisos llegan por cada botón y cada texto: solo cuentan las ventanas sueltas. De una cerrada ya no se puede saber.
+                if (window == 0 || part != 0 || child != 0 || what != destroyed && GetAncestor(window, parent) != GetDesktopWindow()) return;
+                changed(what is not (renamed or destroyed));
+            };
+            _hooks = [.. new[] { (minimizeStart, minimizeEnd), (destroyed, hidden), (renamed, renamed), (cloaked, uncloaked) }.Select(r => SetWinEventHook(r.Item1, r.Item2, 0, _heard, 0, 0, 0))];
+        }
+
+        public void Dispose() { foreach (var hook in _hooks) UnhookWinEvent(hook); }
+    }
+
+    [DllImport("user32.dll")] private static extern nint GetDesktopWindow();
+
+    /// <summary>Se ve al menos un trozo: ni minimizada, ni escondida, ni del todo tapada por otras.</summary>
+    public static bool IsSeen(nint window)
+    {
+        const int spots = 6;
+        if (!IsWindowVisible(window) || IsIconic(window) || !GetWindowRect(window, out var area)) return false;
+        for (var i = 0; i < spots * spots; i++)
+        {
+            var spot = new Spot { X = area.Left + (int)((i % spots + 0.5) * area.Width / spots), Y = area.Top + (int)((i / spots + 0.5) * area.Height / spots) };
+            if (GetAncestor(WindowFromPoint(spot), Root) == window) return true;
+        }
+        return false;
+    }
+
     public static IReadOnlyList<OpenWindow> List()
     {
         var windows = new List<OpenWindow>();

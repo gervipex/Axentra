@@ -77,7 +77,7 @@ public partial class ProcessesViewModel : PageViewModel
     public string ThreadsHeader => Header("hilos", "Hilos");
     private string Header(string key, string text) => Sort != key ? text : text + (Ascending ? " ↑" : " ↓");
 
-    public ProcessesViewModel() => _timer.Tick += async (_, _) => await Refresh();
+    public ProcessesViewModel() => _timer.Tick += async (_, _) => { if (IsSeen) await Refresh(); };
 
     partial void OnSearchChanged(string value) => Rebuild();
 

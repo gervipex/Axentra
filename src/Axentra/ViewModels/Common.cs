@@ -23,6 +23,10 @@ public abstract partial class PageViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsIdle))] public partial bool IsBusy { get; set; }
     public bool IsIdle => !IsBusy;
 
+    /// <summary>Hay a quién enseñárselo: con la ventana minimizada o tapada, medir solo gastaría.</summary>
+    protected static bool IsSeen => !OperatingSystem.IsWindows() || Avalonia.Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow: { } window }
+        || window.TryGetPlatformHandle() is not { } handle || Core.OpenWindows.IsSeen(handle.Handle);
+
     public virtual Task ShowAsync() => Task.CompletedTask;
     public virtual void Hide() { }
 

@@ -148,7 +148,6 @@ public static class WindowsTray
                 if (i > 0) Thread.Sleep(between);
                 Click(isRight);
             }
-            Problem = $"{count} clics de {clicks()}";
             pressed();
             // Si llega ahora el segundo clic, cae en el icono de Windows.
             Wait(() => OpenWindows.Foreground is var front && front != before && IsProgram(front), isRight ? 250 : (int)GetDoubleClickTime());
@@ -164,6 +163,32 @@ public static class WindowsTray
 
     /// <summary>Deja la ventana de iconos ocultos de Windows a la vista, como estaba.</summary>
     public static void Restore() { if (HiddenIcons is not 0 and var window) Taskbar.Veil(window, false); }
+
+    /// <summary>
+    /// Va contando los clics desde el que se acaba de dar, mientras valga como doble clic. Se mira el propio botón:
+    /// en ese momento el foco está pasando a la barra de Windows y el segundo clic no llega a ninguna ventana.
+    /// </summary>
+    public static Func<int> CountClicks()
+    {
+        const int swapped = 23, pause = 5;
+        var key = GetSystemMetrics(swapped) != 0 ? 2 : 1;
+        var (clicks, wasDown) = (1, false);
+        GetAsyncKeyState(key); // olvida el que ya se ha dado
+        var until = Environment.TickCount64 + GetDoubleClickTime();
+        new Thread(() =>
+        {
+            for (; Environment.TickCount64 < until; Thread.Sleep(pause))
+            {
+                var state = GetAsyncKeyState(key);
+                var isDown = state < 0;
+                if (isDown && !wasDown || !isDown && !wasDown && (state & 1) != 0) Interlocked.Increment(ref clicks);
+                wasDown = isDown;
+            }
+        }) { IsBackground = true, Name = "Doble clic" }.Start();
+        return () => Volatile.Read(ref clicks);
+    }
+
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
 
     // Los menús de los iconos también toman el foco, pero desde una ventana que no se ve.
     private static bool IsProgram(nint window)

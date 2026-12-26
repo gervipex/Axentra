@@ -53,6 +53,7 @@ public sealed class DockHost(Action shutdown)
         await ReloadAsync(atLogin);
         _timer.Tick += (_, _) => Update();
         _timer.Start();
+        _watch = new(OnWindows);
         Update();
         await LaunchpadModel.PreloadAsync();
         DispatcherTimer.RunOnce(FreeMemory, TimeSpan.FromSeconds(8)); // lo que ha hecho falta solo para arrancar
@@ -408,7 +409,11 @@ public sealed class DockHost(Action shutdown)
         try
         {
             // Preguntar a Windows tarda a ratos: en este hilo cortaría la animación.
-            var (windows, state) = await Task.Run(() => (OpenWindows.List().Where(w => w.ProcessId != Environment.ProcessId).ToList(), _barReader.Read(foreground)));
+            // La lista solo se vuelve a leer si Windows ha avisado de algún cambio, o cada pocos segundos por si se ha perdido un aviso.
+            if (_windowsChanged || DateTime.UtcNow - _windowsRead > TimeSpan.FromSeconds(4)) (_windowsChanged, _windowsRead, _windows) = (false, DateTime.UtcNow, null);
+            var known = _windows;
+            var (windows, state) = await Task.Run(() => (known ?? OpenWindows.List().Where(w => w.ProcessId != Environment.ProcessId).ToList(), _barReader.Read(foreground)));
+            _windows = windows;
             if (_running is null) return;
             if (DateTime.UtcNow - _pinsChecked > TimeSpan.FromSeconds(5)) await CheckPinsAsync();
             foreach (var surface in _surfaces)
@@ -421,6 +426,20 @@ public sealed class DockHost(Action shutdown)
         }
         catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al actualizar el dock: {e.Message}"); }
         finally { _reading = false; }
+    }
+
+    private OpenWindows.ListWatch? _watch;
+    private IReadOnlyList<OpenWindow>? _windows;
+    private DateTime _windowsRead;
+    private bool _windowsChanged, _isSoon;
+
+    // Al abrirse un programa llegan varios avisos seguidos: se atienden juntos.
+    private void OnWindows(bool isNow)
+    {
+        _windowsChanged = true;
+        if (!isNow || _isSoon) return;
+        _isSoon = true;
+        DispatcherTimer.RunOnce(() => { _isSoon = false; if (_running is not null && _windowsChanged) Update(); }, TimeSpan.FromMilliseconds(120));
     }
 
     private DateTime _pinsChecked;
@@ -531,6 +550,7 @@ public sealed class DockHost(Action shutdown)
     {
         if (_running is null) return;
         _timer.Stop();
+        _watch?.Dispose();
         _hidesTaskbar = false;
         ListenTaskbar();
         _hook?.Dispose();

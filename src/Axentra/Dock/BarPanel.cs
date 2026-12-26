@@ -434,18 +434,18 @@ public sealed class TrayPanel : BarPanel
         var button = new Button { Content = image, Classes = { "flat" }, Width = Cell, Height = Cell, MinWidth = 0, Padding = new(0), CornerRadius = new(8), HorizontalContentAlignment = HorizontalAlignment.Center };
         Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
         ToolTip.SetTip(button, app.Name);
-        var clicks = 0;
-        button.Click += (_, _) => { if (++clicks == 1) _ = PressAsync(app, false, () => clicks); };
-        button.PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Right && clicks++ == 0) _ = PressAsync(app, true, () => 1); };
+        button.Click += (_, _) => _ = PressAsync(app, false);
+        button.PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Right) _ = PressAsync(app, true); };
         return button;
     }
 
     // El de Windows tarda un instante en estar listo: el panel espera quieto y se va cuando ya se ha pulsado.
-    private async Task PressAsync(TrayApp app, bool isRight, Func<int> clicks)
+    private async Task PressAsync(TrayApp app, bool isRight)
     {
         if (Stays) return;
         Stays = true;
-        if (await Task.Run(() => TrayApps.Press(app, isRight, clicks, () => Dispatcher.UIThread.Post(Close)))) { Services.Log.Write($"PRUEBA {WindowsTray.Problem}"); return; }
+        var clicks = WindowsTray.CountClicks();
+        if (await Task.Run(() => TrayApps.Press(app, isRight, clicks, () => Dispatcher.UIThread.Post(Close)))) return;
         Services.Log.Write($"No se ha podido pulsar el icono de {app.Name} en Windows: {WindowsTray.Problem}");
         Close();
         Open(app);

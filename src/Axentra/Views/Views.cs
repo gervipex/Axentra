@@ -46,7 +46,7 @@ public partial class MainWindow : Window
         // El cristal enseña el trozo de fondo que tiene detrás: al mover la ventana cambia.
         PositionChanged += (_, _) => { Backing.InvalidateVisual(); Side.InvalidateVisual(); };
         var wallpaper = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        wallpaper.Tick += (_, _) => ReadWallpaper();
+        wallpaper.Tick += (_, _) => { if (Backdrop.Own == 0 || Core.OpenWindows.IsSeen(Backdrop.Own)) ReadWallpaper(); };
         Opened += (_, _) => { ReadWallpaper(); wallpaper.Start(); };
         // Escondida no hace falta mirar el fondo.
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && !IsVisible) wallpaper.Stop(); };

@@ -76,7 +76,7 @@ public partial class PerformanceViewModel : PageViewModel
     public PerformanceViewModel()
     {
         Items = TweakCatalog.Performance.Select(t => new TweakItem(t, s => Status = s)).ToList();
-        _timer.Tick += async (_, _) => await Update();
+        _timer.Tick += async (_, _) => { if (IsSeen) await Update(); };
     }
 
     public override async Task ShowAsync()

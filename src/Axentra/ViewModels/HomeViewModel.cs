@@ -79,7 +79,7 @@ public partial class HomeViewModel : PageViewModel
     {
         (_go, _smartClean) = (go, smartClean);
         Checks = [_disk, _clean, _startup, _privacy];
-        _timer.Tick += async (_, _) => await Update();
+        _timer.Tick += async (_, _) => { if (IsSeen) await Update(); };
     }
 
     public override async Task ShowAsync()
@@ -95,10 +95,6 @@ public partial class HomeViewModel : PageViewModel
         await Task.Delay(1000);
         IsSettled = true;
     }
-
-    // Minimizada no hay nada que enseñar.
-    private static bool IsWindowMinimized =>
-        Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow.WindowState: Avalonia.Controls.WindowState.Minimized };
 
     public override void Hide() => _timer.Stop();
 
@@ -143,7 +139,6 @@ public partial class HomeViewModel : PageViewModel
 
     private async Task Update()
     {
-        if (IsWindowMinimized) return;
         ShowTotals();
         await Task.WhenAll(ShowGraphics(), ShowProcesses());
     }

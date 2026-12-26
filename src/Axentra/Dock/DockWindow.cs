@@ -558,6 +558,7 @@ public sealed class DockWindow : Window
         if (icon.Windows.Count > 0) Add(icon.Windows.Count == 1 ? "Cerrar" : "Cerrar todas las ventanas", () => { foreach (var w in icon.Windows) OpenWindows.Close(w.Handle); });
         menu.Closed += (_, _) => { _menuOpen = false; Leave(); };
         _menuOpen = true;
+        _label.IsVisible = false; // saldría debajo del menú
         menu.Open(icon);
         MenuGuard.Watch(menu.Close);
     }
@@ -674,7 +675,7 @@ public sealed class DockWindow : Window
             Canvas.SetLeft(_hover, middle + nearAt.Center - _hover.Width / 2);
             Canvas.SetTop(_hover, Height - (BarHeight + _hover.Height) / 2);
         }
-        _label.IsVisible = near is not null && _windows is null; // las ventanas salen en el mismo sitio
+        _label.IsVisible = near is not null && _windows is null && !_menuOpen; // las ventanas salen en el mismo sitio
         if (near is not null)
         {
             _labelText.Text = near.Windows.Count > 1 ? $"{near.Title}, {near.Windows.Count} ventanas" : near.Title;

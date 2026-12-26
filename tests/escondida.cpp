@@ -1,6 +1,4 @@
 // Programa de prueba que vive junto al reloj: su ventana nace escondida, y solo la saca un clic en su icono. Con el botón derecho sale su menú.
-#include <stdio.h>
-#include <string.h>
 #include <windows.h>
 #include <shellapi.h>
 #pragma comment(lib, "user32.lib")
@@ -12,11 +10,6 @@ static bool twice; // solo hace caso al doble clic
 
 LRESULT CALLBACK Handle(HWND window, UINT message, WPARAM a, LPARAM b)
 {
-    if (message == WM_APP && LOWORD(b) != WM_MOUSEMOVE) // para ver qué manda Windows
-    {
-        char name[MAX_PATH]; GetTempPathA(MAX_PATH, name); strcat_s(name, "escondida.txt");
-        FILE* file; if (!fopen_s(&file, name, "a")) { fprintf(file, "%x@%lu ", LOWORD(b), GetTickCount() % 100000); fclose(file); }
-    }
     if (message == WM_APP && LOWORD(b) == (twice ? WM_LBUTTONDBLCLK : WM_LBUTTONUP)) { ShowWindow(hidden, SW_SHOW); SetForegroundWindow(hidden); }
     if (message == WM_APP && LOWORD(b) == WM_RBUTTONUP)
     {
