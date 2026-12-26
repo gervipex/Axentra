@@ -59,7 +59,8 @@ public partial class PrivacyViewModel : PageViewModel
     {
         await ShowAsync();
         var missing = Missing.Select(i => i.Title).ToList();
-        Status = $"Comprobado en Windows a las {DateTime.Now:HH:mm}. " + (missing.Count switch
+        var (now, hours24) = (DateTime.Now, DockSettings.Load(Services.DockFile).Hours24);
+        Status = $"Comprobado en Windows a la{(now.Hour % 12 == 1 && (!hours24 || now.Hour == 1) ? "" : "s")} {Format.Time(now, hours24)}{(hours24 ? "." : "")} " + (missing.Count switch
         {
             0 => "Todas las recomendadas están activas.",
             <= 3 => $"Sin activar: {string.Join(", ", missing)}.",

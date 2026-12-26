@@ -57,6 +57,8 @@
         <Border Classes="row" IsVisible="{Binding ShowsBarOptions}"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Volver a la barra de siempre"/><TextBlock Classes="muted" Text="Tamaño, transparencia y apps como venían."/></StackPanel>
           <Button Grid.Column="1" Command="{Binding ResetBarCommand}">Restablecer</Button></Grid></Border>
       </StackPanel></Border>
+      <Border Classes="card" Padding="16,12" IsVisible="{Binding IsOn}"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Hora del reloj"/><TextBlock Classes="muted" Text="1:05 p. m. o 13:05."/></StackPanel>
+        <Border Grid.Column="1" Classes="choices"><StackPanel Orientation="Horizontal"><Button Classes="choice" Classes.active="{Binding !Hours24}" Command="{Binding ChooseHoursCommand}" CommandParameter="12">12 horas</Button><Button Classes="choice" Classes.active="{Binding Hours24}" Command="{Binding ChooseHoursCommand}" CommandParameter="24">24 horas</Button></StackPanel></Border></Grid></Border>
       <Border Classes="card" Padding="16,12" IsVisible="{Binding IsOn}"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Iconos junto al reloj"/><TextBlock Classes="muted" Text="Elige en Windows cuáles se ven siempre. Los demás salen al pulsar la flecha."/></StackPanel>
         <Button Grid.Column="1" Command="{Binding ChooseIconsCommand}">Elegir</Button></Grid></Border>
       <TextBlock Classes="group" Margin="0,6,0,0" Text="Colores y fondo de Windows"/>

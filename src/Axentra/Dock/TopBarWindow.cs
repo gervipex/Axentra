@@ -136,7 +136,7 @@ public sealed class TopBarWindow : Window
                 _batteryButton,
                 PanelButton(new BarGlyph(BarDrawing.Controls), "Centro de control", () => new ControlPanel(() => networkButton.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)))),
                 power,
-                PanelButton(_clock, "Calendario", () => new CalendarPanel()),
+                PanelButton(_clock, "Calendario", () => new CalendarPanel(_settings.Hours24)),
                 Button(new BarGlyph(BarDrawing.Bell), "Notificaciones", ShowNotifications),
             },
         };
@@ -206,6 +206,7 @@ public sealed class TopBarWindow : Window
     {
         var resized = settings.BarTall != _settings.BarTall;
         _settings = settings;
+        ShowTime();
         if (!_atBottom) return;
         Arrange();
         if (!resized || _handle == 0) return;
@@ -415,10 +416,15 @@ public sealed class TopBarWindow : Window
         if (_weather.Now is { } shown) Show(_sky, Icons.ForSky(shown.Sky, shown.IsDay));
     }
 
-    public void Refresh(BarState state)
+    private void ShowTime()
     {
         var now = DateTime.Now;
-        _clock.Text = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMM")) + now.ToString("   HH:mm");
+        _clock.Text = $"{CultureInfo.CurrentCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMM"))}   {Format.Time(now, _settings.Hours24)}";
+    }
+
+    public void Refresh(BarState state)
+    {
+        ShowTime();
         _battery.Text = state.Battery is { } battery ? $"{battery.Percent} %{(battery.Charging ? " ⚡" : "")}" : "";
         _batteryButton.IsVisible = _battery.Text.Length > 0;
         _charge.Width = 15.0 * (state.Battery?.Percent ?? 0) / 100;

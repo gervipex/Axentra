@@ -34,6 +34,8 @@ public sealed class DockSettings
     [System.Text.Json.Serialization.JsonIgnore] public double BarStrength => 1 - Math.Clamp(BarClear, 0, 100) / 100.0;
     /// <summary>Las apps a la izquierda, en vez de en el centro.</summary>
     public bool BarAtLeft { get; set; }
+    /// <summary>La hora de 0 a 23, en vez de a. m. y p. m.</summary>
+    public bool Hours24 { get; set; }
     /// <summary>El tamaño que toca; el del dock no se pierde al usar la barra.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public int ShownIcon => IsBar ? (int)Math.Round(BarTall * 0.56) : IconSize;
     /// <summary>La barra de cristal se queda siempre a la vista, como la de Windows.</summary>

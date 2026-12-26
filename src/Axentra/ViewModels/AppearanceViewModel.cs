@@ -53,6 +53,7 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty] public partial int BarSize { get; set; }
     [ObservableProperty] public partial int BarClear { get; set; }
     [ObservableProperty] public partial bool BarAtLeft { get; set; }
+    [ObservableProperty] public partial bool Hours24 { get; set; }
     [ObservableProperty] public partial bool HasOldWallpaper { get; set; }
     [ObservableProperty] public partial IReadOnlyList<SceneItem> Scenes { get; set; } = [];
 
@@ -73,7 +74,7 @@ public partial class AppearanceViewModel : PageViewModel
         _loading = true;
         (Style, IsOn) = (settings.Style, settings.Enabled);
         (TopBar, HideTaskbar, Zoom, IconSize) = (settings.TopBar, settings.HideTaskbar, settings.Zoom, settings.IconSize);
-        (BarSize, BarClear, BarAtLeft) = (settings.BarTall, settings.BarClear, settings.BarAtLeft);
+        (BarSize, BarClear, BarAtLeft, Hours24) = (settings.BarTall, settings.BarClear, settings.BarAtLeft, settings.Hours24);
         (OpensWithWindows, MacIcons, WindowsKey, AllScreens, HidesForWindows) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey, settings.AllScreens, settings.HidesForWindows);
         IsWithoutGlass = !Glass.IsLiquid;
         LoadColors();
@@ -146,6 +147,13 @@ public partial class AppearanceViewModel : PageViewModel
     {
         BarAtLeft = where == "izquierda";
         Apply(s => s.BarAtLeft = BarAtLeft);
+    }
+
+    [RelayCommand]
+    private void ChooseHours(string hours)
+    {
+        Hours24 = hours == "24";
+        Apply(s => s.Hours24 = Hours24);
     }
 
     [RelayCommand]

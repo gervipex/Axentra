@@ -2,6 +2,11 @@ namespace Axentra.Core;
 
 public static class Format
 {
+    /// <summary>La hora como se escribe en español: 1:05 p. m. o 13:05. Los espacios no se parten al final de la línea.</summary>
+    public static string Time(DateTime time, bool hours24) => hours24
+        ? $"{time.Hour:00}:{time.Minute:00}"
+        : $"{(time.Hour + 11) % 12 + 1}:{time.Minute:00}\u00a0{(time.Hour < 12 ? "a" : "p")}.\u00a0m.";
+
     public static string Count(int n, string singular, string plural) => $"{n} {(n == 1 ? singular : plural)}";
 
     public static string Bytes(long bytes)

@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -219,8 +220,11 @@ public sealed class CalendarPanel : BarPanel
 {
     private readonly TextBlock _time = Text("", "figure"), _date = Text("", "muted");
 
-    public CalendarPanel() : base("Calendario", 292, TimeSpan.FromSeconds(1))
+    private readonly bool _hours24;
+
+    public CalendarPanel(bool hours24) : base("Calendario", 292, TimeSpan.FromSeconds(1))
     {
+        _hours24 = hours24;
         var notices = new Button { Content = "Ver los avisos de Windows", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
         notices.Click += (_, _) =>
         {
@@ -233,7 +237,10 @@ public sealed class CalendarPanel : BarPanel
 
     protected override void Refresh()
     {
-        _time.Text = DateTime.Now.ToString("HH:mm");
+        // «p. m.» más pequeño: con una fecha larga al lado no cabría.
+        var time = Format.Time(DateTime.Now, _hours24).Split('\u00a0', 2);
+        _time.Inlines = [new Run(time[0])];
+        if (time.Length > 1) _time.Inlines.Add(new Run('\u00a0' + time[1]) { FontSize = 13 });
         var date = DateTime.Now.ToString("dddd\nd 'de' MMMM");
         _date.Text = char.ToUpper(date[0]) + date[1..];
     }
