@@ -53,7 +53,7 @@ public static partial class Apps
     [GeneratedRegex(@"\b(uninstall(er)?|desinstala(r|dor)|read ?me|l[ée]eme|help|ayuda|manual|user'?s? guide|gu[ií]a de(l)? usuario|documentation|documentaci[oó]n|licen[sc]e|licencia|release notes|notas de la versi[oó]n|changelog|what'?s new|novedades|web ?site|sitio web|p[aá]gina web|home ?page|faqs?|samples?|ejemplos|command prompt|s[ií]mbolo del sistema|administrative tools|herramientas administrativas|windows tools|herramientas de windows|control panel|panel de control|registry editor|editor del registro|crash report\w*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Extras();
 
-    [GeneratedRegex(@"\\(Administrative Tools|Herramientas administrativas|Windows Administrative Tools|Herramientas administrativas de Windows|Windows Kits|Windows PowerShell|Windows System|Sistema de Windows|Accessibility|Accesibilidad)\\", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\\(Administrative Tools|Herramientas administrativas|Windows Administrative Tools|Herramientas administrativas de Windows|Windows Kits|Windows PowerShell|Windows System|Sistema de Windows|Accessibility|Accesibilidad|System Tools|Herramientas del sistema|Maintenance|Mantenimiento)\\", RegexOptions.IgnoreCase)]
     private static partial Regex SystemFolders();
 
     private static readonly HashSet<string> Documents = new([".txt", ".htm", ".html", ".pdf", ".chm", ".rtf", ".md", ".log", ".ini", ".doc", ".docx", ".msc", ".hlp", ".xml"], StringComparer.OrdinalIgnoreCase);
@@ -114,7 +114,7 @@ public static partial class Apps
 
     /// <summary>Ayudas, licencias, páginas web y herramientas internas: están, pero no son lo que se busca al abrir el lanzador.</summary>
     public static bool IsExtra(LaunchItem item) =>
-        Extras().IsMatch(item.Name) || SystemFolders().IsMatch(item.Path) || Documents.Contains(Path.GetExtension(TargetOf(item.Path))) || IsWebPage(item.Path) || TargetOf(item.Path) is var target && target != item.Path && Directory.Exists(target);
+        Extras().IsMatch(item.Name) || SystemFolders().IsMatch(item.Path) || Documents.Contains(Path.GetExtension(TargetOf(item.Path))) || IsWebPage(TargetOf(item.Path)) || TargetOf(item.Path) is var target && target != item.Path && Directory.Exists(target);
 
     // Piezas que casi nadie abre a mano aunque no tengan al lado el programa principal.
     [GeneratedRegex(@"\b(distiller|telemetry|telemetr[ií]a|(database|spreadsheet) compare|language preferences|preferencias de idioma|recording manager|upload center|safe mode|modo seguro|updater|auto ?update|software update|actualizador|(check for|buscar) (updates|actualizaciones)|update (assistant|manager|center|service)|(?<!data |file |photo |partition )recovery|recuperaci[oó]n del sistema|rescue|bug report\w*|remove tool)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

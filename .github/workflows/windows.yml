@@ -279,7 +279,9 @@ jobs:
           if ((Test-Program 'Google Chrome') -or -not (Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).HiddenPrograms) { throw 'El programa no se ha ocultado' }
           $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1; $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2
           if (Test-Program 'Google Chrome') { throw 'El programa oculto ha vuelto solo' }
-          Invoke-Named 'Programas activos' 'Elegir cuáles salen'; Invoke-Named 'Programas activos' 'Google Chrome'; Invoke-Named 'Programas activos' 'Listo'
+          Invoke-Named 'Programas activos' 'Elegir cuáles salen'; Invoke-Named 'Programas activos' 'Google Chrome'
+          # La bienvenida de los navegadores puede ponerse delante, y entonces el panel se cierra: ya está guardado y se vuelve a abrir.
+          try { Invoke-Named 'Programas activos' 'Listo' } catch { Write-Host 'El panel se ha cerrado solo'; $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2 }
           if (-not (Test-Program 'Google Chrome')) { throw 'El programa oculto no se puede devolver' }
           $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
           $open | Stop-Process -Force -ErrorAction SilentlyContinue; Get-Process chrome, msedge, firefox, notepad -ErrorAction SilentlyContinue | Stop-Process -Force
