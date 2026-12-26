@@ -293,6 +293,7 @@ jobs:
           $hiddenWindow = [W.Api]::FindWindowW([NullString]::Value, 'Ventana escondida'); if ([W.Api]::IsWindowVisible($hiddenWindow)) { throw 'La ventana de prueba no estaba escondida' }
           Invoke-Named 'Programas activos' 'escondida'; Start-Sleep 5; Capture 'panel-abierto'
           if (-not [W.Api]::IsWindowVisible($hiddenWindow)) { throw 'Pulsar un programa activo no enseña su ventana' }
+          if ([W.Api]::At(500, 400) -ne (Get-Process escondida).Id) { throw 'La ventana del programa activo sale detrás de otra' }
           if ([W.Api]::IsWindowVisible([W.Api]::FindWindowW([NullString]::Value, 'Ayudante'))) { throw 'Ha salido una ventana que no era' }
           $open | Stop-Process -Force -ErrorAction SilentlyContinue; Get-Process chrome, msedge, firefox, notepad -ErrorAction SilentlyContinue | Stop-Process -Force
           Remove-Item 'HKCU:/Control Panel/NotifyIconSettings/9900*' -Recurse
@@ -554,7 +555,8 @@ jobs:
           function Test-Kept($when) {
             foreach ($file in $chosen.Keys) {
               $now = Get-Content "$data/$file" -Raw | ConvertFrom-Json
-              foreach ($name in $chosen[$file].Keys) { if ("$($now.$name)" -ne "$($chosen[$file][$name])") { throw "${when}: $file ha perdido $name ($($now.$name))" } }
+              foreach ($name in $chosen[$file].Keys) { if ("$file/$name" -eq 'dock.json/Pinned') { if ($now.Pinned -notcontains $chosen[$file][$name][0]) { throw "${when}: el dock ha perdido una app anclada ($($now.Pinned))" }; continue } # se añade lo de la barra de Windows
+              if ("$($now.$name)" -ne "$($chosen[$file][$name])") { throw "${when}: $file ha perdido $name ($($now.$name))" } }
             }
             Write-Host "${when}: todo igual"
           }

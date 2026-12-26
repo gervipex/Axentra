@@ -399,6 +399,11 @@ public static class OpenWindows
         var main = found.MaxBy(f => f.Size).Window;
         ShowWindowAsync(main, show);
         Activate(main);
+        // Windows no siempre deja que otro programa la active: así al menos sale por delante.
+        const nint notTopmost = -2;
+        const uint noSize = 1, noMove = 2, noActivate = 0x10;
+        Raise(main);
+        SetWindowPos(main, notTopmost, 0, 0, 0, 0, noSize | noMove | noActivate);
         return true;
     }
 

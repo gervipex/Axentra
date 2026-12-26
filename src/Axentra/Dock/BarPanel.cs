@@ -397,7 +397,7 @@ public sealed class TrayPanel : BarPanel
 
     private const int MostColumns = 4;
     private static int ColumnsFor(int count) => count <= MostColumns ? Math.Max(count, 2) : count is 5 or 6 or 9 ? 3 : MostColumns;
-    private static double WidthFor(int count) => 32 + ColumnsFor(count) * 76;
+    private static double WidthFor(int count) => 32 + ColumnsFor(count) * 82;
 
     /// <summary>Lo que se ha ocultado, para todas las barras. Se elige en Apariencia o con el botón derecho.</summary>
     public static IReadOnlySet<string> Hidden { private get; set; } = new HashSet<string>();
@@ -411,7 +411,7 @@ public sealed class TrayPanel : BarPanel
         _grid.Children.Clear();
         foreach (var app in shown)
         {
-            var name = new TextBlock { Text = app.Name, FontSize = 11, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            var name = new TextBlock { Text = app.Name, FontSize = 11, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.Wrap, MaxLines = 2, LineHeight = 14 };
             var hide = new MenuItem { Header = "Ocultar" };
             hide.Click += (_, _) =>
             {
@@ -421,8 +421,8 @@ public sealed class TrayPanel : BarPanel
             };
             var button = new Button
             {
-                Content = new StackPanel { Spacing = 6, Children = { Tile(app, _scale), name } }, Classes = { "flat" }, Height = 72, MinWidth = 0, Padding = new(4, 0), CornerRadius = new(14),
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
+                Content = new StackPanel { Spacing = 6, Children = { Tile(app, _scale), name } }, Classes = { "flat" }, Height = 84, MinWidth = 0, Padding = new(3, 8, 3, 0), CornerRadius = new(14),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top,
                 ContextMenu = new ContextMenu { Items = { hide } },
             };
             Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
