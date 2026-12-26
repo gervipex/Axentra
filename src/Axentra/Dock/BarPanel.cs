@@ -406,13 +406,14 @@ public sealed class TrayPanel : BarPanel
     private readonly Func<IReadOnlyList<TrayApp>> _read;
     private readonly double _scale;
     private List<string>? _shown;
+    private readonly ClickCounter _clicks = new();
 
     /// <param name="read">Los que hay ahora: mientras está abierto, salen y se van con sus programas.</param>
     /// <param name="scale">La de la pantalla: los iconos se piden con sus píxeles justos para que salgan nítidos.</param>
     public TrayPanel(Func<IReadOnlyList<TrayApp>> read, double scale) : base(PanelName, 24 + Math.Clamp(read().Count, 1, MostColumns) * Cell, TimeSpan.FromSeconds(1))
     {
         (_read, _scale, IsWatched) = (read, scale, true);
-        Closed += (_, _) => IsWatched = false;
+        Closed += (_, _) => { IsWatched = false; _clicks.Dispose(); };
         Body.Margin = new(12);
         Body.Children.Add(_grid);
         _grid.Columns = Math.Clamp(read().Count, 1, MostColumns);
@@ -446,8 +447,7 @@ public sealed class TrayPanel : BarPanel
     {
         if (Stays) return;
         Stays = true;
-        var clicks = WindowsTray.CountClicks();
-        if (await Task.Run(() => TrayApps.Press(app, isRight, clicks, () => Dispatcher.UIThread.Post(Close)))) return;
+        if (await Task.Run(() => TrayApps.Press(app, isRight, () => _clicks.Count, () => Dispatcher.UIThread.Post(Close)))) return;
         Services.Log.Write($"No se ha podido pulsar el icono de {app.Name} en Windows: {WindowsTray.Problem}");
         Close();
         Open(app);

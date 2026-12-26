@@ -141,11 +141,11 @@ public static class WindowsTray
                 return false;
             }
             var count = isRight ? 1 : Math.Clamp(clicks(), 1, 2);
-            const int between = 90; // más seguidos, Windows no los junta en un doble clic
+            const int between = 40;
             for (var i = 0; i < count; i++)
             {
                 if (i > 0) Thread.Sleep(between);
-                Click(isRight);
+                Click(isRight, moves: i == 0); // moverlo entre los dos deshace el doble clic
             }
             pressed();
             // Si llega ahora el segundo clic, cae en el icono de Windows.
@@ -163,44 +163,21 @@ public static class WindowsTray
     /// <summary>Deja la ventana de iconos ocultos de Windows a la vista, como estaba.</summary>
     public static void Restore() { if (HiddenIcons is not 0 and var window) Taskbar.Veil(window, false); }
 
-    /// <summary>
-    /// Va contando los clics desde el que se acaba de dar, mientras valga como doble clic. Se mira el propio botón:
-    /// en ese momento el foco está pasando a la barra de Windows y el segundo clic no llega a ninguna ventana.
-    /// </summary>
-    public static Func<int> CountClicks()
-    {
-        const int swapped = 23, pause = 5;
-        var key = GetSystemMetrics(swapped) != 0 ? 2 : 1;
-        var (clicks, wasDown) = (1, false);
-        GetAsyncKeyState(key); // olvida el que ya se ha dado
-        var until = Environment.TickCount64 + GetDoubleClickTime();
-        new Thread(() =>
-        {
-            for (; Environment.TickCount64 < until; Thread.Sleep(pause))
-            {
-                var state = GetAsyncKeyState(key);
-                var isDown = state < 0;
-                if (isDown && !wasDown || !isDown && !wasDown && (state & 1) != 0) Interlocked.Increment(ref clicks);
-                wasDown = isDown;
-            }
-        }) { IsBackground = true, Name = "Doble clic" }.Start();
-        return () => Volatile.Read(ref clicks);
-    }
-
-    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
-
     // Un pasito de ratón antes: Windows no enciende un icono que ha aparecido debajo hasta que se mueve.
-    private static void Click(bool isRight)
+    private static void Click(bool isRight, bool moves)
     {
         const uint move = 1, leftDown = 2, leftUp = 4, rightDown = 8, rightUp = 16;
         const int swapped = 23; // para zurdos, los botones físicos van al revés
         var right = isRight != (GetSystemMetrics(swapped) != 0);
-        mouse_event(move, 1, 0, 0, 0);
-        mouse_event(move, -1, 0, 0, 0);
+        if (moves)
+        {
+            mouse_event(move, 1, 0, 0, KeySender.Mark);
+            mouse_event(move, -1, 0, 0, KeySender.Mark);
+            Thread.Sleep(20);
+        }
+        mouse_event(right ? rightDown : leftDown, 0, 0, 0, KeySender.Mark);
         Thread.Sleep(20);
-        mouse_event(right ? rightDown : leftDown, 0, 0, 0, 0);
-        Thread.Sleep(20);
-        mouse_event(right ? rightUp : leftUp, 0, 0, 0, 0);
+        mouse_event(right ? rightUp : leftUp, 0, 0, 0, KeySender.Mark);
     }
 
     /// <summary>Pulsa uno de los iconos que Windows tiene a la vista junto al reloj, como si se pulsara allí.</summary>
