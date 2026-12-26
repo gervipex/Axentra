@@ -102,7 +102,8 @@ public static class WindowsTray
         // Con varios idiomas hay más botones iguales. La flecha se llama «Mostrar iconos ocultos», y siempre es el primero.
         var buttons = items.Where(i => i.Id == "SystemTrayIcon").ToList();
         var arrow = buttons.FirstOrDefault(i => i.Name.Contains("ocult", StringComparison.OrdinalIgnoreCase) || i.Name.Contains("hidden", StringComparison.OrdinalIgnoreCase)) ?? buttons.MinBy(i => i.Area.Left);
-        if (arrow is null || !Invoke(arrow.Element) || !Wait(() => IsOpen, 1500))
+        // Si se cerró sin que Windows se enterara, la primera pulsación solo la da por cerrada.
+        if (arrow is null || !Invoke(arrow.Element) || !Wait(() => IsOpen, 1000) && !(Invoke(arrow.Element) && Wait(() => IsOpen, 1500)))
         {
             Problem = $"la flecha no responde: {string.Join(" / ", buttons.Select(b => b.Name))}";
             return false;
@@ -110,9 +111,15 @@ public static class WindowsTray
         var window = HiddenIcons;
         const uint noSize = 1, noOrder = 4, noActivate = 0x10;
         const int shadow = 10; // la ventana es algo más grande que lo que se ve
+        const int hide = 0;
         var moves = 0;
+        var before = OpenWindows.Foreground;
         while (IsOpen)
         {
+            // Al pulsar un icono sale su programa, y la ventana ya no hace falta.
+            var front = OpenWindows.Foreground;
+            if (front != before && IsProgram(front)) { ShowWindowAsync(window, hide); break; }
+            before = front;
             if (OpenWindows.AreaOf(window) is { } at)
             {
                 var x = Math.Clamp(center - at.Width / 2, screen.Left, Math.Max(screen.Left, screen.Right - at.Width));
@@ -124,6 +131,14 @@ public static class WindowsTray
         }
         return true;
     });
+
+    // Los menús de los iconos también toman el foco, pero desde una ventana que no se ve.
+    private static bool IsProgram(nint window)
+    {
+        const int smallest = 100;
+        if (window == 0 || window == HiddenIcons || !IsWindowVisible(window) || OpenWindows.AreaOf(window) is not { } area || area.Width < smallest || area.Height < smallest) return false;
+        return OpenWindows.ProcessOf(window) != OpenWindows.ProcessOf(Bar);
+    }
 
     /// <summary>Cierra la ventana de iconos ocultos.</summary>
     public static void CloseHidden()

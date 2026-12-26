@@ -280,9 +280,10 @@ jobs:
             $icon = ($items | Where-Object { $_.Current.Name -eq 'Programa escondido' } | Select-Object -First 1).Current.BoundingRectangle
             Click-Spot ($icon.X + $icon.Width / 2) ($icon.Y + $icon.Height / 2); Start-Sleep 3; Capture "ocultos-$style-abierto"
             if (-not [W.Api]::IsWindowVisible($hiddenWindow)) { throw "Con $style pulsar el icono no abre su programa" }
+            if ([W.Api]::IsWindowVisible($flyout)) { throw "Con $style los iconos ocultos tapan el programa que se ha abierto" }
             # Otro clic en la flecha la abre, y otro la cierra: en el mismo borde de la pantalla también vale.
             $border = if ($isAbove) { $area.Height - 1 } else { 0 }
-            foreach ($wanted in $true, $false) { Click-Spot ($spot.X + $spot.Width / 2) $border; Start-Sleep 2; if ([W.Api]::IsWindowVisible($flyout) -ne $wanted) { throw "Con $style la flecha no abre y cierra los iconos ocultos" } }
+            foreach ($wanted in $true, $false) { Click-Spot ($spot.X + $spot.Width / 2) $border; Start-Sleep 2; Capture "ocultos-$style-flecha-$wanted"; Write-Host "MEDIDA flecha en ${border}: abierta $([W.Api]::IsWindowVisible($flyout)), toca $wanted"; if ([W.Api]::IsWindowVisible($flyout) -ne $wanted) { throw "Con $style la flecha no abre y cierra los iconos ocultos" } }
             Start-Sleep 2; Capture "ocultos-$style-cerrado"; Stop-Process $lone -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null
             Get-BarButton 'Notificaciones' | ForEach-Object { $r = $_.Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2) }; Start-Sleep 3; Capture "notificaciones-$style"
             $front = [System.Windows.Automation.AutomationElement]::FromHandle([W.Api]::GetForegroundWindow()).Current; $owner = (Get-Process -Id $front.ProcessId).ProcessName; Write-Host "MEDIDA notificaciones con ${style}: delante $owner"
