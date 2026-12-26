@@ -26,6 +26,7 @@ public class App : Application
                 if (desktop.MainWindow is not null) _ = Dialogs.Current.ShowAsync("Algo ha fallado", $"Axentra sigue abierta, pero esta acción no se ha completado: {e.Exception.Message}");
             };
             SettingsViewModel.ApplyTheme(Services.Settings.Theme);
+            SettingsViewModel.ApplyFont();
             if ((desktop.Args ?? []).Contains(Installation.UninstallArgument))
             {
                 Installation.PrepareUninstall(() => desktop.Shutdown());

@@ -42,7 +42,7 @@ public static class Services
     public static void ReloadLook()
     {
         var saved = AppSettings.Load(SettingsFile);
-        (Settings.Glass, Settings.Theme) = (saved.Glass, saved.Theme);
+        (Settings.Glass, Settings.Theme, Settings.MacFont) = (saved.Glass, saved.Theme, saved.MacFont);
     }
 
     /// <summary>Devuelve el motivo si no se han podido guardar.</summary>

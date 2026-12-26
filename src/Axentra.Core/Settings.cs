@@ -9,6 +9,8 @@ public sealed class AppSettings
     public bool CheckUpdatesOnStart { get; set; } = true;
     /// <summary>Fondo translúcido en las ventanas de Axentra.</summary>
     public bool Glass { get; set; } = true;
+    /// <summary>La letra parecida a la de los Mac, en vez de la de Windows. La de Apple no se puede repartir con un programa de Windows.</summary>
+    public bool MacFont { get; set; } = true;
     public List<string> Pinned { get; set; } = [];
 
     /// <summary>Había opciones guardadas, pero no se han podido leer: guardar estas las borraría.</summary>

@@ -11,6 +11,12 @@
           </Grid>
         </Border>
         <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+            <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Letra"/><TextBlock Classes="muted" Text="En Axentra, el dock y la barra. «Mac» es Inter, muy parecida a la de Apple."/></StackPanel>
+            <Border Grid.Column="1" Classes="choices"><StackPanel Orientation="Horizontal"><Button Classes="choice" Classes.active="{Binding IsMacFont}" Command="{Binding ChooseFontCommand}" CommandParameter="mac">Mac</Button><Button Classes="choice" Classes.active="{Binding !IsMacFont}" Command="{Binding ChooseFontCommand}" CommandParameter="windows">Windows</Button></StackPanel></Border>
+          </Grid>
+        </Border>
+        <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Estilo cristal"/><TextBlock Classes="muted" Text="{Binding GlassText}"/></StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsGlass}" AutomationProperties.Name="Estilo cristal"/>

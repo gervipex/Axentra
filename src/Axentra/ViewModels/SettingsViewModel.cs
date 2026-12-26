@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Axentra.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -26,6 +27,25 @@ public partial class SettingsViewModel : PageViewModel
         // El dock lee el estilo al abrirse.
         if (Dock.DockControl.IsRunning) await Dock.DockControl.ApplyAsync();
     });
+
+    [ObservableProperty] public partial bool IsMacFont { get; set; } = Services.Settings.MacFont;
+
+    [RelayCommand]
+    private Task ChooseFont(string font) => RunAsync("", async () =>
+    {
+        Services.Settings.MacFont = IsMacFont = font == "mac";
+        ApplyFont();
+        Status = Services.SaveSettings() ?? "";
+        if (Dock.DockControl.IsRunning) await Dock.DockControl.ApplyAsync();
+    });
+
+    /// <summary>Pone la letra elegida en todas las ventanas de este proceso.</summary>
+    public static void ApplyFont()
+    {
+        const string key = "ContentControlThemeFontFamily", windows = "Segoe UI Variable Text, Segoe UI, $Default";
+        var wanted = new FontFamily(Services.Settings.MacFont ? $"fonts:Inter#Inter, {windows}" : windows);
+        if (!Equals(Application.Current!.Resources[key], wanted)) Application.Current.Resources[key] = wanted;
+    }
 
     public static void ApplyTheme(string theme) => Application.Current!.RequestedThemeVariant = theme switch
     {
