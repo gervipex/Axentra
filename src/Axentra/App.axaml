@@ -3,6 +3,10 @@
              x:Class="Axentra.App">
   <Application.Resources>
     <ResourceDictionary>
+      <!-- El menú de los cuadros de texto viene en inglés con Avalonia. -->
+      <x:String x:Key="StringTextFlyoutCutText">Cortar</x:String>
+      <x:String x:Key="StringTextFlyoutCopyText">Copiar</x:String>
+      <x:String x:Key="StringTextFlyoutPasteText">Pegar</x:String>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
           <LinearGradientBrush x:Key="NavSolid" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#238C7C"/><GradientStop Offset="1" Color="#19796B"/></LinearGradientBrush>

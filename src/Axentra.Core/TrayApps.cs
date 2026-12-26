@@ -56,7 +56,7 @@ public static class TrayApps
     public static string NameOf(string path)
     {
         var name = File.Exists(path) ? FileVersionInfo.GetVersionInfo(path).FileDescription : null;
-        return string.IsNullOrWhiteSpace(name) ? System.IO.Path.GetFileNameWithoutExtension(path) : name;
+        return string.IsNullOrWhiteSpace(name) ? System.IO.Path.GetFileNameWithoutExtension(path) : WindowsNames.Translate(name, path);
     }
 
     /// <summary>Casi todos estos programas enseñan su ventana cuando se abren otra vez.</summary>

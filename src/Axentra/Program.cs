@@ -10,7 +10,7 @@ internal static class Program
     {
         // La interfaz está en español: fechas y decimales también, aunque Windows use otro idioma.
         if (CultureInfo.CurrentCulture.TwoLetterISOLanguageName != "es")
-            CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("es-ES");
+            CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("es-ES");
 
         var app = AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
         // Para equipos cuyo controlador gráfico deja la ventana en negro.

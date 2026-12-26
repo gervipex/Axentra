@@ -36,7 +36,7 @@ public static class Launcher
     public static LaunchItem FromPath(string path)
     {
         var name = Directory.Exists(path) ? Path.GetFileName(Path.TrimEndingDirectorySeparator(path)) : Path.GetFileNameWithoutExtension(path);
-        return new(name.Length == 0 ? path : name, path);
+        return WindowsNames.Translate(new(name.Length == 0 ? path : name, path));
     }
 
     private static string Explorer => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");

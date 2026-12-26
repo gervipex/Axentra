@@ -271,6 +271,19 @@ public sealed class LauncherChoiceTests
     }
 
     [Fact]
+    public void Windows_apps_are_named_in_spanish_and_found_either_way()
+    {
+        var settings = WindowsNames.Translate(Settings with { Name = "Settings" });
+        Assert.Equal("Configuración", settings.Name);
+        Assert.All(["conf", "configuracion", "Configuración", "settings"], s => Assert.True(WindowsNames.Matches(settings, s)));
+        Assert.False(WindowsNames.Matches(settings, "fotos"));
+        // El acceso del Explorador no dice adónde apunta: se conoce por su nombre.
+        Assert.Equal("Explorador de archivos", WindowsNames.Translate(new("File Explorer", "/menu/File Explorer.lnk")).Name);
+        var other = new LaunchItem("Settings", @"C:\p\juego\settings.exe"); // no es de Windows
+        Assert.Equal(other, WindowsNames.Translate(other));
+    }
+
+    [Fact]
     public void Older_choice_is_kept()
     {
         Assert.Equal(LauncherSettings.Everything, new LauncherSettings { OnlyUsed = false }.Mode);

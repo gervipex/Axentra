@@ -48,7 +48,7 @@ public partial class StartupItem : ObservableObject
     {
         if (!file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || file.StartsWith(@"\\") || !System.IO.File.Exists(file)) return ("", "");
         var info = FileVersionInfo.GetVersionInfo(file);
-        return (info.FileDescription?.Trim() ?? "", info.CompanyName?.Trim() ?? "");
+        return (WindowsNames.Translate(info.FileDescription?.Trim() ?? "", file), info.CompanyName?.Trim() ?? "");
     }
     public string Command => Entry.Command;
     public bool ShowAdminTag => Entry.NeedsAdmin && !Shell.IsAdmin;

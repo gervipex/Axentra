@@ -57,7 +57,7 @@ public sealed class ProcessService
     {
         if (Titles.TryGetValue(name, out var title)) return title;
         if (path is null || !File.Exists(path)) return name;
-        return FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() is { Length: > 0 } description ? description : name;
+        return FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() is { Length: > 0 } description ? WindowsNames.Translate(description, path) : name;
     }
 
     private sealed record Raw(int Id, int ParentId, long Created, string Name, long Memory, long Cpu, long Bytes, int Threads);

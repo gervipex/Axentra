@@ -130,7 +130,7 @@ public partial class LauncherViewModel : PageViewModel
     {
         var turn = ++_filter;
         Programs.Clear();
-        foreach (var batch in _all.Where(t => t.Name.Contains(Search.Trim(), StringComparison.CurrentCultureIgnoreCase)).Chunk(20))
+        foreach (var batch in _all.Where(t => WindowsNames.Matches(t.Item, Search.Trim())).Chunk(20))
         {
             foreach (var tile in batch) Programs.Add(tile);
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);

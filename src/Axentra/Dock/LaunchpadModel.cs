@@ -125,7 +125,7 @@ public partial class LaunchpadModel : ObservableObject
         var place = _used.Select((item, i) => (item, i)).ToDictionary(p => p.item, p => p.i);
         var items = isUsed ? _used.Where(apps.ContainsKey) : _all.Select(a => a.Item).OrderBy(_extras.Contains).ThenBy(i => IsSearching ? place.GetValueOrDefault(i, int.MaxValue) : 0);
         var sorted = LauncherSettings.Sort(items, isUsed ? _settings.UsedOrder : IsSearching ? [] : _settings.Order).Select(i => apps[i]);
-        _found = sorted.Where(a => !hidden.Contains(a.Item.Path) && a.Name.Contains(Search.Trim(), StringComparison.CurrentCultureIgnoreCase)).ToList();
+        _found = sorted.Where(a => !hidden.Contains(a.Item.Path) && WindowsNames.Matches(a.Item, Search.Trim())).ToList();
         var count = _all.Count(a => hidden.Contains(a.Item.Path));
         HiddenText = count switch { 0 => "", 1 => "Volver a mostrar la app oculta", _ => $"Volver a mostrar las {count} apps ocultas" };
         IsEmpty = _found.Count == 0 && _all.Count > 0;

@@ -182,7 +182,7 @@ public static partial class WindowsApps
     private static WindowsApp Describe(Raw raw)
     {
         var info = string.IsNullOrEmpty(raw.InstallLocation) ? new(null, null, null) : PackageInfo.Read(raw.InstallLocation, raw.Name!, raw.PackageFullName!);
-        return new(raw.Name!, raw.PackageFullName!, Titles.GetValueOrDefault(raw.Name!) ?? info.Title ?? TitleOf(raw.Name!), info.Publisher ?? "", raw.Version ?? "",
+        return new(raw.Name!, raw.PackageFullName!, Titles.GetValueOrDefault(raw.Name!) ?? (info.Title is { } title ? WindowsNames.Translate(title, raw.InstallLocation ?? "") : TitleOf(raw.Name!)), info.Publisher ?? "", raw.Version ?? "",
             info.LogoFile, SuggestedNames.Any(s => raw.Name!.Contains(s, StringComparison.OrdinalIgnoreCase)));
     }
 

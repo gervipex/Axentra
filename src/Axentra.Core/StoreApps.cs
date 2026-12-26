@@ -34,7 +34,7 @@ public static class StoreApps
             {
                 // Con «!» son apps empaquetadas; el resto ya está en el menú Inicio como acceso directo.
                 var id = item.GetDisplayName(relativeId);
-                if (id.Contains('!')) found.Add(new(item.GetDisplayName(normalName), Prefix + id));
+                if (id.Contains('!')) found.Add(WindowsNames.Translate(new(item.GetDisplayName(normalName), Prefix + id)));
             }
         }
         catch (Exception e) when (e is COMException or InvalidCastException or FileNotFoundException or ArgumentException or NotImplementedException) { }

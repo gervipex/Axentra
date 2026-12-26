@@ -331,7 +331,7 @@ public sealed class DockWindow : Window
         : Core.Launcher.FromPath(pin).Name is "explorer" ? "Explorador de archivos" : Core.Launcher.FromPath(pin).Name;
 
     private static string TitleOf(OpenWindow window) => window.StoreFolder is not null || !File.Exists(window.Path) ? window.Title
-        : FileVersionInfo.GetVersionInfo(window.Path).FileDescription is { Length: > 0 } name ? name : window.Title;
+        : FileVersionInfo.GetVersionInfo(window.Path).FileDescription is { Length: > 0 } name ? WindowsNames.Translate(name, window.Path) : window.Title;
 
     private static Bitmap? Picture(string path, string? store, bool likeMac)
     {

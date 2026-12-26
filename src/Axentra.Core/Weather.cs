@@ -7,7 +7,7 @@ namespace Axentra.Core;
 
 public sealed record City(string Name, string Country, double Latitude, double Longitude)
 {
-    /// <summary>Nombre del país en el idioma de Windows.</summary>
+    /// <summary>Nombre del país en español, como el resto del programa.</summary>
     public string CountryName
     {
         get
