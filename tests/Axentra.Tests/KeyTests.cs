@@ -139,8 +139,9 @@ public class KeyTests : TempFolder
     [Fact]
     public void Asus_laptop_gets_its_own_drawings_unless_changed_by_hand()
     {
-        var (asus, other) = (new Board(Board.Asus, 0, []), new Board(Board.Compact, 0, []));
+        var (asus, desktop, other) = (new ComputerInfo(true, "ASUS"), new ComputerInfo(false, "ASUS"), new ComputerInfo(true, "HP"));
         var settings = new KeySettings();
+        Assert.False(settings.Fit(desktop));
         Assert.False(settings.Fit(other));
         Assert.True(settings.Fit(asus));
         Assert.Equal(("microfono", "camara", "myasus"), (settings.ActionOf(KeySettings.F1 + 8).Id, settings.ActionOf(KeySettings.F1 + 9).Id, settings.ActionOf(KeySettings.F12).Id));
@@ -148,6 +149,15 @@ public class KeyTests : TempFolder
         var mine = new KeySettings();
         mine.Set(KeySettings.F1, new("lanzador"), "F1");
         Assert.False(mine.Fit(asus));
+
+        // Cada equipo ofrece solo lo suyo, y no se queda con los dibujos de otro.
+        Assert.Equal((Board.Asus, Board.Compact, null), (KeyTemplates.For(asus)?.Board, KeyTemplates.For(desktop)?.Board, KeyTemplates.For(other)?.Board));
+        Assert.False(settings.Fit(other));
+        Assert.True(settings.Fit(desktop));
+        Assert.Equal("bajar-brillo", settings.ActionOf(KeySettings.F1).Id);
+        Assert.False(settings.Fit(desktop));
+        Assert.True(settings.Fit(asus));
+        Assert.Equal("silenciar", settings.ActionOf(KeySettings.F1).Id);
     }
 
     [Fact]
@@ -160,9 +170,9 @@ public class KeyTests : TempFolder
             foreach (var key in new[] { F4, F5, (int)'A', (int)'Z', Insert, Esc }) Assert.Single(board.Keys, k => k.Key == key);
             Assert.DoesNotContain(board.Keys, a => board.Keys.Any(b => a != b && a.Row == b.Row && (a.Height == b.Height || a.Height == KeyHeight.Full) && a.X < b.X + b.Width - 0.001 && b.X < a.X + a.Width - 0.001));
         }
-        Assert.Equal(Board.Asus, Board.For("", new(true, "ASUS")).Id);
-        Assert.Equal(Board.Compact, Board.For("", new(false, "ASUS")).Id);
-        Assert.Equal(Board.Compact, Board.For(Board.Compact, new(true, "ASUS")).Id);
+        Assert.Equal(Board.Asus, Board.For(new(true, "ASUS")).Id);
+        Assert.Equal(Board.Compact, Board.For(new(false, "ASUS")).Id);
+        Assert.Equal(Board.Compact, Board.For(new(true, "HP")).Id);
     }
 }
 

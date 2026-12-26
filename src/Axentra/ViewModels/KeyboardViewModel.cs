@@ -97,7 +97,11 @@ public partial class KeyboardViewModel : PageViewModel
     /// <summary>Las cambiadas que no salen en el dibujo.</summary>
     public ObservableCollection<Keycap> Extra { get; } = [];
     public IReadOnlyList<ActionTile> Actions { get; }
-    public IReadOnlyList<KeyTemplate> Templates => KeyTemplates.All;
+    /// <summary>Los dibujos de fábrica del teclado de este equipo; los de otros no se enseñan.</summary>
+    public KeyTemplate? Template { get; }
+    public string TemplateText => Template is null ? "Deja las teclas como venían."
+        : _computer.IsAsusLaptop ? "Detectado: portátil ASUS. Pon lo que llevan dibujado sus teclas y después cambia la que quieras."
+        : "Pon brillo, música y volumen en F1 a F12 y después cambia la que quieras.";
 
     [ObservableProperty] public partial string DeviceText { get; set; } = "Tu teclado";
     [ObservableProperty] public partial string Guide { get; set; } = Invitation;
@@ -112,11 +116,12 @@ public partial class KeyboardViewModel : PageViewModel
 
     public KeyboardViewModel()
     {
+        Template = KeyTemplates.For(_computer);
         Keys = KeyMapService.Keys.Select(k => new KeyItem(k, Change)).ToList();
         Items = TweakCatalog.Keyboard.Select(t => new TweakItem(t, s => Status = s)).ToList();
         // Primero lo que no depende de Windows; el resto sigue el orden de la lista de acciones.
         string[] first = [KeyAction.Original, KeyAction.None, KeyAction.OpenApp, KeyAction.Launcher];
-        Actions = KeyActions.All.OrderBy(a => Array.IndexOf(first, a.Id) is var i and >= 0 ? i : first.Length).Select(a => new ActionTile(a)).ToList();
+        Actions = KeyActions.All.Where(a => a.Id != "myasus" || _computer.Brand == "ASUS").OrderBy(a => Array.IndexOf(first, a.Id) is var i and >= 0 ? i : first.Length).Select(a => new ActionTile(a)).ToList();
     }
 
     private void Draw(Board board)
@@ -133,8 +138,8 @@ public partial class KeyboardViewModel : PageViewModel
     {
         _settings = SharedFile.Load<KeySettings>(Services.KeysFile);
         (IsRemapping, ActionsFirst) = (_settings.Enabled, _settings.ActionsFirst);
-        var board = Board.For(_settings.Board, _computer);
-        if (_settings.Fit(board) && _settings.Enabled) SharedFile.Change<KeySettings>(Services.KeysFile, s => s.Fit(board));
+        var board = Board.For(_computer);
+        if (_settings.Fit(_computer) && _settings.Enabled) SharedFile.Change<KeySettings>(Services.KeysFile, s => s.Fit(_computer));
         Draw(board);
         Extra.Clear();
         foreach (var key in _settings.Others.Keys.Where(k => !_byKey.ContainsKey(k)))
@@ -188,7 +193,7 @@ public partial class KeyboardViewModel : PageViewModel
         await Apply(s => { s.Set(cap.Key, action, cap.Name); if (KeySettings.IsFunction(cap.Key) && action != KeyAction.Keep) s.ActionsFirst = true; }, action != KeyAction.Keep, $"{cap.Name}: {NameOf(action)}. Pruébala fuera de esta pantalla.");
     }
 
-    [RelayCommand] private Task UseTemplate(KeyTemplate template) => Apply(s => s.Use(template), true, $"Puestos los dibujos de «{template.Name}». Toca cualquier tecla para cambiarla.");
+    [RelayCommand] private Task UseTemplate() => Template is { } own ? Apply(s => s.Use(own), true, "F1 a F12 hacen lo que ves en el dibujo. Toca cualquier tecla para cambiarla.") : Task.CompletedTask;
     [RelayCommand] private Task ResetActions() => Apply(s => (s.Functions, s.Others, s.Names) = (Enumerable.Range(KeySettings.F1, 12).ToDictionary(k => k, _ => KeyAction.Keep), [], []), false, "Todas las teclas vuelven a hacer lo de siempre.");
     [RelayCommand] private Task SetMode(string mode) => Apply(s => s.ActionsFirst = mode == "acciones", false, mode == "acciones" ? "F1 a F12 hacen lo que ves en el dibujo." : "F1 a F12 son teclas F normales.");
     [RelayCommand] private Task Toggle() => Apply(s => s.Enabled = !s.Enabled, false, IsRemapping ? "Las teclas vuelven a hacer lo de siempre." : "Listo. Tus teclas ya hacen lo que ves en el dibujo.");
@@ -196,7 +201,7 @@ public partial class KeyboardViewModel : PageViewModel
     private Task Apply(Action<KeySettings> change, bool turnOn, string done) => RunAsync("", async () =>
     {
         var before = IsRemapping;
-        SharedFile.Change<KeySettings>(Services.KeysFile, s => { s.Fit(Board.For(s.Board, _computer)); change(s); s.Enabled |= turnOn; });
+        SharedFile.Change<KeySettings>(Services.KeysFile, s => { s.Fit(_computer); change(s); s.Enabled |= turnOn; });
         LoadActions();
         if (before != IsRemapping)
         {

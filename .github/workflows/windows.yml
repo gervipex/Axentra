@@ -158,12 +158,12 @@ jobs:
             throw "No se encuentra el botón $name"
           }
           $keys = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','teclado' -PassThru; Start-Sleep 6
-          Capture 'teclas-inicio'
+          Capture 'teclas-inicio'; Invoke-Named 'Axentra' 'Poner todas'; Start-Sleep 3
           [W.Api]::Press(0x76); Start-Sleep 1; Capture 'teclas-elegida'; Invoke-Named 'Axentra' 'Canción siguiente'; Start-Sleep 4
           [W.Api]::Press(0xAE); Start-Sleep 1; Capture 'teclas-musica'; Invoke-Named 'Axentra' 'Calculadora'; Start-Sleep 2
           Stop-Process $keys; $keys.WaitForExit()
           $read = Get-Content "$data/teclado.json" -Raw | ConvertFrom-Json; Write-Host ($read | ConvertTo-Json -Compress -Depth 4)
-          if (-not $read.Enabled -or $read.Functions.'118'.Id -ne 'siguiente' -or $read.Others.'174'.Id -ne 'calculadora') { throw 'Elegir una tecla no ha funcionado' }
+          if (-not $read.Enabled -or $read.Functions.'112'.Id -ne 'bajar-brillo' -or $read.Functions.'118'.Id -ne 'siguiente' -or $read.Others.'174'.Id -ne 'calculadora') { throw 'Elegir una tecla no ha funcionado' }
           if (-not (Get-Process Axentra -ErrorAction SilentlyContinue)) { throw 'Las teclas no siguen al cerrar la ventana' }
           Get-Process Axentra | Stop-Process -Force; Start-Sleep 1
           # Una app de mentira anclada, para desinstalarla más tarde.

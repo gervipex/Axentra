@@ -19,6 +19,10 @@ public static class KeyTemplates
         new("Portátil ASUS", Board.Asus, "silenciar", "bajar-volumen", "subir-volumen", "bajar-brillo", "subir-brillo", "panel-tactil",
             Keep, "proyectar", "microfono", "camara", "recortar", "myasus"),
     ];
+
+    /// <summary>El de este equipo; null en un portátil del que no se conocen los dibujos.</summary>
+    public static KeyTemplate? For(ComputerInfo computer) =>
+        computer.IsLaptop && !computer.IsAsusLaptop ? null : All.First(t => t.Board == Board.IdFor(computer));
 }
 
 public enum KeyHeight { Full, Upper, Lower }
@@ -34,9 +38,10 @@ public sealed record Board(string Id, double Columns, IReadOnlyList<BoardKey> Ke
 
     [DllImport("user32.dll")] private static extern uint MapVirtualKeyW(uint code, uint kind);
 
-    /// <summary>El elegido; si no se ha elegido ninguno, el que corresponde a este equipo.</summary>
-    public static Board For(string? chosen, ComputerInfo computer) =>
-        (chosen is Compact or Asus ? chosen : computer is { IsLaptop: true, Brand: "ASUS" } ? Asus : Compact) == Asus ? AsusLaptop() : SeventyFive();
+    public static string IdFor(ComputerInfo computer) => computer.IsAsusLaptop ? Asus : Compact;
+
+    /// <summary>El que corresponde a este equipo.</summary>
+    public static Board For(ComputerInfo computer) => computer.IsAsusLaptop ? AsusLaptop() : SeventyFive();
 
     private sealed class Sheet
     {
@@ -94,6 +99,8 @@ public sealed record Board(string Id, double Columns, IReadOnlyList<BoardKey> Ke
 /// <param name="Brand">Marca como la escribe la gente; vacía si Windows no la sabe.</param>
 public sealed record ComputerInfo(bool IsLaptop, string Brand)
 {
+    public bool IsAsusLaptop => IsLaptop && Brand == "ASUS";
+
     [DllImport("powrprof.dll")] private static extern int PowerDeterminePlatformRoleEx(uint version);
 
     public static ComputerInfo Read(IRegistryStore registry)

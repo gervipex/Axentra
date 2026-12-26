@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:a="using:Axentra" xmlns:core="using:Axentra.Core" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.KeyboardView" x:DataType="vm:KeyboardViewModel">
+             xmlns:a="using:Axentra" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.KeyboardView" x:DataType="vm:KeyboardViewModel">
   <ScrollViewer Classes="page" Padding="0,0,14,34">
     <StackPanel Spacing="12">
       <Border Classes="card banner hero">
@@ -60,14 +60,9 @@
       </StackPanel></Border>
       <Border Classes="list"><StackPanel>
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-          <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Poner todas de una vez"/><TextBlock Classes="muted" Text="Elige un teclado parecido al tuyo y después cambia la que quieras."/></StackPanel>
+          <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Todas de una vez"/><TextBlock Classes="muted" Text="{Binding TemplateText}"/></StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-            <ItemsControl ItemsSource="{Binding Templates}">
-              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate><DataTemplate DataType="core:KeyTemplate">
-                <Button Content="{Binding Name}" Command="{Binding $parent[UserControl].((vm:KeyboardViewModel)DataContext).UseTemplateCommand}" CommandParameter="{Binding}"/>
-              </DataTemplate></ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <Button IsVisible="{Binding Template, Converter={x:Static ObjectConverters.IsNotNull}}" Command="{Binding UseTemplateCommand}">Poner todas</Button>
             <Button Command="{Binding ResetActionsCommand}">Quitar todas</Button>
           </StackPanel></Grid></Border>
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
