@@ -273,9 +273,13 @@ public sealed class LauncherChoiceTests
     public void Changing_style_keeps_the_dock_as_it_was()
     {
         var settings = new DockSettings { IconSize = 64, Style = DockSettings.GlassBar };
-        Assert.Equal((DockSettings.BarIcon, false, false), (settings.ShownIcon, settings.StepsAside, settings.TilesIcons));
+        Assert.Equal((20, false, false), (settings.ShownIcon, settings.StepsAside, settings.TilesIcons));
         settings.Style = DockSettings.Mac;
         Assert.Equal((64, true, true), (settings.ShownIcon, settings.StepsAside, settings.TilesIcons));
+        // La barra crece con sus iconos, y un valor imposible no la rompe.
+        Assert.Equal((28, 16), (new DockSettings { Style = DockSettings.GlassBar, BarSize = 5 }.BarTall, new DockSettings { Style = DockSettings.GlassBar, BarSize = 5 }.ShownIcon));
+        Assert.Equal((56, 31), (new DockSettings { Style = DockSettings.GlassBar, BarSize = 900 }.BarTall, new DockSettings { Style = DockSettings.GlassBar, BarSize = 900 }.ShownIcon));
+        Assert.Equal((0.22, 0, 1), (Math.Round(new DockSettings().BarStrength, 2), new DockSettings { BarClear = 300 }.BarStrength, new DockSettings { BarClear = -4 }.BarStrength));
         Assert.False(System.Text.Json.JsonSerializer.Deserialize<DockSettings>("{ \"Enabled\": true, \"IconSize\": 40 }")!.IsBar); // quien ya tenía el dock se queda con él
     }
 

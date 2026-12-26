@@ -21,6 +21,8 @@ public abstract class BarPanel : Window
     private readonly Panel _card;
     private readonly LiquidGlass _glass = new() { Radius = 24, Strength = 0.5, Adapts = true };
     protected StackPanel Body { get; } = new() { Spacing = 10 };
+    private readonly LayoutTransformControl _scaled = new();
+    private readonly Border _shade = new() { CornerRadius = new(24), BoxShadow = BoxShadows.Parse("0 4 12 0 #40000000") };
 
     protected BarPanel(string title, double width, TimeSpan refresh)
     {
@@ -37,7 +39,8 @@ public abstract class BarPanel : Window
         _glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("Card"));
         _glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
         Body.Margin = new(18);
-        _card = new Panel { Margin = new(Shadow, 6, Shadow, Shadow), Children = { new Border { CornerRadius = new(24), BoxShadow = BoxShadows.Parse("0 4 12 0 #40000000") }, _glass, Body } };
+        _card = new Panel { Margin = new(Shadow, 6, Shadow, Shadow), Children = { _shade, _glass, _scaled } };
+        _scaled.Child = Body;
         Content = _card;
         if (Motion.IsEnabled)
         {
@@ -59,9 +62,18 @@ public abstract class BarPanel : Window
 
     /// <param name="right">Borde derecho del botón, en píxeles de la pantalla.</param>
     /// <param name="screen">Pantalla donde está la barra.</param>
-    /// <param name="above">La barra está abajo: el panel sale por encima de <paramref name="top"/>.</param>
-    public void ShowUnder(int right, int top, PixelRect screen, double scale, bool above = false)
+    /// <param name="bar">Alto de la barra de cristal, que está abajo: el panel sale por encima de <paramref name="top"/> y va con su tamaño. Null con la del estilo Mac.</param>
+    public void ShowUnder(int right, int top, PixelRect screen, double scale, int? bar = null)
     {
+        var above = bar is not null;
+        if (bar is { } tallness)
+        {
+            var size = Math.Clamp(0.86 * tallness / DockSettings.NormalBar, 0.8, 1);
+            _scaled.LayoutTransform = new ScaleTransform(size, size);
+            Width = (Width - 2 * Shadow) * size + 2 * Shadow;
+            _glass.Radius = 24 * size;
+            _shade.CornerRadius = new(24 * size);
+        }
         Refresh();
         var width = (int)Math.Round(Width * scale);
         var margin = (int)Math.Round(Shadow * scale);
@@ -206,7 +218,7 @@ public sealed class CalendarPanel : BarPanel
 {
     private readonly TextBlock _time = Text("", "figure"), _date = Text("", "muted");
 
-    public CalendarPanel() : base("Calendario", 336, TimeSpan.FromSeconds(1))
+    public CalendarPanel() : base("Calendario", 292, TimeSpan.FromSeconds(1))
     {
         var notices = new Button { Content = "Ver los avisos de Windows", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
         notices.Click += (_, _) =>
@@ -214,13 +226,14 @@ public sealed class CalendarPanel : BarPanel
             Close();
             Desktop.PressWindowsKey('N');
         };
-        Body.Children.AddRange([_time, _date, new Calendar { HorizontalAlignment = HorizontalAlignment.Center, DisplayDate = DateTime.Today, SelectedDate = DateTime.Today }, notices]);
+        _date.TextAlignment = TextAlignment.Right;
+        Body.Children.AddRange([Row(_time, _date), new Calendar { Classes = { "small" }, HorizontalAlignment = HorizontalAlignment.Center, DisplayDate = DateTime.Today, SelectedDate = DateTime.Today }, notices]);
     }
 
     protected override void Refresh()
     {
         _time.Text = DateTime.Now.ToString("HH:mm");
-        var date = DateTime.Now.ToString("D");
+        var date = DateTime.Now.ToString("dddd\nd 'de' MMMM");
         _date.Text = char.ToUpper(date[0]) + date[1..];
     }
 }

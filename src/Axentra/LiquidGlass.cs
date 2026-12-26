@@ -226,7 +226,7 @@ public sealed class LiquidGlass : Control
     public bool SeesThrough { get; set; }
     /// <summary>Usa la versión muy desenfocada del fondo.</summary>
     public bool IsMisty { get; set; }
-    /// <summary>Tapa más cuanto más se aleja lo de detrás del color del tema, para que siempre se lea.</summary>
+    /// <summary>Acerca lo de detrás al color del tema, para que siempre se lea.</summary>
     public bool Adapts { get; set; }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -266,17 +266,18 @@ public sealed class LiquidGlass : Control
             behind = behind.On(screen.Bounds);
             isOpen = SeesThrough && Backdrop.IsLiveOn(screen.Bounds);
         }
-        var strength = Strength + (Adapts ? 0.26 * Math.Abs((Tint.R < 128 ? 0 : 1) - behind.Light) : 0);
-        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, Tint, isOpen));
+        // Nada de lo de detrás llega a acercarse al color de las letras, aunque sea mitad claro y mitad oscuro.
+        var most = !Adapts ? 0 : Tint.R < 128 ? 0.30f : 0.22f;
+        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)Strength, Tint, isOpen, most));
     }
 
-    private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint, bool IsOpen) : ICustomDrawOperation
+    private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint, bool IsOpen, float Most) : ICustomDrawOperation
     {
         // d es la distancia al borde (negativa dentro) y n la dirección hacia fuera.
         private const string Code = """
             uniform shader behind;
             uniform float2 size;
-            uniform float radius, rim, strength, pixel, dark, open;
+            uniform float radius, rim, strength, pixel, dark, open, most;
             uniform float3 tint;
 
             float edge(float2 p) {
@@ -301,6 +302,12 @@ public sealed class LiquidGlass : Control
                 float grey = dot(color, float3(0.3, 0.59, 0.11));
                 color = clamp(mix(float3(grey), color, 1.3), 0.0, 1.0);
                 color = mix(color, tint, strength);
+                if (most > 0.0) {
+                    float3 far = dark > 0.5 ? color : 1.0 - color;
+                    float much = max(dot(far, float3(0.3, 0.59, 0.11)), 0.001);
+                    far *= most * (1.0 - exp(-much / most)) / much;
+                    color = dark > 0.5 ? far : 1.0 - far;
+                }
                 float light = dot(n, float2(-0.5, -0.866));
                 float line = smoothstep(-1.7, -0.6, d);
                 float shine = line * (0.22 + 0.78 * pow(abs(light), 1.6)) * mix(0.95, 0.6, dark);
@@ -344,7 +351,7 @@ public sealed class LiquidGlass : Control
             using var uniforms = new SKRuntimeEffectUniforms(Effect!)
             {
                 ["size"] = new[] { width, height }, ["radius"] = Math.Min(Radius, Math.Min(width, height) / 2), ["rim"] = Rim, ["strength"] = Strength,
-                ["pixel"] = (float)Scale, ["dark"] = Tint.R < 128 ? 1f : 0f, ["open"] = IsOpen ? 1f : 0f, ["tint"] = new[] { Tint.R / 255f, Tint.G / 255f, Tint.B / 255f },
+                ["pixel"] = (float)Scale, ["dark"] = Tint.R < 128 ? 1f : 0f, ["open"] = IsOpen ? 1f : 0f, ["most"] = Most, ["tint"] = new[] { Tint.R / 255f, Tint.G / 255f, Tint.B / 255f },
             };
             using var children = new SKRuntimeEffectChildren(Effect!) { ["behind"] = behind };
             using var shader = Effect!.ToShader(uniforms, children);

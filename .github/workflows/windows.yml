@@ -389,6 +389,21 @@ jobs:
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture "barra-pequena-$($name -replace ' ')"; Test-Icons "barra-pequena-$($name -replace ' ')"
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1; Capture 'barra-pequena-despues'; Test-Icons 'barra-pequena-despues'
           }
+          # Tamaño, transparencia y sitio de las apps cambian sin cerrar la barra, y las ventanas dejan justo ese hueco.
+          function Set-Bar($size, $clear, $left) {
+            $settings = Get-Content "$data/dock.json" | ConvertFrom-Json; $settings | Add-Member BarSize $size -Force; $settings | Add-Member BarClear $clear -Force; $settings | Add-Member BarAtLeft $left -Force
+            $settings | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 4
+            $free = $area.Height - [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Bottom; Write-Host "MEDIDA barra de ${size}: hueco $free, apps $(Dock-Size)"
+            if ($free -ne $size) { throw "Con la barra de $size queda un hueco de $free" }
+            if ([W.Api]::At($area.Width - 60, $area.Height - 4) -ne $dock.Id -or [W.Api]::At($area.Width - 60, $area.Height - $size - 4) -eq $dock.Id) { throw "La barra de $size no mide lo que dice" }
+          }
+          foreach ($try in @(28, 100, $false), @(52, 20, $true)) {
+            Set-Bar @try; Capture "barra-de-$($try[0])"
+            $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Calendario'))
+            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture "barra-de-$($try[0])-calendario"
+            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
+          }
+          Set-Bar 36 78 $false; Capture 'barra-pequena-despues'; Test-Icons 'barra-pequena-despues'
           [W.Api]::Press(0x5B); Start-Sleep 3; Capture 'barra-pequena-lanzador'; [W.Api]::Press(0x5B); Start-Sleep 2; Capture 'barra-pequena-despues'; Test-Icons 'barra-pequena-despues'
           # Lo que tarda en salir la ventana desde que se aprieta el icono, comparado con abrirla sin la barra.
           New-Item -ItemType Directory -Force $fake | Out-Null; Copy-Item C:/Windows/System32/charmap.exe "$fake/mentira.exe"

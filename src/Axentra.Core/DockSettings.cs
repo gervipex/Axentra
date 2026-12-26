@@ -25,10 +25,17 @@ public sealed class DockSettings
     public bool WindowsKey { get; set; } = true;
     public const int SmallestIcon = 20, LargestIcon = 96;
     public int IconSize { get; set; } = 48;
-    /// <summary>Alto de la barra de cristal y de sus iconos.</summary>
-    public const int BarTall = 36, BarIcon = 20;
+    public const int SmallestBar = 28, NormalBar = 36, LargestBar = 56;
+    /// <summary>Alto de la barra de cristal.</summary>
+    public int BarSize { get; set; } = NormalBar;
+    [System.Text.Json.Serialization.JsonIgnore] public int BarTall => Math.Clamp(BarSize, SmallestBar, LargestBar);
+    /// <summary>De 0, opaca, a 100, sin nada de color.</summary>
+    public int BarClear { get; set; } = 78;
+    [System.Text.Json.Serialization.JsonIgnore] public double BarStrength => 1 - Math.Clamp(BarClear, 0, 100) / 100.0;
+    /// <summary>Las apps a la izquierda, en vez de en el centro.</summary>
+    public bool BarAtLeft { get; set; }
     /// <summary>El tamaño que toca; el del dock no se pierde al usar la barra.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public int ShownIcon => IsBar ? BarIcon : IconSize;
+    [System.Text.Json.Serialization.JsonIgnore] public int ShownIcon => IsBar ? (int)Math.Round(BarTall * 0.56) : IconSize;
     /// <summary>La barra de cristal se queda siempre a la vista, como la de Windows.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool StepsAside => HidesForWindows && !IsBar;
     /// <summary>null hasta que se abre por primera vez y se elige qué poner.</summary>

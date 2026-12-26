@@ -137,10 +137,11 @@ public sealed class DockHost(Action shutdown)
             if (!settings.TopBar && !settings.IsBar) { surface.Bar?.Close(); surface.Bar = null; }
             else if (surface.Bar is null)
             {
-                surface.Bar = new TopBarWindow(screen, _weather, settings.IsBar, SearchApps, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
+                surface.Bar = new TopBarWindow(screen, _weather, settings, SearchApps, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
                 surface.Bar.Show();
                 if (settings.IsBar) surface.Dock.StayAbove(surface.Bar);
             }
+            else surface.Bar.Apply(settings);
         }
     }
 

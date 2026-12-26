@@ -414,7 +414,12 @@
     <Style Selector="CalendarDayButton"><Setter Property="Background" Value="Transparent"/><Setter Property="CornerRadius" Value="20"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Margin" Value="1"/></Style>
     <Style Selector="CalendarItem /template/ Border"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="CalendarDayButton /template/ Border"><Setter Property="CornerRadius" Value="19"/></Style>
-    <Style Selector="CalendarDayButton:selected"><Setter Property="Foreground" Value="{StaticResource BrandInk}"/></Style>
+    <Style Selector="CalendarDayButton:selected"><Setter Property="Foreground" Value="{DynamicResource PrimaryInk}"/></Style>
+    <Style Selector="CalendarDayButton:selected /template/ ContentPresenter"><Setter Property="Foreground" Value="{DynamicResource PrimaryInk}"/></Style>
+    <Style Selector="Calendar.small CalendarDayButton"><Setter Property="MinWidth" Value="32"/><Setter Property="MinHeight" Value="30"/><Setter Property="Width" Value="32"/><Setter Property="Height" Value="30"/><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="Normal"/></Style>
+    <Style Selector="Calendar.small, Calendar.small CalendarItem"><Setter Property="MinWidth" Value="0"/></Style>
+    <Style Selector="Calendar.small CalendarItem /template/ Grid, Calendar.small CalendarItem /template/ Border"><Setter Property="MinWidth" Value="0"/><Setter Property="MinHeight" Value="0"/></Style>
+    <Style Selector="CalendarDayButton:inactive /template/ ContentPresenter"><Setter Property="Opacity" Value="0.45"/></Style>
     <Style Selector="CalendarItem /template/ Button"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="FontSize" Value="15"/><Setter Property="MinWidth" Value="0"/><Setter Property="Padding" Value="6,0"/></Style>
         <Style Selector="CalendarDayButton:inactive"><Setter Property="Opacity" Value="0.4"/></Style>
 

@@ -76,7 +76,7 @@ public sealed class DockIcon : Canvas
     private readonly MatrixTransform _place = new();
 
     /// <summary>Tamaño en reposo. Solo cambia al elegir otro tamaño de dock.</summary>
-    public void Resize(double size)
+    public void Resize(double size, bool isBar)
     {
         if (size == _size) return;
         _size = size;
@@ -86,7 +86,7 @@ public sealed class DockIcon : Canvas
         (_image.Width, _image.Height) = (size, size);
         if (_drawing is not null) (_drawing.Width, _drawing.Height) = (size, size);
         // En la barra de cristal solo quedan ocho puntos debajo del icono.
-        if (size <= DockSettings.BarIcon) (_dot.Width, _dot.Height) = (6, 3);
+        (_dot.Width, _dot.Height) = isBar || size <= 20 ? (6, 3) : (5, 5);
         SetLeft(_dot, (size - _dot.Width) / 2);
         SetTop(_dot, size + 3);
     }
@@ -249,10 +249,11 @@ public sealed class DockWindow : Window
             _icons.Clear();
         }
         _settings = settings;
-        foreach (var icon in _icons.Append(_launchpad).Append(_trash).Append(_search)) icon.Resize(settings.ShownIcon);
+        foreach (var icon in _icons.Append(_launchpad).Append(_trash).Append(_search)) icon.Resize(settings.ShownIcon, settings.IsBar);
         ReadLook();
         if (!Motion.IsEnabled) _size = settings.ShownIcon;
         if (resized) ReserveSpace();
+        if (settings.IsBar && _handle != 0) FitColors();
         Arrange();
         Animate();
     }
@@ -266,13 +267,15 @@ public sealed class DockWindow : Window
 
     // Un dock pequeño también lleva menos aire.
     private static double InsetFor(double size) => Math.Clamp(size * 0.25, 5, LargestInset);
-    private double Inset => _settings.IsBar ? (DockSettings.BarTall - DockSettings.BarIcon) / 2.0 : InsetFor(_size);
-    private double Gap => _settings.IsBar ? 11 : Math.Clamp(_size * 0.19, 4, 9);
+    private double Inset => _settings.IsBar ? (_settings.BarTall - _settings.ShownIcon) / 2.0 : InsetFor(_size);
+    private double Gap => _settings.IsBar ? Math.Round(_settings.BarTall * 0.31) : Math.Clamp(_size * 0.19, 4, 9);
+    /// <summary>Centro de la fila de iconos dentro de la ventana, que va de lado a lado.</summary>
+    private double Middle => _settings is { IsBar: true, BarAtLeft: true } ? 6 + ((_icons.Count + 2) * _size + (_icons.Count + 1) * Gap + 2 * Inset) / 2 : Width / 2;
     private double Reach => Math.Max(50, _size * 1.9);
     private double BarHeight => _size + 2 * Inset;
 
     /// <summary>Alto de pantalla que ocupa en reposo.</summary>
-    public double TakenHeight => _settings.IsBar ? DockSettings.BarTall : _settings.ShownIcon + 2 * InsetFor(_settings.ShownIcon) + 2 * Edge;
+    public double TakenHeight => _settings.IsBar ? _settings.BarTall : _settings.ShownIcon + 2 * InsetFor(_settings.ShownIcon) + 2 * Edge;
 
     /// <summary>Los iconos no se esconden detrás de la barra de cristal, que es otra ventana y pasa delante al abrir un panel.</summary>
     public void StayAbove(TopBarWindow bar) => OpenWindows.KeepAbove(_handle, bar.TryGetPlatformHandle()!.Handle);
@@ -378,7 +381,7 @@ public sealed class DockWindow : Window
 
     private void Attach(DockIcon icon)
     {
-        icon.Resize(_settings.ShownIcon);
+        icon.Resize(_settings.ShownIcon, _settings.IsBar);
         icon.PointerPressed += (_, e) =>
         {
             icon.IsHandled = false;
@@ -456,7 +459,7 @@ public sealed class DockWindow : Window
     {
         if (_isAway) return;
         if (_isLow && !_isCalled) { _isCalled = true; Animate(); }
-        _aim = position.X - Width / 2;
+        _aim = position.X - Middle;
         if (_amount < 0.05) _pointer = _aim;
         _goal = 1;
         if (_zoom == 1) _amount = 1;
@@ -479,7 +482,7 @@ public sealed class DockWindow : Window
         if (_goal == 0 || _menuOpen) return;
         var (x, y, _) = Core.Monitor.Pointer;
         var half = (int)Math.Round((_back.Width / 2 + 20) * _screen.Scale);
-        var middle = (ScreenArea.Left + ScreenArea.Right) / 2;
+        var middle = ScreenArea.Left + (int)Math.Round(Middle * _screen.Scale);
         var top = ScreenArea.Bottom - (int)Math.Round((_size * _zoom + 2 * Inset + Edge) * _screen.Scale);
         if (x < middle - half || x > middle + half || y < top || y >= ScreenArea.Bottom) Leave();
     }
@@ -518,7 +521,7 @@ public sealed class DockWindow : Window
         var widths = row.Select(c => c == _line ? Separator : _size).ToList();
         var placed = DockLayout.Place(widths, Gap, _zoom, _pointer, _amount, Reach);
         var rest = DockLayout.Place(widths, Gap, 1, 0, 0);
-        var (middle, bottom) = (Width / 2, Height - Edge - Inset);
+        var (middle, bottom) = (Middle, Height - Edge - Inset);
         DockIcon? near = null;
         (double Center, double Size) nearAt = default;
         for (var i = 0; i < row.Count; i++)
@@ -548,7 +551,7 @@ public sealed class DockWindow : Window
         _hover.IsVisible = _settings.IsBar && near is not null;
         if (_hover.IsVisible)
         {
-            _hover.Width = _size + Gap;
+            (_hover.Width, _hover.Height) = (_size + Gap, _settings.BarTall - 6);
             Canvas.SetLeft(_hover, middle + nearAt.Center - _hover.Width / 2);
             Canvas.SetTop(_hover, Height - (BarHeight + _hover.Height) / 2);
         }
@@ -577,10 +580,10 @@ public sealed class DockWindow : Window
         int Pixels(double value) => (int)Math.Round(value * scale);
         // Cambiar la zona en cada fotograma parpadea: en movimiento es siempre la del dock más ancho posible.
         var widest = rest.Sum(p => p.Size) + Gap * rest.Length + 2 * Inset + (_zoom - 1) * _size * (2 + Math.Sqrt(Math.PI) * Reach / (_size + Gap)) + 160;
-        var side = Math.Min(middle, idle ? total / 2 + 1 : resizing ? middle : widest / 2);
+        var side = idle ? total / 2 + 1 : resizing ? Width : widest / 2;
         OpenWindows.Clip(_handle, new()
         {
-            Left = Pixels(middle - side), Right = Pixels(middle + side), Top = idle ? Pixels(Height - Edge - BarHeight - 1) : 0, Bottom = Pixels(Height),
+            Left = Pixels(Math.Max(0, middle - side)), Right = Pixels(Math.Min(Width, middle + side)), Top = idle ? Pixels(Height - Edge - BarHeight - 1) : 0, Bottom = Pixels(Height),
         });
     }
 

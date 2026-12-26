@@ -30,12 +30,12 @@ public sealed class ControlTile : Button
         if (compact)
         {
             title.TextAlignment = TextAlignment.Center;
-            (Height, Padding, VerticalContentAlignment) = (84, new(0, 8), VerticalAlignment.Top);
+            (Height, Padding, VerticalContentAlignment) = (78, new(0, 6), VerticalAlignment.Top);
             Content = new StackPanel { Spacing = 6, Children = { _circle, title } };
         }
         else
         {
-            (Height, Padding) = (50, new(8, 0));
+            (Height, Padding) = (46, new(8, 0));
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { title, _detail } };
             var arrow = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0,0 L4,4 L0,8"), StrokeThickness = 1.5, VerticalAlignment = VerticalAlignment.Center, IsVisible = opensSettings };
             arrow.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, arrow.GetResourceObservable("Muted"));
@@ -66,7 +66,7 @@ public sealed class ControlTile : Button
 public sealed class OutputList : StackPanel
 {
     private IReadOnlyList<AudioOutput> _shown = [];
-    private bool _reading;
+    private bool _reading, _isOpen;
 
     public OutputList() => (Spacing, IsVisible) = (2, false);
 
@@ -78,25 +78,37 @@ public sealed class OutputList : StackPanel
         _reading = false;
         if (outputs.SequenceEqual(_shown)) return;
         _shown = outputs;
-        IsVisible = outputs.Count > 1;
+        Fill();
+    }
+
+    // Cerrada enseña solo la que suena; al pulsarla salen las demás.
+    private void Fill()
+    {
+        IsVisible = _shown.Count > 1;
         Children.Clear();
-        foreach (var output in outputs)
+        foreach (var output in _shown.Where(o => _isOpen || o.IsCurrent || !_shown.Any(s => s.IsCurrent)))
         {
             var name = new TextBlock { Text = output.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, FontWeight = output.IsCurrent ? FontWeight.SemiBold : FontWeight.Normal };
             var mark = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,5 L4.5,8.5 L11,1"), Width = 12, Height = 10, StrokeThickness = 1.8, VerticalAlignment = VerticalAlignment.Center, Opacity = output.IsCurrent ? 1 : 0 };
             mark.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, mark.GetResourceObservable("Accent"));
             Grid.SetColumn(name, 1);
+            var arrow = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(_isOpen ? "M0,4 L4,0 L8,4" : "M0,0 L4,4 L8,0"), StrokeThickness = 1.5, VerticalAlignment = VerticalAlignment.Center, IsVisible = output.IsCurrent };
+            arrow.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, arrow.GetResourceObservable("Muted"));
+            Grid.SetColumn(arrow, 2);
             var button = new Button
             {
                 Classes = { "flat" }, Height = 32, Padding = new(8, 0), CornerRadius = new(10), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 10, Children = { mark, name } },
+                Content = new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 10, Children = { mark, name, arrow } },
             };
             Avalonia.Automation.AutomationProperties.SetName(button, output.Name);
-            ToolTip.SetTip(button, output.Name);
+            ToolTip.SetTip(button, output.IsCurrent && !_isOpen ? $"{output.Name}. Pulsa para elegir otra salida." : output.Name);
             button.Click += async (_, _) =>
             {
+                _isOpen = !_isOpen;
+                if (output.IsCurrent) { Fill(); return; }
                 // Si Windows no deja cambiarlo desde aquí, se elige en su página.
                 if (!await Task.Run(() => Volume.Use(output))) Desktop.OpenSettings("ms-settings:sound");
+                _shown = [];
                 Refresh();
             };
             Children.Add(button);

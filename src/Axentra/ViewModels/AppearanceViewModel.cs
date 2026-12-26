@@ -32,10 +32,11 @@ public partial class AppearanceViewModel : PageViewModel
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsMac), nameof(IsBar), nameof(MacAction), nameof(BarAction))] public partial bool IsOn { get; set; }
     /// <summary>El estilo puesto, o el último que lo estuvo.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsMac), nameof(IsBar), nameof(MacAction), nameof(BarAction), nameof(ShowsMacOptions))] public partial string Style { get; set; } = DockSettings.Mac;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsMac), nameof(IsBar), nameof(MacAction), nameof(BarAction), nameof(ShowsMacOptions), nameof(ShowsBarOptions))] public partial string Style { get; set; } = DockSettings.Mac;
     public bool IsMac => IsOn && Style == DockSettings.Mac;
     public bool IsBar => IsOn && Style == DockSettings.GlassBar;
     public bool ShowsMacOptions => Style == DockSettings.Mac;
+    public bool ShowsBarOptions => Style == DockSettings.GlassBar;
     public string MacAction => IsMac ? "Quitar" : "Activar";
     public string BarAction => IsBar ? "Quitar" : "Activar";
     [ObservableProperty] public partial bool TopBar { get; set; }
@@ -48,6 +49,9 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty] public partial bool WindowsKey { get; set; }
     [ObservableProperty] public partial bool OpensWithWindows { get; set; }
     [ObservableProperty] public partial int IconSize { get; set; }
+    [ObservableProperty] public partial int BarSize { get; set; }
+    [ObservableProperty] public partial int BarClear { get; set; }
+    [ObservableProperty] public partial bool BarAtLeft { get; set; }
     [ObservableProperty] public partial bool HasOldWallpaper { get; set; }
     [ObservableProperty] public partial IReadOnlyList<SceneItem> Scenes { get; set; } = [];
 
@@ -64,6 +68,7 @@ public partial class AppearanceViewModel : PageViewModel
         _loading = true;
         (Style, IsOn) = (settings.Style, settings.Enabled);
         (TopBar, HideTaskbar, Zoom, IconSize) = (settings.TopBar, settings.HideTaskbar, settings.Zoom, settings.IconSize);
+        (BarSize, BarClear, BarAtLeft) = (settings.BarTall, settings.BarClear, settings.BarAtLeft);
         (OpensWithWindows, MacIcons, WindowsKey, AllScreens, HidesForWindows) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey, settings.AllScreens, settings.HidesForWindows);
         IsWithoutGlass = !Glass.IsLiquid;
         LoadColors();
@@ -127,6 +132,24 @@ public partial class AppearanceViewModel : PageViewModel
         Apply(s => s.WindowsKey = value);
     }
     partial void OnIconSizeChanged(int value) => Apply(s => s.IconSize = value);
+    partial void OnBarSizeChanged(int value) => Apply(s => s.BarSize = value);
+    partial void OnBarClearChanged(int value) => Apply(s => s.BarClear = value);
+
+    [RelayCommand]
+    private void PlaceApps(string where)
+    {
+        BarAtLeft = where == "izquierda";
+        Apply(s => s.BarAtLeft = BarAtLeft);
+    }
+
+    [RelayCommand]
+    private void ResetBar()
+    {
+        var normal = new DockSettings();
+        PlaceApps("centro");
+        (BarSize, BarClear) = (normal.BarSize, normal.BarClear);
+        Status = "La barra vuelve a ser la de siempre.";
+    }
 
     private async void Apply(Action<DockSettings> change)
     {

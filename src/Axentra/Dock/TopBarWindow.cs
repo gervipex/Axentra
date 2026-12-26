@@ -53,7 +53,13 @@ public sealed class BarReader
 public sealed class TopBarWindow : Window
 {
     private readonly bool _atBottom;
-    private double BarHeight => _atBottom ? DockSettings.BarTall : 30;
+    private DockSettings _settings;
+    private double BarHeight => _atBottom ? _settings.BarTall : 30;
+    private readonly LiquidGlass _glass;
+    private readonly LayoutTransformControl _scaled;
+    private readonly Button _skyButton;
+    private readonly StackPanel _right;
+    private readonly Panel _row, _root;
     private readonly TextBlock _degrees = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly Avalonia.Controls.Shapes.Path _sky;
     private readonly Weather _weather;
@@ -77,10 +83,11 @@ public sealed class TopBarWindow : Window
 
     private readonly Core.Monitor _screen;
 
-    /// <param name="atBottom">Es la barra de cristal: abajo, más alta y con las apps en medio, que las pone el dock.</param>
-    public TopBarWindow(Core.Monitor screen, Weather weather, bool atBottom, Action openSearch, Action close, Action showTaskbar)
+    /// <param name="settings">Con la barra de cristal va abajo, más alta y con las apps en medio, que las pone el dock.</param>
+    public TopBarWindow(Core.Monitor screen, Weather weather, DockSettings settings, Action openSearch, Action close, Action showTaskbar)
     {
-        (_screen, _weather, _atBottom) = (screen, weather, atBottom);
+        (_screen, _weather, _settings, _atBottom) = (screen, weather, settings, settings.IsBar);
+        var atBottom = _atBottom;
         Position = new PixelPoint(screen.Area.Left, screen.Area.Top);
         Title = "Barra de Axentra";
         WindowDecorations = WindowDecorations.None;
@@ -134,7 +141,40 @@ public sealed class TopBarWindow : Window
         };
         // Windows no deja que la ventana sea más baja de unos 39 píxeles: lo que sobra se recorta al abrirla.
         if (Motion.IsEnabled) _lift.Transitions = [new DoubleTransition { Property = TranslateTransform.YProperty, Duration = TimeSpan.FromMilliseconds(SlideTime), Easing = new CubicEaseOut() }];
-        Content = new Panel { Height = BarHeight, VerticalAlignment = VerticalAlignment.Top, RenderTransform = _lift, Children = { glass, new Panel { Margin = new(8, 0), Children = { sky, right } } } };
+        (_glass, _skyButton, _right) = (glass, sky, right);
+        _row = new Panel { Margin = new(8, 0), Children = { sky, right } };
+        _scaled = new LayoutTransformControl { Child = _row };
+        Content = _root = new Panel { VerticalAlignment = VerticalAlignment.Top, RenderTransform = _lift, Children = { glass, _scaled } };
+        Arrange();
+    }
+
+    // En la barra de cristal todo crece y mengua con ella.
+    private void Arrange()
+    {
+        _root.Height = BarHeight;
+        if (!_atBottom) return;
+        _glass.Strength = _settings.BarStrength;
+        var scale = BarHeight / DockSettings.NormalBar;
+        _scaled.LayoutTransform = scale == 1 ? null : new ScaleTransform(scale, scale);
+        // Con las apps a la izquierda, el tiempo pasa con lo demás.
+        _row.Children.Remove(_skyButton);
+        _right.Children.Remove(_skyButton);
+        if (_settings.BarAtLeft) _right.Children.Insert(0, _skyButton); else _row.Children.Insert(0, _skyButton);
+    }
+
+    /// <summary>Cambia el tamaño, la transparencia y el sitio de las apps sin cerrarla.</summary>
+    public void Apply(DockSettings settings)
+    {
+        var resized = settings.BarTall != _settings.BarTall;
+        _settings = settings;
+        if (!_atBottom) return;
+        Arrange();
+        if (!resized || _handle == 0) return;
+        Height = BarHeight;
+        Position = new PixelPoint(_screen.Area.Left, _screen.Area.Bottom - Tall);
+        ShowArea(true);
+        ReserveSpace();
+        FitColors();
     }
 
     private static Avalonia.Controls.Shapes.Path Line(string data)
@@ -177,7 +217,7 @@ public sealed class TopBarWindow : Window
                 if (_panel == panel) _panel = null;
             };
             var corner = button.PointToScreen(new Point(button.Bounds.Width, 0));
-            panel.ShowUnder(corner.X, _atBottom ? Position.Y : Position.Y + Tall, Bounds(_screen), _screen.Scale, above: _atBottom);
+            panel.ShowUnder(corner.X, _atBottom ? Position.Y : Position.Y + Tall, Bounds(_screen), _screen.Scale, _atBottom ? _settings.BarTall : null);
         };
         return button;
     }
