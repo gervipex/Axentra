@@ -51,7 +51,7 @@
               <StackPanel Spacing="8">
                 <Panel Width="32" Height="32">
                     <TextBlock IsVisible="{Binding Icon.IsMissing}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Initial}"/>
-                    <Image Source="{Binding Icon.Image}"/>
+                    <Image Source="{Binding Icon.Image}" RenderOptions.BitmapInterpolationMode="HighQuality"/>
                   </Panel>
                 <TextBlock MaxWidth="104" TextAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
               </StackPanel>
@@ -75,7 +75,7 @@
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                   <Panel Width="28" Height="28">
                     <TextBlock IsVisible="{Binding Icon.IsMissing}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Initial}"/>
-                    <Image Source="{Binding Icon.Image}"/>
+                    <Image Source="{Binding Icon.Image}" RenderOptions.BitmapInterpolationMode="HighQuality"/>
                   </Panel>
                   <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
                 </Grid>

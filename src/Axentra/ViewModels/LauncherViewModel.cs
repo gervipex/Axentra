@@ -9,13 +9,13 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Axentra.ViewModels;
 
-public partial class LaunchTile(LaunchItem item, bool pinned) : ObservableObject
+public partial class LaunchTile(LaunchItem item, bool pinned, bool likeMac) : ObservableObject
 {
     public LaunchItem Item { get; } = item;
     public string Name => Item.Name;
     public string Path => Item.Path;
     public string Initial => Name[..1].ToUpperInvariant();
-    public LazyIcon Icon { get; } = new(() => IconReader.ForPath(item.Path));
+    public LazyIcon Icon { get; } = LazyIcon.ForLauncher(item.Path, likeMac, 64); // el mismo que en el lanzador
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PinLabel))] public partial bool IsPinned { get; set; } = pinned;
     public string PinLabel => IsPinned ? "Quitar de favoritos" : "Añadir a favoritos";
 }
@@ -26,6 +26,7 @@ public partial class LauncherViewModel : PageViewModel
     public override string Subtitle => "Todas tus apps en una pantalla, y tus favoritos a mano.";
 
     private LauncherApps? _apps;
+    private bool _likeMac = true;
     private Dictionary<LaunchItem, LaunchTile> _tiles = [];
     private IReadOnlyList<LaunchTile> _all = [];
     public ObservableCollection<LaunchTile> Pinned { get; } = [];
@@ -112,6 +113,7 @@ public partial class LauncherViewModel : PageViewModel
     public override Task ShowAsync() => RunAsync("", async () =>
     {
         LoadState();
+        if (DockSettings.Load(Services.DockFile).MacIcons is var likeMac && likeMac != _likeMac) (_likeMac, _tiles, _all) = (likeMac, [], []);
         ShowPins();
         if (_apps is not null) await ShowListAsync(); // sale al momento, y después se mira si hay apps nuevas
         _apps = await Task.Run(() => new LauncherApps());
@@ -126,7 +128,7 @@ public partial class LauncherViewModel : PageViewModel
         if (_apps != apps) return;
         ListText = $"En el lanzador: {Format.Count(shown.Count, "app", "apps")}";
         if (_all.Select(t => t.Item).SequenceEqual(shown)) return;
-        foreach (var item in shown) if (!_tiles.ContainsKey(item)) _tiles[item] = new(item, false);
+        foreach (var item in shown) if (!_tiles.ContainsKey(item)) _tiles[item] = new(item, false, _likeMac);
         _all = shown.Select(i => _tiles[i]).ToList();
         foreach (var tile in _all) tile.IsPinned = IsPinned(tile.Path);
         Filter();
@@ -137,7 +139,7 @@ public partial class LauncherViewModel : PageViewModel
     private void ShowPins()
     {
         Pinned.Clear();
-        foreach (var path in Services.Settings.Pinned.Where(p => !Apps.IsGone(p))) Pinned.Add(new(Launcher.FromPath(path), true));
+        foreach (var path in Services.Settings.Pinned.Where(p => !Apps.IsGone(p))) Pinned.Add(new(Launcher.FromPath(path), true, _likeMac));
         HasNoPins = Pinned.Count == 0;
         foreach (var tile in _all) tile.IsPinned = IsPinned(tile.Path);
     }

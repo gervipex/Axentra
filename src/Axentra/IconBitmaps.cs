@@ -33,10 +33,9 @@ public partial class LazyIcon : ObservableObject
         return pending;
     }
 
-    /// <summary>Icono grande reducido a 96 píxeles, para que una pantalla llena de ellos no ocupe mucha memoria.</summary>
-    public static LazyIcon ForLauncher(string path, bool likeMac) => new(() =>
+    /// <summary>Icono grande reducido, para que una pantalla llena de ellos no ocupe mucha memoria.</summary>
+    public static LazyIcon ForLauncher(string path, bool likeMac, int size = 96) => new(() =>
     {
-        const int size = 96;
         // Windows mete los iconos pequeños en un marco al pedirlos como imagen; solo hace falta para las apps de la tienda.
         var icon = path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal) ? null : IconReader.LargeForPath(path);
         icon ??= IconReader.ForShellItem(path, size);

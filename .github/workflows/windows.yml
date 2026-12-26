@@ -171,8 +171,8 @@ jobs:
           foreach ($mode in 'Instaladas','Todas','Automático') {
             Invoke-Named 'Axentra' $mode; Start-Sleep 4; Capture "lista-$mode"
             $names = @([System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Axentra')).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name })
-            Write-Host "MEDIDA lista ${mode}: $($names -like 'En el lanzador:*'), Panel de control $($names -contains 'Panel de control'), Configuración $($names -contains 'Configuración')"
-            if (($names -contains 'Panel de control') -ne ($mode -eq 'Todas') -or $names -notcontains 'Configuración') { throw "La lista de $mode no es la del lanzador" }
+            Write-Host "MEDIDA lista ${mode}: $($names -like 'En el lanzador:*'), Administrador de tareas $($names -contains 'Administrador de tareas'), Configuración $($names -contains 'Configuración')"
+            if (($names -contains 'Administrador de tareas') -ne ($mode -eq 'Todas') -or $names -notcontains 'Configuración') { throw "La lista de $mode no es la del lanzador" }
           }
           Stop-Process $page; $page.WaitForExit()
           # Una app de mentira anclada, para desinstalarla más tarde.
