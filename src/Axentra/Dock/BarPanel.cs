@@ -62,8 +62,9 @@ public abstract class BarPanel : Window
 
     /// <param name="right">Borde derecho del botón, en píxeles de la pantalla.</param>
     /// <param name="screen">Pantalla donde está la barra.</param>
+    /// <param name="isCentered"><paramref name="right"/> es el centro del panel.</param>
     /// <param name="bar">Alto de la barra de cristal, que está abajo: el panel sale por encima de <paramref name="top"/> y va con su tamaño. Null con la del estilo Mac.</param>
-    public void ShowUnder(int right, int top, PixelRect screen, double scale, int? bar = null)
+    public void ShowUnder(int right, int top, PixelRect screen, double scale, int? bar = null, bool isCentered = false)
     {
         var above = bar is not null;
         if (bar is { } tallness)
@@ -77,7 +78,7 @@ public abstract class BarPanel : Window
         Refresh();
         var width = (int)Math.Round(Width * scale);
         var margin = (int)Math.Round(Shadow * scale);
-        Position = new PixelPoint(Math.Clamp(right - width + margin, screen.X, screen.Right - width), top);
+        Position = new PixelPoint(Math.Clamp(isCentered ? right - width / 2 : right - width + margin, screen.X, Math.Max(screen.X, screen.Right - width)), top);
         // Se mira lo que hay debajo justo antes de taparlo.
         const double tallest = 620;
         var tall = (int)Math.Min(tallest * scale, above ? top - screen.Y : screen.Bottom - top);

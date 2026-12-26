@@ -15,16 +15,25 @@ namespace Axentra.Dock;
 public sealed class DockIcon : Canvas
 {
     private readonly Image _image = new() { Stretch = Stretch.Uniform };
-    private readonly Ellipse _dot = new() { Width = 5, Height = 5, IsVisible = false };
+    // Uno por ventana abierta, hasta tres.
+    private const int MostDots = 3;
+    private readonly Panel _dotRow = new();
+    private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, IsVisible = false };
 
     public DockIcon(string key, string title, string? path, Bitmap? image)
     {
         (Key, Title, Path) = (key, title, path);
         _image.Source = image;
         RenderOptions.SetBitmapInterpolationMode(_image, BitmapInterpolationMode.HighQuality);
-        _dot.Bind(Shape.FillProperty, _dot.GetResourceObservable("Ink"));
+        for (var i = 0; i < MostDots; i++)
+        {
+            var dot = new Ellipse { IsVisible = i == 0 };
+            dot.Bind(Shape.FillProperty, dot.GetResourceObservable("Ink"));
+            _dots.Children.Add(dot);
+        }
         Children.Add(_image);
-        Children.Add(_dot);
+        _dotRow.Children.Add(_dots);
+        Children.Add(_dotRow);
         Background = Brushes.Transparent;
         Cursor = new Cursor(StandardCursorType.Hand);
     }
@@ -44,12 +53,16 @@ public sealed class DockIcon : Canvas
     public DateTime Opening { get; set; }
     /// <summary>Se abrió al apretar: soltar ya no hace nada.</summary>
     public bool IsHandled { get; set; }
-    public Bitmap? Image { set => _image.Source = value; }
+    public Bitmap? Image { get => _image.Source as Bitmap; set => _image.Source = value; }
+    /// <summary>Centro del icono dentro de la ventana del dock.</summary>
+    public double Middle { get; private set; }
     public IReadOnlyList<OpenWindow> Windows { get; private set; } = [];
 
     public void SetWindows(IReadOnlyList<OpenWindow> windows)
     {
-        Windows = windows;
+        // Cada ventana conserva su sitio aunque cambie cuál está delante; las nuevas van detrás.
+        var before = Windows.Select(w => w.Handle).ToList();
+        Windows = [.. windows.OrderBy(w => before.IndexOf(w.Handle) is >= 0 and var at ? at : int.MaxValue)];
         if (windows.Count > 0) Opening = default;
         ShowDot();
     }
@@ -58,8 +71,9 @@ public sealed class DockIcon : Canvas
     public void ShowDot()
     {
         const int longest = 8;
-        _dot.IsVisible = Windows.Count > 0 || DateTime.UtcNow - Opening < TimeSpan.FromSeconds(longest);
-        _dot.Opacity = Windows.Count > 0 ? 1 : 0.4;
+        _dots.IsVisible = Windows.Count > 0 || DateTime.UtcNow - Opening < TimeSpan.FromSeconds(longest);
+        _dots.Opacity = Windows.Count > 0 ? 1 : 0.4;
+        for (var i = 1; i < MostDots; i++) _dots.Children[i].IsVisible = i < Windows.Count;
     }
 
     private Viewbox? _drawing;
@@ -86,13 +100,15 @@ public sealed class DockIcon : Canvas
         (_image.Width, _image.Height) = (size, size);
         if (_drawing is not null) (_drawing.Width, _drawing.Height) = (size, size);
         // En la barra de cristal solo quedan ocho puntos debajo del icono.
-        (_dot.Width, _dot.Height) = isBar || size <= 20 ? (6, 3) : (5, 5);
-        SetLeft(_dot, (size - _dot.Width) / 2);
-        SetTop(_dot, size + 3);
+        foreach (var dot in _dots.Children) (dot.Width, dot.Height) = isBar || size <= 20 ? (5, 3) : (5, 5);
+        _dots.Spacing = isBar || size <= 20 ? 2 : 3;
+        // Mide lo mismo que el icono, y los puntos quedan en el centro.
+        _dotRow.Width = size;
+        SetTop(_dotRow, size + 3);
     }
 
     // Al moverse solo cambia la transformación: colocarlo de nuevo en cada fotograma lo ajustaría a píxeles enteros y temblaría.
-    public void Place(double x, double y, double size) => _place.Matrix = Matrix.CreateScale(size / _size, size / _size) * Matrix.CreateTranslation(x, y);
+    public void Place(double x, double y, double size) => (Middle, _place.Matrix) = (x + size / 2, Matrix.CreateScale(size / _size, size / _size) * Matrix.CreateTranslation(x, y));
 }
 
 public sealed class DockWindow : Window
@@ -261,6 +277,7 @@ public sealed class DockWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         Backdrop.Changed -= FitColors;
+        _windows?.Close();
         Taskbar.Release(_handle);
         base.OnClosing(e);
     }
@@ -422,11 +439,31 @@ public sealed class DockWindow : Window
     {
         if (icon.Custom is not null) { icon.Custom(); return; }
         if (icon.Windows.Count == 0) { Launch(icon); return; }
-        var foreground = OpenWindows.Foreground;
-        var at = icon.Windows.ToList().FindIndex(w => w.Handle == foreground);
-        // Con una ventana, pulsar otra vez la esconde; con varias, pasa a la siguiente.
-        if (at >= 0 && icon.Windows.Count == 1) OpenWindows.Minimize(foreground);
-        else OpenWindows.Activate(icon.Windows[(at + 1) % icon.Windows.Count].Handle);
+        // Con varias ventanas se elige cuál; con una, pulsar otra vez la esconde.
+        if (icon.Windows.Count > 1) { ChooseWindow(icon); return; }
+        if (icon.Windows[0].Handle == OpenWindows.Foreground) OpenWindows.Minimize(icon.Windows[0].Handle);
+        else OpenWindows.Activate(icon.Windows[0].Handle);
+    }
+
+    private WindowsPanel? _windows;
+    private (string? Title, DateTime At) _closed;
+
+    private void ChooseWindow(DockIcon icon)
+    {
+        var panel = new WindowsPanel(icon, _screen.Scale);
+        // Al pulsar el icono el panel pierde el foco y se cierra solo: eso ya es el segundo clic.
+        if (_windows?.Title == panel.Title || _closed.Title == panel.Title && DateTime.UtcNow - _closed.At < TimeSpan.FromMilliseconds(400)) { _windows?.Close(); return; }
+        _windows?.Close();
+        _windows = panel;
+        panel.Closed += (_, _) =>
+        {
+            _closed = (panel.Title, DateTime.UtcNow);
+            if (_windows == panel) _windows = null;
+        };
+        const int roomy = 42; // con el dock sale a tamaño completo
+        var top = ScreenArea.Bottom - (int)Math.Round(TakenHeight * _screen.Scale);
+        panel.ShowUnder(ScreenArea.Left + (int)Math.Round(icon.Middle * _screen.Scale), top, new(ScreenArea.Left, ScreenArea.Top, ScreenArea.Width, ScreenArea.Height), _screen.Scale,
+            _settings.IsBar ? _settings.BarTall : roomy, isCentered: true);
     }
 
     private void Launch(DockIcon icon)
@@ -574,7 +611,7 @@ public sealed class DockWindow : Window
         _label.IsVisible = near is not null;
         if (near is not null)
         {
-            _labelText.Text = near.Title;
+            _labelText.Text = near.Windows.Count > 1 ? $"{near.Title}, {near.Windows.Count} ventanas" : near.Title;
             _label.InvalidateMeasure(); // si no, mide todavía el nombre anterior y la etiqueta da un salto
             _label.Measure(Size.Infinity);
             Canvas.SetLeft(_label, middle + nearAt.Center - _label.DesiredSize.Width / 2);
