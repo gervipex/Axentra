@@ -6,11 +6,11 @@
 #pragma comment(lib, "shell32.lib")
 
 static HWND hidden;
+static bool twice; // solo hace caso al doble clic
 
 LRESULT CALLBACK Handle(HWND window, UINT message, WPARAM a, LPARAM b)
 {
-    if (message == WM_APP && LOWORD(b) == WM_LBUTTONUP) { ShowWindow(hidden, SW_SHOW); SetForegroundWindow(hidden); }
-    if (message == WM_APP && LOWORD(b) == WM_LBUTTONDBLCLK) SetWindowTextA(hidden, "Ventana con doble clic");
+    if (message == WM_APP && LOWORD(b) == (twice ? WM_LBUTTONDBLCLK : WM_LBUTTONUP)) { ShowWindow(hidden, SW_SHOW); SetForegroundWindow(hidden); }
     if (message == WM_APP && LOWORD(b) == WM_RBUTTONUP)
     {
         HMENU menu = CreatePopupMenu();
@@ -24,8 +24,9 @@ LRESULT CALLBACK Handle(HWND window, UINT message, WPARAM a, LPARAM b)
     return DefWindowProcA(window, message, a, b);
 }
 
-int main()
+int main(int count, char**)
 {
+    twice = count > 1;
     CreateMutexA(nullptr, TRUE, "AxentraEscondida");
     if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
     WNDCLASSA kind{};

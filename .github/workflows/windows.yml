@@ -275,9 +275,12 @@ jobs:
           }
           # El icono de un programa escondido se pulsa en el panel de Axentra y hace lo mismo que en Windows: un clic, dos y el botón derecho.
           function Test-HiddenIcons($style, $isAbove) {
-            $lone = Start-Process "$env:RUNNER_TEMP/escondida.exe" -PassThru; Start-Sleep 16
-            $hiddenWindow = [W.Api]::FindWindowW([NullString]::Value, 'Ventana escondida'); if ([W.Api]::IsWindowVisible($hiddenWindow)) { throw 'La ventana de prueba no estaba escondida' }
             foreach ($way in 'clic', 'derecho', 'doble') {
+              if ($way -ne 'derecho') {
+                if ($lone) { Stop-Process $lone -Force; Start-Sleep 2 }
+                $lone = if ($way -eq 'doble') { Start-Process "$env:RUNNER_TEMP/escondida.exe" 'doble' -PassThru } else { Start-Process "$env:RUNNER_TEMP/escondida.exe" -PassThru }; Start-Sleep 14
+                $hiddenWindow = [W.Api]::FindWindowW([NullString]::Value, 'Ventana escondida'); if ([W.Api]::IsWindowVisible($hiddenWindow)) { throw 'La ventana de prueba no estaba escondida' }
+              }
               $panel = Open-Panel 'Programas activos'; Start-Sleep 1; Capture "ocultos-$style-$way"
               $at = $panel.Current.BoundingRectangle; $shown = (Get-Buttons $panel | ForEach-Object { $_.Current.Name }) -join ' / '; Write-Host "MEDIDA iconos ocultos con ${style}: $shown, en $at"
               if (($isAbove -and $at.Bottom -gt $area.Height - 10) -or (-not $isAbove -and $at.Y -gt 60)) { throw "Con $style los iconos ocultos no salen junto a la barra" }
@@ -286,7 +289,7 @@ jobs:
               $press = if ($way -eq 'derecho') { 8, 16 } else { 2, 4 }; $times = if ($way -eq 'doble') { 2 } else { 1 }
               for ($n = 0; $n -lt $times; $n++) { [W.Api]::mouse_event($press[0], 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [W.Api]::mouse_event($press[1], 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
               Capture "ocultos-$style-$way-1"; Capture "ocultos-$style-$way-2"
-              $isDone = { switch ($way) { 'clic' { [W.Api]::IsWindowVisible($hiddenWindow) } 'derecho' { [W.Api]::IsWindowVisible([W.Api]::FindWindowW('#32768', [NullString]::Value)) } 'doble' { [W.Api]::FindWindowW([NullString]::Value, 'Ventana con doble clic') -ne 0 } } }
+              $isDone = { switch ($way) { default { [W.Api]::IsWindowVisible($hiddenWindow) } 'derecho' { [W.Api]::IsWindowVisible([W.Api]::FindWindowW('#32768', [NullString]::Value)) } } }
               while (-not (& $isDone) -and $clock.ElapsedMilliseconds -lt 5000) { Start-Sleep -Milliseconds 20 }
               $time = $clock.ElapsedMilliseconds; Start-Sleep 2; Capture "ocultos-$style-$way-hecho"; $flyout = [W.Api]::FindWindowW('TopLevelWindowForOverflowXamlIsland', [NullString]::Value)
               Write-Host "MEDIDA $way con ${style}: hecho $(& $isDone) a los $time ms, la de Windows sigue $([W.Api]::IsWindowVisible($flyout)), panel $([bool](Get-Panel 'Programas activos'))"
@@ -302,10 +305,10 @@ jobs:
               param($what)
               $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
               [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
-              if ($what -eq 'cuenta') { "$([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($app).Count)"; return }
+              if ($what -eq 'cuenta') { "$(@([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($app) | ForEach-Object { $_ }).Count)"; return }
               $n = 0
-              foreach ($text in 'Enlace', 'Reunión', 'Mensaje') {
-                $n++; $xml = [Windows.Data.Xml.Dom.XmlDocument]::new(); $xml.LoadXml("<toast launch=`"ms-settings:about`" activationType=`"protocol`"><visual><binding template=`"ToastGeneric`"><text>$text de prueba</text><text>Esto es lo que dice la número $n.</text></binding></visual></toast>")
+              foreach ($text in 'Enlace', 'Cita', 'Mensaje') {
+                $n++; $xml = [Windows.Data.Xml.Dom.XmlDocument]::new(); $xml.LoadXml("<toast launch=`"ms-settings:about`" activationType=`"protocol`"><visual><binding template=`"ToastGeneric`"><text>$text de prueba</text><text>Esto es lo que dice.</text></binding></visual></toast>")
                 $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); $toast.Tag = "n$n"; $toast.Group = 'prueba'; [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show($toast); Start-Sleep -Milliseconds 400
               }
           '@

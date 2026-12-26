@@ -70,7 +70,7 @@ public sealed class NoticesPanel : BarPanel
     private readonly TextBlock _none = Text("No tienes notificaciones.", "muted");
     private readonly Button _clear = new() { Content = "Vaciar", MinWidth = 0, MinHeight = 0, Height = 28, Padding = new(12, 0) };
     private readonly Dictionary<long, (Control Card, TextBlock Ago)> _cards = [];
-    private readonly Dictionary<string, Bitmap?> _pictures = [];
+    private readonly Dictionary<string, LazyIcon> _pictures = [];
     private readonly double _scale;
     private bool _isReading;
 
@@ -156,18 +156,10 @@ public sealed class NoticesPanel : BarPanel
         var image = new Image { Width = PictureSide, Height = PictureSide };
         RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
         var stand = new BarGlyph(BarDrawing.Bell) { HorizontalAlignment = HorizontalAlignment.Center };
-        void Put(Bitmap? picture)
-        {
-            _pictures[app] = picture;
-            (image.Source, stand.IsVisible) = (picture, picture is null);
-        }
-        if (_pictures.TryGetValue(app, out var known)) Put(known);
-        else
-        {
-            var lazy = LazyIcon.ForNotice(app, (int)Math.Round(PictureSide * _scale));
-            Put(lazy.Image);
-            lazy.PropertyChanged += (_, _) => Put(lazy.Image);
-        }
+        if (!_pictures.TryGetValue(app, out var lazy)) _pictures[app] = lazy = LazyIcon.ForNotice(app, (int)Math.Round(PictureSide * _scale));
+        void Put() => (image.Source, stand.IsVisible) = (lazy.Image, lazy.IsMissing);
+        Put();
+        lazy.PropertyChanged += (_, _) => Put();
         return new Panel { Width = PictureSide, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 2, 0, 0), Children = { stand, image } };
     }
 
