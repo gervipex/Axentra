@@ -140,12 +140,14 @@ public static class WindowsTray
                 Problem = $"el icono no queda debajo del ratón: {area() is not null}, {OpenWindows.AreaOf(window)?.Left},{OpenWindows.AreaOf(window)?.Top}, ratón {mouse.X},{mouse.Y}";
                 return false;
             }
-            var count = isRight ? 1 : Math.Clamp(clicks(), 1, 2);
+            Click(isRight, moves: true);
+            // El segundo de un doble clic pudo darse antes de que saliera la ventana, o a la vez que este: se da ahora.
+            // Si todavía no ha llegado, caerá él solo en el icono de Windows.
             const int between = 40;
-            for (var i = 0; i < count; i++)
+            if (!isRight && clicks() > 1)
             {
-                if (i > 0) Thread.Sleep(between);
-                Click(isRight, moves: i == 0); // moverlo entre los dos deshace el doble clic
+                Thread.Sleep(between);
+                Click(isRight, moves: false); // moverlo entre los dos deshace el doble clic
             }
             pressed();
             // Si llega ahora el segundo clic, cae en el icono de Windows.
