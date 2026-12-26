@@ -17,7 +17,7 @@
           <Border Classes="icon" Width="56" Height="56"><Path Classes="line" Data="M2.5,3.5 H17.5 V16.5 H2.5 Z M2.5,13.5 H17.5 M7,15 H13"/></Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
             <TextBlock Classes="title" Text="Barra pequeña de cristal"/>
-            <TextBlock Classes="muted" Text="Como la de Windows, de lado a lado, pero más baja y transparente. No trae las miniaturas ni los avisos sobre los iconos."/>
+            <TextBlock Classes="muted" Text="Como la de Windows, de lado a lado, pero más baja y transparente. Al pulsar un programa con varias ventanas eliges cuál abrir."/>
           </StackPanel>
           <Button Grid.Column="2" Classes.primary="{Binding !IsBar}" Classes.danger="{Binding IsBar}" IsEnabled="{Binding IsIdle}" Command="{Binding ToggleCommand}" CommandParameter="barra" Content="{Binding BarAction}" AutomationProperties.Name="{Binding BarAction}"/>
         </Grid>
