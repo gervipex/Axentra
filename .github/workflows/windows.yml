@@ -289,10 +289,11 @@ jobs:
               $press = if ($way -eq 'derecho') { 8, 16 } else { 2, 4 }; $times = if ($way -eq 'doble') { 2 } else { 1 }
               for ($n = 0; $n -lt $times; $n++) { [W.Api]::mouse_event($press[0], 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [W.Api]::mouse_event($press[1], 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
               Capture "ocultos-$style-$way-1"; Capture "ocultos-$style-$way-2"
+              $heard = "$env:TEMP/escondida.txt"; Remove-Item $heard -ErrorAction SilentlyContinue
               $isDone = { switch ($way) { default { [W.Api]::IsWindowVisible($hiddenWindow) } 'derecho' { [W.Api]::IsWindowVisible([W.Api]::FindWindowW('#32768', [NullString]::Value)) } } }
               while (-not (& $isDone) -and $clock.ElapsedMilliseconds -lt 5000) { Start-Sleep -Milliseconds 20 }
               $time = $clock.ElapsedMilliseconds; Start-Sleep 2; Capture "ocultos-$style-$way-hecho"; $flyout = [W.Api]::FindWindowW('TopLevelWindowForOverflowXamlIsland', [NullString]::Value)
-              Write-Host "MEDIDA $way con ${style}: hecho $(& $isDone) a los $time ms, la de Windows sigue $([W.Api]::IsWindowVisible($flyout)), panel $([bool](Get-Panel 'Programas activos'))"
+              Write-Host "MEDIDA $way con ${style}: hecho $(& $isDone) a los $time ms, la de Windows sigue $([W.Api]::IsWindowVisible($flyout)), panel $([bool](Get-Panel 'Programas activos')); mensajes: $(Get-Content $heard -ErrorAction SilentlyContinue)"
               if (-not (& $isDone)) { Get-Content "$data/registro.txt" -Tail 4; throw "Con $style no funciona el $way en un icono oculto" }
               if ([W.Api]::IsWindowVisible($flyout) -or (Get-Panel 'Programas activos')) { throw "Con $style se quedan abiertos los iconos ocultos" }
               [W.Api]::Press(0x1B); Start-Sleep 1
@@ -478,7 +479,7 @@ jobs:
           function Get-Chrome { @([System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Chrome_WidgetWin_1')) | ForEach-Object { $_.Current.NativeWindowHandle }) }
           function Test-Another($style, $left, $top) {
             $pins = Get-Content "$data/dock.json" | ConvertFrom-Json; $before = $pins.Pinned; $pins.Pinned = @('C:\Windows\explorer.exe', 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Google Chrome.lnk'); $pins | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"
-            Start-Process chrome -ArgumentList '--no-first-run', '--no-default-browser-check', '--start-maximized', 'about:blank'; Start-Sleep 8; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2
+            Start-Process chrome -ArgumentList '--no-first-run', '--no-default-browser-check', '--window-position=100,80', '--window-size=700,450', 'about:blank'; Start-Sleep 8; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2
             foreach ($way in 'menu', 'central') {
               $old = Get-Chrome; $down, $up = if ($way -eq 'menu') { 8, 16 } else { 0x20, 0x40 }
               [W.Api]::SetCursorPos($x - [int](Dock-Size).Split('x')[0] / 2 + $left, $top) | Out-Null; Start-Sleep 1; [W.Api]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
