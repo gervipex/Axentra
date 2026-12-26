@@ -568,6 +568,59 @@ public static class OpenWindows
         SetStyle(window, ExtendedStyle, (nint)((long)GetStyle(window, ExtendedStyle) | toolWindow | noActivate));
     }
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindowExW(nint parent, nint after, string type, string? title);
+    private static nint _desktop;
+
+    /// <summary>Justo encima del escritorio y detrás de todo lo demás. «Mostrar escritorio» sube el escritorio: se vuelve a poner encima de él.</summary>
+    public static void PutOnDesktop(nint window)
+    {
+        const uint previous = 3, noSize = 1, noMove = 2, noActivate = 0x10;
+        const nint onTop = -1, notOnTop = -2;
+        const long alwaysOnTop = 8;
+        const string icons = "SHELLDLL_DefView";
+        if (_desktop == 0 || FindWindowExW(_desktop, 0, icons, null) == 0)
+        {
+            _desktop = 0;
+            EnumWindows((w, _) =>
+            {
+                if (ClassOf(w) is not ("Progman" or "WorkerW") || FindWindowExW(w, 0, icons, null) == 0) return true;
+                _desktop = w;
+                return false;
+            }, 0);
+        }
+        if (_desktop == 0) return;
+        bool IsOnTop(nint w) => ((long)GetStyle(w, ExtendedStyle) & alwaysOnTop) != 0;
+        var above = _desktop;
+        do above = GetWindow(above, previous); while (above != 0 && above != window && !IsWindowVisible(above));
+        if (above == window && !IsOnTop(window)) return;
+        _placing = true;
+        if (above != window && above != 0 && !IsOnTop(above)) SetWindowPos(window, above, 0, 0, 0, 0, noSize | noMove | noActivate);
+        else
+        {
+            // «Mostrar escritorio» lo ha puesto por encima de las ventanas. Windows solo deja pasar por delante de lo que se está usando dando este rodeo.
+            SetWindowPos(window, onTop, 0, 0, 0, 0, noSize | noMove | noActivate);
+            SetWindowPos(window, notOnTop, 0, 0, 0, 0, noSize | noMove | noActivate);
+        }
+        _placing = false;
+    }
+
+    private static bool _placing;
+
+    /// <summary>Avalonia pone dueña a las ventanas que no salen en la barra de tareas, y Windows nunca deja una detrás de su dueña.</summary>
+    public static void Free(nint window)
+    {
+        const int owner = -8;
+        SetStyle(window, owner, 0);
+    }
+
+    /// <summary>Al pulsarla Windows la traería delante de las demás: se le quita ese cambio al aviso.</summary>
+    public static void KeepOnDesktop(nint change)
+    {
+        const uint noOrder = 4;
+        var flags = 2 * nint.Size + 4 * sizeof(int);
+        if (!_placing) Marshal.WriteInt32(change, flags, Marshal.ReadInt32(change, flags) | (int)noOrder);
+    }
+
     [DllImport("gdi32.dll")] private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
     [DllImport("gdi32.dll")] private static extern int CombineRgn(nint result, nint one, nint other, int how);
     [DllImport("gdi32.dll")] private static extern bool DeleteObject(nint item);

@@ -199,6 +199,7 @@
     <DataTemplate DataType="vm:AppearanceViewModel"><v:AppearanceView/></DataTemplate>
     <DataTemplate DataType="vm:LauncherViewModel"><v:LauncherView/></DataTemplate>
     <DataTemplate DataType="vm:KeyboardViewModel"><v:KeyboardView/></DataTemplate>
+    <DataTemplate DataType="vm:DateViewModel"><v:DateView/></DataTemplate>
     <DataTemplate DataType="vm:GamesViewModel"><v:GamesView/></DataTemplate>
     <DataTemplate DataType="vm:SettingsViewModel"><v:SettingsView/></DataTemplate>
     <DataTemplate DataType="vm:AboutViewModel"><v:AboutView/></DataTemplate>
@@ -255,6 +256,8 @@
     <Style Selector="Button.wide"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="Padding" Value="8,0"/></Style>
 
     <Style Selector="Button.primary"><Setter Property="Background" Value="{DynamicResource PrimaryBg}"/><Setter Property="BorderBrush" Value="{DynamicResource PrimaryRim}"/><Setter Property="Foreground" Value="{DynamicResource PrimaryInk}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="ToggleButton.pick"><Setter Property="Background" Value="{DynamicResource ButtonBg}"/><Setter Property="BorderBrush" Value="{DynamicResource ButtonRim}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="12,0"/><Setter Property="Height" Value="34"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+    <Style Selector="ToggleButton.pick:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PrimaryBg}"/><Setter Property="BorderBrush" Value="{DynamicResource PrimaryRim}"/><Setter Property="Foreground" Value="{DynamicResource PrimaryInk}"/></Style>
     <Style Selector="Button.primary:pointerover /template/ Border#Shape"><Setter Property="Background" Value="{DynamicResource PrimaryOver}"/></Style>
     <Style Selector="Button.danger"><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
     <Style Selector="Button.danger:pointerover /template/ Border#Shape"><Setter Property="Background" Value="{DynamicResource DangerBg}"/></Style>

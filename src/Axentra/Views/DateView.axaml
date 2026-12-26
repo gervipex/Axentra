@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:a="using:Axentra" xmlns:d="using:Axentra.Dock" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.DateView" x:DataType="vm:DateViewModel">
+  <ScrollViewer Classes="page" Padding="0,0,14,34">
+    <StackPanel Spacing="12">
+      <Border Classes="card banner hero">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
+          <Border Classes="icon" Width="56" Height="56"><Path Classes="line" Data="{x:Static a:Icons.Clock}"/></Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+            <TextBlock Classes="title" Text="{Binding StateText}"/>
+            <TextBlock Classes="muted" Text="{Binding Detail}"/>
+          </StackPanel>
+          <Button Grid.Column="2" VerticalAlignment="Center" Classes.primary="{Binding !IsOn}" Classes.danger="{Binding IsOn}" IsEnabled="{Binding IsIdle}" Command="{Binding ToggleCommand}" Content="{Binding ActionText}"/>
+        </Grid>
+      </Border>
+      <TextBlock Classes="group" Margin="0,6,0,0" Text="Así se verá"/>
+      <Border CornerRadius="16" ClipToBounds="True" Height="250" BorderBrush="{DynamicResource CardEdge}" BorderThickness="1">
+        <Panel>
+          <Image Source="{Binding Scene}" Stretch="UniformToFill"/>
+          <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="16"><d:DateDrawing Settings="{Binding Shown}"/></Viewbox>
+        </Panel>
+      </Border>
+      <Border Classes="list"><StackPanel>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Qué se ve"/></StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"><ToggleButton Classes="pick" IsChecked="{Binding Day}">Día</ToggleButton><ToggleButton Classes="pick" IsChecked="{Binding Date}">Fecha</ToggleButton><ToggleButton Classes="pick" IsChecked="{Binding Time}">Hora</ToggleButton><ToggleButton Classes="pick" IsChecked="{Binding Sky}">Clima</ToggleButton><ToggleButton Classes="pick" IsChecked="{Binding Processor}">Procesador</ToggleButton></StackPanel></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Letra"/><TextBlock Classes="muted" Text="{Binding LettersText}"/></StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"><Button IsVisible="{Binding NeedsFont}" Command="{Binding ChooseFontCommand}">Buscar el archivo</Button><Border Classes="choices"><StackPanel Orientation="Horizontal"><Button Classes="choice" Classes.active="{Binding IsCut}" Command="{Binding ChooseLettersCommand}" CommandParameter="cortada">Cortada</Button><Button Classes="choice" Classes.active="{Binding IsRound}" Command="{Binding ChooseLettersCommand}" CommandParameter="redonda">Redonda</Button><Button Classes="choice" Classes.active="{Binding IsMac}" Command="{Binding ChooseLettersCommand}" CommandParameter="mac">Mac</Button></StackPanel></Border></StackPanel></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Color"/></StackPanel>
+          <ItemsControl Grid.Column="1" ItemsSource="{Binding Colors}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate DataType="vm:ColorChoice">
+              <Button Classes="flat square swatch" Classes.on="{Binding IsActive}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}" Command="{Binding $parent[UserControl].((vm:DateViewModel)DataContext).ChooseColorCommand}" CommandParameter="{Binding}"><Ellipse Width="22" Height="22" Fill="{Binding Fill}" Stroke="{DynamicResource CardEdge}"/></Button>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Otro color"/><TextBlock Classes="muted" Text="Mueve el botón hasta el tono que quieras."/></StackPanel>
+          <Panel Grid.Column="1" Width="290" VerticalAlignment="Center"><Border Height="8" CornerRadius="4" Margin="6,0" VerticalAlignment="Center"><Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%"><GradientStop Offset="0" Color="#E63939"/><GradientStop Offset="0.17" Color="#E6E639"/><GradientStop Offset="0.33" Color="#39E639"/><GradientStop Offset="0.5" Color="#39E6E6"/><GradientStop Offset="0.67" Color="#3939E6"/><GradientStop Offset="0.83" Color="#E639E6"/><GradientStop Offset="1" Color="#E6394A"/></LinearGradientBrush></Border.Background></Border>
+            <Slider Minimum="0" Maximum="359" Value="{Binding Hue}" AutomationProperties.Name="Otro color" Foreground="Transparent" Background="Transparent"/></Panel></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Tamaño"/></StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14"><Slider Width="220" Minimum="40" Maximum="260" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Size}" AutomationProperties.Name="Tamaño"/><TextBlock Width="56" VerticalAlignment="Center" Text="{Binding SizeText}"/></StackPanel></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Transparencia"/></StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14"><Slider Width="220" Minimum="0" Maximum="90" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Clear}" AutomationProperties.Name="Transparencia"/><TextBlock Width="56" VerticalAlignment="Center" Text="{Binding ClearText}"/></StackPanel></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Hora de 24 horas"/><TextBlock Classes="muted" Text="15:07 en lugar de 3:07 PM."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding Hours24}" AutomationProperties.Name="Hora de 24 horas"/></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Bloquear en su sitio"/><TextBlock Classes="muted" Text="Si no, la arrastras a donde quieras."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsLocked}" AutomationProperties.Name="Bloquear en su sitio"/></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Volver a su sitio"/><TextBlock Classes="muted" Text="Arriba en el centro de la pantalla principal."/></StackPanel>
+          <Button Grid.Column="1" Command="{Binding CenterCommand}">Centrar</Button></Grid></Border>
+      </StackPanel></Border>
+      <TextBlock Classes="muted" Text="El clima es el de la ciudad que elegiste en la barra."/>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

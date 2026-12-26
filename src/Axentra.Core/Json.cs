@@ -5,7 +5,7 @@ using System.Text.Json.Serialization.Metadata;
 namespace Axentra.Core;
 
 /// <summary>Cómo se guarda cada archivo, calculado al compilar: abre antes que averiguarlo cada vez que se arranca.</summary>
-[JsonSerializable(typeof(NoticeNotes))]
+[JsonSerializable(typeof(NoticeNotes)), JsonSerializable(typeof(WidgetSettings))]
 [JsonSerializable(typeof(DockSettings)), JsonSerializable(typeof(LauncherSettings)), JsonSerializable(typeof(KeySettings)), JsonSerializable(typeof(AppSettings)), JsonSerializable(typeof(AppUse)), JsonSerializable(typeof(GameSettings)), JsonSerializable(typeof(LoginTime)), JsonSerializable(typeof(ReviewNotes))]
 [JsonSerializable(typeof(HardwareInfo)), JsonSerializable(typeof(HardwareInfo.Raw), TypeInfoPropertyName = "HardwareRaw"), JsonSerializable(typeof(HardwareInfo.Known), TypeInfoPropertyName = "HardwareKnown")]
 [JsonSerializable(typeof(WindowsColors.Saved), TypeInfoPropertyName = "SavedColors"), JsonSerializable(typeof(UpdatePolicies.Saved), TypeInfoPropertyName = "SavedPolicies")]

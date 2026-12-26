@@ -74,6 +74,7 @@ public static class WindowsTray
     /// <summary>Se está usando la barra de Windows, que sigue transparente: mientras tanto no hay que esconderla del todo.</summary>
     public static bool IsBusy => Volatile.Read(ref _busy) > 0;
     private static int _busy;
+    private static nint _used;
     /// <summary>Por qué no se ha podido la última vez, para el registro.</summary>
     public static string Problem { get; private set; } = "";
 
@@ -140,7 +141,10 @@ public static class WindowsTray
                 Problem = $"el icono no queda debajo del ratón: {area() is not null}, {OpenWindows.AreaOf(window)?.Left},{OpenWindows.AreaOf(window)?.Top}, ratón {mouse.X},{mouse.Y}";
                 return false;
             }
-            const int longest = 400, between = 40;
+            const int longest = 400, between = 40, firstTime = 200;
+            // La primera vez desde que se abrió el Explorador, el icono ya está en su sitio pero todavía no responde.
+            if (_used != window) Thread.Sleep(firstTime);
+            _used = window;
             Wait(() => !clicks.IsHeld, longest);
             Click(isRight, moves: true);
             // El segundo de un doble clic pudo darse antes de que saliera la ventana, o a la vez que este: se da ahora.

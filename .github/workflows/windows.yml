@@ -325,6 +325,26 @@ jobs:
             [W.Api]::Press(0x1B); [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
           }
           Test-HiddenIcons 'mac' $false
+          # La fecha del escritorio queda detrás de las ventanas, aguanta «Mostrar escritorio», se arrastra y, bloqueada, deja pasar los clics.
+          function Test-Date {
+            function Set-Date($values) { ([pscustomobject]$values) | ConvertTo-Json | Set-Content "$data/fecha.json"; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 3 }
+            function Get-Date-Box { $w = [W.Api]::FindWindowW([NullString]::Value, 'Fecha y hora de Axentra'); if ($w -eq 0) { return $null }; $b = [System.Windows.Automation.AutomationElement]::FromHandle($w).Current.BoundingRectangle; [pscustomobject]@{ X = [int]($b.X + $b.Width / 2); Y = [int]($b.Y + $b.Height / 2); Text = "$b" } }
+            (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+            Set-Date @{ Enabled = $true; Processor = $true }; $box = Get-Date-Box; Capture 'fecha'; Write-Host "MEDIDA fecha en $($box.Text)"
+            if (-not $box -or [W.Api]::At($box.X, $box.Y) -ne $dock.Id) { throw 'La fecha no se ve en el escritorio' }
+            $over = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.StartPosition = 'Manual'; `$f.SetBounds($($box.X - 200), $($box.Y - 60), 400, 300); [Windows.Forms.Application]::Run(`$f)"; Start-Sleep 5
+            $at = [W.Api]::At($box.X, $box.Y); [W.Api]::SetCursorPos($box.X - 230, $box.Y) | Out-Null; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1; $after = [W.Api]::At($box.X, $box.Y); Capture 'fecha-debajo'
+            if ($at -eq $dock.Id -or $after -eq $dock.Id) { throw "La fecha tapa las ventanas: $at, $after" }
+            (New-Object -ComObject Shell.Application).ToggleDesktop(); Start-Sleep 3; Capture 'fecha-escritorio'; if ([W.Api]::At($box.X, $box.Y) -ne $dock.Id) { throw 'La fecha se va al mostrar el escritorio' }
+            Stop-Process $over -Force; Start-Sleep 1
+            [W.Api]::SetCursorPos($box.X, $box.Y) | Out-Null; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); foreach ($i in 1..10) { Start-Sleep -Milliseconds 40; [W.Api]::SetCursorPos($box.X - 12 * $i, $box.Y + 10 * $i) | Out-Null }; Start-Sleep -Milliseconds 100; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2
+            $new = Get-Date-Box; $saved = Get-Content "$data/fecha.json" -Raw | ConvertFrom-Json; Write-Host "MEDIDA fecha arrastrada: de $($box.X),$($box.Y) a $($new.X),$($new.Y), guardada $($saved.X),$($saved.Y)"; Capture 'fecha-movida'
+            if ([Math]::Abs($new.X - $box.X + 120) -gt 6 -or [Math]::Abs($new.Y - $box.Y - 100) -gt 6 -or [Math]::Abs($saved.X - $new.X) -gt 3) { throw 'La fecha no se arrastra bien' }
+            Set-Date @{ Enabled = $true; Locked = $true; X = $saved.X; Y = $saved.Y }; $new = Get-Date-Box; if (-not $new -or [W.Api]::At($new.X, $new.Y) -eq $dock.Id) { throw 'Bloqueada no deja pasar los clics' }
+            Set-Date @{ Enabled = $false }; if (Get-Date-Box) { throw 'La fecha no se quita' }
+            Remove-Item "$data/fecha.json"; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
+          }
+          Test-Date
           Test-Notices 'mac'
           # Un programa de fondos cuelga su ventana del escritorio: la barra enseña lo que hay de verdad detrás, no la imagen que Windows tiene guardada.
           # Aquí Windows la pinta oscura: basta con que la barra se vea igual que el escritorio de abajo.

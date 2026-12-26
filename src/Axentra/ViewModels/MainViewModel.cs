@@ -47,6 +47,7 @@ public partial class MainViewModel : ObservableObject
             new("Personalización",
             [
                 new("apariencia", "Apariencia", Icons.Screen, new AppearanceViewModel()),
+                new("fecha", "Fecha y hora", Icons.Clock, new DateViewModel()),
                 new("lanzador", "Lanzador", Icons.Grid, new LauncherViewModel()),
                 new("teclado", "Teclado", Icons.Keyboard, new KeyboardViewModel()),
                 new("juegos", "Juegos", Icons.Game, new GamesViewModel()),

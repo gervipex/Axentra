@@ -18,6 +18,7 @@ public sealed class DockHost(Action shutdown)
     private DateTime _taskbarUntil, _wallpaperRead;
     private readonly BarReader _barReader = new();
     private readonly GameOverlay _game = new();
+    private readonly DateWidget _date = new();
     private readonly Weather _weather = new();
     private bool _hidesTaskbar, _hidesForWindows, _reading;
 
@@ -78,6 +79,8 @@ public sealed class DockHost(Action shutdown)
             _game.Apply(GameSettings.Load(Services.GameFile));
             SetHook(_router.Keys.Enabled || _router.WindowsKeyOpensLauncher);
             WatchStart(_router.WindowsKeyOpensLauncher);
+            _date.Apply(WidgetSettings.Load(Services.WidgetFile), SkyText);
+            ShowWeather(settings);
             if (!settings.Enabled || atLogin && !settings.AtLogin) { CloseDock(); return; }
             var (pins, first) = settings is { HasTaskbarPins: true, Pinned: not null } ? ([], []) : await Task.Run(() => (TaskbarPins.Read(Services.Registry), FirstPins()));
             settings = DockSettings.Change(Services.DockFile, s =>
@@ -96,7 +99,6 @@ public sealed class DockHost(Action shutdown)
             HideTaskbar();
             if (!_followsTaskbar) { _followsTaskbar = true; _ = Task.Run(FollowTaskbar); }
             if (atLogin) Dispatcher.UIThread.Post(() => Task.Run(NoteLogin), DispatcherPriority.Background); // cuando ya está dibujado
-            _weather.Show(settings.TopBar || settings.IsBar ? settings.City : null);
             // Los nombres de las apps de la tienda tardan; con el dock ya a la vista no se nota.
             if (DockWindow.StoreNames.Count == 0)
             {
@@ -106,6 +108,12 @@ public sealed class DockHost(Action shutdown)
         }
         finally { _turn.Release(); }
     }
+
+    // Lo piden las barras y la fecha del escritorio: si nadie lo enseña no se pregunta.
+    private void ShowWeather(DockSettings? dock) =>
+        _weather.Show(dock is { Enabled: true } && (dock.TopBar || dock.IsBar) || _date.ShowsSky ? (dock ?? DockSettings.Load(Services.DockFile)).City : null);
+
+    private string? SkyText => _weather.Now is { } now ? $"{now.Degrees}° {WeatherService.NameOf(now.Sky).ToUpper(System.Globalization.CultureInfo.CurrentCulture)}" : null;
 
     private bool _followsTaskbar;
 
@@ -310,7 +318,7 @@ public sealed class DockHost(Action shutdown)
     private void CloseDock()
     {
         CloseSurfaces();
-        _weather.Show(null);
+        ShowWeather(null);
         _hidesTaskbar = false;
         ListenTaskbar();
         DockControl.RestoreTaskbar();
@@ -395,6 +403,7 @@ public sealed class DockHost(Action shutdown)
         ReadKeys();
         WatchTaskbar();
         HideTaskbar();
+        _date.Tick(SkyText);
         if (_surfaces.Count == 0) return;
         // Se ha conectado, quitado o cambiado una pantalla.
         if (_turn.CurrentCount > 0 && Core.Monitor.All() is { Count: > 0 } screens && !screens.SequenceEqual(_screens)) _ = ReloadAsync();
@@ -556,6 +565,7 @@ public sealed class DockHost(Action shutdown)
         _hook?.Dispose();
         WatchStart(false);
         _game.Apply(new());
+        _date.Apply(new(), null);
         _launchpad?.Close();
         CloseSurfaces();
         DockControl.RestoreTaskbar();

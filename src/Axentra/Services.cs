@@ -26,6 +26,9 @@ public static class Services
     public static string ReviewFile { get; } = Path.Combine(DataFolder, "revisado.json");
     public static string NoticesFile { get; } = Path.Combine(DataFolder, "avisos.json");
     public static string GameFile { get; } = Path.Combine(DataFolder, "juegos.json");
+    public static string WidgetFile { get; } = Path.Combine(DataFolder, "fecha.json");
+    /// <summary>La copia de la letra Anurati de este PC, si la tiene.</summary>
+    public static string LettersFile { get; } = Path.Combine(DataFolder, "letras", "anurati.otf");
     private static readonly string SettingsFile = Path.Combine(DataFolder, "ajustes.json");
     public static AppSettings Settings { get; } = AppSettings.Load(SettingsFile);
 

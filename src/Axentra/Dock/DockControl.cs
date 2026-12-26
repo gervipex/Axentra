@@ -12,7 +12,7 @@ public static class DockControl
 
     /// <summary>Alguna de esas cosas está activada.</summary>
     public static bool IsNeeded => DockSettings.Load(Services.DockFile).Enabled ||
-        SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || SharedFile.Load<KeySettings>(Services.KeysFile).Enabled || GameSettings.Load(Services.GameFile).Enabled;
+        SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || SharedFile.Load<KeySettings>(Services.KeysFile).Enabled || GameSettings.Load(Services.GameFile).Enabled || WidgetSettings.Load(Services.WidgetFile).Enabled;
 
     /// <summary>Lo deja funcionando con las opciones actuales, o cerrado si no hace falta. Si ya está abierto, cambia sin cerrarse.</summary>
     public static async Task ApplyAsync()
@@ -61,7 +61,7 @@ public static class DockControl
     {
         var dock = DockSettings.Load(Services.DockFile);
         var needed = dock is { Enabled: true, AtLogin: true } ||
-            SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || SharedFile.Load<KeySettings>(Services.KeysFile).Enabled || GameSettings.Load(Services.GameFile).Enabled;
+            SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || SharedFile.Load<KeySettings>(Services.KeysFile).Enabled || GameSettings.Load(Services.GameFile).Enabled || WidgetSettings.Load(Services.WidgetFile).Enabled;
         if (!needed) RemoveLogin();
         // Windows hace esperar a los programas de su lista de inicio; una tarea sale enseguida. Si no se puede crear, se usa la lista.
         else if (LogonTask.Set(RunName, Environment.ProcessPath!, $"{Argument} {LoginArgument}")) Services.Registry.Delete(Hive.User, RunKey, RunName);
