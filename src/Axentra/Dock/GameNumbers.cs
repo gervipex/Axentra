@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Axentra.Core;
@@ -44,11 +45,16 @@ public sealed class GameNumbers : Control
 
     private double Text(DrawingContext context, string text, double size, double x, double baseline, IBrush brush, bool right = false, bool bold = true, bool outline = true)
     {
-        var shaped = new FormattedText(text, Spanish, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, weight: bold ? FontWeight.Bold : FontWeight.SemiBold), size, brush);
+        var shaped = new FormattedText(text, Spanish, FlowDirection.LeftToRight, new Typeface(TextElement.GetFontFamily(this), weight: bold ? FontWeight.Bold : FontWeight.SemiBold), size, brush);
         var start = right ? x - shaped.WidthIncludingTrailingWhitespace : x;
         var origin = new Point(Snap(start), Snap(baseline) - shaped.Baseline);
-        if (outline && shaped.BuildGeometry(origin) is { } shape) context.DrawGeometry(null, Outline, shape);
-        context.DrawText(shaped, origin);
+        // El borde y el relleno salen del mismo dibujo: así casan, y la letra no se ve hueca ni con dientes.
+        if (outline && shaped.BuildGeometry(origin) is { } shape)
+        {
+            context.DrawGeometry(null, Outline, shape);
+            context.DrawGeometry(brush, null, shape);
+        }
+        else context.DrawText(shaped, origin);
         return start + shaped.WidthIncludingTrailingWhitespace;
     }
 
