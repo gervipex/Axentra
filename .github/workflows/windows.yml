@@ -174,7 +174,7 @@ jobs:
             Write-Host "MEDIDA lista ${mode}: $($names -like 'En el lanzador:*'), Administrador de tareas $($names -contains 'Administrador de tareas'), Configuración $($names -contains 'Configuración')"
             if (($names -contains 'Administrador de tareas') -ne ($mode -eq 'Todas') -or $names -notcontains 'Configuración') { throw "La lista de $mode no es la del lanzador" }
           }
-          Stop-Process $page; $page.WaitForExit()
+          Stop-Process $page; $page.WaitForExit(); Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1 # al abrir la ventana vuelven las teclas, y con ellas el dock sería el segundo
           # Una app de mentira anclada, para desinstalarla más tarde.
           $fake = "$env:LOCALAPPDATA\Programs\De mentira"; New-Item -ItemType Directory -Force $fake | Out-Null; Copy-Item C:/Windows/System32/charmap.exe "$fake/mentira.exe"
           @{ Enabled = $true; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe', "$fake\mentira.exe"); City = @{ Name = 'Medellín'; Country = 'CO'; Latitude = 6.25; Longitude = -75.56 } } | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"

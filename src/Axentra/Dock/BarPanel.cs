@@ -378,9 +378,9 @@ public sealed class WifiPanel : BarPanel
 /// <summary>Programas abiertos que en Windows están junto al reloj.</summary>
 public sealed class TrayPanel : BarPanel
 {
-    private const double Icon = 26;
+    private const double IconSide = 26;
 
-    public const string Name = "Programas activos";
+    public const string PanelName = "Programas activos";
     private readonly IReadOnlyList<TrayApp> _apps;
     private readonly double _scale;
     private readonly Action _changed;
@@ -391,14 +391,14 @@ public sealed class TrayPanel : BarPanel
 
     /// <param name="scale">La de la pantalla: los iconos se preparan con sus píxeles justos para que salgan nítidos.</param>
     /// <param name="changed">Se ha ocultado o devuelto alguno.</param>
-    public TrayPanel(IReadOnlyList<TrayApp> apps, double scale, Action showTaskbar, Action changed) : base(Name, 286, TimeSpan.FromMinutes(1))
+    public TrayPanel(IReadOnlyList<TrayApp> apps, double scale, Action showTaskbar, Action changed) : base(PanelName, 286, TimeSpan.FromMinutes(1))
     {
         (_apps, _scale, _changed) = (apps, scale, changed);
         _choose.Click += (_, _) => { _isChoosing = !_isChoosing; Fill(); };
         var original = new Button { Content = "Ver los iconos de Windows", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
         ToolTip.SetTip(original, "La barra de Windows sale 20 segundos");
         original.Click += (_, _) => { showTaskbar(); Close(); };
-        Body.Children.AddRange([Row(Text(Name, "h2"), _count), _help, new ScrollViewer { MaxHeight = 380, Content = _grid }, _choose, original]);
+        Body.Children.AddRange([Row(Text(PanelName, "h2"), _count), _help, new ScrollViewer { MaxHeight = 380, Content = _grid }, _choose, original]);
         Fill();
     }
 
@@ -448,8 +448,8 @@ public sealed class TrayPanel : BarPanel
 
     private static Image Tile(TrayApp app, double scale)
     {
-        var lazy = LazyIcon.ForTray(app, (int)Math.Round(Icon * scale));
-        var image = new Image { Width = Icon, Height = Icon, Source = lazy.Image, UseLayoutRounding = true };
+        var lazy = LazyIcon.ForTray(app, (int)Math.Round(IconSide * scale));
+        var image = new Image { Width = IconSide, Height = IconSide, Source = lazy.Image, UseLayoutRounding = true };
         if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => image.Source = lazy.Image;
         return image;
     }
