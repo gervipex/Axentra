@@ -68,6 +68,8 @@ public static class WindowsTray
     /// <summary>Se está usando la barra de Windows, que sigue transparente: mientras tanto no hay que esconderla del todo.</summary>
     public static bool IsBusy => Volatile.Read(ref _busy) > 0;
     private static int _busy;
+    /// <summary>Por qué no se ha podido la última vez, para el registro.</summary>
+    public static string Problem { get; private set; } = "";
 
     /// <summary>Dónde pone Windows el icono, o null si ahora no lo tiene: el programa se ha cerrado o lo ha quitado.</summary>
     /// <param name="windows">Las del programa: Windows lo busca por la ventana que lo puso.</param>
@@ -100,8 +102,11 @@ public static class WindowsTray
         // Con varios idiomas hay más botones iguales. La flecha se llama «Mostrar iconos ocultos», y siempre es el primero.
         var buttons = items.Where(i => i.Id == "SystemTrayIcon").ToList();
         var arrow = buttons.FirstOrDefault(i => i.Name.Contains("ocult", StringComparison.OrdinalIgnoreCase) || i.Name.Contains("hidden", StringComparison.OrdinalIgnoreCase)) ?? buttons.MinBy(i => i.Area.Left);
-        if (arrow is null || !Invoke(arrow.Element)) return false;
-        if (!Wait(() => IsOpen, 1500)) return false;
+        if (arrow is null || !Invoke(arrow.Element) || !Wait(() => IsOpen, 1500))
+        {
+            Problem = $"la flecha no responde: {string.Join(" / ", buttons.Select(b => b.Name))}";
+            return false;
+        }
         var window = HiddenIcons;
         const uint noSize = 1, noOrder = 4, noActivate = 0x10;
         const int shadow = 10; // la ventana es algo más grande que lo que se ve
@@ -145,9 +150,16 @@ public static class WindowsTray
             if (!IsWindowVisible(bar)) ShowWindowAsync(bar, showWithoutFocus);
             SetForegroundWindow(bar); // si se oculta sola, con el foco sale
             List<Item> items = [];
-            return Wait(() => (items = Items(bar)).Any(i => i.Id == "SystemTrayIcon"), 1500) && use(items);
+            bool IsReady() => (items = Items(bar)).Any(i => i.Id == "SystemTrayIcon");
+            if (!Wait(IsReady, 600))
+            {
+                // Windows no siempre deja dar el foco a otra ventana. Windows + B la saca siempre.
+                KeySender.Press(0x5B, (byte)'B');
+                if (!Wait(IsReady, 1500)) { Problem = $"la barra no sale: {Taskbar.Describe()}"; return false; }
+            }
+            return use(items);
         }
-        catch (Exception e) when (e is COMException or InvalidCastException) { return false; }
+        catch (Exception e) when (e is COMException or InvalidCastException) { Problem = e.Message; return false; }
         finally { Interlocked.Decrement(ref _busy); }
     }
 

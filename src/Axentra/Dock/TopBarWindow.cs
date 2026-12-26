@@ -273,7 +273,7 @@ public sealed class TopBarWindow : Window
         _panel?.Close();
         var (center, edge) = (_trayButton.PointToScreen(new Point(_trayButton.Bounds.Width / 2, 0)).X, PanelEdge);
         if (await Task.Run(() => WindowsTray.ShowHidden(center, edge, _atBottom, _screen.Area, _screen.Scale))) return;
-        Services.Log.Write("Windows no ha enseñado sus iconos ocultos: se usa la lista de Axentra");
+        Services.Log.Write($"Windows no ha enseñado sus iconos ocultos y se usa la lista de Axentra: {WindowsTray.Problem}");
         TogglePanel(_trayButton, TrayPanel.PanelName, () => new TrayPanel(_tray, _screen.Scale));
     }
 
