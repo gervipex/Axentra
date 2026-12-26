@@ -26,18 +26,40 @@ public sealed record HardwareInfo(string Processor, int Cores, int Threads, doub
         }
         """;
 
+    private static string Text(IRegistryStore registry, string path, string name) => (registry.Get(Hive.Machine, path, name) as string)?.Trim() ?? "";
+
+    /// <summary>Lo que Windows ya tiene apuntado: se sabe al momento.</summary>
+    public static HardwareInfo Basic(IRegistryStore registry)
+    {
+        const string cpu = @"HARDWARE\DESCRIPTION\System\CentralProcessor\0", bios = @"HARDWARE\DESCRIPTION\System\BIOS";
+        var ghz = registry.Get(Hive.Machine, cpu, "~MHz") is int mhz ? mhz / 1000.0 : 0;
+        return new(Text(registry, cpu, "ProcessorNameString"), 0, Environment.ProcessorCount, ghz,
+            Format.Bytes(SystemMonitor.Memory().TotalBytes), "", "", $"{Text(registry, bios, "BaseBoardManufacturer")} {Text(registry, bios, "BaseBoardProduct")}".Trim(), WindowsName(registry));
+    }
+
     public static async Task<HardwareInfo> ReadAsync(IRegistryStore registry, string? file = null)
     {
-        string Text(string path, string name) => (registry.Get(Hive.Machine, path, name) as string)?.Trim() ?? "";
-        const string cpu = @"HARDWARE\DESCRIPTION\System\CentralProcessor\0", bios = @"HARDWARE\DESCRIPTION\System\BIOS", graphics = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\000";
-        var ghz = registry.Get(Hive.Machine, cpu, "~MHz") is int mhz ? mhz / 1000.0 : 0;
-        var basic = new HardwareInfo(Text(cpu, "ProcessorNameString"), 0, Environment.ProcessorCount, ghz,
-            Format.Bytes(SystemMonitor.Memory().TotalBytes), "", "", $"{Text(bios, "BaseBoardManufacturer")} {Text(bios, "BaseBoardProduct")}".Trim(), WindowsName(registry));
+        const string graphics = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\000";
+        var basic = Basic(registry);
         try
         {
             // Preguntar las piezas a Windows cuesta varios segundos de procesador y casi nunca cambian.
-            var key = $"{basic.Processor}|{basic.Memory}|{basic.Board}|{basic.Windows}|{string.Join("+", Enumerable.Range(0, 4).Select(i => Text(graphics + i, "DriverDesc")))}";
-            if (file is not null && SharedFile.Load<Known>(file) is { Pieces.Length: > 0 } known && known.Key == key && (DateTime.UtcNow - known.Read).TotalDays is >= 0 and < 7) return basic.With(known.Pieces);
+            var key = $"{basic.Processor}|{basic.Memory}|{basic.Board}|{basic.Windows}|{string.Join("+", Enumerable.Range(0, 4).Select(i => Text(registry, graphics + i, "DriverDesc")))}";
+            if (file is not null && SharedFile.Load<Known>(file) is { Pieces.Length: > 0 } known && known.Key == key)
+            {
+                // Se enseña lo de la última vez; si ya es viejo se vuelve a preguntar para la próxima.
+                if ((DateTime.UtcNow - known.Read).TotalDays is < 0 or >= 7) _ = AskAsync(basic, key, file);
+                return basic.With(known.Pieces);
+            }
+            return await AskAsync(basic, key, file);
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return basic; }
+    }
+
+    private static async Task<HardwareInfo> AskAsync(HardwareInfo basic, string key, string? file)
+    {
+        try
+        {
             var result = await Shell.PowerShellAsync(Script, 40);
             if (result.ExitCode != 0) return basic;
             var read = basic.With(result.Output);

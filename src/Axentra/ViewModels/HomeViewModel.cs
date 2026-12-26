@@ -86,13 +86,14 @@ public partial class HomeViewModel : PageViewModel
     {
         _monitor ??= new SystemMonitor();
         _timer.Start();
-        await Update();
-        // Primero la ventana; lo que hace trabajar al PC espera a que se vea.
+        // Cada dato sale en cuanto se sabe, sin esperar a los demás.
+        await Task.WhenAll(Update(), LoadBattery(), LoadHardware(), Review(again: _reviewed), SettleAsync());
+    }
+
+    private async Task SettleAsync()
+    {
         await Task.Delay(1000);
         IsSettled = true;
-        await LoadBattery();
-        await LoadHardware();
-        await Review(again: _reviewed);
     }
 
     // Minimizada no hay nada que enseñar.
@@ -122,7 +123,13 @@ public partial class HomeViewModel : PageViewModel
 
     private async Task LoadHardware()
     {
-        var info = await Services.Hardware;
+        // Preguntar todas las piezas tarda la primera vez: mientras tanto sale lo que Windows ya tiene apuntado.
+        if (!Services.Hardware.IsCompleted) Show(await Task.Run(() => HardwareInfo.Basic(Services.Registry)));
+        Show(await Services.Hardware);
+    }
+
+    private void Show(HardwareInfo info)
+    {
         Processor = info.Processor;
         ProcessorDetail = info.Cores > 0 ? $"{info.Cores} núcleos  ·  {info.Threads} hilos" : $"{info.Threads} hilos";
         GraphicsName = info.Graphics.Length > 0 ? info.Graphics : "No se ha encontrado";
@@ -136,18 +143,43 @@ public partial class HomeViewModel : PageViewModel
 
     private async Task Update()
     {
-        if (_sampling || IsWindowMinimized) return;
+        if (IsWindowMinimized) return;
+        ShowTotals();
+        await Task.WhenAll(ShowGraphics(), ShowProcesses());
+    }
+
+    private bool _readingGraphics;
+
+    // La primera lectura de la gráfica le cuesta a Windows bastante más que las demás.
+    private async Task ShowGraphics()
+    {
+        if (_readingGraphics) return;
+        _readingGraphics = true;
+        try
+        {
+            var (use, degrees, memoryUsed) = await Task.Run(() => ((_graphics ??= new()).Percent(), GraphicsMeter.Temperature(), _graphics.MemoryBytes()));
+            (Graphics, GraphicsSweep) = use is { } percent ? ($"{percent} %", percent * 3.6) : ("—", 0);
+            GraphicsDetail = string.Join("  ·  ", new[] { degrees is { } d ? $"{d} °C" : "Temperatura no disponible", memoryUsed > 0 ? $"{Format.Bytes(memoryUsed)} en uso" : "" }.Where(t => t.Length > 0));
+        }
+        finally { _readingGraphics = false; }
+    }
+
+    private async Task ShowProcesses()
+    {
+        if (_sampling) return;
         _sampling = true;
         try
         {
-            var (samples, use, degrees, memoryUsed) = await Task.Run(() => (_processes.Sample(), (_graphics ??= new()).Percent(), GraphicsMeter.Temperature(), _graphics.MemoryBytes()));
-            (Graphics, GraphicsSweep) = use is { } percent ? ($"{percent} %", percent * 3.6) : ("—", 0);
-            GraphicsDetail = string.Join("  ·  ", new[] { degrees is { } d ? $"{d} °C" : "Temperatura no disponible", memoryUsed > 0 ? $"{Format.Bytes(memoryUsed)} en uso" : "" }.Where(t => t.Length > 0));
+            var samples = await Task.Run(_processes.Sample);
             var own = samples.Where(s => s.Name.StartsWith("Axentra", StringComparison.OrdinalIgnoreCase)).ToList();
             OwnUse = $"Axentra: {own.Sum(s => s.CpuPercent ?? 0):0.0} % de procesador y {Format.Bytes(own.Sum(s => s.MemoryBytes))} de memoria, con el dock incluido.";
             ProcessItem.Sync(Top, samples.OrderByDescending(s => s.CpuPercent ?? 0).ThenByDescending(s => s.MemoryBytes).Take(6));
         }
         finally { _sampling = false; }
+    }
+
+    private void ShowTotals()
+    {
         var cpu = _monitor!.CpuPercent();
         (Cpu, CpuSweep) = ($"{cpu:0} %", cpu * 3.6);
         var memory = SystemMonitor.Memory();
@@ -222,7 +254,21 @@ public partial class HomeViewModel : PageViewModel
             _disk.Set(state, $"{Format.Bytes(drive.AvailableFreeSpace)} libres de {Format.Bytes(drive.TotalSize)}.");
         }
         if (!again) Sweep = 90;
+        void Advance() { if (!again) Sweep += 90; }
+        await Task.WhenAll(CheckStartup(notes, visited, Advance), CheckPrivacy(notes, visited, Advance), CheckLeftovers(again, notes, visited, Advance));
 
+        try { SharedFile.Change<ReviewNotes>(Services.ReviewFile, s => (s.Startup, s.Privacy, s.DiskFree, s.Leftovers) = (notes.Startup, notes.Privacy, notes.DiskFree, notes.Leftovers)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Services.Log.Write($"Error al guardar lo revisado: {e.Message}"); }
+        _visited.ExceptWith(visited);
+
+        var review = Checks.Count(c => c.NeedsReview);
+        Sweep = 360.0 * (Checks.Count - review) / Checks.Count;
+        Headline = review switch { 0 => "Todo en orden", 1 => "1 cosa por revisar", _ => $"{review} cosas por revisar" };
+        Detail = review == 0 ? Checks.Any(c => c.IsSeen) ? "Lo que ya has revisado solo vuelve a avisar si cambia algo." : "No hay nada pendiente en lo que revisa Axentra." : "Pulsa las tarjetas marcadas para ver qué puedes hacer.";
+    }
+
+    private async Task CheckStartup(ReviewNotes notes, HashSet<string> visited, Action advance)
+    {
         var programs = await Task.Run(() => Services.Startup.List().Where(e => e.Enabled).ToList());
         var entries = programs.Count;
         var startup = ReviewNotes.Compare(programs.Select(e => $"{e.Source}: {e.Name}").ToList(), notes.Startup, entries <= 6, visited.Contains(_startup.Page));
@@ -238,8 +284,11 @@ public partial class HomeViewModel : PageViewModel
             1 => "1 programa se abre con Windows.",
             _ => $"{entries} programas se abren con Windows.",
         });
-        if (!again) Sweep = 180;
+        advance();
+    }
 
+    private async Task CheckLeftovers(bool again, ReviewNotes notes, HashSet<string> visited, Action advance)
+    {
         // Recorre miles de archivos: cede el paso a todo lo demás, y al volver solo se repite si se ha limpiado algo o ha pasado un rato.
         if (!again || _leftovers.At < CleaningViewModel.Cleaned || DateTime.UtcNow - _leftovers.At > TimeSpan.FromMinutes(10))
             _leftovers = (await Quiet.RunAsync(() => CleanCatalog.All.Where(t => t.SelectedByDefault && (IsAdmin || !t.NeedsAdmin)).Sum(t => Cleaner.Scan(t).Bytes)), DateTime.UtcNow);
@@ -248,8 +297,11 @@ public partial class HomeViewModel : PageViewModel
         var (cleanState, seenBytes) = ReviewNotes.Compare(bytes, notes.Leftovers, bytes < many, visited.Contains(_clean.Page), bytes - (notes.Leftovers ?? 0), many);
         notes.Leftovers = seenBytes;
         _clean.Set(cleanState, bytes < 1024 * 1024 ? "No hay casi nada que limpiar." : $"Puedes recuperar {Format.Bytes(bytes)}.");
-        if (!again) Sweep = 270;
+        advance();
+    }
 
+    private async Task CheckPrivacy(ReviewNotes notes, HashSet<string> visited, Action advance)
+    {
         var absent = await Task.Run(async () =>
         {
             var found = new List<string>();
@@ -262,15 +314,7 @@ public partial class HomeViewModel : PageViewModel
         notes.Privacy = privacy.Notes;
         _privacy.Set(privacy.State, missing == 0 ? "Tienes las protecciones recomendadas."
             : missing == 1 ? "Falta 1 protección recomendada." : $"Faltan {missing} protecciones recomendadas.");
-
-        try { SharedFile.Change<ReviewNotes>(Services.ReviewFile, s => (s.Startup, s.Privacy, s.DiskFree, s.Leftovers) = (notes.Startup, notes.Privacy, notes.DiskFree, notes.Leftovers)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Services.Log.Write($"Error al guardar lo revisado: {e.Message}"); }
-        _visited.ExceptWith(visited);
-
-        var review = Checks.Count(c => c.NeedsReview);
-        Sweep = 360.0 * (Checks.Count - review) / Checks.Count;
-        Headline = review switch { 0 => "Todo en orden", 1 => "1 cosa por revisar", _ => $"{review} cosas por revisar" };
-        Detail = review == 0 ? Checks.Any(c => c.IsSeen) ? "Lo que ya has revisado solo vuelve a avisar si cambia algo." : "No hay nada pendiente en lo que revisa Axentra." : "Pulsa las tarjetas marcadas para ver qué puedes hacer.";
+        advance();
     }
 
     // Limpieza se abre ya buscando: quien pulsa «Archivos sobrantes» quiere ver cuáles son.

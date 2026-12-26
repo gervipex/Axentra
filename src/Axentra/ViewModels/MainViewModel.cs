@@ -111,7 +111,10 @@ public partial class MainViewModel : ObservableObject
 
     private static async Task ShowAsync(PageViewModel page)
     {
+        const int slow = 3;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         try { await page.ShowAsync(); }
         catch (Exception e) { Services.Log.Write($"Error al abrir {page.Title}: {e.Message}"); }
+        if (System.Diagnostics.Stopwatch.GetElapsedTime(started) is { TotalSeconds: > slow } took) Services.Log.Write($"{page.GetType().Name[..^"ViewModel".Length]} ha tardado {took.TotalSeconds:0.0} s en tenerlo todo");
     }
 }

@@ -23,12 +23,22 @@ public sealed class WindowsPanel : BarPanel
     private readonly Dictionary<nint, Bitmap?> _pictures = [];
     private IReadOnlyList<(nint, string)> _shown = [];
 
-    public WindowsPanel(DockIcon icon, double scale, bool isList) : base($"Ventanas de {icon.Title}", isList ? ListWidth : WidthFor(icon.Windows.Count), TimeSpan.FromSeconds(1))
+    /// <param name="openAnother">Abre otra ventana del mismo programa.</param>
+    public WindowsPanel(DockIcon icon, double scale, bool isList, Action openAnother) : base($"Ventanas de {icon.Title}", isList ? ListWidth : WidthFor(icon.Windows.Count), TimeSpan.FromSeconds(1))
     {
         (_icon, _scale, _isList) = (icon, scale, isList);
         _grid = new() { ColumnSpacing = Gap, RowSpacing = isList ? 2 : Gap };
         if (isList) Body.Margin = new(10);
         Body.Children.Add(new ScrollViewer { MaxHeight = 460, Content = _grid });
+        var text = Text("Abrir otra ventana");
+        (text.FontSize, text.VerticalAlignment) = (13, VerticalAlignment.Center);
+        var plus = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M5,0 V10 M0,5 H10"), StrokeThickness = 1.6, VerticalAlignment = VerticalAlignment.Center };
+        plus.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, plus.GetResourceObservable("Ink"));
+        var another = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { plus, text } }, Padding = new(10, 0), CornerRadius = new(9), Height = RowHeight, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center };
+        another.Classes.Add("flat");
+        Avalonia.Automation.AutomationProperties.SetName(another, "Abrir otra ventana");
+        another.Click += (_, _) => { openAnother(); Close(); };
+        Body.Children.Add(another);
     }
 
     private static double WidthFor(int count) => Math.Min(count, MostColumns) is var columns ? 36 + columns * TileWidth + (columns - 1) * Gap : 0;

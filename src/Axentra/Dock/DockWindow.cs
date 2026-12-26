@@ -186,7 +186,7 @@ public sealed class DockWindow : Window
         PointerExited += (_, _) => { if (!_menuOpen) Leave(); };
         // Los clics se atienden aquí y no en cada icono: así también valen en el hueco que lo rodea y en el borde de la pantalla.
         PointerPressed += (_, e) => PressDown(IconAt(e.GetPosition(this)), e.GetCurrentPoint(this).Properties.IsLeftButtonPressed);
-        PointerReleased += (_, e) => Release(IconAt(e.GetPosition(this)), e.InitialPressMouseButton);
+        PointerReleased += (_, e) => Release(IconAt(e.GetPosition(this)), e.InitialPressMouseButton, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
     }
 
     protected override void OnOpened(EventArgs e)
@@ -354,17 +354,18 @@ public sealed class DockWindow : Window
     {
         var written = File.GetLastWriteTimeUtc(Services.DockFile);
         if (written != _pinsRead) (_pinsRead, _settings.Pinned) = (written, DockSettings.Load(Services.DockFile).Pinned);
-        // Los accesos directos se comparan por el programa que abren.
-        var groups = windows.GroupBy(w => KeyOf(w.StoreFolder ?? w.Path), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         var wanted = new List<(string Key, string Title, string Path, string? Store, bool Pinned)>();
         foreach (var pin in _settings.Pinned ?? [])
         {
             if (Gone.Contains(pin)) continue;
-            var target = Targets.TryGetValue(pin, out var known) ? known : Targets[pin] = KeyOf(ShellLink.Resolve(pin));
+            var target = Targets.TryGetValue(pin, out var known) ? known : Targets[pin] = DockApps.KeyOf(ShellLink.Read(pin));
             if (wanted.All(w => !w.Key.Equals(target, StringComparison.OrdinalIgnoreCase))) wanted.Add((target, PinName(pin), pin, null, true));
         }
+        var pins = wanted.Select(w => w.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var groups = windows.GroupBy(w => DockApps.KeyOf(w, pins), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         foreach (var (key, list) in groups)
-            if (wanted.All(w => !w.Key.Equals(key, StringComparison.OrdinalIgnoreCase))) wanted.Add((key, TitleOf(list[0]), list[0].Path, list[0].StoreFolder, false));
+            if (wanted.All(w => !w.Key.Equals(key, StringComparison.OrdinalIgnoreCase)))
+                wanted.Add(WebApp(list[0]) is { } web ? (key, PinName(web), web, null, false) : ((key, TitleOf(list[0]), list[0].Path, list[0].StoreFolder, false)));
 
         var changed = _icons.Count != wanted.Count || _icons.Where((icon, i) => icon.Key != wanted[i].Key || icon.IsPinned != wanted[i].Pinned).Any();
         if (changed)
@@ -403,7 +404,18 @@ public sealed class DockWindow : Window
     /// <summary>Nombre de cada app de la tienda por su ruta.</summary>
     public static IReadOnlyDictionary<string, string> StoreNames { get; set; } = new Dictionary<string, string>();
 
-    private static string KeyOf(string path) => PackageFamily.Of(path) ?? path;
+    // Una página instalada como app se abre con su acceso del menú Inicio: el programa a secas abriría el navegador.
+    private static readonly Dictionary<string, string?> WebApps = new(StringComparer.OrdinalIgnoreCase);
+    private static string? WebApp(OpenWindow window)
+    {
+        if (window.AppId is not { } id || !DockApps.IsWebApp(id)) return null;
+        return WebApps.TryGetValue(id, out var known) ? known : WebApps[id] = Core.Launcher.StartMenu().FirstOrDefault(i => id.Equals(ShellLink.Read(i.Path).AppId, StringComparison.OrdinalIgnoreCase))?.Path;
+    }
+
+    // Las de la tienda no se abren por su archivo, que Windows protege, sino por su identificador.
+    private static string Openable(DockIcon icon) => icon.Path is { } path && !path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal) && PackageFamily.Of(path) is { } family
+        ? StoreNames.Keys.FirstOrDefault(p => PackageFamily.Of(p) == family) ?? path : icon.Path!;
+
     private static string PinName(string pin) => StoreNames.TryGetValue(pin, out var name) ? name
         : pin.StartsWith(StoreApps.Prefix, StringComparison.Ordinal) ? pin[StoreApps.Prefix.Length..].Split('_')[0].Split('.')[^1]
         : Core.Launcher.FromPath(pin).Name is "explorer" ? "Explorador de archivos" : Core.Launcher.FromPath(pin).Name;
@@ -473,12 +485,14 @@ public sealed class DockWindow : Window
         Launch(icon);
     }
 
-    private void Release(DockIcon? icon, MouseButton button)
+    private void Release(DockIcon? icon, MouseButton button, bool isShifted)
     {
         var isSame = icon is not null && icon == _pressed;
         _pressed = null;
         if (!isSame) return;
-        if (button == MouseButton.Left) Press(icon!);
+        // Con Mayús o con el botón central se abre otra ventana, como en la barra de Windows.
+        if (icon!.Path is not null && (button == MouseButton.Middle || button == MouseButton.Left && isShifted)) Launch(icon);
+        else if (button == MouseButton.Left) Press(icon!);
         else if (button == MouseButton.Right) OpenMenu(icon!);
     }
 
@@ -497,7 +511,7 @@ public sealed class DockWindow : Window
 
     private void ChooseWindow(DockIcon icon)
     {
-        var panel = new WindowsPanel(icon, _screen.Scale, isList: !_settings.IsBar);
+        var panel = new WindowsPanel(icon, _screen.Scale, isList: !_settings.IsBar, () => Launch(icon));
         // Al pulsar el icono el panel pierde el foco y se cierra solo: eso ya es el segundo clic.
         if (_windows?.Title == panel.Title || _closed.Title == panel.Title && DateTime.UtcNow - _closed.At < TimeSpan.FromMilliseconds(400)) { _windows?.Close(); return; }
         _windows?.Close();
@@ -520,9 +534,10 @@ public sealed class DockWindow : Window
         if (icon.Windows.Count == 0 && DateTime.UtcNow - icon.Opening < TimeSpan.FromSeconds(1.5)) return;
         if (icon.Windows.Count == 0) { icon.Opening = DateTime.UtcNow; icon.ShowDot(); }
         if (Motion.IsEnabled) { icon.BounceStart = Stopwatch.GetTimestamp(); Animate(); }
+        var path = Openable(icon);
         _ = Task.Run(() =>
         {
-            try { Services.Open(new(icon.Title, icon.Path!)); }
+            try { Services.Open(new(icon.Title, path)); }
             catch (Exception e) when (e is FileNotFoundException or System.ComponentModel.Win32Exception) { Services.Log.Write($"Error al abrir {icon.Title} desde el dock: {e.Message}"); }
         });
     }
@@ -539,7 +554,7 @@ public sealed class DockWindow : Window
         }
         Add(icon.Windows.Count > 0 ? "Abrir otra ventana" : "Abrir", () => Launch(icon));
         if (icon.IsPinned) Add("Quitar del dock", () => Pin(s => s.RemoveAll(p => p.Equals(icon.Path, StringComparison.OrdinalIgnoreCase))));
-        else Add("Mantener en el dock", () => Pin(s => s.Add(icon.Path)));
+        else Add("Mantener en el dock", () => Pin(s => s.Add(Openable(icon))));
         if (icon.Windows.Count > 0) Add(icon.Windows.Count == 1 ? "Cerrar" : "Cerrar todas las ventanas", () => { foreach (var w in icon.Windows) OpenWindows.Close(w.Handle); });
         menu.Closed += (_, _) => { _menuOpen = false; Leave(); };
         _menuOpen = true;

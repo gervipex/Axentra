@@ -34,7 +34,9 @@ public static class Services
     /// <summary>Abre una app y lo apunta para enseñar delante las que más se usan.</summary>
     public static void Open(LaunchItem item, bool asAdmin = false)
     {
+        var (front, before) = (OpenWindows.Foreground, OpenWindows.List().Select(w => w.Handle).ToHashSet());
         Launcher.Open(item, asAdmin);
+        _ = Task.Run(() => OpenWindows.RaiseNew(before, front));
         try { SharedFile.Change<AppUse>(UseFile, u => u.Add(item.Path, DateTime.UtcNow)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // contar no puede estorbar a abrir
     }

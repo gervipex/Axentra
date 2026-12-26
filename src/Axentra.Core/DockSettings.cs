@@ -46,6 +46,8 @@ public sealed class DockSettings
     public bool HasTaskbarPins { get; set; }
     /// <summary>Lo que había anclado en la barra de Windows la última vez que se miró; null si se copió antes de la 0.8.10.</summary>
     public List<string>? SeenPins { get; set; }
+    /// <summary>Ya se han recuperado las páginas instaladas como app que antes no entraban.</summary>
+    public bool HasWebApps { get; set; }
     /// <summary>Cómo estaba la barra de Windows antes; null si Axentra no la ha tocado.</summary>
     public bool? TaskbarWasHidden { get; set; }
     /// <summary>Fondo anterior; null si Axentra no lo ha cambiado.</summary>

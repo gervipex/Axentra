@@ -11,20 +11,28 @@ public static partial class TaskbarPins
     public static IReadOnlyList<string> Read(IRegistryStore registry)
     {
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
-        var order = registry.Get(Hive.User, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband", "Favorites") as byte[];
+        var order = registry.Get(Hive.User, Taskband, "Favorites") as byte[];
         string[] links;
-        try { links = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.lnk") : []; }
+        // Lo que se ancla desde un programa abierto que no está en el menú Inicio va a otra carpeta, cada uno en la suya.
+        var loose = Path.Combine(Path.GetDirectoryName(folder)!, "ImplicitAppShortcuts");
+        try { links = [.. Links(folder, false), .. order is null ? [] : Links(loose, true)]; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { links = []; }
         var menu = Launcher.StartMenu();
         return Sort(links, order).Select(p => IsExplorer(p) ? Explorer : Apps.Settle(p, menu)).Select(p => Apps.IsGone(p) ? Moved(p) : p).OfType<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    private static string[] Links(string folder, bool isDeep) => Directory.Exists(folder) ? Directory.GetFiles(folder, "*.lnk", isDeep ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly) : [];
+
+    /// <summary>Cambia cuando se ancla, se quita o se mueve algo en la barra de Windows.</summary>
+    public static string Stamp(IRegistryStore registry) => registry.Get(Hive.User, Taskband, "Favorites") is byte[] order ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(order)) : "";
+    private const string Taskband = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband";
+
     // Algunas apps, como Claude, pasan a ser de la tienda al actualizarse: el acceso lleva a donde ya no están.
     private static string? Moved(string link) => link.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
         ? StoreApps.List().FirstOrDefault(a => a.Name.Equals(Path.GetFileNameWithoutExtension(link), StringComparison.CurrentCultureIgnoreCase))?.Path : null;
 
-    private static string KeyOf(string pin) => PackageFamily.Of(pin) ?? ShellLink.Resolve(pin);
+    private static string KeyOf(string pin) => DockApps.KeyOf(ShellLink.Read(pin));
 
     /// <summary>Lo que se ha anclado en Windows desde la última vez se pone detrás. Lo que la persona quitó aquí no vuelve.</summary>
     /// <param name="seen">Lo que había anclado la última vez que se miró.</param>
@@ -32,6 +40,16 @@ public static partial class TaskbarPins
     {
         var known = seen.Concat(current).Select(KeyOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return [.. current, .. taskbar.Where(p => !known.Contains(KeyOf(p)))];
+    }
+
+    /// <summary>
+    /// Hasta la 0.8.12, de varias páginas instaladas como app en el mismo navegador solo entraba una. Devuelve lo que hay con las que se quedaron fuera.
+    /// </summary>
+    public static List<string> Recover(IReadOnlyList<string> taskbar, IReadOnlyList<string> current)
+    {
+        static string Before(string pin) => PackageFamily.Of(pin) ?? ShellLink.Resolve(pin);
+        var known = current.Select(KeyOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. current, .. taskbar.GroupBy(Before, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).SelectMany(g => g).Where(p => known.Add(KeyOf(p)))];
     }
 
     private static bool IsExplorer(string link) => Path.GetFileNameWithoutExtension(link) is "File Explorer" or "Windows Explorer" or "Explorador de archivos";

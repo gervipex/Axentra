@@ -48,6 +48,37 @@ public class BarTests : TempFolder
     }
 
     [Fact]
+    public void Each_pinned_app_keeps_its_own_icon_and_its_windows()
+    {
+        const string proxy = @"C:\Program Files\Google\Chrome\Application\chrome_proxy.exe", chrome = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
+        static OpenWindow Open(string path, string? id = null) => new(1, "x", 1, path, null, id);
+        string[] pins = [
+            DockApps.KeyOf(new LinkInfo("Google Chrome.lnk", chrome, "--profile-directory=\"Default\"", "Chrome")),
+            DockApps.KeyOf(new LinkInfo("Correo.lnk", proxy, "--profile-directory=Default --app-id=aaa", "Chrome._crx_aaa")),
+            DockApps.KeyOf(new LinkInfo("Notas.lnk", proxy, "--profile-directory=Default --app-id=bbb", "Chrome._crx_bbb")),
+            DockApps.KeyOf(new LinkInfo("Trabajo.lnk", chrome, "--profile-directory=\"Profile 1\"", "Chrome.UserData.Profile1")),
+            DockApps.KeyOf(new LinkInfo("Discord.lnk", @"C:\u\Discord\Update.exe", "--processStart Discord.exe", "com.squirrel.Discord.Discord")),
+            DockApps.KeyOf(new LinkInfo(Store, Store, "", null))];
+        Assert.Equal(pins.Length, pins.Distinct().Count());
+        var all = pins.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(pins, new[] { Open(chrome, "Chrome"), Open(chrome, "Chrome._crx_aaa"), Open(chrome, "Chrome._crx_bbb"), Open(chrome, "Chrome.UserData.Profile1"),
+            Open(@"C:\u\Discord\app-1.0.9\Discord.exe"), Open(StoreApps.Prefix + "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App") }.Select(w => DockApps.KeyOf(w, all)));
+        // Sin anclar, otro perfil va con el navegador; una página instalada, aparte.
+        Assert.Equal(chrome, DockApps.KeyOf(Open(chrome, "Chrome.UserData.Profile2"), all));
+        Assert.Equal("Chrome._crx_ccc", DockApps.KeyOf(Open(chrome, "Chrome._crx_ccc"), all));
+    }
+
+    [Fact]
+    public void Windows_links_are_read_with_their_app()
+    {
+        const string link = @"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Google Chrome.lnk";
+        if (!OperatingSystem.IsWindows() || !File.Exists(link)) return;
+        var read = ShellLink.Read(link);
+        Assert.EndsWith("chrome.exe", read.Target, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Chrome", read.AppId);
+    }
+
+    [Fact]
     public void Store_apps_are_recognised_by_folder_and_by_id()
     {
         const string family = "5319275a.whatsappdesktop_cv1g1gvanyjgm";

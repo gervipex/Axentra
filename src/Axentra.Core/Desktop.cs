@@ -205,7 +205,7 @@ public static class Taskbar
     }
 }
 
-public sealed record OpenWindow(nint Handle, string Title, int ProcessId, string Path, string? StoreFolder);
+public sealed record OpenWindow(nint Handle, string Title, int ProcessId, string Path, string? StoreFolder, string? AppId = null);
 
 /// <summary>Ventanas que Windows enseñaría en su barra de tareas.</summary>
 public static class OpenWindows
@@ -291,12 +291,13 @@ public static class OpenWindows
         const long toolWindow = 0x80, appWindow = 0x40000;
         if (!IsWindowVisible(window)) return null;
         var style = (long)GetStyle(window, ExtendedStyle);
-        if ((style & toolWindow) != 0 || GetWindow(window, owner) != 0 && (style & appWindow) == 0) return null;
+        if ((style & appWindow) == 0 && ((style & toolWindow) != 0 || GetWindow(window, owner) != 0)) return null;
         if (DwmGetWindowAttribute(window, Cloaked, out var hidden, 4) == 0 && hidden != 0) return null;
         var title = Text(window);
         if (title.Length == 0 || IsDesktop(window)) return null;
         GetWindowThreadProcessId(window, out var id);
         string? store = null;
+        var app = AppIds.Of(window, id);
         if (ClassOf(window) == "ApplicationFrameWindow")
         {
             // Las apps de la tienda viven dentro de una ventana de Windows: interesa la de dentro.
@@ -308,11 +309,12 @@ public static class OpenWindows
                 inner = other;
                 return false;
             }, 0);
-            if (inner == 0) return null;
+            // Minimizada, Windows la saca de dentro: queda el identificador que lleva apuntado la de fuera.
+            if (inner == 0) return app?.Contains('!') == true ? new(window, title, id, StoreApps.Prefix + app, null, app) : null;
             id = inner;
             store = Path.GetDirectoryName(ProcessService.PathOf(id));
         }
-        return ProcessService.PathOf(id) is { } path ? new(window, title, id, path, store) : null;
+        return ProcessService.PathOf(id) is { } path ? new(window, title, id, path, store, app) : null;
     }
 
     private static string Text(nint window)
@@ -429,6 +431,23 @@ public static class OpenWindows
         Raise(main);
         SetWindowPos(main, notTopmost, 0, 0, 0, 0, noSize | noMove | noActivate);
         return true;
+    }
+
+    /// <summary>Si el programa ya estaba abierto, Windows puede dejar la ventana nueva detrás de las demás: se pone delante, salvo que mientras se haya pasado a otra.</summary>
+    /// <param name="front">La que estaba delante al abrirlo.</param>
+    public static void RaiseNew(IReadOnlySet<nint> before, nint front)
+    {
+        const int longest = 8000, pause = 100;
+        for (var start = Environment.TickCount64; Environment.TickCount64 - start < longest; Thread.Sleep(pause))
+        {
+            var now = Foreground;
+            if (!IsWindowVisible(front)) front = now; // era el lanzador, que se quita al abrir
+            if (now != front && before.Contains(now)) return;
+            if (List().FirstOrDefault(w => !before.Contains(w.Handle)) is not { } opened) continue;
+            Thread.Sleep(pause); // a veces pasa delante sola un instante después
+            if (before.Contains(Foreground) || IsDesktop(Foreground) || Foreground == 0) Activate(opened.Handle);
+            return;
+        }
     }
 
     public static void Activate(nint window)
@@ -620,7 +639,12 @@ public static class ShellLink
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")] private class LinkObject;
 
     [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface ILink { void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int size, nint data, uint flags); }
+    private interface ILink
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int size, nint data, uint flags);
+        void Skip4(); void Skip5(); void Skip6(); void Skip7(); void Skip8(); void Skip9();
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder arguments, int size);
+    }
 
     [ComImport, Guid("0000010B-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IFile
@@ -631,17 +655,23 @@ public static class ShellLink
     }
 
     /// <summary>Programa al que apunta un acceso directo; la misma ruta si no lo es o no se puede leer.</summary>
-    public static string Resolve(string path)
+    public static string Resolve(string path) => Read(path).Target;
+
+    public static LinkInfo Read(string path)
     {
-        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return path;
+        var plain = new LinkInfo(path, path, "", null);
+        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return plain;
         try
         {
             var link = new LinkObject();
             ((IFile)link).Load(path, 0);
             var target = new StringBuilder(1024);
             ((ILink)link).GetPath(target, target.Capacity, 0, 0);
-            return target.Length > 0 ? target.ToString() : path;
+            const int longest = 2048;
+            var arguments = new StringBuilder(longest);
+            ((ILink)link).GetArguments(arguments, longest);
+            return new(path, target.Length > 0 ? target.ToString() : path, arguments.ToString(), AppIds.Read((AppIds.IStore)link));
         }
-        catch (Exception e) when (e is COMException or IOException or InvalidCastException or UnauthorizedAccessException) { return path; }
+        catch (Exception e) when (e is COMException or IOException or InvalidCastException or UnauthorizedAccessException) { return plain; }
     }
 }

@@ -445,7 +445,7 @@ public sealed class TrayPanel : BarPanel
     {
         if (Stays) return;
         Stays = true;
-        if (await Task.Run(() => TrayApps.Press(app, isRight, clicks, () => Dispatcher.UIThread.Post(Close)))) return;
+        if (await Task.Run(() => TrayApps.Press(app, isRight, clicks, () => Dispatcher.UIThread.Post(Close)))) { Services.Log.Write($"PRUEBA {WindowsTray.Problem}"); return; }
         Services.Log.Write($"No se ha podido pulsar el icono de {app.Name} en Windows: {WindowsTray.Problem}");
         Close();
         Open(app);

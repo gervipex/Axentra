@@ -142,7 +142,13 @@ public static class WindowsTray
             }
             var before = OpenWindows.Foreground;
             var count = isRight ? 1 : Math.Clamp(clicks(), 1, 2);
-            for (var i = 0; i < count; i++) Click(isRight);
+            const int between = 90; // más seguidos, Windows no los junta en un doble clic
+            for (var i = 0; i < count; i++)
+            {
+                if (i > 0) Thread.Sleep(between);
+                Click(isRight);
+            }
+            Problem = $"{count} clics de {clicks()}";
             pressed();
             // Si llega ahora el segundo clic, cae en el icono de Windows.
             Wait(() => OpenWindows.Foreground is var front && front != before && IsProgram(front), isRight ? 250 : (int)GetDoubleClickTime());
@@ -177,6 +183,7 @@ public static class WindowsTray
         mouse_event(move, -1, 0, 0, 0);
         Thread.Sleep(20);
         mouse_event(right ? rightDown : leftDown, 0, 0, 0, 0);
+        Thread.Sleep(20);
         mouse_event(right ? rightUp : leftUp, 0, 0, 0, 0);
     }
 

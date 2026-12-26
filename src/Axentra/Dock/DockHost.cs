@@ -108,12 +108,18 @@ public sealed class DockHost(Action shutdown)
 
     private bool _followsTaskbar;
 
-    // Una vez al abrirse: lo que se haya anclado en Windows mientras tanto también sale aquí. El dock lo recoge al cambiar el archivo.
+    private static string? _taskbarStamp;
+
+    // Al abrirse y cada vez que cambia lo anclado en Windows, que así también sale aquí. El dock lo recoge al cambiar el archivo.
     private static void FollowTaskbar()
     {
         try
         {
+            var stamp = TaskbarPins.Stamp(Services.Registry);
+            if (stamp == _taskbarStamp) return;
+            _taskbarStamp = stamp;
             var (settings, pins) = (DockSettings.Load(Services.DockFile), TaskbarPins.Read(Services.Registry));
+            if (!settings.HasWebApps) DockSettings.Change(Services.DockFile, s => (s.Pinned, s.HasWebApps) = (TaskbarPins.Recover(pins, s.Pinned ?? []), true));
             if (pins.Count == 0 || settings.SeenPins is { } seen && seen.SequenceEqual(pins, StringComparer.OrdinalIgnoreCase)) return;
             DockSettings.Change(Services.DockFile, s => (s.Pinned, s.SeenPins) =
                 (s.SeenPins is null ? TaskbarPins.Merge(pins, s.Pinned, []) : TaskbarPins.Update(pins, s.Pinned ?? [], s.SeenPins), [.. pins]));
@@ -424,6 +430,7 @@ public sealed class DockHost(Action shutdown)
     private async Task CheckPinsAsync()
     {
         _pinsChecked = DateTime.UtcNow;
+        if (_followsTaskbar) await Task.Run(FollowTaskbar);
         var pins = DockSettings.Load(Services.DockFile).Pinned ?? [];
         var gone = await Task.Run(() => pins.Where(Apps.IsGone).ToList());
         if (gone.Count > 0 && await Task.Run(() => Moved(gone)) is { Count: > 0 } moved)

@@ -104,12 +104,13 @@ public partial class ProcessesViewModel : PageViewModel
         _refreshing = true;
         try
         {
-            (_samples, var graphics) = await Task.Run(() => (_service.Sample(), (_graphics ??= new()).Percent()));
-            Graphics = graphics is { } percent ? $"{percent} %" : "";
+            var graphics = Task.Run(() => (_graphics ??= new()).Percent());
+            _samples = await Task.Run(_service.Sample);
             Rebuild();
             Count = $"{_samples.Count}";
             Cpu = $"{_monitor.CpuPercent():0} %";
             Memory = $"{SystemMonitor.Memory().Percent:0} %";
+            Graphics = await graphics is { } percent ? $"{percent} %" : ""; // la primera vez tarda más que la lista
         }
         finally { _refreshing = false; }
     }
