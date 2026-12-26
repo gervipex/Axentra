@@ -54,9 +54,12 @@ public abstract class BarPanel : Window
         }
         _timer.Interval = refresh;
         _timer.Tick += (_, _) => Refresh();
-        Deactivated += (_, _) => Close();
+        Deactivated += (_, _) => { if (!Stays) Close(); };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
     }
+
+    /// <summary>No se cierra al perder el foco.</summary>
+    protected bool Stays { get; set; }
 
     /// <summary>Vuelve a leer lo que enseña.</summary>
     protected abstract void Refresh();
@@ -132,6 +135,18 @@ public abstract class BarPanel : Window
     {
         Grid.SetColumn(right, 1);
         return new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 10, Children = { left, right } };
+    }
+
+    /// <summary>Convierte un botón en la cruz pequeña de una esquina.</summary>
+    protected static void MakeCross(Button button, string name, string tip)
+    {
+        var cross = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0,0 L8,8 M8,0 L0,8"), StrokeThickness = 1.4 };
+        cross.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, cross.GetResourceObservable("Ink"));
+        button.Classes.Add("flat");
+        (button.Content, button.Width, button.Height, button.MinWidth, button.MinHeight, button.Padding, button.CornerRadius) = (cross, 24, 24, 0, 0, new(0), new(8));
+        (button.HorizontalAlignment, button.HorizontalContentAlignment) = (HorizontalAlignment.Right, HorizontalAlignment.Center);
+        Avalonia.Automation.AutomationProperties.SetName(button, name);
+        ToolTip.SetTip(button, tip);
     }
 
     protected static Avalonia.Controls.Shapes.Path Line(string data)
@@ -225,14 +240,8 @@ public sealed class CalendarPanel : BarPanel
     public CalendarPanel(bool hours24) : base("Calendario", 292, TimeSpan.FromSeconds(1))
     {
         _hours24 = hours24;
-        var notices = new Button { Content = "Ver los avisos de Windows", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
-        notices.Click += (_, _) =>
-        {
-            Close();
-            Desktop.PressWindowsKey('N');
-        };
         _date.TextAlignment = TextAlignment.Right;
-        Body.Children.AddRange([Row(_time, _date), new Calendar { Classes = { "small" }, HorizontalAlignment = HorizontalAlignment.Center, DisplayDate = DateTime.Today, SelectedDate = DateTime.Today }, notices]);
+        Body.Children.AddRange([Row(_time, _date), new Calendar { Classes = { "small" }, HorizontalAlignment = HorizontalAlignment.Center, DisplayDate = DateTime.Today, SelectedDate = DateTime.Today }]);
     }
 
     protected override void Refresh()
@@ -389,27 +398,58 @@ public sealed class TrayPanel : BarPanel
     private const double IconSide = 20, Cell = 38;
     private const int MostColumns = 5;
     public const string PanelName = "Programas activos";
+    private readonly Avalonia.Controls.Primitives.UniformGrid _grid = new();
+    /// <summary>Está abierto: la lista se lee más a menudo.</summary>
+    public static bool IsWatched { get; private set; }
+    private readonly Func<IReadOnlyList<TrayApp>> _read;
+    private readonly double _scale;
+    private List<string>? _shown;
 
+    /// <param name="read">Los que hay ahora: mientras está abierto, salen y se van con sus programas.</param>
     /// <param name="scale">La de la pantalla: los iconos se piden con sus píxeles justos para que salgan nítidos.</param>
-    public TrayPanel(IReadOnlyList<TrayApp> apps, double scale) : base(PanelName, 24 + Math.Clamp(apps.Count, 1, MostColumns) * Cell, TimeSpan.FromMinutes(1))
+    public TrayPanel(Func<IReadOnlyList<TrayApp>> read, double scale) : base(PanelName, 24 + Math.Clamp(read().Count, 1, MostColumns) * Cell, TimeSpan.FromSeconds(1))
     {
+        (_read, _scale, IsWatched) = (read, scale, true);
+        Closed += (_, _) => IsWatched = false;
         Body.Margin = new(12);
-        var grid = new Avalonia.Controls.Primitives.UniformGrid { Columns = Math.Clamp(apps.Count, 1, MostColumns) };
-        Body.Children.Add(grid);
-        foreach (var app in apps)
-        {
-            var lazy = LazyIcon.ForTray(app, (int)Math.Round(IconSide * scale));
-            var image = new Image { Width = IconSide, Height = IconSide, Source = lazy.Image, UseLayoutRounding = true };
-            if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => image.Source = lazy.Image;
-            var button = new Button { Content = image, Classes = { "flat" }, Width = Cell, Height = Cell, MinWidth = 0, Padding = new(0), CornerRadius = new(8), HorizontalContentAlignment = HorizontalAlignment.Center };
-            Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
-            ToolTip.SetTip(button, app.Name);
-            button.Click += (_, _) => { Open(app); Close(); };
-            grid.Children.Add(button);
-        }
+        Body.Children.Add(_grid);
+        _grid.Columns = Math.Clamp(read().Count, 1, MostColumns);
     }
 
-    protected override void Refresh() { }
+    protected override void Refresh()
+    {
+        var apps = _read();
+        if (Stays || _shown is not null && _shown.SequenceEqual(apps.Select(a => a.Path))) return;
+        if (apps.Count == 0) { Close(); return; }
+        _shown = apps.Select(a => a.Path).ToList();
+        _grid.Children.Clear();
+        foreach (var app in apps) _grid.Children.Add(Icon(app));
+    }
+
+    private Button Icon(TrayApp app)
+    {
+        var lazy = LazyIcon.ForTray(app, (int)Math.Round(IconSide * _scale));
+        var image = new Image { Width = IconSide, Height = IconSide, Source = lazy.Image, UseLayoutRounding = true };
+        if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => image.Source = lazy.Image;
+        var button = new Button { Content = image, Classes = { "flat" }, Width = Cell, Height = Cell, MinWidth = 0, Padding = new(0), CornerRadius = new(8), HorizontalContentAlignment = HorizontalAlignment.Center };
+        Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
+        ToolTip.SetTip(button, app.Name);
+        var clicks = 0;
+        button.Click += (_, _) => { if (++clicks == 1) _ = PressAsync(app, false, () => clicks); };
+        button.PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Right && clicks++ == 0) _ = PressAsync(app, true, () => 1); };
+        return button;
+    }
+
+    // El de Windows tarda un instante en estar listo: el panel espera quieto y se va cuando ya se ha pulsado.
+    private async Task PressAsync(TrayApp app, bool isRight, Func<int> clicks)
+    {
+        if (Stays) return;
+        Stays = true;
+        if (await Task.Run(() => TrayApps.Press(app, isRight, clicks, () => Dispatcher.UIThread.Post(Close)))) return;
+        Services.Log.Write($"No se ha podido pulsar el icono de {app.Name} en Windows: {WindowsTray.Problem}");
+        Close();
+        Open(app);
+    }
 
     /// <summary>Para la barra: suelto y pequeño, sin base.</summary>
     public static Image Picture(TrayApp app, double size)

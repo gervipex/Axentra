@@ -15,12 +15,12 @@ namespace Axentra.Dock;
 
 /// <summary>Lo que enseña la barra en un momento dado.</summary>
 public sealed record BarState(bool HasNetwork, bool ShowsCable, (int Percent, bool Muted)? Volume, (int Percent, bool Charging)? Battery,
-    bool Bluetooth, InputLanguage? Language, IReadOnlyList<TrayApp> Tray);
+    bool Bluetooth, InputLanguage? Language, IReadOnlyList<TrayApp> Tray, bool HasNews);
 
 /// <summary>Lee el estado del PC fuera del hilo que dibuja. Lo que cambia poco se mira cada varios segundos.</summary>
 public sealed class BarReader
 {
-    private BarState _last = new(true, false, null, null, false, null, []);
+    private BarState _last = new(true, false, null, null, false, null, [], false);
     private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _read, _trayRead;
     private bool _hasWifi = true;
@@ -33,14 +33,15 @@ public sealed class BarReader
         if (now - _read > TimeSpan.FromSeconds(3))
         {
             _read = now;
+            NoticeBoard.Read();
             using (var wifi = Wifi.Open()) _hasWifi = wifi is not null;
             _last = _last with
             {
-                HasNetwork = NetworkInterface.GetIsNetworkAvailable(), ShowsCable = !_hasWifi || Wifi.HasCable, Battery = Desktop.Battery(), Bluetooth = Core.Bluetooth.IsOn,
+                HasNews = NoticeBoard.HasNew, HasNetwork = NetworkInterface.GetIsNetworkAvailable(), ShowsCable = !_hasWifi || Wifi.HasCable, Battery = Desktop.Battery(), Bluetooth = Core.Bluetooth.IsOn,
                 Volume = Core.Volume.Read() is { } volume ? (volume.Percent, volume.Muted) : null,
             };
         }
-        if (now - _trayRead > TimeSpan.FromSeconds(10))
+        if (now - _trayRead > TimeSpan.FromSeconds(TrayPanel.IsWatched ? 1.5 : 10))
         {
             _trayRead = now;
             _last = _last with { Tray = TrayApps.Now(Services.Registry, p => _names.TryGetValue(p, out var name) ? name : _names[p] = TrayApps.NameOf(p)) };
@@ -57,7 +58,8 @@ public sealed class TopBarWindow : Window
     private double BarHeight => _atBottom ? _settings.BarTall : 30;
     private readonly LiquidGlass _glass;
     private readonly LayoutTransformControl _scaled;
-    private readonly Button _skyButton;
+    private readonly Button _skyButton, _bellButton;
+    private readonly Avalonia.Controls.Shapes.Ellipse _news = new() { Width = 6, Height = 6, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 1, 0, 0) };
     private readonly StackPanel _right;
     private readonly Panel _row, _root;
     private readonly TextBlock _degrees = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
@@ -113,7 +115,9 @@ public sealed class TopBarWindow : Window
         var charge = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } };
         _charge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
         _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { charge, _battery } }, "Batería", () => new BatteryPanel());
-        _trayButton = Button(new BarGlyph(BarDrawing.More), TrayPanel.PanelName, ShowHiddenIcons);
+        _trayButton = Button(new BarGlyph(BarDrawing.More), TrayPanel.PanelName, () => TogglePanel(_trayButton!, TrayPanel.PanelName, () => new TrayPanel(() => Hidden, _screen.Scale), isCentered: true));
+        _news.Bind(Avalonia.Controls.Shapes.Shape.FillProperty, this.GetResourceObservable("Accent"));
+        _bellButton = Button(new Panel { Children = { new BarGlyph(BarDrawing.Bell), _news } }, NoticesPanel.PanelName, ShowNotices);
         _languageButton = PanelButton(_language, "Idioma del teclado", () => new LanguagePanel(OpenWindows.Foreground));
         _bluetoothButton = PanelButton(new BarGlyph(BarDrawing.Bluetooth), "Bluetooth", () => new BluetoothPanel());
         foreach (var hidden in new[] { _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;
@@ -137,7 +141,7 @@ public sealed class TopBarWindow : Window
                 PanelButton(new BarGlyph(BarDrawing.Controls), "Centro de control", () => new ControlPanel(() => networkButton.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)))),
                 power,
                 PanelButton(_clock, "Calendario", () => new CalendarPanel(_settings.Hours24)),
-                Button(new BarGlyph(BarDrawing.Bell), "Notificaciones", ShowNotifications),
+                _bellButton,
             },
         };
         // Windows no deja que la ventana sea más baja de unos 39 píxeles: lo que sobra se recorta al abrirla.
@@ -250,7 +254,7 @@ public sealed class TopBarWindow : Window
 
     private int PanelEdge => _atBottom ? Position.Y : Position.Y + Tall;
 
-    private void TogglePanel(Button button, string name, Func<BarPanel> create)
+    private void TogglePanel(Button button, string name, Func<BarPanel> create, bool isCentered = false)
     {
         // Al pulsar el botón el panel pierde el foco y se cierra solo: eso ya es el segundo clic.
         var same = _panel?.Title == name || _closed.Title == name && DateTime.UtcNow - _closed.At < TimeSpan.FromMilliseconds(400);
@@ -262,25 +266,16 @@ public sealed class TopBarWindow : Window
             _closed = (panel.Title, DateTime.UtcNow);
             if (_panel == panel) _panel = null;
         };
-        var corner = button.PointToScreen(new Point(button.Bounds.Width, 0));
-        panel.ShowUnder(corner.X, PanelEdge, Bounds(_screen), _screen.Scale, _atBottom ? _settings.BarTall : null);
+        var corner = button.PointToScreen(new Point(isCentered ? button.Bounds.Width / 2 : button.Bounds.Width, 0));
+        panel.ShowUnder(corner.X, PanelEdge, Bounds(_screen), _screen.Scale, _atBottom ? _settings.BarTall : null, isCentered);
     }
 
-    // Los iconos ocultos son los de Windows, en su propia ventana: cada uno hace lo mismo que allí.
-    private async void ShowHiddenIcons()
-    {
-        if (WindowsTray.IsOpen) { await Task.Run(WindowsTray.CloseHidden); return; }
-        if (WindowsTray.IsBusy) return;
-        _panel?.Close();
-        var (center, edge) = (_trayButton.PointToScreen(new Point(_trayButton.Bounds.Width / 2, 0)).X, PanelEdge);
-        if (await Task.Run(() => WindowsTray.ShowHidden(center, edge, _atBottom, _screen.Area, _screen.Scale))) return;
-        Services.Log.Write($"Windows no ha enseñado sus iconos ocultos y se usa la lista de Axentra: {WindowsTray.Problem}");
-        TogglePanel(_trayButton, TrayPanel.PanelName, () => new TrayPanel(_tray, _screen.Scale));
-    }
+    private IReadOnlyList<TrayApp> Hidden => _tray.Where(a => !a.IsPromoted).ToList();
 
-    // El centro de notificaciones de Windows, con las de todos los programas.
-    private void ShowNotifications()
+    // Si este Windows no deja leer las notificaciones, sale su propio centro.
+    private void ShowNotices()
     {
+        if (NoticeBoard.Now is not null) { TogglePanel(_bellButton, NoticesPanel.PanelName, () => new NoticesPanel(_screen.Scale)); return; }
         const byte windows = 0x5B;
         _panel?.Close();
         var key = (byte)(OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) ? 'N' : 'A');
@@ -434,6 +429,7 @@ public sealed class TopBarWindow : Window
         _bluetoothButton.IsVisible = state.Bluetooth;
         _language.Text = state.Language?.Short;
         _languageButton.IsVisible = state.Language is not null;
+        _news.IsVisible = state.HasNews && _panel is not NoticesPanel;
         ShowTray(state.Tray);
     }
 

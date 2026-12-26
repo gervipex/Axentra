@@ -2,6 +2,16 @@ namespace Axentra.Core;
 
 public static class Format
 {
+    /// <summary>Hace cuánto: «ahora», «hace 5 min», «ayer» o la fecha.</summary>
+    public static string Ago(DateTime then, DateTime now)
+    {
+        var passed = now - then;
+        if (passed.TotalMinutes < 1) return "ahora";
+        if (passed.TotalHours < 1) return $"hace {(int)passed.TotalMinutes} min";
+        if (passed.TotalHours < 12 || then.Date == now.Date) return $"hace {(int)passed.TotalHours} h";
+        return then.Date == now.Date.AddDays(-1) ? "ayer" : then.ToString("d MMM", System.Globalization.CultureInfo.GetCultureInfo("es"));
+    }
+
     /// <summary>La hora como se escribe en español: 1:05 p. m. o 13:05. Los espacios no se parten al final de la línea.</summary>
     public static string Time(DateTime time, bool hours24) => hours24
         ? $"{time.Hour:00}:{time.Minute:00}"

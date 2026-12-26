@@ -1,4 +1,4 @@
-// Programa de prueba que vive junto al reloj: su ventana nace escondida, y solo la saca un clic en su icono.
+// Programa de prueba que vive junto al reloj: su ventana nace escondida, y solo la saca un clic en su icono. Con el botón derecho sale su menú.
 #include <windows.h>
 #include <shellapi.h>
 #pragma comment(lib, "user32.lib")
@@ -10,6 +10,17 @@ static HWND hidden;
 LRESULT CALLBACK Handle(HWND window, UINT message, WPARAM a, LPARAM b)
 {
     if (message == WM_APP && LOWORD(b) == WM_LBUTTONUP) { ShowWindow(hidden, SW_SHOW); SetForegroundWindow(hidden); }
+    if (message == WM_APP && LOWORD(b) == WM_LBUTTONDBLCLK) SetWindowTextA(hidden, "Ventana con doble clic");
+    if (message == WM_APP && LOWORD(b) == WM_RBUTTONUP)
+    {
+        HMENU menu = CreatePopupMenu();
+        AppendMenuA(menu, MF_STRING, 1, "Cerrar el programa escondido");
+        POINT mouse;
+        GetCursorPos(&mouse);
+        SetForegroundWindow(hidden);
+        TrackPopupMenu(menu, TPM_LEFTALIGN, mouse.x, mouse.y, 0, hidden, nullptr);
+        DestroyMenu(menu);
+    }
     return DefWindowProcA(window, message, a, b);
 }
 

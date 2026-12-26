@@ -13,4 +13,21 @@ public sealed class TimeTests
         var time = new DateTime(2026, 1, 2, hour, minute, 0);
         Assert.Equal((twelve, all), (Format.Time(time, false).Replace('\u00a0', ' '), Format.Time(time, true)));
     }
+
+    [Fact]
+    public void A_notification_shows_what_it_says_and_where_it_leads()
+    {
+        var said = Notices.Parse("""<toast launch="https://a.b/c" activationType="protocol"><visual><binding template="ToastGeneric"><text>Hola</text><text>Uno</text><text>Dos</text><text placement="attribution">Web</text></binding></visual></toast>""");
+        Assert.Equal(("Hola", "Uno\nDos", "https://a.b/c", true), said);
+        Assert.Null(Notices.Parse("<toast/>"));
+        Assert.Null(Notices.Parse("roto"));
+    }
+
+    [Theory]
+    [InlineData(20, "ahora")] [InlineData(300, "hace 5 min")] [InlineData(7300, "hace 2 h")] [InlineData(86400, "ayer")]
+    public void Time_since_is_short(int seconds, string expected)
+    {
+        var now = new DateTime(2026, 5, 10, 18, 0, 0);
+        Assert.Equal(expected, Format.Ago(now.AddSeconds(-seconds), now));
+    }
 }

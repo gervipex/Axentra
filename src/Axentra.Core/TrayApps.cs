@@ -42,10 +42,11 @@ public static partial class TrayApps
             var key = $@"{Key}\{id}";
             if (registry.Get(Hive.User, key, "ExecutablePath") is not string stored) continue;
             var path = Expand(stored);
+            var guid = Guid.TryParse(registry.Get(Hive.User, key, "IconGuid") as string, out var known) ? known : (Guid?)null;
             // Al actualizarse, muchos programas cambian de carpeta y Windows conserva la vieja.
-            if (!running.Contains(path) && !byId.TryGetValue(IdOf(path), out path!) || IsOwn(path)) continue;
-            var app = new TrayApp(path, nameOf(path), registry.Get(Hive.User, key, "IconSnapshot") as byte[], registry.Get(Hive.User, key, "IsPromoted") is 1,
-                registry.Get(Hive.User, key, "UID") is int number ? (uint)number : null, Guid.TryParse(registry.Get(Hive.User, key, "IconGuid") as string, out var guid) ? guid : null);
+            if (!running.Contains(path) && !byId.TryGetValue(IdOf(path), out path!) || IsOwn(path) && guid != SafeRemoval) continue;
+            var app = new TrayApp(path, guid == SafeRemoval ? "Quitar hardware con seguridad" : nameOf(path), registry.Get(Hive.User, key, "IconSnapshot") as byte[], registry.Get(Hive.User, key, "IsPromoted") is 1,
+                registry.Get(Hive.User, key, "UID") is int number ? (uint)number : null, guid);
             if (isThere(app)) found.Add(app);
         }
         return Single(Single(found, a => a.Path), a => a.Name).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -54,6 +55,9 @@ public static partial class TrayApps
     // Un programa puede tener varios iconos, o varios procesos con el mismo nombre: sale una vez. Si se llaman distinto son cosas distintas.
     private static IEnumerable<TrayApp> Single(IEnumerable<TrayApp> apps, Func<TrayApp, string> by) =>
         apps.GroupBy(by, StringComparer.CurrentCultureIgnoreCase).Select(g => g.FirstOrDefault(a => a.IsPromoted) ?? g.First());
+
+    // El de sacar un USB es del Explorador, pero no tiene otro botón.
+    private static readonly Guid SafeRemoval = new("7820AE78-23E3-4229-82C1-E41CB67D5B9C");
 
     // Los de Windows (red, sonido, batería) ya tienen su propio botón.
     private static bool IsOwn(string path) => path.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase) || path.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);
@@ -84,12 +88,20 @@ public static partial class TrayApps
         return string.IsNullOrWhiteSpace(name) ? System.IO.Path.GetFileNameWithoutExtension(path) : WindowsNames.Translate(name, path);
     }
 
+    /// <summary>Pulsa su icono oculto de Windows. Devuelve false si no se ha podido.</summary>
+    public static bool Press(TrayApp app, bool isRight, Func<int> clicks, Action pressed)
+    {
+        var (running, windows) = (Running(), WindowsTray.Windows());
+        return WindowsTray.Press(() => AreaOf(app, running, windows), isRight, clicks, pressed);
+    }
+
     /// <summary>
     /// Pulsa su icono de Windows, que hace lo que el programa quiera. Si no se puede, pone delante su ventana si la tiene. Si no, lo abre otra vez, que es como casi todos la enseñan, y si aun así no sale, saca la que tenga escondida.
     /// Puede tardar unos segundos.
     /// </summary>
     public static void Open(TrayApp app)
     {
+        if (app.Guid == SafeRemoval) { Process.Start(new ProcessStartInfo("control.exe", "hotplug.dll"))?.Dispose(); return; }
         if (app.Path.EndsWith("SecurityHealthSystray.exe", StringComparison.OrdinalIgnoreCase)) { Process.Start(new ProcessStartInfo("explorer.exe", "windowsdefender:"))?.Dispose(); return; }
         if (app.IsPromoted && WindowsTray.Click(() => AreaOf(app, Running(), WindowsTray.Windows()))) return;
         // Las de la tienda no se pueden abrir por su archivo.

@@ -28,16 +28,38 @@ public static class StoreApps
     [DllImport("ole32.dll")] private static extern int CoCreateInstance(in Guid type, nint outer, uint context, in Guid wanted, [MarshalAs(UnmanagedType.Interface)] out IActivation? activation);
 
     /// <summary>La abre sin pasar por el Explorador, que tarda más. Devuelve false si no se ha podido.</summary>
-    public static bool Start(string id)
+    public static bool Start(string id, string? arguments = null)
     {
         const uint anyServer = 0x17;
         if (!id.Contains('!')) return false;
         try
         {
             return CoCreateInstance(new("45BA127D-10A8-46EA-8AB7-56EA9078943C"), 0, anyServer, typeof(IActivation).GUID, out var activation) == 0
-                && activation is not null && activation.ActivateApplication(id, null, 0, out _) == 0;
+                && activation is not null && activation.ActivateApplication(id, arguments, 0, out _) == 0;
         }
         catch (Exception e) when (e is COMException or InvalidCastException or DllNotFoundException or EntryPointNotFoundException) { return false; }
+    }
+
+    [ComImport, Guid("7E9FB0D3-919F-4307-AB2E-9B1860310C93"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDetails
+    {
+        void Skip3(); void Skip4(); void Skip5(); void Skip6(); void Skip7(); void Skip8(); void Skip9(); void Skip10(); void Skip11(); void Skip12(); void Skip13();
+        [PreserveSig] int GetType(in PropertyKey key, out Guid value);
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] private struct PropertyKey { public Guid Set; public int Number; }
+
+    /// <summary>Cómo se llama en Windows el programa con ese identificador, sea de la tienda o no. null si no está.</summary>
+    public static string? NameOf(string id) => Find(id)?.GetDisplayName(0) is { Length: > 0 } name ? WindowsNames.Translate(new(name, Prefix + id)).Name : null;
+
+    /// <summary>A quién hay que avisar cuando se pulsa una notificación suya.</summary>
+    public static Guid? ActivatorOf(string id) =>
+        Find(id) is IDetails details && details.GetType(new() { Set = new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Number = 26 }, out var type) == 0 && type != Guid.Empty ? type : null;
+
+    private static IItem? Find(string id)
+    {
+        try { return SHCreateItemFromParsingName(Prefix + id, 0, typeof(IItem).GUID); }
+        catch (Exception e) when (e is COMException or InvalidCastException or FileNotFoundException or ArgumentException or DllNotFoundException) { return null; }
     }
 
     public static IReadOnlyList<LaunchItem> List()

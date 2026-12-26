@@ -3,8 +3,7 @@ using System.Runtime.InteropServices;
 namespace Axentra.Core;
 
 /// <summary>
-/// Los iconos que Windows tiene junto al reloj, usados tal cual: la flecha abre la ventana de iconos ocultos del propio Windows,
-/// y pulsar uno es pulsar el suyo. Todo por las vías de accesibilidad de Windows, sin tocar el Explorador.
+/// Los iconos que Windows tiene junto al reloj. Axentra los enseña con su diseño, y pulsar uno es pulsar el de Windows, que no se ve. Todo por las vías de accesibilidad de Windows, sin tocar el Explorador.
 /// </summary>
 public static class WindowsTray
 {
@@ -19,6 +18,13 @@ public static class WindowsTray
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
     [DllImport("user32.dll")] private static extern nint GetShellWindow();
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+    [StructLayout(LayoutKind.Sequential)] private struct Place { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out Place place);
+    [DllImport("user32.dll")] private static extern nint WindowFromPoint(Place place);
+    [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint which);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint what, int x, int y, int data, nint extra);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] private static extern uint GetDoubleClickTime();
     [DllImport("ole32.dll")] private static extern int CoCreateInstance(in Guid type, nint outer, uint context, in Guid wanted, [MarshalAs(UnmanagedType.Interface)] out IAutomation? automation);
 
     // Solo se nombra lo que se usa: lo demás guarda el sitio de cada función.
@@ -92,45 +98,66 @@ public static class WindowsTray
     }
 
     /// <summary>
-    /// Abre la ventana de iconos ocultos de Windows junto a la flecha de Axentra. Vuelve cuando se cierra. Devuelve false si no se ha podido.
+    /// Pulsa un icono oculto como si se pulsara en Windows: abre su ventana de iconos sin que se vea, con el icono justo debajo del ratón, y pulsa de verdad.
+    /// Así el programa hace lo mismo que siempre y su menú sale donde está el ratón. Devuelve false si no se ha podido.
     /// </summary>
-    /// <param name="center">Centro de la flecha, en píxeles de la pantalla.</param>
-    /// <param name="edge">Borde de la barra de Axentra que da al resto de la pantalla.</param>
-    /// <param name="isAbove">Sale por encima de <paramref name="edge"/>.</param>
-    public static bool ShowHidden(int center, int edge, bool isAbove, ScreenRect screen, double scale) => Borrow(items =>
+    /// <param name="area">Dónde lo tiene Windows en cada momento.</param>
+    /// <param name="clicks">Cuántos clics se han dado ya: abrir la ventana tarda un poco y mientras puede llegar el segundo.</param>
+    /// <param name="pressed">Se llama en cuanto se ha pulsado.</param>
+    public static bool Press(Func<ScreenRect?> area, bool isRight, Func<int> clicks, Action pressed) => Borrow(items =>
     {
+        const uint noSize = 1, noActivate = 0x10, showNow = 0x40;
+        const nint topmost = -1;
+        const int hide = 0;
         // Con varios idiomas hay más botones iguales. La flecha se llama «Mostrar iconos ocultos», y siempre es el primero.
         var buttons = items.Where(i => i.Id == "SystemTrayIcon").ToList();
         var arrow = buttons.FirstOrDefault(i => i.Name.Contains("ocult", StringComparison.OrdinalIgnoreCase) || i.Name.Contains("hidden", StringComparison.OrdinalIgnoreCase)) ?? buttons.MinBy(i => i.Area.Left);
-        // Si se cerró sin que Windows se enterara, la primera pulsación solo la da por cerrada.
-        if (arrow is null || !Invoke(arrow.Element) || !Wait(() => IsOpen, 1000) && !(Invoke(arrow.Element) && Wait(() => IsOpen, 1500)))
+        if (HiddenIcons is not 0 and var known) Taskbar.Veil(known, true); // antes de que salga, para que no se vea ni un instante
+        try
         {
-            Problem = $"la flecha no responde: {string.Join(" / ", buttons.Select(b => b.Name))}";
-            return false;
-        }
-        var window = HiddenIcons;
-        const uint noSize = 1, noOrder = 4, noActivate = 0x10;
-        const int shadow = 10; // la ventana es algo más grande que lo que se ve
-        const int hide = 0;
-        var moves = 0;
-        var before = OpenWindows.Foreground;
-        while (IsOpen)
-        {
-            // Al pulsar un icono sale su programa, y la ventana ya no hace falta.
-            var front = OpenWindows.Foreground;
-            if (front != before && IsProgram(front)) { ShowWindowAsync(window, hide); break; }
-            before = front;
-            if (OpenWindows.AreaOf(window) is { } at)
+            // Si se cerró sin que Windows se enterara, la primera pulsación solo la da por cerrada.
+            if (arrow is null || !IsOpen && (!Invoke(arrow.Element) || !Wait(() => IsOpen, 1000) && !(Invoke(arrow.Element) && Wait(() => IsOpen, 1500))))
             {
-                var x = Math.Clamp(center - at.Width / 2, screen.Left, Math.Max(screen.Left, screen.Right - at.Width));
-                var y = isAbove ? edge - at.Height + (int)(shadow * scale) : edge - (int)(shadow * scale);
-                // Windows la recoloca al cambiar los iconos, pero no se pelea con él.
-                if ((at.Left != x || at.Top != y) && moves++ < 40) SetWindowPos(window, 0, x, y, 0, 0, noSize | noOrder | noActivate);
+                Problem = $"la flecha no responde: {string.Join(" / ", buttons.Select(b => b.Name))}";
+                return false;
             }
-            Thread.Sleep(moves < 4 ? 15 : 60);
+            var window = HiddenIcons;
+            Taskbar.Veil(window, true);
+            GetCursorPos(out var mouse);
+            // Windows la recoloca mientras sale: se vuelve a poner hasta que el icono se queda debajo del ratón.
+            var still = 0;
+            bool IsUnder()
+            {
+                if (area() is not { } at || OpenWindows.AreaOf(window) is not { } box || at.Left < box.Left || at.Right > box.Right || at.Width <= 0) return false;
+                var (x, y) = (mouse.X - (at.Left + at.Width / 2), mouse.Y - (at.Top + at.Height / 2));
+                if (Math.Abs(x) <= 2 && Math.Abs(y) <= 2) return ++still >= 2;
+                still = 0;
+                SetWindowPos(window, topmost, box.Left + x, box.Top + y, 0, 0, noSize | noActivate | showNow);
+                return false;
+            }
+            if (!Wait(IsUnder, 1200) || GetAncestor(WindowFromPoint(mouse), 2) != window)
+            {
+                Problem = $"el icono no queda debajo del ratón: {area() is not null}, {OpenWindows.AreaOf(window)?.Left},{OpenWindows.AreaOf(window)?.Top}, ratón {mouse.X},{mouse.Y}";
+                return false;
+            }
+            var before = OpenWindows.Foreground;
+            var count = isRight ? 1 : Math.Clamp(clicks(), 1, 2);
+            for (var i = 0; i < count; i++) Click(isRight);
+            pressed();
+            // Si llega ahora el segundo clic, cae en el icono de Windows.
+            Wait(() => OpenWindows.Foreground is var front && front != before && IsProgram(front), isRight ? 250 : (int)GetDoubleClickTime());
+            return true;
         }
-        return true;
+        finally
+        {
+            ShowWindowAsync(HiddenIcons, hide);
+            Wait(() => !IsOpen, 300);
+            Restore();
+        }
     });
+
+    /// <summary>Deja la ventana de iconos ocultos de Windows a la vista, como estaba.</summary>
+    public static void Restore() { if (HiddenIcons is not 0 and var window) Taskbar.Veil(window, false); }
 
     // Los menús de los iconos también toman el foco, pero desde una ventana que no se ve.
     private static bool IsProgram(nint window)
@@ -140,13 +167,17 @@ public static class WindowsTray
         return OpenWindows.ProcessOf(window) != OpenWindows.ProcessOf(Bar);
     }
 
-    /// <summary>Cierra la ventana de iconos ocultos.</summary>
-    public static void CloseHidden()
+    // Un pasito de ratón antes: Windows no enciende un icono que ha aparecido debajo hasta que se mueve.
+    private static void Click(bool isRight)
     {
-        const int hide = 0;
-        // Lo mismo que al pulsar fuera: se cierra al perder el foco.
-        SetForegroundWindow(GetShellWindow());
-        if (!Wait(() => !IsOpen, 400)) ShowWindowAsync(HiddenIcons, hide);
+        const uint move = 1, leftDown = 2, leftUp = 4, rightDown = 8, rightUp = 16;
+        const int swapped = 23; // para zurdos, los botones físicos van al revés
+        var right = isRight != (GetSystemMetrics(swapped) != 0);
+        mouse_event(move, 1, 0, 0, 0);
+        mouse_event(move, -1, 0, 0, 0);
+        Thread.Sleep(20);
+        mouse_event(right ? rightDown : leftDown, 0, 0, 0, 0);
+        mouse_event(right ? rightUp : leftUp, 0, 0, 0, 0);
     }
 
     /// <summary>Pulsa uno de los iconos que Windows tiene a la vista junto al reloj, como si se pulsara allí.</summary>

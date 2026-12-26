@@ -50,6 +50,18 @@ public partial class LazyIcon : ObservableObject
         return small;
     });
 
+    /// <summary>El del programa que manda una notificación.</summary>
+    public static LazyIcon ForNotice(string app, int size)
+    {
+        var lazy = new LazyIcon();
+        Pending.Add(() =>
+        {
+            if ((Read(() => Notices.PictureOf(app) is { } file ? new Bitmap(file) : null) ?? Read(() => Convert(IconReader.ForShellItem(StoreApps.Prefix + app, size)))) is { } image)
+                Dispatcher.UIThread.Post(() => lazy.Image = image, DispatcherPriority.Background);
+        });
+        return lazy;
+    }
+
     /// <summary>El icono con la forma de los del Mac: los cuadrados se redondean y las figuras sueltas van sobre una base clara.</summary>
     public static Bitmap? MacTile(IconImage? icon, int size)
     {
@@ -130,7 +142,7 @@ public partial class LazyIcon : ObservableObject
             try
             {
                 icon = PackageFamily.Of(app.Path) is { } family && Dock.DockWindow.StoreNames.Keys.FirstOrDefault(p => PackageFamily.Of(p) == family) is { } store ? IconReader.ForShellItem(store, size)
-                    : IconReader.HasOwn(app.Path) ? IconReader.ForShellItem(app.Path, size) : null;
+                    : !app.Path.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase) && IconReader.HasOwn(app.Path) ? IconReader.ForShellItem(app.Path, size) : null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             Dispatcher.UIThread.Post(() => lazy.Image = Read(() => Convert(icon) ?? (app.Icon is { Length: > 0 } png ? new Bitmap(new MemoryStream(png)) : null)) ?? Dock.Artwork.Letter(app.Name));

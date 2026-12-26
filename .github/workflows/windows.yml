@@ -262,35 +262,67 @@ jobs:
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
             if ([W.Api]::FindWindowW([NullString]::Value, $name) -ne [IntPtr]::Zero) { throw "No se ha cerrado $name" }
           }
-          # La flecha enseña la ventana de iconos ocultos del propio Windows junto a la barra de Axentra, y pulsar uno es pulsar el suyo.
+          # La flecha enseña los iconos ocultos en un panel de Axentra, y la campana las notificaciones.
           $names = [System.Windows.Automation.AutomationElement]::NameProperty; $anything = [System.Windows.Automation.Condition]::TrueCondition
           function Get-BarButton($name) { [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($names, $name)) }
           function Click-Spot($left, $top) { [W.Api]::SetCursorPos($left, $top) | Out-Null; Start-Sleep -Milliseconds 700; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
+          function Get-Panel($name) { [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name), [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $dock.Id))) }
+          function Get-Buttons($panel) { @($panel.FindAll('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))) }
+          function Open-Panel($name) {
+            $r = (Get-BarButton $name).Current.BoundingRectangle; if ($r.Width -lt 5) { throw "No sale el botón de $name" }
+            Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); $clock = [Diagnostics.Stopwatch]::StartNew(); do { Start-Sleep -Milliseconds 20; $panel = Get-Panel $name } while (-not $panel -and $clock.ElapsedMilliseconds -lt 4000)
+            Write-Host "MEDIDA panel ${name}: a los $($clock.ElapsedMilliseconds) ms"; if (-not $panel) { Capture 'sin-panel'; throw "No sale el panel de $name" }; $panel
+          }
+          # El icono de un programa escondido se pulsa en el panel de Axentra y hace lo mismo que en Windows: un clic, dos y el botón derecho.
           function Test-HiddenIcons($style, $isAbove) {
             $lone = Start-Process "$env:RUNNER_TEMP/escondida.exe" -PassThru; Start-Sleep 16
             $hiddenWindow = [W.Api]::FindWindowW([NullString]::Value, 'Ventana escondida'); if ([W.Api]::IsWindowVisible($hiddenWindow)) { throw 'La ventana de prueba no estaba escondida' }
-            $spot = (Get-BarButton 'Programas activos').Current.BoundingRectangle; if ($spot.Width -lt 5) { throw "Con $style no sale la flecha de programas activos" }
-            Click-Spot ($spot.X + $spot.Width / 2) ($spot.Y + $spot.Height / 2); $clock = [Diagnostics.Stopwatch]::StartNew()
-            do { Start-Sleep -Milliseconds 20; $flyout = [W.Api]::FindWindowW('TopLevelWindowForOverflowXamlIsland', [NullString]::Value) } while (-not [W.Api]::IsWindowVisible($flyout) -and $clock.ElapsedMilliseconds -lt 5000)
-            $time = $clock.ElapsedMilliseconds; Start-Sleep 1; Capture "ocultos-$style"
-            if (-not [W.Api]::IsWindowVisible($flyout)) { Get-Content "$data/registro.txt" -Tail 5 -ErrorAction SilentlyContinue; throw "Con $style no sale la ventana de iconos ocultos" }
-            $box = [System.Windows.Automation.AutomationElement]::FromHandle($flyout); $at = $box.Current.BoundingRectangle; $items = $box.FindAll('Descendants', $anything) | Where-Object { $_.Current.AutomationId -eq 'NotifyItemIcon' }
-            Write-Host "MEDIDA iconos ocultos con ${style}: a los $time ms, en $at, flecha en $spot, $(($items | ForEach-Object { $_.Current.Name }) -join ' / ')"
-            if ([Math]::Abs(($at.X + $at.Width / 2) - ($spot.X + $spot.Width / 2)) -gt 80 -or ($isAbove -and $at.Bottom -gt $area.Height - 10) -or (-not $isAbove -and $at.Y -gt 60)) { throw "Con $style los iconos ocultos no salen junto a la flecha" }
-            $icon = ($items | Where-Object { $_.Current.Name -eq 'Programa escondido' } | Select-Object -First 1).Current.BoundingRectangle
-            Click-Spot ($icon.X + $icon.Width / 2) ($icon.Y + $icon.Height / 2); Start-Sleep 3; Capture "ocultos-$style-abierto"
-            if (-not [W.Api]::IsWindowVisible($hiddenWindow)) { throw "Con $style pulsar el icono no abre su programa" }
-            if ([W.Api]::IsWindowVisible($flyout)) { throw "Con $style los iconos ocultos tapan el programa que se ha abierto" }
-            # Otro clic en la flecha la abre, y otro la cierra: en el mismo borde de la pantalla también vale.
-            $border = if ($isAbove) { $area.Height - 1 } else { 0 }
-            foreach ($wanted in $true, $false) { Click-Spot ($spot.X + $spot.Width / 2) $border; Start-Sleep 2; Capture "ocultos-$style-flecha-$wanted"; Write-Host "MEDIDA flecha en ${border}: abierta $([W.Api]::IsWindowVisible($flyout)), toca $wanted"; if ([W.Api]::IsWindowVisible($flyout) -ne $wanted) { throw "Con $style la flecha no abre y cierra los iconos ocultos" } }
-            Start-Sleep 2; Capture "ocultos-$style-cerrado"; Stop-Process $lone -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null
-            Get-BarButton 'Notificaciones' | ForEach-Object { $r = $_.Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2) }; Start-Sleep 3; Capture "notificaciones-$style"
-            $front = [System.Windows.Automation.AutomationElement]::FromHandle([W.Api]::GetForegroundWindow()).Current; $owner = (Get-Process -Id $front.ProcessId).ProcessName; Write-Host "MEDIDA notificaciones con ${style}: delante $owner"
-            if ($owner -ne 'ShellExperienceHost') { throw "Con $style no salen las notificaciones de Windows" }
-            [W.Api]::Press(0x1B); [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2
+            foreach ($way in 'clic', 'derecho', 'doble') {
+              $panel = Open-Panel 'Programas activos'; Start-Sleep 1; Capture "ocultos-$style-$way"
+              $at = $panel.Current.BoundingRectangle; $shown = (Get-Buttons $panel | ForEach-Object { $_.Current.Name }) -join ' / '; Write-Host "MEDIDA iconos ocultos con ${style}: $shown, en $at"
+              if (($isAbove -and $at.Bottom -gt $area.Height - 10) -or (-not $isAbove -and $at.Y -gt 60)) { throw "Con $style los iconos ocultos no salen junto a la barra" }
+              $r = (Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'escondida' } | Select-Object -First 1).Current.BoundingRectangle; if (-not $r.Width) { throw "Con $style no sale el icono del programa escondido" }
+              [W.Api]::SetCursorPos($r.X + $r.Width / 2, $r.Y + $r.Height / 2) | Out-Null; Start-Sleep -Milliseconds 300; $clock = [Diagnostics.Stopwatch]::StartNew()
+              $press = if ($way -eq 'derecho') { 8, 16 } else { 2, 4 }; $times = if ($way -eq 'doble') { 2 } else { 1 }
+              for ($n = 0; $n -lt $times; $n++) { [W.Api]::mouse_event($press[0], 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [W.Api]::mouse_event($press[1], 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
+              Capture "ocultos-$style-$way-1"; Capture "ocultos-$style-$way-2"
+              $isDone = { switch ($way) { 'clic' { [W.Api]::IsWindowVisible($hiddenWindow) } 'derecho' { [W.Api]::IsWindowVisible([W.Api]::FindWindowW('#32768', [NullString]::Value)) } 'doble' { [W.Api]::FindWindowW([NullString]::Value, 'Ventana con doble clic') -ne 0 } } }
+              while (-not (& $isDone) -and $clock.ElapsedMilliseconds -lt 5000) { Start-Sleep -Milliseconds 20 }
+              $time = $clock.ElapsedMilliseconds; Start-Sleep 2; Capture "ocultos-$style-$way-hecho"; $flyout = [W.Api]::FindWindowW('TopLevelWindowForOverflowXamlIsland', [NullString]::Value)
+              Write-Host "MEDIDA $way con ${style}: hecho $(& $isDone) a los $time ms, la de Windows sigue $([W.Api]::IsWindowVisible($flyout)), panel $([bool](Get-Panel 'Programas activos'))"
+              if (-not (& $isDone)) { Get-Content "$data/registro.txt" -Tail 4; throw "Con $style no funciona el $way en un icono oculto" }
+              if ([W.Api]::IsWindowVisible($flyout) -or (Get-Panel 'Programas activos')) { throw "Con $style se quedan abiertos los iconos ocultos" }
+              [W.Api]::Press(0x1B); Start-Sleep 1
+            }
+            Stop-Process $lone -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
+          }
+          # Las notificaciones de otro programa salen en el panel de Axentra, y al quitarlas se quitan también de Windows.
+          function Test-Notices($style) {
+            Set-Content avisos.ps1 @'
+              param($what)
+              $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+              [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
+              if ($what -eq 'cuenta') { "$([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($app).Count)"; return }
+              $n = 0
+              foreach ($text in 'Enlace', 'Reunión', 'Mensaje') {
+                $n++; $xml = [Windows.Data.Xml.Dom.XmlDocument]::new(); $xml.LoadXml("<toast launch=`"ms-settings:about`" activationType=`"protocol`"><visual><binding template=`"ToastGeneric`"><text>$text de prueba</text><text>Esto es lo que dice la número $n.</text></binding></visual></toast>")
+                $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); $toast.Tag = "n$n"; $toast.Group = 'prueba'; [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show($toast); Start-Sleep -Milliseconds 400
+              }
+          '@
+            powershell -NoProfile -ExecutionPolicy Bypass -File avisos.ps1 pon; Start-Sleep 6; Capture "avisos-$style-campana"; Write-Host "MEDIDA avisos en Windows: $(powershell -NoProfile -ExecutionPolicy Bypass -File avisos.ps1 cuenta)"
+            $panel = Open-Panel 'Notificaciones'; Start-Sleep 2; Capture "avisos-$style"; $shown = @(Get-Buttons $panel | ForEach-Object { $_.Current.Name }); Write-Host "MEDIDA avisos con ${style}: $($shown -join ' / ')"
+            if (@($shown -like '*: *de prueba').Count -ne 3) { throw "Con $style no salen las notificaciones" }
+            $r = (Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'Quitar Mensaje de prueba' }).Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 2; Capture "avisos-$style-quitada"
+            $left = powershell -NoProfile -ExecutionPolicy Bypass -File avisos.ps1 cuenta; $here = @(Get-Buttons $panel | Where-Object { $_.Current.Name -like '*: *de prueba' }).Count; Write-Host "MEDIDA avisos tras quitar una: $here aquí, $left en Windows"
+            if ($here -ne 2 -or $left -ne '2') { throw "Con $style no se quita una notificación" }
+            $r = (Get-Buttons $panel | Where-Object { $_.Current.Name -like '*: Enlace de prueba' }).Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 5; Capture "avisos-$style-abierta"
+            $went = [bool](Get-Process SystemSettings -ErrorAction SilentlyContinue); Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force; Write-Host "MEDIDA avisos al pulsar: abre lo suyo $went"; if (-not $went) { throw "Con $style pulsar una notificación no hace nada" }
+            $panel = Open-Panel 'Notificaciones'; Start-Sleep 1; $r = (Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'Vaciar las notificaciones' }).Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 2; Capture "avisos-$style-vacio"
+            $left = powershell -NoProfile -ExecutionPolicy Bypass -File avisos.ps1 cuenta; Write-Host "MEDIDA avisos tras vaciar: $left en Windows"; if ($left -ne '0') { throw "Con $style no se vacían las notificaciones" }
+            [W.Api]::Press(0x1B); [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
           }
           Test-HiddenIcons 'mac' $false
+          Test-Notices 'mac'
           # Un programa de fondos cuelga su ventana del escritorio: la barra enseña lo que hay de verdad detrás, no la imagen que Windows tiene guardada.
           # Aquí Windows la pinta oscura: basta con que la barra se vea igual que el escritorio de abajo.
           Set-Content fondo.ps1 @'
@@ -425,6 +457,7 @@ jobs:
           if ($copies -ne 1) { throw 'El icono de la barra no abre su app, o la abre dos veces' }
           Get-Process mentira -ErrorAction SilentlyContinue | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
           Test-HiddenIcons 'barra' $true
+          Test-Notices 'barra'
           # Con dos ventanas de un programa, su icono las enseña y se elige una: con fotos en la barra y en una lista en el dock.
           function Test-Windows($style, $left, $top) {
             foreach ($i in 1..2) { New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/v$i" | Out-Null; Start-Process "$fake/mentira.exe" "$env:RUNNER_TEMP\v$i"; Start-Sleep 3 }

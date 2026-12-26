@@ -94,7 +94,7 @@ public static class Taskbar
                 if (value) Unblank(bar);
                 if (IsWindowVisible(bar) != value) ShowWindowAsync(bar, value ? showWithoutFocus : hide);
             }
-            if (!value) Blank();
+            if (value) WindowsTray.Restore(); else Blank();
         }
     }
 
@@ -135,6 +135,17 @@ public static class Taskbar
         if (!IsClear(bar)) return;
         SetLayeredWindowAttributes(bar, 0, 255, ByOpacity);
         SetStyle(bar, ExtendedStyle, GetStyle(bar, ExtendedStyle) & ~(Layered | ClickThrough));
+    }
+
+    /// <summary>Deja una ventana de Windows sin que se vea, pero que se puede pulsar, o la devuelve a como estaba.</summary>
+    internal static void Veil(nint window, bool on)
+    {
+        const byte almostNothing = 1; // con 0 los clics la atravesarían
+        var style = GetStyle(window, ExtendedStyle);
+        if (on == ((style & Layered) != 0)) return;
+        if (on) SetStyle(window, ExtendedStyle, style | Layered);
+        SetLayeredWindowAttributes(window, 0, on ? almostNothing : (byte)255, ByOpacity);
+        if (!on) SetStyle(window, ExtendedStyle, style & ~Layered);
     }
 
     /// <summary>Cómo está cada barra, para el registro.</summary>

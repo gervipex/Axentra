@@ -82,13 +82,7 @@ public sealed class WindowsPanel : BarPanel
         Avalonia.Automation.AutomationProperties.SetName(open, window.Title);
         ToolTip.SetTip(open, window.Title);
         open.Click += (_, _) => { OpenWindows.Activate(window.Handle); Close(); };
-        var cross = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0,0 L8,8 M8,0 L0,8"), StrokeThickness = 1.4 };
-        cross.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, cross.GetResourceObservable("Ink"));
-        close.Classes.Add("flat");
-        (close.Content, close.Width, close.Height, close.MinWidth, close.MinHeight, close.Padding, close.CornerRadius) = (cross, 24, 24, 0, 0, new(0), new(8));
-        (close.HorizontalAlignment, close.HorizontalContentAlignment) = (HorizontalAlignment.Right, HorizontalAlignment.Center);
-        Avalonia.Automation.AutomationProperties.SetName(close, $"Cerrar {window.Title}");
-        ToolTip.SetTip(close, "Cerrar esta ventana");
+        MakeCross(close, $"Cerrar {window.Title}", "Cerrar esta ventana");
         close.Click += (_, _) => OpenWindows.Close(window.Handle);
         return new Panel { Children = { open, close } };
     }
