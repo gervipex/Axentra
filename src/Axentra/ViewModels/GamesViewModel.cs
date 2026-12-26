@@ -29,6 +29,7 @@ public partial class GamesViewModel : PageViewModel
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText), nameof(ActionText))] public partial bool IsOn { get; set; }
     public string StateText => IsOn ? "Activado" : "FPS en el juego";
     public string ActionText => IsOn ? "Desactivar" : "Activar";
+    [ObservableProperty] public partial bool NeedsPermission { get; set; }
     [ObservableProperty] public partial string Detail { get; set; } = "";
     [ObservableProperty] public partial int Design { get; set; } = 2;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PreviewX), nameof(PreviewY))] public partial int Place { get; set; }
@@ -55,7 +56,9 @@ public partial class GamesViewModel : PageViewModel
         Mark();
         Detail = !settings.Enabled ? "Salen solos al abrir un juego. Axentra no entra en el juego ni lo modifica."
             : FramePermission.IsReady ? "Abre un juego y saldrán solos. Con Ctrl + Alt + F cambias de diseño sin salir de él."
-            : "Falta un paso: cierra sesión en Windows y vuelve a entrar, una sola vez.";
+            : settings.HasPermission ? "Falta un paso: cierra sesión en Windows y vuelve a entrar, una sola vez. Hasta entonces no saldrán los FPS."
+            : "Windows todavía no deja leer los FPS. Pulsa «Dar permiso», más abajo.";
+        NeedsPermission = settings.Enabled && !FramePermission.IsReady && !settings.HasPermission;
     }
 
     private void Mark()
@@ -68,12 +71,7 @@ public partial class GamesViewModel : PageViewModel
     private Task Toggle() => RunAsync("", async () =>
     {
         var on = !IsOn;
-        if (on && !FramePermission.IsReady)
-        {
-            if (!await Dialogs.Current.AskAsync("Permiso para leer los FPS",
-                "Windows solo deja leer los FPS a quien está en el grupo «Usuarios del registro de rendimiento». Axentra te añade a ese grupo y no cambia nada más. Windows te pedirá permiso ahora y después tendrás que cerrar sesión y volver a entrar una vez.", "Continuar")) return;
-            if (!await FramePermission.SetAsync(true)) { Status = "No se ha activado: Windows no ha dado el permiso."; return; }
-        }
+        if (on && !await AskPermissionAsync()) return;
         SharedFile.Change<GameSettings>(Services.GameFile, s => s.Enabled = on);
         try { await DockControl.ApplyAsync(); }
         finally { Load(); }
@@ -82,10 +80,34 @@ public partial class GamesViewModel : PageViewModel
     });
 
     [RelayCommand]
+    private Task GivePermission() => RunAsync("", async () =>
+    {
+        if (!await AskPermissionAsync()) return;
+        Load();
+        Status = "Permiso dado. Cierra sesión en Windows y vuelve a entrar.";
+    });
+
+    private async Task<bool> AskPermissionAsync()
+    {
+        if (FramePermission.IsReady) return true;
+        if (!await Dialogs.Current.AskAsync("Permiso para leer los FPS",
+            "Windows solo deja leer los FPS a quien está en el grupo «Usuarios del registro de rendimiento». Axentra te añade a ese grupo y no cambia nada más. Windows te pedirá permiso ahora y después tendrás que cerrar sesión y volver a entrar una vez.", "Continuar")) return false;
+        if (!await FramePermission.SetAsync(true)) { Status = "Windows no ha dado el permiso."; return false; }
+        SharedFile.Change<GameSettings>(Services.GameFile, s => s.HasPermission = true);
+        return true;
+    }
+
+    [RelayCommand]
     private async Task RemovePermission()
     {
         if (!await Dialogs.Current.AskAsync("¿Quitar el permiso?", "Axentra te saca del grupo de Windows que deja leer los FPS. Para volver a usarlos tendrás que darlo otra vez.", "Quitar")) return;
-        await RunAsync("Quitando el permiso…", async () => Status = await FramePermission.SetAsync(false) ? "Permiso quitado." : "No se ha quitado: Windows no ha dado permiso.");
+        await RunAsync("Quitando el permiso…", async () =>
+        {
+            if (!await FramePermission.SetAsync(false)) { Status = "No se ha quitado: Windows no ha dado permiso."; return; }
+            SharedFile.Change<GameSettings>(Services.GameFile, s => s.HasPermission = false);
+            Load();
+            Status = "Permiso quitado.";
+        });
     }
 
     [RelayCommand] private void ChooseDesign(GameChoice choice) => Design = choice.Number;

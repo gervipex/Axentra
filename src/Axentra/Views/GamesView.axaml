@@ -39,8 +39,9 @@
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14"><Slider Width="220" Minimum="70" Maximum="200" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding Size}" AutomationProperties.Name="Tamaño"/><TextBlock Width="46" VerticalAlignment="Center" Text="{Binding SizeText}"/></StackPanel></Grid></Border>
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="También en ventana"/><TextBlock Classes="muted" Text="Para juegos que no ocupan toda la pantalla. Puede salir en otros programas que dibujan mucho."/></StackPanel>
           <ToggleSwitch Grid.Column="1" IsChecked="{Binding InWindows}" AutomationProperties.Name="También en ventana"/></Grid></Border>
-        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Permiso de Windows"/><TextBlock Classes="muted" Text="Deja leer los FPS sin ser administrador. Se da al activar y se quita aquí."/></StackPanel>
-          <Button Grid.Column="1" IsEnabled="{Binding IsIdle}" Command="{Binding RemovePermissionCommand}">Quitar</Button></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Permiso de Windows"/><TextBlock Classes="muted" Text="Deja leer los FPS sin ser administrador. Después de darlo hay que cerrar sesión y volver a entrar una vez."/></StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"><Button Classes="primary" IsVisible="{Binding NeedsPermission}" IsEnabled="{Binding IsIdle}" Command="{Binding GivePermissionCommand}">Dar permiso</Button>
+            <Button IsVisible="{Binding !NeedsPermission}" IsEnabled="{Binding IsIdle}" Command="{Binding RemovePermissionCommand}">Quitar</Button></StackPanel></Grid></Border>
       </StackPanel></Border>
       <TextBlock Classes="muted" Text="Si un juego usa «pantalla completa exclusiva», Windows no deja poner nada encima: elige en sus ajustes «ventana sin bordes»."/>
     </StackPanel>

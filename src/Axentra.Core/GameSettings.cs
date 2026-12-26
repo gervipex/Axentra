@@ -15,6 +15,9 @@ public sealed class GameSettings
     /// <summary>También sale en juegos que no ocupan toda la pantalla.</summary>
     public bool InWindows { get; set; }
 
+    /// <summary>Ya se dio el permiso de Windows, que vale desde la siguiente entrada.</summary>
+    public bool HasPermission { get; set; }
+
     public static GameSettings Load(string file) => SharedFile.Load<GameSettings>(file);
 
     // Los navegadores y los reproductores también dibujan a pantalla completa y no son juegos.

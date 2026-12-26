@@ -7,7 +7,7 @@ using Axentra.Core;
 
 namespace Axentra.Dock;
 
-public sealed record GameData(FrameReading? Frames, int? Graphics, int? Degrees, int Processor, double MemoryGb)
+public sealed record GameData(FrameReading? Frames, int? Graphics, int? Degrees, int Processor, double MemoryGb, bool IsRefused = false)
 {
     public static GameData Sample { get; } = new(new(144, 6.9, [.. Enumerable.Range(0, 90).Select(i => i == 38 ? 13 : i == 39 ? 9 : 6.9 + Math.Sin(i * 1.7) * 0.5)], 0), 71, 64, 38, 9.4);
 }
@@ -76,6 +76,7 @@ public sealed class GameNumbers : Control
                 break;
             default:
                 Row(context, 0, "FPS", fps, "", data.Frames is { } now ? now.Milliseconds.ToString("0.0", Spanish) : null, "ms");
+                if (data.IsRefused) Text(context, "sin permiso", 12, 90, 17, Soft);
                 Row(context, 1, "GPU", graphics, "%", data.Degrees?.ToString(), "°C");
                 Row(context, 2, "CPU", $"{data.Processor}", "%", null, "");
                 Row(context, 3, "RAM", data.MemoryGb.ToString("0.0", Spanish), "GB", null, "");

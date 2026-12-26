@@ -47,6 +47,16 @@ public class GameTests : TempFolder
     }
 
     [Fact]
+    public async Task Permission_can_be_given_twice()
+    {
+        // Cambia un grupo de Windows: solo en el PC de pruebas de GitHub.
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("JUEGO") is not { Length: > 0 }) { Assert.Skip("Solo en GitHub"); return; }
+        Assert.True(await FramePermission.SetAsync(true));
+        Assert.True(await FramePermission.SetAsync(true));
+        Assert.True(await FramePermission.SetAsync(false));
+    }
+
+    [Fact]
     public async Task Reads_the_same_frames_the_game_draws()
     {
         // El juego de prueba (tests/juego.cpp) solo se compila en GitHub.

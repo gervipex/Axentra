@@ -188,12 +188,12 @@ public static class FramePermission
     [DllImport("advapi32.dll", SetLastError = true)] private static extern bool CheckTokenMembership(nint token, nint sid, out bool isMember);
     [DllImport("kernel32.dll")] private static extern nint LocalFree(nint memory);
 
-    /// <summary>Esta sesión ya puede leerlos.</summary>
+    /// <summary>Los números pueden leerlos. Los pone la parte de Axentra que no es administrador, así que no basta con que lo sea esta ventana.</summary>
     public static bool IsReady
     {
         get
         {
-            if (Shell.IsAdmin) return true;
+            if (Shell.IsAdmin && !Shell.WasGranted) return true; // aquí no hay avisos: todo se abre como administrador
             if (!ConvertStringSidToSidW(Group, out var sid)) return false;
             try { return CheckTokenMembership(0, sid, out var member) && member; }
             finally { LocalFree(sid); }
@@ -204,7 +204,7 @@ public static class FramePermission
     public static async Task<bool> SetAsync(bool allowed)
     {
         var user = $@"{Environment.UserDomainName}\{Environment.UserName}".Replace("'", "''");
-        var command = allowed ? $"if (-not (Get-LocalGroupMember -SID {Group} -Member '{user}' -ErrorAction SilentlyContinue)) {{ Add-LocalGroupMember -SID {Group} -Member '{user}' -ErrorAction Stop }}"
+        var command = allowed ? $"try {{ Add-LocalGroupMember -SID {Group} -Member '{user}' -ErrorAction Stop }} catch {{ if ($_.FullyQualifiedErrorId -notlike 'MemberExists*') {{ exit 1 }} }}"
             : $"Remove-LocalGroupMember -SID {Group} -Member '{user}' -ErrorAction SilentlyContinue";
         var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(command));
         try

@@ -134,7 +134,7 @@ public sealed class GameOverlay
             var (trace, graphics, monitor) = (_trace, _graphics, _monitor);
             var needsMore = _settings.Design != 1;
             var data = await Task.Run(() => new GameData(trace?.Read(), needsMore ? graphics.Percent() : null, needsMore ? GraphicsMeter.Temperature() : null,
-                (int)Math.Round(monitor.CpuPercent()), SystemMonitor.Memory().UsedBytes / 1024.0 / 1024 / 1024));
+                (int)Math.Round(monitor.CpuPercent()), SystemMonitor.Memory().UsedBytes / 1024.0 / 1024 / 1024, trace is null));
             if (!_timer.IsEnabled || _graphics is null) return;
             // Una ventana que no dibuja no es un juego. Al principio los avisos tardan un par de segundos.
             if (data.Frames is null && trace is not null)
