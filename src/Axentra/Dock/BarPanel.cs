@@ -367,24 +367,68 @@ public sealed class TrayPanel : BarPanel
 {
     private const double Icon = 26;
 
+    public const string Name = "Programas activos";
+    private readonly IReadOnlyList<TrayApp> _apps;
+    private readonly double _scale;
+    private readonly Action _changed;
+    private readonly Avalonia.Controls.Primitives.UniformGrid _grid = new() { Columns = 6, ColumnSpacing = 2, RowSpacing = 2 };
+    private readonly TextBlock _count = Text("", "muted"), _help = Text("", "muted");
+    private readonly Button _choose = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+    private bool _isChoosing;
+
     /// <param name="scale">La de la pantalla: los iconos se preparan con sus píxeles justos para que salgan nítidos.</param>
-    public TrayPanel(IReadOnlyList<TrayApp> apps, double scale, Action showTaskbar) : base("Apps en segundo plano", 286, TimeSpan.FromMinutes(1))
+    /// <param name="changed">Se ha ocultado o devuelto alguno.</param>
+    public TrayPanel(IReadOnlyList<TrayApp> apps, double scale, Action showTaskbar, Action changed) : base(Name, 286, TimeSpan.FromMinutes(1))
     {
-        // Solo los iconos; el nombre sale al pasar el ratón.
-        var grid = new Avalonia.Controls.Primitives.UniformGrid { Columns = 6, ColumnSpacing = 2, RowSpacing = 2 };
-        foreach (var app in apps)
-        {
-            var button = new Button { Content = Tile(app, scale), Classes = { "flat" }, Height = 40, MinHeight = 0, Padding = new(0), CornerRadius = new(10), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
-            Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
-            ToolTip.SetTip(button, app.Name);
-            ToolTip.SetShowDelay(button, 150);
-            button.Click += (_, _) => { Open(app); Close(); };
-            grid.Children.Add(button);
-        }
+        (_apps, _scale, _changed) = (apps, scale, changed);
+        _choose.Click += (_, _) => { _isChoosing = !_isChoosing; Fill(); };
         var original = new Button { Content = "Ver los iconos de Windows", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
         ToolTip.SetTip(original, "La barra de Windows sale 20 segundos");
         original.Click += (_, _) => { showTaskbar(); Close(); };
-        Body.Children.AddRange([Row(Text("Apps en segundo plano", "h2"), Text($"{apps.Count}", "muted")), new ScrollViewer { MaxHeight = 380, Content = grid }, original]);
+        Body.Children.AddRange([Row(Text(Name, "h2"), _count), _help, new ScrollViewer { MaxHeight = 380, Content = _grid }, _choose, original]);
+        Fill();
+    }
+
+    /// <summary>Lo que se ha ocultado, para todas las barras. Solo se cambia desde aquí.</summary>
+    private static readonly Lazy<HashSet<string>> Hidden = new(() => [.. DockSettings.Load(Services.DockFile).HiddenPrograms]);
+    public static bool IsHidden(TrayApp app) => Hidden.Value.Contains(TrayApps.IdOf(app.Path));
+
+    private void Toggle(TrayApp app)
+    {
+        var id = TrayApps.IdOf(app.Path);
+        if (!Hidden.Value.Remove(id)) Hidden.Value.Add(id);
+        DockSettings.Change(Services.DockFile, s => s.HiddenPrograms = [.. Hidden.Value]);
+        _changed();
+        Fill();
+    }
+
+    // Solo los iconos; el nombre sale al pasar el ratón. Al elegir salen todos, y los ocultos medio borrados.
+    private void Fill()
+    {
+        _grid.Children.Clear();
+        foreach (var app in _apps.Where(a => _isChoosing || !IsHidden(a)))
+        {
+            var hidden = IsHidden(app);
+            var picture = Tile(app, _scale);
+            picture.Opacity = hidden ? 0.28 : 1;
+            var button = new Button { Content = picture, Classes = { "flat" }, Height = 40, MinHeight = 0, Padding = new(0), CornerRadius = new(10), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+            Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
+            ToolTip.SetTip(button, !_isChoosing ? app.Name : hidden ? $"{app.Name}: oculto" : $"{app.Name}: a la vista");
+            ToolTip.SetShowDelay(button, 150);
+            button.Click += (_, _) => { if (_isChoosing) { Toggle(app); return; } Open(app); Close(); };
+            if (!_isChoosing)
+            {
+                var hide = new MenuItem { Header = "Ocultar" };
+                hide.Click += (_, _) => Toggle(app);
+                button.ContextMenu = new ContextMenu { Items = { hide } };
+            }
+            _grid.Children.Add(button);
+        }
+        var shown = _apps.Count(a => !IsHidden(a));
+        _count.Text = _isChoosing ? $"{shown} de {_apps.Count}" : $"{shown}";
+        _help.Text = _isChoosing ? "Toca los que no quieras ver. Tócalos otra vez para que vuelvan." : "Los has ocultado todos.";
+        _help.IsVisible = _isChoosing || shown == 0;
+        _choose.Content = _isChoosing ? "Listo" : "Elegir cuáles salen";
     }
 
     protected override void Refresh() { }

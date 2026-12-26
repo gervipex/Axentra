@@ -216,6 +216,9 @@ public sealed class TrayTests
             registry.Set(Hive.User, $@"Control Panel\NotifyIconSettings\{id}", "ExecutablePath", path);
         var found = TrayApps.List(registry, new HashSet<string> { @"C:\N\a.exe", @"C:\N\b.exe", @"C:\N\c.exe" }, p => p.EndsWith("c.exe") ? "Panel" : "Servicio");
         Assert.Equal(["Panel", "Servicio"], found.Select(a => a.Name));
+        // Uno oculto sigue oculto cuando se actualiza y cambia de carpeta.
+        Assert.Equal(TrayApps.IdOf(@"C:\N\chat\app-1.0.9\Chat.exe"), TrayApps.IdOf(@"C:\N\chat\app-1.10.23\chat.exe"));
+        Assert.NotEqual(TrayApps.IdOf(@"C:\N\a.exe"), TrayApps.IdOf(@"C:\N\b.exe"));
     }
 }
 

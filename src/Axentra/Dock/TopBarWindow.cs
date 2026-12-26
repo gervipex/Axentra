@@ -63,6 +63,7 @@ public sealed class TopBarWindow : Window
     private readonly StackPanel _promoted = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
     private readonly Button _trayButton, _languageButton, _bluetoothButton;
     private IReadOnlyList<TrayApp> _tray = [];
+    private IReadOnlyList<string> _inBar = [];
     private readonly Border _charge = new() { Height = 6, CornerRadius = new(1.5), Margin = new(3, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _batteryButton;
     private BarPanel? _panel;
@@ -105,7 +106,7 @@ public sealed class TopBarWindow : Window
         var charge = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } };
         _charge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
         _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { charge, _battery } }, "Batería", () => new BatteryPanel());
-        _trayButton = PanelButton(new BarGlyph(BarDrawing.More), "Apps en segundo plano", () => new TrayPanel(_tray, _screen.Scale, showTaskbar));
+        _trayButton = PanelButton(new BarGlyph(BarDrawing.More), TrayPanel.Name, () => new TrayPanel(_tray, _screen.Scale, showTaskbar, () => ShowTray(_tray)));
         _languageButton = PanelButton(_language, "Idioma del teclado", () => new LanguagePanel(OpenWindows.Foreground));
         _bluetoothButton = PanelButton(new BarGlyph(BarDrawing.Bluetooth), "Bluetooth", () => new BluetoothPanel());
         foreach (var hidden in new[] { _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;
@@ -332,12 +333,14 @@ public sealed class TopBarWindow : Window
 
     private void ShowTray(IReadOnlyList<TrayApp> apps)
     {
-        if (apps.Select(a => (a.Path, a.IsPromoted)).SequenceEqual(_tray.Select(a => (a.Path, a.IsPromoted)))) return;
         _tray = apps;
-        _trayButton.IsVisible = apps.Count > 0;
-        _promoted.Children.Clear();
+        _trayButton.IsVisible = apps.Count > 0; // también con todos ocultos: desde ahí se devuelven
         const int most = 6;
-        foreach (var app in apps.Where(a => a.IsPromoted).Take(most))
+        var shown = apps.Where(a => a.IsPromoted && !TrayPanel.IsHidden(a)).Take(most).ToList();
+        if (shown.Select(a => a.Path).SequenceEqual(_inBar)) return;
+        _inBar = shown.Select(a => a.Path).ToList();
+        _promoted.Children.Clear();
+        foreach (var app in shown)
         {
             var picture = TrayPanel.Picture(app, 15);
             if (picture.Source is Avalonia.Media.Imaging.Bitmap color) picture.Source = BarGlyph.WithoutColor(color);

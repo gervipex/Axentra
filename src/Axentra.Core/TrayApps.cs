@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace Axentra.Core;
 
@@ -8,8 +9,13 @@ namespace Axentra.Core;
 public sealed record TrayApp(string Path, string Name, byte[]? Icon, bool IsPromoted);
 
 /// <summary>Programas abiertos que tienen icono junto al reloj. Windows 11 guarda la lista; en Windows 10 no se puede saber.</summary>
-public static class TrayApps
+public static partial class TrayApps
 {
+    [GeneratedRegex(@"\d+(\.\d+)*")] private static partial Regex Version();
+
+    /// <summary>Con qué se recuerda un programa oculto. Muchos cambian de carpeta en cada versión: los números no cuentan.</summary>
+    public static string IdOf(string path) => PackageFamily.Of(path) ?? Version().Replace(path, "#").ToLowerInvariant();
+
     private const string Key = @"Control Panel\NotifyIconSettings";
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHGetKnownFolderPath(in Guid folder, uint flags, nint user, out nint path);
 

@@ -260,9 +260,18 @@ jobs:
             foreach ($copy in 1..2) { $n++; $key = "HKCU:/Control Panel/NotifyIconSettings/9900$n"; New-Item $key -Force | Out-Null; Set-ItemProperty $key ExecutablePath (Resolve-Path $file).Path; Set-ItemProperty $key IsPromoted 0 }
           }
           Start-Sleep 24
-          $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Apps en segundo plano'))
+          $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Programas activos'))
           if (-not $button) { throw 'No sale el botón de apps en segundo plano' }
           $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3; Capture 'panel-segundo-plano'
+          # Se oculta uno, sigue sin salir al volver a abrir el panel, y se puede devolver.
+          function Test-Program($name) { $null -ne [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Programas activos')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)) }
+          if (-not (Test-Program 'Google Chrome')) { throw 'Chrome no sale entre los programas activos' }
+          Invoke-Named 'Programas activos' 'Elegir cuáles salen'; Invoke-Named 'Programas activos' 'Google Chrome'; Capture 'panel-elegir'; Invoke-Named 'Programas activos' 'Listo'; Capture 'panel-oculto'
+          if ((Test-Program 'Google Chrome') -or -not (Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).HiddenPrograms) { throw 'El programa no se ha ocultado' }
+          $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1; $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2
+          if (Test-Program 'Google Chrome') { throw 'El programa oculto ha vuelto solo' }
+          Invoke-Named 'Programas activos' 'Elegir cuáles salen'; Invoke-Named 'Programas activos' 'Google Chrome'; Invoke-Named 'Programas activos' 'Listo'
+          if (-not (Test-Program 'Google Chrome')) { throw 'El programa oculto no se puede devolver' }
           $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
           $open | Stop-Process -Force -ErrorAction SilentlyContinue; Get-Process chrome, msedge, firefox, notepad -ErrorAction SilentlyContinue | Stop-Process -Force
           Remove-Item 'HKCU:/Control Panel/NotifyIconSettings/9900*' -Recurse
@@ -366,7 +375,7 @@ jobs:
             for ($i = [int]($x - $half + 6); $i -lt $x + $half - 6; $i += 2) { for ($j = $area.Height - 28; $j -lt $area.Height - 8; $j += 2) { $a = $was.GetPixel($i, $j); $b = $now.GetPixel($i, $j); $all++; if ([Math]::Abs($a.R - $b.R) + [Math]::Abs($a.G - $b.G) + [Math]::Abs($a.B - $b.B) -lt 40) { $same++ } } }
             $was.Dispose(); $now.Dispose(); Write-Host "MEDIDA iconos con ${name}: $same de $all puntos iguales"; if ($same -lt $all * 0.95) { throw "Los iconos de la barra desaparecen con $name" }
           }
-          foreach ($name in 'Calendario','Centro de control','Apps en segundo plano') {
+          foreach ($name in 'Calendario','Centro de control','Programas activos') {
             $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name))
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture "barra-pequena-$($name -replace ' ')"; Test-Icons "barra-pequena-$($name -replace ' ')"
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1; Capture 'barra-pequena-despues'; Test-Icons 'barra-pequena-despues'
