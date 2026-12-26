@@ -407,6 +407,8 @@
     <Style Selector="ScrollViewer.page"><Setter Property="OpacityMask"><LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0.955" Color="#FF000000"/><GradientStop Offset="1" Color="#00000000"/></LinearGradientBrush></Setter></Style>
     <Style Selector="Grid.under"><Setter Property="Effect" Value="blur(14)"/></Style>
     <Style Selector="MenuFlyoutPresenter, ContextMenu, FlyoutPresenter"><Setter Property="Background" Value="{DynamicResource PanelBg}"/><Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="6"/></Style>
+    <!-- Son cortos: sin esto les sale una flecha para bajar aunque quepan enteros. -->
+    <Style Selector="ContextMenu /template/ ScrollViewer"><Setter Property="VerticalScrollBarVisibility" Value="Disabled"/></Style>
     <Style Selector="MenuItem /template/ Border#PART_LayoutRoot"><Setter Property="CornerRadius" Value="6"/></Style>
     <Style Selector="ToolTip"><Setter Property="CornerRadius" Value="10"/><Setter Property="Background" Value="{DynamicResource PanelBg}"/></Style>
 

@@ -545,7 +545,7 @@ public sealed class DockWindow : Window
     private void OpenMenu(DockIcon icon)
     {
         if (icon.Path is null) return;
-        var menu = new ContextMenu();
+        var menu = new ContextMenu { Placement = PlacementMode.Top, VerticalOffset = -8 };
         void Add(string text, Action action)
         {
             var item = new MenuItem { Header = text };
