@@ -61,9 +61,10 @@ public partial class ProcessesViewModel : PageViewModel
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGraphics))] public partial string Graphics { get; set; } = "";
     public bool HasGraphics => Graphics.Length > 0;
     [ObservableProperty] public partial string Memory { get; set; } = "—";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanOpen), nameof(CanEnd))] public partial ProcessItem? Selected { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanOpen), nameof(CanEnd), nameof(EndTip))] public partial ProcessItem? Selected { get; set; }
     public bool CanOpen => Selected?.Sample.Path is not null;
     public bool CanEnd => Selected is { Sample.IsProtected: false };
+    public string? EndTip => Selected is { Sample.IsProtected: true } ? "Windows lo necesita para funcionar" : null;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(NameHeader), nameof(IdHeader), nameof(CpuHeader), nameof(MemoryHeader), nameof(IoHeader), nameof(ThreadsHeader))]
     public partial string Sort { get; set; } = "cpu";
@@ -144,22 +145,38 @@ public partial class ProcessesViewModel : PageViewModel
     private async Task EndAll(bool tree)
     {
         if (Selected is not { Sample.IsProtected: false } item) return;
-        var targets = tree ? ProcessService.Tree(item.Sample, _samples) : [item.Sample];
+        var targets = tree ? ProcessService.Tree(item.Sample, _samples) : ProcessService.App(item.Sample, _samples);
         var names = string.Join("\n", targets.GroupBy(t => t.Title).Select(g => g.Count() == 1 ? $"•  {g.Key}" : $"•  {g.Key} ({g.Count()})"));
-        if (!await Dialogs.Current.AskAsync(targets.Count == 1 ? $"¿Finalizar {item.Name}?" : $"¿Finalizar {item.Name} y lo que ha abierto?",
-                (targets.Count == 1 ? "" : names + "\n\n") + "Se cierra de golpe y se pierde lo que no se haya guardado.", "Finalizar", danger: true)) return;
+        if (!await Dialogs.Current.AskAsync(tree && targets.Count > 1 ? $"¿Finalizar {item.Name} y lo que ha abierto?" : $"¿Finalizar {item.Name}?",
+                (tree && targets.Count > 1 ? names + "\n\n" : "") + "Se cierra de golpe y se pierde lo que no se haya guardado.", "Finalizar", danger: true)) return;
+        (IReadOnlyList<ProcessSample> Left, bool IsDenied) result = ([], false);
+        ProcessSample? again = null;
         await RunAsync($"Finalizando {item.Name}…", async () =>
         {
-            await Task.Run(() =>
+            var before = _samples.Select(s => (s.Id, s.Created)).ToHashSet();
+            result = await Task.Run(() => ProcessService.End(targets));
+            if (result.Left.Count == 0)
             {
-                ProcessService.End(targets[0]);
-                foreach (var child in targets.Skip(1))
-                    try { ProcessService.End(child); }
-                    catch (Exception e) when (e is InvalidOperationException or ArgumentException) { } // se ha cerrado al irse su padre
-            });
-            Services.Log.Write($"Proceso finalizado: {item.Name} ({targets.Count})");
-            Status = $"{item.Name} se ha cerrado.";
-            await Refresh();
+                // Algunos se vigilan entre sí, o los abre un servicio en cuanto faltan.
+                await Task.Delay(800);
+                await RefreshNow();
+                again = _samples.FirstOrDefault(s => s.Path is not null && s.Path == targets[0].Path && !before.Contains((s.Id, s.Created)));
+                if (again is null) Status = $"{item.Name} se ha cerrado.";
+            }
+            Services.Log.Write(result.Left.Count > 0 ? $"No se ha podido finalizar {item.Name}: {(result.IsDenied ? "Windows no da permiso" : "no se cierra")}"
+                : $"Proceso finalizado: {item.Name} ({targets.Count}){(again is null ? "" : ", y se ha vuelto a abrir")}");
         });
+        if (result.IsDenied && IsNotAdmin) await Permissions.OfferAsync($"Finalizar {item.Name}");
+        else if (result.Left.Count > 0)
+            await Dialogs.Current.ShowAsync($"{item.Name} sigue abierto", result.IsDenied ? "Windows no deja cerrarlo ni con permisos de administrador: lo protege el propio sistema o un antivirus." : "No ha hecho caso a la orden de cerrarse. Suele pasar cuando está esperando a un disco o a un controlador; al reiniciar el PC se irá.");
+        else if (again is not null)
+            await Dialogs.Current.ShowAsync($"{item.Name} se ha vuelto a abrir", $"Se cerró, pero {(_samples.FirstOrDefault(s => s.Id == again.ParentId && s.Created <= again.Created)?.Title is { } opener && opener != item.Name ? $"«{opener}» lo ha abierto otra vez" : "se ha abierto otra vez solo")}. Para que no vuelva, desactívalo en Arranque o desinstálalo.");
+    }
+
+    // La lista que se estaba leyendo es de antes de cerrarlo: se lee otra.
+    private async Task RefreshNow()
+    {
+        while (_refreshing) await Task.Delay(50);
+        await Refresh();
     }
 }

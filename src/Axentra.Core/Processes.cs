@@ -121,14 +121,40 @@ public sealed class ProcessService
         return tree;
     }
 
-    public static void End(ProcessSample sample)
+    /// <summary>
+    /// El programa entero al que pertenece: muchos, como los navegadores, se reparten en varios procesos iguales, y cerrar uno suelto no lo cierra.
+    /// El primero es el que ha abierto a los demás.
+    /// </summary>
+    public static IReadOnlyList<ProcessSample> App(ProcessSample sample, IReadOnlyList<ProcessSample> all)
     {
+        if (sample.Path is not { } path) return [sample];
+        bool IsSame(ProcessSample p) => path.Equals(p.Path, StringComparison.OrdinalIgnoreCase) && !p.IsProtected;
+        var top = sample;
+        while (all.FirstOrDefault(p => p.Id == top.ParentId && p.Created <= top.Created && p.Id != top.Id && IsSame(p)) is { } parent) top = parent;
+        return Tree(top, all).Where(IsSame).ToList();
+    }
+
+    /// <summary>Los finaliza y espera a que se vayan. Devuelve los que siguen ahí, y si es porque Windows no ha dado permiso.</summary>
+    public static (IReadOnlyList<ProcessSample> Left, bool IsDenied) End(IReadOnlyList<ProcessSample> targets)
+    {
+        const int accessDenied = 5, longest = 3000, pause = 50;
+        var isDenied = false;
         // El número puede haber pasado a otro programa desde que se pintó la lista.
-        if (IsCritical(sample.Name) || !Read().Any(p => p.Id == sample.Id && p.Created == sample.Created))
-            throw new InvalidOperationException("Ese proceso ya no existe o está protegido.");
-        using var process = Process.GetProcessById(sample.Id);
-        process.Kill();
-        process.WaitForExit(3000);
+        List<ProcessSample> Alive() => Read().Select(p => (p.Id, p.Created)).ToHashSet() is var now ? targets.Where(t => !IsCritical(t.Name) && now.Contains((t.Id, t.Created))).ToList() : [];
+        if (Shell.IsAdmin)
+            try { Process.EnterDebugMode(); } catch (System.ComponentModel.Win32Exception) { } // para los de los servicios
+        // Primero todos y luego se espera: así ninguno tiene tiempo de volver a abrir a otro.
+        foreach (var target in Alive())
+            try
+            {
+                using var process = Process.GetProcessById(target.Id);
+                process.Kill();
+            }
+            catch (System.ComponentModel.Win32Exception e) { isDenied |= e.NativeErrorCode == accessDenied; }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { } // ya se había cerrado
+        var left = Alive();
+        for (var start = Environment.TickCount64; left.Count > 0 && !isDenied && Environment.TickCount64 - start < longest; left = Alive()) Thread.Sleep(pause);
+        return (left, isDenied && left.Count > 0);
     }
 
     [DllImport("kernel32.dll")]

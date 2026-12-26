@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Diagnostics;
 using Axentra.Core;
 using Xunit;
 
@@ -332,6 +333,25 @@ public class ParsingTests
             """);
         Assert.Equal("Calculadora", Assert.Single(apps).Title);
         Assert.Empty(WindowsApps.Parse(""));
+    }
+
+    [Fact]
+    public void Ending_a_program_ends_all_of_it()
+    {
+        static ProcessSample P(int id, int parent, string path) => new(id, parent, id, path, path, path, 0, null, null, 1, false);
+        ProcessSample[] all = [P(1, 0, "explorer"), P(2, 1, "chrome"), P(3, 2, "chrome"), P(4, 2, "chrome"), P(5, 3, "otro"), P(6, 1, "chrome2")];
+        Assert.Equal([2, 3, 4], ProcessService.App(all[3], all).Select(p => p.Id));
+        Assert.Equal([5], ProcessService.App(all[4], all).Select(p => p.Id));
+        if (!OperatingSystem.IsWindows()) return;
+        using var shell = Process.Start(new ProcessStartInfo("cmd.exe", "/c cmd.exe /c ping -n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
+        Thread.Sleep(1500);
+        var now = new ProcessService().Sample();
+        var mine = ProcessService.App(now.First(p => p.Id == shell.Id), now);
+        Assert.Equal(2, mine.Count);
+        Assert.Empty(ProcessService.End(mine).Left);
+        Assert.True(shell.HasExited);
+        Assert.Empty(ProcessService.End(ProcessService.Tree(now.First(p => p.Id == shell.Id), now)).Left);
+        Assert.DoesNotContain(new ProcessService().Sample(), p => p.Name.StartsWith("ping", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

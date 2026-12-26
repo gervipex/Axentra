@@ -14,7 +14,7 @@
               <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="line" Stroke="{Binding $parent[Button].Foreground}" Data="M2.5,5 H8 L9.5,7 H17.5 V16 H2.5 Z"/><TextBlock VerticalAlignment="Center" Text="Abrir ubicación"/></StackPanel>
             </Button>
         <Button VerticalAlignment="Stretch" IsEnabled="{Binding CanEnd}" Command="{Binding EndTreeCommand}" ToolTip.Tip="Finaliza el programa y los que ha abierto">Finalizar árbol</Button>
-        <Button Classes="danger" Command="{Binding EndCommand}" IsEnabled="{Binding CanEnd}">
+        <Button Classes="danger" Command="{Binding EndCommand}" IsEnabled="{Binding CanEnd}" ToolTip.Tip="{Binding EndTip}" ToolTip.ShowOnDisabled="True">
               <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="line" Stroke="{Binding $parent[Button].Foreground}" Data="M5,5 L15,15 M15,5 L5,15"/><TextBlock VerticalAlignment="Center" Text="Finalizar tarea"/></StackPanel>
             </Button>
       </UniformGrid>
