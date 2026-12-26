@@ -104,7 +104,7 @@ public static class WindowsTray
     /// <param name="area">Dónde lo tiene Windows en cada momento.</param>
     /// <param name="clicks">Cuántos clics se han dado ya: abrir la ventana tarda un poco y mientras puede llegar el segundo.</param>
     /// <param name="pressed">Se llama en cuanto se ha pulsado.</param>
-    public static bool Press(Func<ScreenRect?> area, bool isRight, Func<int> clicks, Action pressed) => Borrow(items =>
+    public static bool Press(Func<ScreenRect?> area, bool isRight, ClickCounter clicks, Action pressed) => Borrow(items =>
     {
         const uint noSize = 1, noActivate = 0x10, showNow = 0x40;
         const nint topmost = -1;
@@ -140,12 +140,14 @@ public static class WindowsTray
                 Problem = $"el icono no queda debajo del ratón: {area() is not null}, {OpenWindows.AreaOf(window)?.Left},{OpenWindows.AreaOf(window)?.Top}, ratón {mouse.X},{mouse.Y}";
                 return false;
             }
+            const int longest = 400, between = 40;
+            Wait(() => !clicks.IsHeld, longest);
             Click(isRight, moves: true);
             // El segundo de un doble clic pudo darse antes de que saliera la ventana, o a la vez que este: se da ahora.
             // Si todavía no ha llegado, caerá él solo en el icono de Windows.
-            const int between = 40;
-            if (!isRight && clicks() > 1)
+            if (!isRight && clicks.Count > 1)
             {
+                Wait(() => !clicks.IsHeld, longest);
                 Thread.Sleep(between);
                 Click(isRight, moves: false); // moverlo entre los dos deshace el doble clic
             }

@@ -82,7 +82,7 @@ public static partial class TrayApps
     }
 
     /// <summary>Pulsa su icono oculto de Windows. Devuelve false si no se ha podido.</summary>
-    public static bool Press(TrayApp app, bool isRight, Func<int> clicks, Action pressed)
+    public static bool Press(TrayApp app, bool isRight, ClickCounter clicks, Action pressed)
     {
         var (running, windows) = (Running(), WindowsTray.Windows());
         return WindowsTray.Press(() => AreaOf(app, running, windows), isRight, clicks, pressed);

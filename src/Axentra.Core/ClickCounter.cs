@@ -25,6 +25,7 @@ public sealed class ClickCounter : IDisposable
     private readonly ManualResetEventSlim _ready = new();
     private uint _thread;
     private int _last, _count;
+    private volatile bool _isHeld;
 
     public ClickCounter()
     {
@@ -34,6 +35,9 @@ public sealed class ClickCounter : IDisposable
 
     /// <summary>Clics seguidos hasta ahora, con los descansos de un doble clic. Como poco 1.</summary>
     public int Count => Math.Max(1, Volatile.Read(ref _count));
+
+    /// <summary>Tiene el botón apretado: mientras tanto Windows no hace caso de otra pulsación.</summary>
+    public bool IsHeld => _isHeld;
 
     private void Listen()
     {
@@ -48,9 +52,12 @@ public sealed class ClickCounter : IDisposable
 
     private nint OnMouse(int code, nint message, ref HookData data)
     {
-        const int leftDown = 0x201, rightDown = 0x204; // los dos, por si están cambiados para zurdos
-        if (code == 0 && message is leftDown or rightDown && data.Extra != KeySender.Mark)
+        const int leftDown = 0x201, leftUp = 0x202, rightDown = 0x204, rightUp = 0x205; // los dos, por si están cambiados para zurdos
+        var isOwn = code != 0 || data.Extra == KeySender.Mark;
+        if (!isOwn && message is leftUp or rightUp) _isHeld = false;
+        if (!isOwn && message is leftDown or rightDown)
         {
+            _isHeld = true;
             _count = data.Time - _last <= GetDoubleClickTime() ? _count + 1 : 1;
             _last = data.Time;
         }
