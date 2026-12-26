@@ -368,6 +368,17 @@ public static class OpenWindows
             is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd");
     }
 
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out Spot at);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+
+    /// <summary>Se ha pulsado un botón del ratón desde la última vez que se preguntó, y el ratón está en una ventana de otro programa.</summary>
+    public static bool ClickedElsewhere()
+    {
+        const int left = 1, right = 2;
+        var isClick = GetAsyncKeyState(left) != 0 | GetAsyncKeyState(right) != 0;
+        return isClick && GetCursorPos(out var at) && ProcessOf(WindowFromPoint(at)) != Environment.ProcessId;
+    }
+
     /// <summary>Sitio de la ventana en la pantalla.</summary>
     public static ScreenRect? AreaOf(nint window) => GetWindowRect(window, out var area) ? area : null;
 
@@ -487,11 +498,24 @@ public static class OpenWindows
     }
 
     [DllImport("gdi32.dll")] private static extern nint CreateRectRgn(int left, int top, int right, int bottom);
+    [DllImport("gdi32.dll")] private static extern int CombineRgn(nint result, nint one, nint other, int how);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(nint item);
     [DllImport("user32.dll")] private static extern int SetWindowRgn(nint window, nint region, bool redraw);
 
     /// <summary>Limita la ventana a una zona; lo de fuera no se ve y deja pasar el ratón. null la muestra entera.</summary>
-    public static void Clip(nint window, ScreenRect? area) =>
-        SetWindowRgn(window, area is { } a ? CreateRectRgn(a.Left, a.Top, a.Right, a.Bottom) : 0, true);
+    /// <param name="other">Otra zona que también se ve.</param>
+    public static void Clip(nint window, ScreenRect? area, ScreenRect? other = null)
+    {
+        const int join = 2;
+        var region = area is { } a ? CreateRectRgn(a.Left, a.Top, a.Right, a.Bottom) : 0;
+        if (region != 0 && other is { } o)
+        {
+            var more = CreateRectRgn(o.Left, o.Top, o.Right, o.Bottom);
+            CombineRgn(region, region, more, join);
+            DeleteObject(more);
+        }
+        SetWindowRgn(window, region, true); // desde aquí es de Windows
+    }
 }
 
 /// <summary>Acciones del sistema que usa la barra superior.</summary>

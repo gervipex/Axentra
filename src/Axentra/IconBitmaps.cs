@@ -129,30 +129,17 @@ public partial class LazyIcon : ObservableObject
             IconImage? icon = null;
             try
             {
-                icon = PackageFamily.Of(app.Path) is { } family && Dock.DockWindow.StoreNames.Keys.FirstOrDefault(p => PackageFamily.Of(p) == family) is { } store ? IconReader.ForShellItem(store, 256)
-                    : IconReader.HasOwn(app.Path) ? IconReader.LargeForPath(app.Path) : null;
+                icon = PackageFamily.Of(app.Path) is { } family && Dock.DockWindow.StoreNames.Keys.FirstOrDefault(p => PackageFamily.Of(p) == family) is { } store ? IconReader.ForShellItem(store, size)
+                    : IconReader.HasOwn(app.Path) ? IconReader.ForShellItem(app.Path, size) : null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            Dispatcher.UIThread.Post(() => lazy.Image = Read(() => MacTile(icon, size) ?? MacTile(FromPng(app.Icon), size)) ?? Dock.Artwork.Letter(app.Name));
+            Dispatcher.UIThread.Post(() => lazy.Image = Read(() => Convert(icon) ?? (app.Icon is { Length: > 0 } png ? new Bitmap(new MemoryStream(png)) : null)) ?? Dock.Artwork.Letter(app.Name));
         });
         return Tray[(app.Path, size)] = lazy;
     }
 
     private static readonly Dictionary<(string Path, int Size), LazyIcon> Tray = [];
     private LazyIcon() { }
-
-    private static IconImage? FromPng(byte[]? png)
-    {
-        if (png is not { Length: > 0 }) return null;
-        using var picture = WriteableBitmap.Decode(new MemoryStream(png));
-        var side = Math.Min(picture.PixelSize.Width, picture.PixelSize.Height);
-        using var copy = new WriteableBitmap(new PixelSize(side, side), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
-        using var frame = copy.Lock();
-        picture.CopyPixels(frame);
-        var pixels = new byte[side * side * 4];
-        for (var y = 0; y < side; y++) System.Runtime.InteropServices.Marshal.Copy(frame.Address + y * frame.RowBytes, pixels, y * side * 4, side * 4);
-        return new(side, pixels);
-    }
 
     public static LazyIcon FromImageFile(string? file) => new(() =>
     {

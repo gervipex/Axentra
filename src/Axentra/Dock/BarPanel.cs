@@ -379,69 +379,30 @@ public sealed class WifiPanel : BarPanel
 /// <summary>Programas abiertos que en Windows están junto al reloj.</summary>
 public sealed class TrayPanel : BarPanel
 {
-    private const double IconSide = 34;
-
+    private const double IconSide = 20, Cell = 38;
+    private const int MostColumns = 5;
     public const string PanelName = "Programas activos";
-    private readonly IReadOnlyList<TrayApp> _apps;
-    private readonly double _scale;
-    private readonly Action _changed;
-    private readonly Avalonia.Controls.Primitives.UniformGrid _grid = new() { ColumnSpacing = 4, RowSpacing = 4 };
 
-    /// <param name="scale">La de la pantalla: los iconos se preparan con sus píxeles justos para que salgan nítidos.</param>
-    /// <param name="changed">Se ha ocultado alguno.</param>
-    public TrayPanel(IReadOnlyList<TrayApp> apps, double scale, Action changed) : base(PanelName, WidthFor(apps.Count(a => !IsHidden(a))), TimeSpan.FromMinutes(1))
+    /// <param name="scale">La de la pantalla: los iconos se piden con sus píxeles justos para que salgan nítidos.</param>
+    public TrayPanel(IReadOnlyList<TrayApp> apps, double scale) : base(PanelName, 24 + Math.Clamp(apps.Count, 1, MostColumns) * Cell, TimeSpan.FromMinutes(1))
     {
-        (_apps, _scale, _changed) = (apps, scale, changed);
-        Body.Children.Add(new ScrollViewer { MaxHeight = 420, Content = _grid });
-        Fill();
-    }
-
-    private const int MostColumns = 4;
-    private static int ColumnsFor(int count) => count <= MostColumns ? Math.Max(count, 2) : count is 5 or 6 or 9 ? 3 : MostColumns;
-    private static double WidthFor(int count) => 32 + ColumnsFor(count) * 82;
-
-    /// <summary>Lo que se ha ocultado, para todas las barras. Se elige en Apariencia o con el botón derecho.</summary>
-    public static IReadOnlySet<string> Hidden { private get; set; } = new HashSet<string>();
-    public static bool IsHidden(TrayApp app) => Hidden.Contains(TrayApps.IdOf(app.Path));
-
-    // Icono y nombre, sin nada más.
-    private void Fill()
-    {
-        var shown = _apps.Where(a => !IsHidden(a)).ToList();
-        _grid.Columns = ColumnsFor(shown.Count);
-        _grid.Children.Clear();
-        foreach (var app in shown)
+        Body.Margin = new(12);
+        var grid = new Avalonia.Controls.Primitives.UniformGrid { Columns = Math.Clamp(apps.Count, 1, MostColumns) };
+        Body.Children.Add(grid);
+        foreach (var app in apps)
         {
-            var name = new TextBlock { Text = app.Name, FontSize = 11, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.Wrap, MaxLines = 2, LineHeight = 14 };
-            var hide = new MenuItem { Header = "Ocultar" };
-            hide.Click += (_, _) =>
-            {
-                Hidden = DockSettings.Change(Services.DockFile, s => s.HiddenPrograms = [.. s.HiddenPrograms.Append(TrayApps.IdOf(app.Path)).Distinct()]).HiddenPrograms.ToHashSet();
-                _changed();
-                if (_apps.All(IsHidden)) Close(); else Fill();
-            };
-            var button = new Button
-            {
-                Content = new StackPanel { Spacing = 6, Children = { Tile(app, _scale), name } }, Classes = { "flat" }, Height = 84, MinWidth = 0, Padding = new(3, 8, 3, 0), CornerRadius = new(14),
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top,
-                ContextMenu = new ContextMenu { Items = { hide } },
-            };
+            var lazy = LazyIcon.ForTray(app, (int)Math.Round(IconSide * scale));
+            var image = new Image { Width = IconSide, Height = IconSide, Source = lazy.Image, UseLayoutRounding = true };
+            if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => image.Source = lazy.Image;
+            var button = new Button { Content = image, Classes = { "flat" }, Width = Cell, Height = Cell, MinWidth = 0, Padding = new(0), CornerRadius = new(8), HorizontalContentAlignment = HorizontalAlignment.Center };
             Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
             ToolTip.SetTip(button, app.Name);
             button.Click += (_, _) => { Open(app); Close(); };
-            _grid.Children.Add(button);
+            grid.Children.Add(button);
         }
     }
 
     protected override void Refresh() { }
-
-    private static Image Tile(TrayApp app, double scale)
-    {
-        var lazy = LazyIcon.ForTray(app, (int)Math.Round(IconSide * scale));
-        var image = new Image { Width = IconSide, Height = IconSide, Source = lazy.Image, UseLayoutRounding = true, HorizontalAlignment = HorizontalAlignment.Center };
-        if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => image.Source = lazy.Image;
-        return image;
-    }
 
     /// <summary>Para la barra: suelto y pequeño, sin base.</summary>
     public static Image Picture(TrayApp app, double size)

@@ -15,7 +15,7 @@ public sealed record BarDrawing(string Lines, string Solids = "")
 
     private const string Speaker = "M1.6,6.2 H3.6 L7,3.3 V12.7 L3.6,9.8 H1.6 Z";
     public static BarDrawing Wifi { get; } = new("M1.6,6.4 A9.4,9.4 0 0 1 14.4,6.4 M4,9.1 A5.9,5.9 0 0 1 12,9.1", "M8,14 L5.8,11.5 A3.2,3.2 0 0 1 10.2,11.5 Z");
-    public static BarDrawing Cable { get; } = new("M4.4,4.2 L1.2,8 L4.4,11.8 M11.6,4.2 L14.8,8 L11.6,11.8", "M5.6,7.2 A0.8,0.8 0 1 1 5.59,7.2 Z M8,7.2 A0.8,0.8 0 1 1 7.99,7.2 Z M10.4,7.2 A0.8,0.8 0 1 1 10.39,7.2 Z");
+    public static BarDrawing Cable { get; } = new("M8,5.8 V8 M3.8,10.2 V8 H12.2 V10.2", "M6.4,1.6 H9.6 A0.8,0.8 0 0 1 10.4,2.4 V5 A0.8,0.8 0 0 1 9.6,5.8 H6.4 A0.8,0.8 0 0 1 5.6,5 V2.4 A0.8,0.8 0 0 1 6.4,1.6 Z M2.2,10.2 H5.4 A0.8,0.8 0 0 1 6.2,11 V13.6 A0.8,0.8 0 0 1 5.4,14.4 H2.2 A0.8,0.8 0 0 1 1.4,13.6 V11 A0.8,0.8 0 0 1 2.2,10.2 Z M10.6,10.2 H13.8 A0.8,0.8 0 0 1 14.6,11 V13.6 A0.8,0.8 0 0 1 13.8,14.4 H10.6 A0.8,0.8 0 0 1 9.8,13.6 V11 A0.8,0.8 0 0 1 10.6,10.2 Z");
     public static BarDrawing Silent { get; } = new(Speaker + " M10.2,6.2 L13.8,9.8 M13.8,6.2 L10.2,9.8", Speaker);
     public static BarDrawing Low { get; } = new(Speaker + " M9.6,6 A3.2,3.2 0 0 1 9.6,10", Speaker);
     public static BarDrawing Loud { get; } = new(Speaker + " M9.6,6 A3.2,3.2 0 0 1 9.6,10 M11.8,4 A6,6 0 0 1 11.8,12", Speaker);
@@ -23,6 +23,7 @@ public sealed record BarDrawing(string Lines, string Solids = "")
     public static BarDrawing Search { get; } = new("M6.8,2 A4.8,4.8 0 1 1 6.79,2 Z M10.4,10.4 L14,14");
     public static BarDrawing Start { get; } = new("M1,1", "M2.4,1.4 H7.4 V7.4 H1.4 V2.4 A1,1 0 0 1 2.4,1.4 Z M8.6,1.4 H13.6 A1,1 0 0 1 14.6,2.4 V7.4 H8.6 Z M1.4,8.6 H7.4 V14.6 H2.4 A1,1 0 0 1 1.4,13.6 Z M8.6,8.6 H14.6 V13.6 A1,1 0 0 1 13.6,14.6 H8.6 Z");
     public static BarDrawing Power { get; } = new("M8,2 V7.4 M4.8,4.1 A5.4,5.4 0 1 0 11.2,4.1");
+    public static BarDrawing Bell { get; } = new("M3.2,11.4 C4.4,10.2 4.2,8.6 4.4,6.6 A3.6,3.6 0 0 1 11.6,6.6 C11.8,8.6 11.6,10.2 12.8,11.4 Z M8,1.8 V3 M6.6,13.6 A1.6,1.6 0 0 0 9.4,13.6");
     public static BarDrawing More { get; } = new("M4,6.2 L8,10 L12,6.2");
     public static BarDrawing Bluetooth { get; } = new("M4.6,5.2 L11,10.8 L8,13.8 V2.2 L11,5.2 L4.6,10.8");
 }

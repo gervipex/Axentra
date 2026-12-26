@@ -40,8 +40,6 @@ public sealed class DockSettings
     [System.Text.Json.Serialization.JsonIgnore] public bool StepsAside => HidesForWindows && !IsBar;
     /// <summary>null hasta que se abre por primera vez y se elige qué poner.</summary>
     public List<string>? Pinned { get; set; }
-    /// <summary>Programas activos que no salen en la barra, según <see cref="TrayApps.IdOf"/>.</summary>
-    public List<string> HiddenPrograms { get; set; } = [];
     /// <summary>Ya se han copiado las apps ancladas en la barra de Windows. Se vuelven a copiar cada vez que se activa.</summary>
     public bool HasTaskbarPins { get; set; }
     /// <summary>Lo que había anclado en la barra de Windows la última vez que se miró; null si se copió antes de la 0.8.10.</summary>

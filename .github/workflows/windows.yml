@@ -262,41 +262,34 @@ jobs:
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
             if ([W.Api]::FindWindowW([NullString]::Value, $name) -ne [IntPtr]::Zero) { throw "No se ha cerrado $name" }
           }
-          # Panel de apps en segundo plano, con programas abiertos de verdad y uno sin icono propio.
-          $open = @(); $n = 0
-          foreach ($file in "$env:WINDIR/System32/notepad.exe", "$env:ProgramFiles/Google/Chrome/Application/chrome.exe", "${env:ProgramFiles(x86)}/Microsoft/Edge/Application/msedge.exe", "$env:ProgramFiles/Mozilla Firefox/firefox.exe", "$env:WINDIR/System32/charmap.exe", "$env:WINDIR/regedit.exe", "$env:WINDIR/System32/ping.exe", "$env:RUNNER_TEMP/escondida.exe") {
-            if (-not (Test-Path $file)) { continue }
-            $open += if ($file -like '*ping.exe') { Start-Process $file '-n 200 127.0.0.1' -WindowStyle Hidden -PassThru } else { Start-Process $file -WindowStyle Minimized -PassThru }
-            foreach ($copy in 1..2) { $n++; $key = "HKCU:/Control Panel/NotifyIconSettings/9900$n"; New-Item $key -Force | Out-Null; Set-ItemProperty $key ExecutablePath (Resolve-Path $file).Path; Set-ItemProperty $key IsPromoted 0 }
+          # La flecha enseña la ventana de iconos ocultos del propio Windows junto a la barra de Axentra, y pulsar uno es pulsar el suyo.
+          $names = [System.Windows.Automation.AutomationElement]::NameProperty; $anything = [System.Windows.Automation.Condition]::TrueCondition
+          function Get-BarButton($name) { [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($names, $name)) }
+          function Click-Spot($left, $top) { [W.Api]::SetCursorPos($left, $top) | Out-Null; Start-Sleep -Milliseconds 700; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
+          function Test-HiddenIcons($style, $isAbove) {
+            $lone = Start-Process "$env:RUNNER_TEMP/escondida.exe" -PassThru; Start-Sleep 16
+            $hiddenWindow = [W.Api]::FindWindowW([NullString]::Value, 'Ventana escondida'); if ([W.Api]::IsWindowVisible($hiddenWindow)) { throw 'La ventana de prueba no estaba escondida' }
+            $spot = (Get-BarButton 'Programas activos').Current.BoundingRectangle; if ($spot.Width -lt 5) { throw "Con $style no sale la flecha de programas activos" }
+            Click-Spot ($spot.X + $spot.Width / 2) ($spot.Y + $spot.Height / 2); $clock = [Diagnostics.Stopwatch]::StartNew()
+            do { Start-Sleep -Milliseconds 20; $flyout = [W.Api]::FindWindowW('TopLevelWindowForOverflowXamlIsland', [NullString]::Value) } while (-not [W.Api]::IsWindowVisible($flyout) -and $clock.ElapsedMilliseconds -lt 5000)
+            $time = $clock.ElapsedMilliseconds; Start-Sleep 1; Capture "ocultos-$style"
+            if (-not [W.Api]::IsWindowVisible($flyout)) { Get-Content "$data/registro.txt" -Tail 5 -ErrorAction SilentlyContinue; throw "Con $style no sale la ventana de iconos ocultos" }
+            $box = [System.Windows.Automation.AutomationElement]::FromHandle($flyout); $at = $box.Current.BoundingRectangle; $items = $box.FindAll('Descendants', $anything) | Where-Object { $_.Current.AutomationId -eq 'NotifyItemIcon' }
+            Write-Host "MEDIDA iconos ocultos con ${style}: a los $time ms, en $at, flecha en $spot, $(($items | ForEach-Object { $_.Current.Name }) -join ' / ')"
+            if ([Math]::Abs(($at.X + $at.Width / 2) - ($spot.X + $spot.Width / 2)) -gt 80 -or ($isAbove -and $at.Bottom -gt $area.Height - 10) -or (-not $isAbove -and $at.Y -gt 60)) { throw "Con $style los iconos ocultos no salen junto a la flecha" }
+            $icon = ($items | Where-Object { $_.Current.Name -eq 'Programa escondido' } | Select-Object -First 1).Current.BoundingRectangle
+            Click-Spot ($icon.X + $icon.Width / 2) ($icon.Y + $icon.Height / 2); Start-Sleep 3; Capture "ocultos-$style-abierto"
+            if (-not [W.Api]::IsWindowVisible($hiddenWindow)) { throw "Con $style pulsar el icono no abre su programa" }
+            # Otro clic en la flecha la abre, y otro la cierra: en el mismo borde de la pantalla también vale.
+            $border = if ($isAbove) { $area.Height - 1 } else { 0 }
+            foreach ($wanted in $true, $false) { Click-Spot ($spot.X + $spot.Width / 2) $border; Start-Sleep 2; if ([W.Api]::IsWindowVisible($flyout) -ne $wanted) { throw "Con $style la flecha no abre y cierra los iconos ocultos" } }
+            Start-Sleep 2; Capture "ocultos-$style-cerrado"; Stop-Process $lone -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null
+            Get-BarButton 'Notificaciones' | ForEach-Object { $r = $_.Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2) }; Start-Sleep 3; Capture "notificaciones-$style"
+            $front = [System.Windows.Automation.AutomationElement]::FromHandle([W.Api]::GetForegroundWindow()).Current; Write-Host "MEDIDA notificaciones con ${style}: delante $($front.ClassName) $($front.Name)"
+            if ($front.Name -notmatch 'otific') { throw "Con $style no salen las notificaciones de Windows" }
+            [W.Api]::Press(0x1B); [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2
           }
-          Start-Sleep 24
-          $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Programas activos'))
-          if (-not $button) { throw 'No sale el botón de apps en segundo plano' }
-          $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3; Capture 'panel-segundo-plano'
-          # Se oculta uno, sigue sin salir al volver a abrir el panel, y se puede devolver.
-          function Test-Program($name) { $null -ne [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Programas activos')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)) }
-          if (-not (Test-Program 'Google Chrome')) { throw 'Chrome no sale entre los programas activos' }
-          # Se elige en Apariencia, y la barra lo recoge al momento. El panel se cierra al abrirse la ventana.
-          $names = [System.Windows.Automation.AutomationElement]::NameProperty
-          function Set-Chrome { $all = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, 'Axentra')).FindAll('Descendants', [System.Windows.Automation.PropertyCondition]::new($names, 'Google Chrome'))
-            $switch = $all | Where-Object { $_.GetSupportedPatterns().ProgrammaticName -contains 'TogglePatternIdentifiers.Pattern' } | Select-Object -First 1; if (-not $switch) { throw 'Chrome no sale en Apariencia' }
-            $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep 3 }
-          $page = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','apariencia' -PassThru; Start-Sleep 8; Set-Chrome
-          if (-not (Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).HiddenPrograms) { throw 'El programa no se ha ocultado' }
-          $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture 'panel-oculto'; if (Test-Program 'Google Chrome') { throw 'El programa oculto sigue en la barra' }
-          Set-Chrome; Start-Sleep 1
-          if (-not [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, 'Programas activos'))) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2 }
-          else { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1; $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2 }
-          if (-not (Test-Program 'Google Chrome')) { throw 'El programa oculto no se puede devolver' }
-          Stop-Process $page; $page.WaitForExit()
-          # Pulsar uno que tiene su ventana escondida la saca, aunque abrirlo otra vez no haga nada.
-          $hiddenWindow = [W.Api]::FindWindowW([NullString]::Value, 'Ventana escondida'); if ([W.Api]::IsWindowVisible($hiddenWindow)) { throw 'La ventana de prueba no estaba escondida' }
-          Invoke-Named 'Programas activos' 'escondida'; Start-Sleep 5; Capture 'panel-abierto'
-          if (-not [W.Api]::IsWindowVisible($hiddenWindow)) { throw 'Pulsar un programa activo no enseña su ventana' }
-          if ([W.Api]::At(500, 400) -ne (Get-Process escondida).Id) { throw 'La ventana del programa activo sale detrás de otra' }
-          if ([W.Api]::IsWindowVisible([W.Api]::FindWindowW([NullString]::Value, 'Ayudante'))) { throw 'Ha salido una ventana que no era' }
-          $open | Stop-Process -Force -ErrorAction SilentlyContinue; Get-Process chrome, msedge, firefox, notepad -ErrorAction SilentlyContinue | Stop-Process -Force
-          Remove-Item 'HKCU:/Control Panel/NotifyIconSettings/9900*' -Recurse
+          Test-HiddenIcons 'mac' $false
           # Un programa de fondos cuelga su ventana del escritorio: la barra enseña lo que hay de verdad detrás, no la imagen que Windows tiene guardada.
           # Aquí Windows la pinta oscura: basta con que la barra se vea igual que el escritorio de abajo.
           Set-Content fondo.ps1 @'
@@ -430,9 +423,11 @@ jobs:
           Write-Host "MEDIDA abrir desde la barra: $bar ms, sin la barra $plain ms, copias $copies"
           if ($copies -ne 1) { throw 'El icono de la barra no abre su app, o la abre dos veces' }
           Get-Process mentira -ErrorAction SilentlyContinue | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
+          Test-HiddenIcons 'barra' $true
           # Con dos ventanas de un programa, su icono las enseña y se elige una: con fotos en la barra y en una lista en el dock.
           function Test-Windows($style, $left, $top) {
             foreach ($i in 1..2) { New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/v$i" | Out-Null; Start-Process "$fake/mentira.exe" "$env:RUNNER_TEMP\v$i"; Start-Sleep 3 }
+            [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3 # con el ratón encima mide más
             [W.Api]::SetCursorPos($x - [int](Dock-Size).Split('x')[0] / 2 + $left, $top) | Out-Null; Start-Sleep 1; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 3; Capture "ventanas-$style"
             $group = [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like 'Ventanas de*' }
             if (-not $group) { throw "No salen las ventanas del programa con $style" }

@@ -203,6 +203,7 @@ public sealed class DockHost(Action shutdown)
 
     private void OnTaskbarShown()
     {
+        if (WindowsTray.IsBusy) return; // la ha sacado Axentra
         if (DateTime.UtcNow - _burst > TimeSpan.FromSeconds(4)) (_burst, _hidden) = (DateTime.UtcNow, 0);
         if (++_hidden == Insists) Services.Log.Write($"Windows vuelve a sacar su barra una y otra vez: se deja transparente en lugar de esconderla. {Taskbar.Describe()}");
         if (_hidden >= Insists) _restUntil = DateTime.UtcNow.AddMinutes(1);
@@ -216,7 +217,7 @@ public sealed class DockHost(Action shutdown)
     // Si insiste no se pelea con él, que pondría lento el PC: transparente tampoco se ve.
     private void HideTaskbar()
     {
-        if (!_hidesTaskbar || _surfaces.Count == 0 || DateTime.UtcNow <= _taskbarUntil) return;
+        if (!_hidesTaskbar || _surfaces.Count == 0 || DateTime.UtcNow <= _taskbarUntil || WindowsTray.IsBusy) return;
         if (DateTime.UtcNow < _restUntil) Taskbar.Blank();
         else Taskbar.IsShown = false;
     }
@@ -408,6 +409,7 @@ public sealed class DockHost(Action shutdown)
                 surface.Dock.Refresh(windows);
                 surface.Dock.Settle();
                 surface.Bar?.Refresh(state);
+                if (surface.Bar is { } bar && _style == DockSettings.GlassBar) surface.Dock.Room = bar.Room;
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al actualizar el dock: {e.Message}"); }

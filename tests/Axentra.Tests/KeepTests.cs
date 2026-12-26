@@ -257,8 +257,10 @@ public sealed class TrayTests
         var registry = new FakeRegistry();
         foreach (var (id, path) in new[] { ("1", @"C:\N\a.exe"), ("2", @"C:\N\a.exe"), ("3", @"C:\N\b.exe"), ("4", @"C:\N\c.exe") })
             registry.Set(Hive.User, $@"Control Panel\NotifyIconSettings\{id}", "ExecutablePath", path);
-        var found = TrayApps.List(registry, new HashSet<string> { @"C:\N\a.exe", @"C:\N\b.exe", @"C:\N\c.exe" }, p => p.EndsWith("c.exe") ? "Panel" : "Servicio");
+        var found = TrayApps.List(registry, new HashSet<string> { @"C:\N\a.exe", @"C:\N\b.exe", @"C:\N\c.exe" }, p => p.EndsWith("c.exe") ? "Panel" : "Servicio", a => true);
         Assert.Equal(["Panel", "Servicio"], found.Select(a => a.Name));
+        // Sigue abierto, pero Windows ya no tiene su icono: no sale.
+        Assert.Equal(["Servicio"], TrayApps.List(registry, new HashSet<string> { @"C:\N\a.exe", @"C:\N\c.exe" }, p => p.EndsWith("c.exe") ? "Panel" : "Servicio", a => !a.Path.EndsWith("c.exe")).Select(a => a.Name));
         // Uno oculto sigue oculto cuando se actualiza y cambia de carpeta.
         Assert.Equal(TrayApps.IdOf(@"C:\N\chat\app-1.0.9\Chat.exe"), TrayApps.IdOf(@"C:\N\chat\app-1.10.23\chat.exe"));
         Assert.NotEqual(TrayApps.IdOf(@"C:\N\a.exe"), TrayApps.IdOf(@"C:\N\b.exe"));

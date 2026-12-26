@@ -6,7 +6,9 @@ namespace Axentra.Core;
 
 /// <param name="Icon">Imagen PNG que guarda Windows, si la tiene.</param>
 /// <param name="IsPromoted">La persona la tiene a la vista, no dentro de los iconos ocultos.</param>
-public sealed record TrayApp(string Path, string Name, byte[]? Icon, bool IsPromoted);
+/// <param name="Number">Con qué lo distingue Windows, junto con la ventana que lo puso.</param>
+/// <param name="Guid">Con qué lo distingue Windows cuando no es por número.</param>
+public sealed record TrayApp(string Path, string Name, byte[]? Icon, bool IsPromoted, uint? Number = null, Guid? Guid = null);
 
 /// <summary>Programas abiertos que tienen icono junto al reloj. Windows 11 guarda la lista; en Windows 10 no se puede saber.</summary>
 public static partial class TrayApps
@@ -19,7 +21,19 @@ public static partial class TrayApps
     private const string Key = @"Control Panel\NotifyIconSettings";
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHGetKnownFolderPath(in Guid folder, uint flags, nint user, out nint path);
 
-    public static IReadOnlyList<TrayApp> List(IRegistryStore registry, IReadOnlySet<string> running, Func<string, string> nameOf)
+    /// <summary>Los que Windows tiene ahora junto al reloj.</summary>
+    public static IReadOnlyList<TrayApp> Now(IRegistryStore registry, Func<string, string> nameOf)
+    {
+        var running = Running();
+        var windows = WindowsTray.Windows();
+        return List(registry, running.Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase), nameOf, app => AreaOf(app, running, windows) is not null);
+    }
+
+    private static ScreenRect? AreaOf(TrayApp app, ILookup<string, int> running, ILookup<int, nint> windows) =>
+        WindowsTray.AreaOf(running[app.Path].SelectMany(id => windows[id]), app.Number, app.Guid);
+
+    /// <param name="isThere">Windows guarda también los de programas que ya no tienen icono, aunque sigan abiertos.</param>
+    public static IReadOnlyList<TrayApp> List(IRegistryStore registry, IReadOnlySet<string> running, Func<string, string> nameOf, Func<TrayApp, bool> isThere)
     {
         var found = new List<TrayApp>();
         var byId = running.DistinctBy(IdOf).ToDictionary(IdOf);
@@ -30,7 +44,9 @@ public static partial class TrayApps
             var path = Expand(stored);
             // Al actualizarse, muchos programas cambian de carpeta y Windows conserva la vieja.
             if (!running.Contains(path) && !byId.TryGetValue(IdOf(path), out path!) || IsOwn(path)) continue;
-            found.Add(new(path, nameOf(path), registry.Get(Hive.User, key, "IconSnapshot") as byte[], registry.Get(Hive.User, key, "IsPromoted") is 1));
+            var app = new TrayApp(path, nameOf(path), registry.Get(Hive.User, key, "IconSnapshot") as byte[], registry.Get(Hive.User, key, "IsPromoted") is 1,
+                registry.Get(Hive.User, key, "UID") is int number ? (uint)number : null, Guid.TryParse(registry.Get(Hive.User, key, "IconGuid") as string, out var guid) ? guid : null);
+            if (isThere(app)) found.Add(app);
         }
         return Single(Single(found, a => a.Path), a => a.Name).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
@@ -52,13 +68,14 @@ public static partial class TrayApps
         finally { Marshal.FreeCoTaskMem(text); }
     }
 
-    public static IReadOnlySet<string> RunningPaths()
+    // Los procesos de cada programa.
+    private static ILookup<string, int> Running()
     {
-        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var found = new List<(string Path, int Id)>();
         foreach (var process in Process.GetProcesses())
             using (process)
-                if (ProcessService.PathOf(process.Id) is { } path) paths.Add(path);
-        return paths;
+                if (ProcessService.PathOf(process.Id) is { } path) found.Add((path, process.Id));
+        return found.ToLookup(p => p.Path, p => p.Id, StringComparer.OrdinalIgnoreCase);
     }
 
     public static string NameOf(string path)
@@ -68,12 +85,13 @@ public static partial class TrayApps
     }
 
     /// <summary>
-    /// Pone delante su ventana si la tiene. Si no, lo abre otra vez, que es como casi todos la enseñan, y si aun así no sale, saca la que tenga escondida.
+    /// Pulsa su icono de Windows, que hace lo que el programa quiera. Si no se puede, pone delante su ventana si la tiene. Si no, lo abre otra vez, que es como casi todos la enseñan, y si aun así no sale, saca la que tenga escondida.
     /// Puede tardar unos segundos.
     /// </summary>
     public static void Open(TrayApp app)
     {
         if (app.Path.EndsWith("SecurityHealthSystray.exe", StringComparison.OrdinalIgnoreCase)) { Process.Start(new ProcessStartInfo("explorer.exe", "windowsdefender:"))?.Dispose(); return; }
+        if (app.IsPromoted && WindowsTray.Click(() => AreaOf(app, Running(), WindowsTray.Windows()))) return;
         // Las de la tienda no se pueden abrir por su archivo.
         var store = PackageFamily.Of(app.Path) is { } family ? StoreApps.List().FirstOrDefault(i => PackageFamily.Of(i.Path) == family) : null;
         var id = IdOf(app.Path);

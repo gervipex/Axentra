@@ -40,10 +40,10 @@ public sealed class BarReader
                 Volume = Core.Volume.Read() is { } volume ? (volume.Percent, volume.Muted) : null,
             };
         }
-        if (now - _trayRead > TimeSpan.FromSeconds(20))
+        if (now - _trayRead > TimeSpan.FromSeconds(10))
         {
             _trayRead = now;
-            _last = _last with { Tray = TrayApps.List(Services.Registry, TrayApps.RunningPaths(), p => _names.TryGetValue(p, out var name) ? name : _names[p] = TrayApps.NameOf(p)) };
+            _last = _last with { Tray = TrayApps.Now(Services.Registry, p => _names.TryGetValue(p, out var name) ? name : _names[p] = TrayApps.NameOf(p)) };
         }
         return _last;
     }
@@ -87,7 +87,6 @@ public sealed class TopBarWindow : Window
     public TopBarWindow(Core.Monitor screen, Weather weather, DockSettings settings, Action openSearch, Action close, Action showTaskbar)
     {
         (_screen, _weather, _settings, _atBottom) = (screen, weather, settings, settings.IsBar);
-        TrayPanel.Hidden = settings.HiddenPrograms.ToHashSet();
         var atBottom = _atBottom;
         Position = new PixelPoint(screen.Area.Left, screen.Area.Top);
         Title = "Barra de Axentra";
@@ -114,7 +113,7 @@ public sealed class TopBarWindow : Window
         var charge = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } };
         _charge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
         _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { charge, _battery } }, "Batería", () => new BatteryPanel());
-        _trayButton = PanelButton(new BarGlyph(BarDrawing.More), TrayPanel.PanelName, () => new TrayPanel(_tray, _screen.Scale, () => ShowTray(_tray)));
+        _trayButton = Button(new BarGlyph(BarDrawing.More), TrayPanel.PanelName, ShowHiddenIcons);
         _languageButton = PanelButton(_language, "Idioma del teclado", () => new LanguagePanel(OpenWindows.Foreground));
         _bluetoothButton = PanelButton(new BarGlyph(BarDrawing.Bluetooth), "Bluetooth", () => new BluetoothPanel());
         foreach (var hidden in new[] { _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;
@@ -138,6 +137,7 @@ public sealed class TopBarWindow : Window
                 PanelButton(new BarGlyph(BarDrawing.Controls), "Centro de control", () => new ControlPanel(() => networkButton.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)))),
                 power,
                 PanelButton(_clock, "Calendario", () => new CalendarPanel()),
+                Button(new BarGlyph(BarDrawing.Bell), "Notificaciones", ShowNotifications),
             },
         };
         // Windows no deja que la ventana sea más baja de unos 39 píxeles: lo que sobra se recorta al abrirla.
@@ -147,6 +147,44 @@ public sealed class TopBarWindow : Window
         _scaled = new LayoutTransformControl { Child = _row };
         Content = _root = new Panel { VerticalAlignment = VerticalAlignment.Top, RenderTransform = _lift, Children = { glass, _scaled } };
         Arrange();
+        // Los botones son más bajos que la barra: el clic en su borde, o en el de la pantalla, también es para ellos.
+        PointerPressed += (_, e) => _missed = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed ? ButtonAt(e.GetPosition(this)) : null;
+        PointerReleased += (_, e) =>
+        {
+            if (_missed is { } button && ButtonAt(e.GetPosition(this)) == button) Push(button);
+            _missed = null;
+        };
+        power.Flyout.Opened += (_, _) => MenuGuard.Watch(power.Flyout.Hide);
+    }
+
+    private Button? _missed;
+
+    private Button? ButtonAt(Point position)
+    {
+        const double most = 12; // con la barra pegada al borde de la pantalla
+        double Distance(Button button)
+        {
+            if (button.TranslatePoint(default, this) is not { } start || button.TranslatePoint(new(button.Bounds.Width, 0), this) is not { } end) return double.MaxValue;
+            return Math.Max(0, Math.Max(start.X - position.X, position.X - end.X));
+        }
+        return _right.Children.OfType<Button>().Concat(_promoted.Children.OfType<Button>()).Append(_skyButton).Distinct().Where(b => b.IsVisible && Distance(b) <= most).MinBy(Distance);
+    }
+
+    private static void Push(Button button)
+    {
+        if (button.Flyout is { } flyout) flyout.ShowAt(button);
+        else button.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+    }
+
+    /// <summary>Lo que queda libre para los iconos entre el tiempo y los botones de la derecha.</summary>
+    public (double Left, double Right) Room
+    {
+        get
+        {
+            const double air = 10;
+            var left = _settings.BarAtLeft ? 0 : _skyButton.TranslatePoint(new(_skyButton.Bounds.Width, 0), this)?.X + air ?? 0;
+            return (left, _right.Bounds.Width > 0 && _right.TranslatePoint(default, this) is { } start ? start.X - air : double.PositiveInfinity);
+        }
     }
 
     // En la barra de cristal todo crece y mengua con ella.
@@ -168,8 +206,6 @@ public sealed class TopBarWindow : Window
     {
         var resized = settings.BarTall != _settings.BarTall;
         _settings = settings;
-        TrayPanel.Hidden = settings.HiddenPrograms.ToHashSet();
-        ShowTray(_tray);
         if (!_atBottom) return;
         Arrange();
         if (!resized || _handle == 0) return;
@@ -207,22 +243,47 @@ public sealed class TopBarWindow : Window
     private Button PanelButton(Control content, string name, Func<BarPanel> create)
     {
         var button = Button(content, name, null);
-        button.Click += (_, _) =>
-        {
-            // Al pulsar el botón el panel pierde el foco y se cierra solo: eso ya es el segundo clic.
-            var same = _panel?.Title == name || _closed.Title == name && DateTime.UtcNow - _closed.At < TimeSpan.FromMilliseconds(400);
-            _panel?.Close();
-            if (same) return;
-            var panel = _panel = create();
-            panel.Closed += (_, _) =>
-            {
-                _closed = (panel.Title, DateTime.UtcNow);
-                if (_panel == panel) _panel = null;
-            };
-            var corner = button.PointToScreen(new Point(button.Bounds.Width, 0));
-            panel.ShowUnder(corner.X, _atBottom ? Position.Y : Position.Y + Tall, Bounds(_screen), _screen.Scale, _atBottom ? _settings.BarTall : null);
-        };
+        button.Click += (_, _) => TogglePanel(button, name, create);
         return button;
+    }
+
+    private int PanelEdge => _atBottom ? Position.Y : Position.Y + Tall;
+
+    private void TogglePanel(Button button, string name, Func<BarPanel> create)
+    {
+        // Al pulsar el botón el panel pierde el foco y se cierra solo: eso ya es el segundo clic.
+        var same = _panel?.Title == name || _closed.Title == name && DateTime.UtcNow - _closed.At < TimeSpan.FromMilliseconds(400);
+        _panel?.Close();
+        if (same) return;
+        var panel = _panel = create();
+        panel.Closed += (_, _) =>
+        {
+            _closed = (panel.Title, DateTime.UtcNow);
+            if (_panel == panel) _panel = null;
+        };
+        var corner = button.PointToScreen(new Point(button.Bounds.Width, 0));
+        panel.ShowUnder(corner.X, PanelEdge, Bounds(_screen), _screen.Scale, _atBottom ? _settings.BarTall : null);
+    }
+
+    // Los iconos ocultos son los de Windows, en su propia ventana: cada uno hace lo mismo que allí.
+    private async void ShowHiddenIcons()
+    {
+        if (WindowsTray.IsOpen) { await Task.Run(WindowsTray.CloseHidden); return; }
+        if (WindowsTray.IsBusy) return;
+        _panel?.Close();
+        var (center, edge) = (_trayButton.PointToScreen(new Point(_trayButton.Bounds.Width / 2, 0)).X, PanelEdge);
+        if (await Task.Run(() => WindowsTray.ShowHidden(center, edge, _atBottom, _screen.Area, _screen.Scale))) return;
+        Services.Log.Write("Windows no ha enseñado sus iconos ocultos: se usa la lista de Axentra");
+        TogglePanel(_trayButton, TrayPanel.PanelName, () => new TrayPanel(_tray, _screen.Scale));
+    }
+
+    // El centro de notificaciones de Windows, con las de todos los programas.
+    private void ShowNotifications()
+    {
+        const byte windows = 0x5B;
+        _panel?.Close();
+        var key = (byte)(OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) ? 'N' : 'A');
+        Task.Run(() => KeySender.Press(windows, key));
     }
 
     private static MenuFlyout Menu(string remove, Action close, Action showTaskbar)
@@ -381,9 +442,9 @@ public sealed class TopBarWindow : Window
     private void ShowTray(IReadOnlyList<TrayApp> apps)
     {
         _tray = apps;
-        _trayButton.IsVisible = apps.Any(a => !TrayPanel.IsHidden(a));
+        _trayButton.IsVisible = apps.Any(a => !a.IsPromoted);
         const int most = 6;
-        var shown = apps.Where(a => a.IsPromoted && !TrayPanel.IsHidden(a)).Take(most).ToList();
+        var shown = apps.Where(a => a.IsPromoted).Take(most).ToList();
         if (shown.Select(a => a.Path).SequenceEqual(_inBar)) return;
         _inBar = shown.Select(a => a.Path).ToList();
         _promoted.Children.Clear();
