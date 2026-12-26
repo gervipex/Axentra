@@ -374,7 +374,11 @@ public sealed class DockHost(Action shutdown)
         // Se ha conectado, quitado o cambiado una pantalla.
         if (_turn.CurrentCount > 0 && Core.Monitor.All() is { Count: > 0 } screens && !screens.SequenceEqual(_screens)) _ = ReloadAsync();
         var foreground = OpenWindows.Foreground;
-        foreach (var surface in _surfaces) Uncover(surface, foreground);
+        foreach (var surface in _surfaces)
+        {
+            Uncover(surface, foreground);
+            Uncover(surface);
+        }
         if (_surfaces.All(s => s.Cover != 0) || _reading) return;
         _reading = true;
         try
@@ -436,9 +440,31 @@ public sealed class DockHost(Action shutdown)
         surface.Dock.IsLow = surface.Maximized != 0;
         surface.Bar?.IsAway = surface.Maximized != 0 && _hidesForWindows;
         if (surface.Cover != 0 == (before != 0)) return;
-        surface.Dock.SetVisible(surface.Cover == 0);
         if (surface.Bar is not null) surface.Bar.IsVisible = surface.Cover == 0;
-        if (surface.Cover == 0) surface.Dock.Raise();
+        surface.Dock.SetVisible(surface.Cover == 0);
+        if (surface.Cover != 0) return;
+        // Al cerrar un juego Windows saca su barra: se esconde del todo aunque antes hubiera insistido.
+        (_restUntil, _hidden) = (default, 0);
+        HideTaskbar();
+        Raise(surface);
+    }
+
+    private void Raise(Surface surface)
+    {
+        surface.Bar?.Raise();
+        if (_style == DockSettings.GlassBar && surface.Bar is not null) surface.Dock.StayAbove(surface.Bar);
+        else surface.Dock.Raise();
+    }
+
+    private bool _wasCovered;
+
+    // Las ventanas siguen a la vista pero no responden: vuelven a ponerse delante.
+    private void Uncover(Surface surface)
+    {
+        if (!_hidesTaskbar || DateTime.UtcNow <= _taskbarUntil || surface.Cover != 0 || !surface.Dock.IsCovered && surface.Bar?.IsCovered != true) return;
+        if (!_wasCovered) Services.Log.Write($"La barra de Windows se quedaba con los clics: se vuelve a poner delante la de Axentra. {Taskbar.Describe()}");
+        _wasCovered = true;
+        Raise(surface);
     }
 
     /// <summary>Devuelve a Windows la memoria que usó el lanzador.</summary>
@@ -460,7 +486,7 @@ public sealed class DockHost(Action shutdown)
     private void ToggleLaunchpad()
     {
         if (_launchpad is not null) { _launchpad.Leave(); return; }
-        var screen = Core.Monitor.WithPointer();
+        var screen = Core.Monitor.All().FirstOrDefault(m => m.IsPrimary); // siempre en la principal, esté donde esté el ratón
         _launchpad = new LaunchpadWindow(_surfaces.Count > 0, screen);
         // El lanzador se queda con la pantalla entera: el dock se baja y vuelve igual al cerrarlo.
         foreach (var surface in _surfaces) surface.Dock.IsAway = surface.Screen == screen;

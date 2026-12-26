@@ -297,6 +297,18 @@ public sealed class LauncherChoiceTests
         Assert.Contains(distiller, LauncherSettings.Select(LauncherSettings.Automatic, items, [], _ => 9, i => i == distiller, _ => false)); // con estrella, sí
     }
 
+    [Fact]
+    public void Only_the_main_program_of_each_one_is_shown()
+    {
+        const string files = @"C:\Program Files", mine = @"C:\Users\x\AppData\Local";
+        LaunchItem[] main = [new("Editor", $@"{files}\Marca\Editor\editor.exe"), new("Fotos", $@"{files}\Marca\Fotos\fotos.exe"), new("EaseUS Data Recovery Wizard", $@"{files}\EaseUS\drw.exe"),
+            new("Discord", $@"{mine}\Discord\Update.exe"), new("Correo web", $@"{files}\Google\Chrome\chrome_proxy.exe"), new("Mapas web", $@"{files}\Google\Chrome\chrome_proxy.exe"), new("Epic Games Launcher", $@"{files}\Epic Games\launcher.exe"),
+            new("Backup and Sync", $@"{files}\Nube\sync.exe")];
+        LaunchItem[] rest = [new("Marca Software Update", $@"{files}\Marca\Update\asu.exe"), new("Marca Installer", $@"{files}\Marca\Setup\inst.exe"), new("Recovery", $@"{files}\Otra\rec.exe"), new("System Recovery", @"D:\r\sys.exe"),
+            new("Buscar actualizaciones", $@"{files}\Java\jucheck.exe"), new("Mantener al día", $@"{files}\Otra\AutoUpdater.exe"), new("Editor (sin complementos)", $@"{files}\Marca\Editor\editor.exe")];
+        Assert.Equal(rest.Select(i => i.Name).Order(), Apps.Tools([.. main, .. rest]).Select(i => i.Name).Order());
+    }
+
     private static readonly LaunchItem[] All = [Settings, Snip, Outlook, WhatsApp, Game, .. Enumerable.Range(1, 6).Select(i => new LaunchItem($"App {i}", $@"C:\p\{i}.exe"))];
 
     private static IReadOnlyList<LaunchItem> Select(string mode, params string[] chosen) => LauncherSettings.Select(mode, All, chosen, i => i == Settings || i == Game || i == Outlook ? 0 : 5, _ => false, i => i == Snip);

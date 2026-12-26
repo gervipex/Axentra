@@ -171,7 +171,7 @@ jobs:
           foreach ($mode in 'Instaladas','Todas','Automático') {
             Invoke-Named 'Axentra' $mode; Start-Sleep 4; Capture "lista-$mode"
             $names = @([System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Axentra')).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name })
-            Write-Host "MEDIDA lista ${mode}: $($names -like 'En el lanzador:*'), Administrador de tareas $($names -contains 'Administrador de tareas'), Configuración $($names -contains 'Configuración')"
+            Write-Host "LISTA ${mode}: $(($names | Where-Object { $_ } | Select-Object -Unique) -join ' | ')"; Write-Host "MEDIDA lista ${mode}: $($names -like 'En el lanzador:*'), Administrador de tareas $($names -contains 'Administrador de tareas'), Configuración $($names -contains 'Configuración')"
             if (($names -contains 'Administrador de tareas') -ne ($mode -eq 'Todas') -or $names -notcontains 'Configuración') { throw "La lista de $mode no es la del lanzador" }
           }
           Stop-Process $page; $page.WaitForExit(); Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1 # al abrir la ventana vuelven las teclas, y con ellas el dock sería el segundo
@@ -417,6 +417,23 @@ jobs:
           Write-Host "MEDIDA abrir desde la barra: $bar ms, sin la barra $plain ms, copias $copies"
           if ($copies -ne 1) { throw 'El icono de la barra no abre su app, o la abre dos veces' }
           Get-Process mentira -ErrorAction SilentlyContinue | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
+          # Al cerrar un juego la barra responde, también si Windows pone la suya encima.
+          function Test-Bar($when) {
+            foreach ($i in 1..12) { $dead = @(20, 200, $x, ($area.Width - 200), ($area.Width - 60) | Where-Object { [W.Api]::At($_, $area.Height - 18) -ne $dock.Id }); if (-not $dead) { break }; Start-Sleep -Milliseconds 500 }
+            Write-Host "MEDIDA barra ${when}: sin responder en [$dead] tras $($i * 0.5) s; $(Get-Content "$data/registro.txt" -Tail 1)"; if ($dead) { Capture 'barra-bloqueada'; throw "La barra no responde $when" }
+            foreach ($n in 1..2) {
+              [W.Api]::SetCursorPos($area.Width - 60, $area.Height - 18) | Out-Null; Start-Sleep 1; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2
+              $open = [W.Api]::At($area.Width - 120, $area.Height - 200) -eq $dock.Id; if ($n -eq 1) { Capture 'barra-tras-juego' }; if ($open -ne ($n -eq 1)) { throw "Un clic en la hora no hace nada $when" }
+            }
+            [W.Api]::SetCursorPos($x, $area.Height - 18) | Out-Null; Start-Sleep 1; if ([W.Api]::At($x, $area.Height - 18) -ne $dock.Id) { throw "Los iconos no responden $when" }; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
+          }
+          foreach ($n in 1..2) { $game = Start-Process "$env:RUNNER_TEMP/juego.exe" -ArgumentList '60','7',"$env:RUNNER_TEMP/juego.txt" -PassThru; Start-Sleep 5
+            if ([W.Api]::At($area.Width - 60, $area.Height - 18) -ne $game.Id) { throw 'La barra tapa el juego' }
+            $game.WaitForExit(); Test-Bar "al cerrar el juego, vez $n" }
+          Add-Type -Namespace S -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern int SetWindowLongW(IntPtr window, int index, int value); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint how); [DllImport("user32.dll")] public static extern int SetWindowRgn(IntPtr window, IntPtr zone, bool redraw);'
+          [W.Api]::ShowWindow($tray, 8) | Out-Null; [S.Api]::SetWindowRgn($tray, [IntPtr]::Zero, $true) | Out-Null; [S.Api]::SetWindowLongW($tray, -20, [W.Api]::GetWindowLongW($tray, -20) -band -bnot 0x20) | Out-Null
+          [S.Api]::SetWindowPos($tray, [IntPtr]-1, 0, $area.Height - 48, $area.Width, 48, 0x10) | Out-Null; Write-Host "MEDIDA barra de Windows encima: $([W.Api]::At($area.Width - 60, $area.Height - 18)), Axentra $($dock.Id)"
+          Test-Bar 'con la de Windows encima'
           # Con el lanzador desactivado, la tecla y los botones abren lo de Windows y nunca el lanzador, con los dos estilos.
           function Test-Start($when) {
             $front = 0; [W.Front]::GetWindowThreadProcessId([W.Front]::GetForegroundWindow(), [ref]$front) | Out-Null; $name = (Get-Process -Id $front -ErrorAction SilentlyContinue).ProcessName

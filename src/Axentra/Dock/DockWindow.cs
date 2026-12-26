@@ -282,10 +282,26 @@ public sealed class DockWindow : Window
 
     public void Raise() => OpenWindows.Raise(_handle);
 
+    /// <summary>La barra de Windows, que no se ve, se queda con sus clics.</summary>
+    public bool IsCovered
+    {
+        get
+        {
+            if (_handle == 0 || !IsVisible || _low != 0 || _back.Width is not > 0) return false;
+            var (middle, half, tall) = (ScreenArea.Left + (int)(Middle * _screen.Scale), (int)(_back.Width / 2 * _screen.Scale), (int)(TakenHeight * _screen.Scale));
+            return OpenWindows.IsUnderTaskbar(new() { Left = middle - half, Right = middle + half, Top = ScreenArea.Bottom - tall, Bottom = ScreenArea.Bottom });
+        }
+    }
+
     public void SetVisible(bool visible)
     {
         IsVisible = visible;
-        if (visible) Arrange();
+        if (!visible) return;
+        // Lo que se movía al esconderlo ha podido quedarse a medias.
+        _animating = false;
+        Leave();
+        Arrange();
+        Animate();
     }
 
     public void Refresh(IReadOnlyList<OpenWindow> windows)

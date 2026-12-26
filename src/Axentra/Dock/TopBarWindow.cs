@@ -278,8 +278,12 @@ public sealed class TopBarWindow : Window
 
     private const int SlideTime = 200;
     private int Tall => (int)Math.Round(BarHeight * _screen.Scale);
-    private void ReserveSpace() => Taskbar.Reserve(_handle, _atBottom ? Taskbar.Bottom : Taskbar.Top,
-        _atBottom ? _screen.Area with { Top = _screen.Area.Bottom - Tall } : _screen.Area with { Bottom = _screen.Area.Top + Tall });
+    private void ReserveSpace() => Taskbar.Reserve(_handle, _atBottom ? Taskbar.Bottom : Taskbar.Top, Taken);
+    private ScreenRect Taken => _atBottom ? _screen.Area with { Top = _screen.Area.Bottom - Tall } : _screen.Area with { Bottom = _screen.Area.Top + Tall };
+
+    /// <summary>Windows pone su barra encima al cerrar un juego, y aunque no se vea se queda con los clics.</summary>
+    public bool IsCovered => _handle != 0 && IsVisible && !_isAway && OpenWindows.IsUnderTaskbar(Taken);
+    public void Raise() => OpenWindows.Raise(_handle);
     public void ReserveAgain() { if (!_isAway) ReserveSpace(); }
     // Escondida no ocupa nada: los clics llegan a la ventana maximizada.
     private void ShowArea(bool all) => OpenWindows.Clip(_handle, all ? new() { Right = _screen.Area.Width, Bottom = Tall } : new ScreenRect());

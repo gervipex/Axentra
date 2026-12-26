@@ -357,6 +357,17 @@ public static class OpenWindows
     /// <summary>Sigue cubriéndola aunque se esté usando otra pantalla.</summary>
     public static bool StillCovers(nint window, ScreenRect screen) => IsWindowVisible(window) && !IsIconic(window) && CoversScreen(window, screen);
 
+    [StructLayout(LayoutKind.Sequential)] private struct Spot { public int X, Y; }
+    [DllImport("user32.dll")] private static extern nint WindowFromPoint(Spot spot);
+
+    /// <summary>La barra de Windows se queda con los clics de esa zona, aunque no se vea.</summary>
+    public static bool IsUnderTaskbar(ScreenRect area)
+    {
+        const int spots = 8;
+        return Enumerable.Range(0, spots).Any(i => ClassOf(GetAncestor(WindowFromPoint(new() { X = area.Left + (int)((i + 0.5) * area.Width / spots), Y = (area.Top + area.Bottom) / 2 }), Root))
+            is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd");
+    }
+
     /// <summary>Sitio de la ventana en la pantalla.</summary>
     public static ScreenRect? AreaOf(nint window) => GetWindowRect(window, out var area) ? area : null;
 

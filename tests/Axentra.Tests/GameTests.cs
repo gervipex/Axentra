@@ -8,6 +8,14 @@ namespace Axentra.Tests;
 public class GameTests : TempFolder
 {
     [Fact]
+    public void Web_pages_and_folders_are_extras_but_games_are_not()
+    {
+        LaunchItem Url(string name, string address) { var path = Path.Combine(Root, name + ".url"); File.WriteAllText(path, $"[InternetShortcut]\r\nURL={address}\r\n"); return new(name, path); }
+        var (page, game) = (Url("Marca en internet", "https://example.com"), Url("Carreras", "steam://rungameid/1"));
+        Assert.Equal((true, false, false, true), (Apps.IsExtra(page), Apps.IsGame(page), Apps.IsExtra(game), Apps.IsGame(game)));
+    }
+
+    [Fact]
     public void Frames_per_second_come_from_the_last_second()
     {
         var meter = new FrameMeter();
