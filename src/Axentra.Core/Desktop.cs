@@ -376,6 +376,32 @@ public static class OpenWindows
     public static bool IsMaximized(nint window) => IsWindowVisible(window) && !IsIconic(window) && IsZoomed(window) &&
         !(DwmGetWindowAttribute(window, Cloaked, out var hidden, 4) == 0 && hidden != 0);
 
+    /// <summary>Saca la ventana principal que un programa tiene escondida, si parece una de verdad: con título, marco y tamaño.</summary>
+    public static bool ShowHidden(Func<string, bool> isProgram)
+    {
+        const int plain = -16, show = 5;
+        const uint owner = 4;
+        const long toolWindow = 0x80, caption = 0xC00000, sizeable = 0x40000, child = 0x40000000;
+        var programs = new Dictionary<int, bool>();
+        var found = new List<(nint Window, int Size)>();
+        EnumWindows((window, _) =>
+        {
+            var style = (long)GetStyle(window, plain);
+            if (IsWindowVisible(window) || GetWindow(window, owner) != 0 || (style & child) != 0 || (style & caption) != caption && (style & sizeable) == 0) return true;
+            if (((long)GetStyle(window, ExtendedStyle) & toolWindow) != 0 || Text(window).Length == 0 || AreaOf(window) is not { } area) return true;
+            if (!IsIconic(window) && (area.Width < 200 || area.Height < 120)) return true;
+            var id = ProcessOf(window);
+            if (!programs.TryGetValue(id, out var matches)) programs[id] = matches = ProcessService.PathOf(id) is { } path && isProgram(path);
+            if (matches) found.Add((window, area.Width * area.Height));
+            return true;
+        }, 0);
+        if (found.Count == 0) return false;
+        var main = found.MaxBy(f => f.Size).Window;
+        ShowWindowAsync(main, show);
+        Activate(main);
+        return true;
+    }
+
     public static void Activate(nint window)
     {
         const int restore = 9, restoreCommand = 0xF120;

@@ -124,7 +124,8 @@ public partial class AppearanceViewModel : PageViewModel
                 launcher = !also.IsSelected;
             }
             DockControl.Save(on, launcher);
-            if (on) DockSettings.Change(Services.DockFile, s => s.Style = style);
+            // Al activarlo se trae otra vez todo lo de la barra de Windows; al pasar de un estilo a otro ya está.
+            if (on) DockSettings.Change(Services.DockFile, s => (s.Style, s.HasTaskbarPins) = (style, s.HasTaskbarPins && IsOn));
             await DockControl.ApplyAsync();
             if (!on)
             {
@@ -245,16 +246,6 @@ public partial class AppearanceViewModel : PageViewModel
     {
         Colors.SetAutomatic();
         Desktop.Wallpaper = Desktop.Wallpaper; // Windows calcula el color al poner el fondo
-    });
-
-    [RelayCommand]
-    private Task CopyTaskbar() => RunAsync("Leyendo la barra de Windows…", async () =>
-    {
-        var pins = await Task.Run(() => TaskbarPins.Read(Services.Registry));
-        if (pins.Count == 0) { Status = "No hay apps ancladas en la barra de Windows."; return; }
-        DockSettings.Change(Services.DockFile, s => (s.Pinned, s.HasTaskbarPins) = ([.. pins], true));
-        Services.Log.Write("Dock: apps copiadas de la barra de Windows");
-        Status = $"Listo: el dock tiene ahora {(pins.Count == 1 ? "1 app" : $"{pins.Count} apps")}, en el mismo orden que tu barra.";
     });
 
     [RelayCommand]

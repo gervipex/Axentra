@@ -22,12 +22,14 @@ public static partial class TrayApps
     public static IReadOnlyList<TrayApp> List(IRegistryStore registry, IReadOnlySet<string> running, Func<string, string> nameOf)
     {
         var found = new List<TrayApp>();
+        var byId = running.DistinctBy(IdOf).ToDictionary(IdOf);
         foreach (var id in registry.SubKeys(Hive.User, Key))
         {
             var key = $@"{Key}\{id}";
             if (registry.Get(Hive.User, key, "ExecutablePath") is not string stored) continue;
             var path = Expand(stored);
-            if (!running.Contains(path) || IsOwn(path)) continue;
+            // Al actualizarse, muchos programas cambian de carpeta y Windows conserva la vieja.
+            if (!running.Contains(path) && !byId.TryGetValue(IdOf(path), out path!) || IsOwn(path)) continue;
             found.Add(new(path, nameOf(path), registry.Get(Hive.User, key, "IconSnapshot") as byte[], registry.Get(Hive.User, key, "IsPromoted") is 1));
         }
         return Single(Single(found, a => a.Path), a => a.Name).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -65,13 +67,30 @@ public static partial class TrayApps
         return string.IsNullOrWhiteSpace(name) ? System.IO.Path.GetFileNameWithoutExtension(path) : WindowsNames.Translate(name, path);
     }
 
-    /// <summary>Casi todos estos programas enseñan su ventana cuando se abren otra vez.</summary>
+    /// <summary>
+    /// Pone delante su ventana si la tiene. Si no, lo abre otra vez, que es como casi todos la enseñan, y si aun así no sale, saca la que tenga escondida.
+    /// Puede tardar unos segundos.
+    /// </summary>
     public static void Open(TrayApp app)
     {
         if (app.Path.EndsWith("SecurityHealthSystray.exe", StringComparison.OrdinalIgnoreCase)) { Process.Start(new ProcessStartInfo("explorer.exe", "windowsdefender:"))?.Dispose(); return; }
         // Las de la tienda no se pueden abrir por su archivo.
         var store = PackageFamily.Of(app.Path) is { } family ? StoreApps.List().FirstOrDefault(i => PackageFamily.Of(i.Path) == family) : null;
-        Launcher.Open(store ?? new(app.Name, app.Path));
+        var id = IdOf(app.Path);
+        bool IsSame(string path) => IdOf(path) == id;
+        OpenWindow? Find() => OpenWindows.List().FirstOrDefault(w => IsSame(w.Path));
+        if (Find() is { } open) { OpenWindows.Activate(open.Handle); return; }
+        // El acceso del menú Inicio lleva las opciones con las que se abre; el archivo suelto, no.
+        var shortcut = store is null ? Launcher.StartMenu().FirstOrDefault(i => i.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && Apps.TargetOf(i.Path).Equals(app.Path, StringComparison.OrdinalIgnoreCase) && !Apps.IsExtra(i)) : null;
+        Launcher.Open(store ?? shortcut ?? new(app.Name, app.Path));
+        for (var i = 0; i < 8; i++)
+        {
+            Thread.Sleep(250);
+            if (Find() is not { } shown) continue;
+            OpenWindows.Activate(shown.Handle);
+            return;
+        }
+        OpenWindows.ShowHidden(IsSame);
     }
 }
 

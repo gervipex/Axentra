@@ -80,7 +80,7 @@ public sealed class DockHost(Action shutdown)
             var (pins, first) = settings is { HasTaskbarPins: true, Pinned: not null } ? ([], []) : await Task.Run(() => (TaskbarPins.Read(Services.Registry), FirstPins()));
             settings = DockSettings.Change(Services.DockFile, s =>
             {
-                if (!s.HasTaskbarPins || s.Pinned is null) (s.Pinned, s.HasTaskbarPins) = (TaskbarPins.Merge(pins, s.Pinned, first), true);
+                if (!s.HasTaskbarPins || s.Pinned is null) (s.Pinned, s.HasTaskbarPins, s.SeenPins) = (TaskbarPins.Merge(pins, s.Pinned?.Except(s.SeenPins ?? [], StringComparer.OrdinalIgnoreCase).ToList(), first), true, [.. pins]);
             });
             var hides = settings.HideTaskbar || settings.IsBar; // las dos en el mismo sitio no caben
             if (!hides) DockControl.RestoreTaskbar();
@@ -92,6 +92,7 @@ public sealed class DockHost(Action shutdown)
             _taskbar = Taskbar.Handle;
             ListenTaskbar();
             HideTaskbar();
+            if (!_followsTaskbar) { _followsTaskbar = true; _ = Task.Run(FollowTaskbar); }
             if (atLogin) Dispatcher.UIThread.Post(() => Task.Run(NoteLogin), DispatcherPriority.Background); // cuando ya está dibujado
             _weather.Show(settings.TopBar || settings.IsBar ? settings.City : null);
             // Los nombres de las apps de la tienda tardan; con el dock ya a la vista no se nota.
@@ -102,6 +103,21 @@ public sealed class DockHost(Action shutdown)
             }
         }
         finally { _turn.Release(); }
+    }
+
+    private bool _followsTaskbar;
+
+    // Una vez al abrirse: lo que se haya anclado en Windows mientras tanto también sale aquí. El dock lo recoge al cambiar el archivo.
+    private static void FollowTaskbar()
+    {
+        try
+        {
+            var (settings, pins) = (DockSettings.Load(Services.DockFile), TaskbarPins.Read(Services.Registry));
+            if (pins.Count == 0 || settings.SeenPins is { } seen && seen.SequenceEqual(pins, StringComparer.OrdinalIgnoreCase)) return;
+            DockSettings.Change(Services.DockFile, s => (s.Pinned, s.SeenPins) =
+                (s.SeenPins is null ? TaskbarPins.Merge(pins, s.Pinned, []) : TaskbarPins.Update(pins, s.Pinned ?? [], s.SeenPins), [.. pins]));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Services.Log.Write($"Error al leer la barra de Windows: {e.Message}"); }
     }
 
     private static void NoteLogin()

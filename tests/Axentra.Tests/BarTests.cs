@@ -43,6 +43,8 @@ public class BarTests : TempFolder
         Assert.Equal(["a", "b"], TaskbarPins.Merge(["a", "b"], ["z"], ["z"]));
         Assert.Equal(["a", "b", "mía"], TaskbarPins.Merge(["a", "b"], ["b", "mía"], ["z"]));
         Assert.Equal(["z"], TaskbarPins.Merge([], null, ["z"]));
+        // Lo anclado después en Windows entra solo; lo que se quitó aquí no vuelve.
+        Assert.Equal(["a", "mía", "nueva"], TaskbarPins.Update(["a", "quitada", "nueva"], ["a", "mía"], ["a", "quitada"]));
     }
 
     [Fact]

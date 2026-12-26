@@ -42,8 +42,10 @@ public sealed class DockSettings
     public List<string>? Pinned { get; set; }
     /// <summary>Programas activos que no salen en la barra, según <see cref="TrayApps.IdOf"/>.</summary>
     public List<string> HiddenPrograms { get; set; } = [];
-    /// <summary>Ya se han copiado las apps ancladas en la barra de Windows.</summary>
+    /// <summary>Ya se han copiado las apps ancladas en la barra de Windows. Se vuelven a copiar cada vez que se activa.</summary>
     public bool HasTaskbarPins { get; set; }
+    /// <summary>Lo que había anclado en la barra de Windows la última vez que se miró; null si se copió antes de la 0.8.10.</summary>
+    public List<string>? SeenPins { get; set; }
     /// <summary>Cómo estaba la barra de Windows antes; null si Axentra no la ha tocado.</summary>
     public bool? TaskbarWasHidden { get; set; }
     /// <summary>Fondo anterior; null si Axentra no lo ha cambiado.</summary>

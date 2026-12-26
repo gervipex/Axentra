@@ -16,8 +16,22 @@ public static partial class TaskbarPins
         try { links = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.lnk") : []; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { links = []; }
         var menu = Launcher.StartMenu();
-        return Sort(links, order).Select(p => IsExplorer(p) ? Explorer : p).Where(p => !Apps.IsGone(p)).Select(p => Apps.Settle(p, menu))
+        return Sort(links, order).Select(p => IsExplorer(p) ? Explorer : Apps.Settle(p, menu)).Select(p => Apps.IsGone(p) ? Moved(p) : p).OfType<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    // Algunas apps, como Claude, pasan a ser de la tienda al actualizarse: el acceso lleva a donde ya no están.
+    private static string? Moved(string link) => link.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
+        ? StoreApps.List().FirstOrDefault(a => a.Name.Equals(Path.GetFileNameWithoutExtension(link), StringComparison.CurrentCultureIgnoreCase))?.Path : null;
+
+    private static string KeyOf(string pin) => PackageFamily.Of(pin) ?? ShellLink.Resolve(pin);
+
+    /// <summary>Lo que se ha anclado en Windows desde la última vez se pone detrás. Lo que la persona quitó aquí no vuelve.</summary>
+    /// <param name="seen">Lo que había anclado la última vez que se miró.</param>
+    public static List<string> Update(IReadOnlyList<string> taskbar, IReadOnlyList<string> current, IReadOnlyList<string> seen)
+    {
+        var known = seen.Concat(current).Select(KeyOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. current, .. taskbar.Where(p => !known.Contains(KeyOf(p)))];
     }
 
     private static bool IsExplorer(string link) => Path.GetFileNameWithoutExtension(link) is "File Explorer" or "Windows Explorer" or "Explorador de archivos";
@@ -49,7 +63,7 @@ public static partial class TaskbarPins
     {
         if (taskbar.Count == 0) return [.. current ?? automatic];
         var chosen = current is null || current.All(p => automatic.Contains(p, StringComparer.OrdinalIgnoreCase)) ? [] : current;
-        return taskbar.Concat(chosen).DistinctBy(p => PackageFamily.Of(p) ?? ShellLink.Resolve(p), StringComparer.OrdinalIgnoreCase).ToList();
+        return taskbar.Concat(chosen).DistinctBy(KeyOf, StringComparer.OrdinalIgnoreCase).ToList();
     }
 }
 
