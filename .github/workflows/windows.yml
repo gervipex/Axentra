@@ -474,7 +474,29 @@ jobs:
             $front = [System.Windows.Automation.AutomationElement]::FromHandle([W.Api]::GetForegroundWindow()).Current.Name; if ($front -ne $wanted) { throw "Con $style delante está $front y no $wanted" }
             Get-Process mentira -ErrorAction SilentlyContinue | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
           }
+          # Otra ventana de un programa que ya está abierto: se abre y queda delante, con el menú y con el botón central, como en Windows.
+          function Get-Chrome { @([System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Chrome_WidgetWin_1')) | ForEach-Object { $_.Current.NativeWindowHandle }) }
+          function Test-Another($style, $left, $top) {
+            $pins = Get-Content "$data/dock.json" | ConvertFrom-Json; $before = $pins.Pinned; $pins.Pinned = @('C:\Windows\explorer.exe', 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Google Chrome.lnk'); $pins | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"
+            Start-Process chrome -ArgumentList '--no-first-run', '--no-default-browser-check', '--start-maximized', 'about:blank'; Start-Sleep 8; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2
+            foreach ($way in 'menu', 'central') {
+              $old = Get-Chrome; $down, $up = if ($way -eq 'menu') { 8, 16 } else { 0x20, 0x40 }
+              [W.Api]::SetCursorPos($x - [int](Dock-Size).Split('x')[0] / 2 + $left, $top) | Out-Null; Start-Sleep 1; [W.Api]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
+              if ($way -eq 'menu') {
+                Start-Sleep 1; Capture "otra-$style-menu"
+                $item = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Subtree', [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Abrir otra ventana'), [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $dock.Id)))
+                if (-not $item) { throw "Con $style el menú de Chrome no ofrece otra ventana" }
+                $r = $item.Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2)
+              }
+              $clock = [Diagnostics.Stopwatch]::StartNew(); do { Start-Sleep -Milliseconds 100; $new = @(Get-Chrome | Where-Object { $_ -notin $old }) } while (-not ($new -and [W.Api]::GetForegroundWindow() -in $new) -and $clock.ElapsedMilliseconds -lt 9000)
+              Capture "otra-$style-$way-hecho"; Write-Host "MEDIDA otra ventana con $style, ${way}: había $($old.Count), nuevas $($new.Count), delante $([W.Api]::GetForegroundWindow()) de [$new], $($clock.ElapsedMilliseconds) ms"
+              if ($new.Count -ne 1 -or [W.Api]::GetForegroundWindow() -notin $new) { $lost = "Con $style, $way no abre otra ventana delante"; Write-Host "MEDIDA $lost" }
+              [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2
+            }
+            Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force; $pins.Pinned = $before; $pins | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"; Start-Sleep 4; if ($lost) { throw $lost }
+          }
           Test-Windows 'barra' 112 ($area.Height - 18)
+          Test-Another 'barra' 112 ($area.Height - 18)
           # Al cerrar un juego la barra responde, también si Windows pone la suya encima.
           function Test-Bar($when) {
             foreach ($i in 1..12) { $dead = @(20, 200, $x, ($area.Width - 200), ($area.Width - 60) | Where-Object { [W.Api]::At($_, $area.Height - 18) -ne $dock.Id }); if (-not $dead) { break }; Start-Sleep -Milliseconds 500 }
@@ -509,7 +531,7 @@ jobs:
               Click-At ($x - $half + 19) ($area.Height - 18); Capture 'sin-lanzador-inicio-barra'; Test-Start 'el botón de la barra'
               Click-At ($x - $half + 50) ($area.Height - 18); Capture 'sin-lanzador-buscar-barra'; Test-Start 'la lupa de la barra'
             } else { Click-At ($x - $half + 50) ($area.Height - 60); Capture 'sin-lanzador-inicio-mac'; Test-Start 'el botón del dock' }
-            if ($style -eq 'mac') { Test-Windows 'mac' 240 ($area.Height - 60) }
+            if ($style -eq 'mac') { Test-Windows 'mac' 240 ($area.Height - 60); Test-Another 'mac' 240 ($area.Height - 60) }
             [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
           }
           Start-Process dist/Axentra/Axentra.exe -ArgumentList '--desinstalar' -Wait
