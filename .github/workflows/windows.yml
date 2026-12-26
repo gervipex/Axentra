@@ -406,17 +406,17 @@ jobs:
           Set-Bar 36 78 $false; Capture 'barra-pequena-despues'; Test-Icons 'barra-pequena-despues'
           [W.Api]::Press(0x5B); Start-Sleep 3; Capture 'barra-pequena-lanzador'; [W.Api]::Press(0x5B); Start-Sleep 2; Capture 'barra-pequena-despues'; Test-Icons 'barra-pequena-despues'
           # Lo que tarda en salir la ventana desde que se aprieta el icono, comparado con abrirla sin la barra.
-          New-Item -ItemType Directory -Force $fake | Out-Null; Copy-Item C:/Windows/System32/charmap.exe "$fake/mentira.exe"
+          New-Item -ItemType Directory -Force $fake | Out-Null; Copy-Item 'C:/Program Files/7-Zip/*' $fake -Recurse; Rename-Item "$fake/7zFM.exe" mentira.exe
           $settings = Get-Content "$data/dock.json" | ConvertFrom-Json; $settings.Pinned = @('C:\Windows\explorer.exe', "$fake\mentira.exe"); $settings | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"; Start-Sleep 4
           function Wait-Window($clock) { while ($clock.ElapsedMilliseconds -lt 8000) { if ((Get-Process mentira -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })) { return $clock.ElapsedMilliseconds }; Start-Sleep -Milliseconds 5 }; 'no ha salido' }
-          $clock = [Diagnostics.Stopwatch]::StartNew(); Start-Process "$fake/mentira.exe"; $plain = Wait-Window $clock; Get-Process mentira | Stop-Process -Force; Start-Sleep 3
+          $clock = [Diagnostics.Stopwatch]::StartNew(); Start-Process "$fake/mentira.exe"; $plain = Wait-Window $clock; Get-Process mentira -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
           $half = [int](Dock-Size).Split('x')[0] / 2
           [W.Api]::SetCursorPos($x - $half + 112, $area.Height - 18) | Out-Null; Start-Sleep 1
           $clock = [Diagnostics.Stopwatch]::StartNew(); [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; Capture 'barra-apretada'; $bar = Wait-Window $clock; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
           Start-Sleep 2; Capture 'barra-abierta'; $copies = @(Get-Process mentira -ErrorAction SilentlyContinue).Count
           Write-Host "MEDIDA abrir desde la barra: $bar ms, sin la barra $plain ms, copias $copies"
           if ($copies -ne 1) { throw 'El icono de la barra no abre su app, o la abre dos veces' }
-          Get-Process mentira | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
+          Get-Process mentira -ErrorAction SilentlyContinue | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
           # Con el lanzador desactivado, la tecla y los botones abren lo de Windows y nunca el lanzador, con los dos estilos.
           function Test-Start($when) {
             $front = 0; [W.Front]::GetWindowThreadProcessId([W.Front]::GetForegroundWindow(), [ref]$front) | Out-Null; $name = (Get-Process -Id $front -ErrorAction SilentlyContinue).ProcessName

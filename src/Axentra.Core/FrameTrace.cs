@@ -204,7 +204,7 @@ public static class FramePermission
     public static async Task<bool> SetAsync(bool allowed)
     {
         var user = $@"{Environment.UserDomainName}\{Environment.UserName}".Replace("'", "''");
-        var command = allowed ? $"try {{ Add-LocalGroupMember -SID {Group} -Member '{user}' -ErrorAction Stop }} catch {{ if ($_.FullyQualifiedErrorId -notlike 'MemberExists*') {{ exit 1 }} }}"
+        var command = allowed ? $"try {{ Add-LocalGroupMember -SID {Group} -Member '{user}' -ErrorAction Stop }} catch {{ if ($_.FullyQualifiedErrorId -notlike 'MemberExists*') {{ exit 1 }} }}; exit 0"
             : $"Remove-LocalGroupMember -SID {Group} -Member '{user}' -ErrorAction SilentlyContinue";
         var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(command));
         try
