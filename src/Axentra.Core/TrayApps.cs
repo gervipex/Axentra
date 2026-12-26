@@ -74,13 +74,7 @@ public static partial class TrayApps
 
     // Los procesos de cada programa.
     private static ILookup<string, int> Running()
-    {
-        var found = new List<(string Path, int Id)>();
-        foreach (var process in Process.GetProcesses())
-            using (process)
-                if (ProcessService.PathOf(process.Id) is { } path) found.Add((path, process.Id));
-        return found.ToLookup(p => p.Path, p => p.Id, StringComparer.OrdinalIgnoreCase);
-    }
+        => ProcessService.Paths().ToLookup(p => p.Path, p => p.Id, StringComparer.OrdinalIgnoreCase);
 
     public static string NameOf(string path)
     {

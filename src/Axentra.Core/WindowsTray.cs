@@ -140,7 +140,6 @@ public static class WindowsTray
                 Problem = $"el icono no queda debajo del ratón: {area() is not null}, {OpenWindows.AreaOf(window)?.Left},{OpenWindows.AreaOf(window)?.Top}, ratón {mouse.X},{mouse.Y}";
                 return false;
             }
-            var before = OpenWindows.Foreground;
             var count = isRight ? 1 : Math.Clamp(clicks(), 1, 2);
             const int between = 90; // más seguidos, Windows no los junta en un doble clic
             for (var i = 0; i < count; i++)
@@ -150,7 +149,7 @@ public static class WindowsTray
             }
             pressed();
             // Si llega ahora el segundo clic, cae en el icono de Windows.
-            Wait(() => OpenWindows.Foreground is var front && front != before && IsProgram(front), isRight ? 250 : (int)GetDoubleClickTime());
+            Wait(() => !IsOpen, isRight ? 250 : (int)GetDoubleClickTime()); // Windows la cierra solo al abrirse algo delante
             return true;
         }
         finally
@@ -189,14 +188,6 @@ public static class WindowsTray
     }
 
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
-
-    // Los menús de los iconos también toman el foco, pero desde una ventana que no se ve.
-    private static bool IsProgram(nint window)
-    {
-        const int smallest = 100;
-        if (window == 0 || window == HiddenIcons || !IsWindowVisible(window) || OpenWindows.AreaOf(window) is not { } area || area.Width < smallest || area.Height < smallest) return false;
-        return OpenWindows.ProcessOf(window) != OpenWindows.ProcessOf(Bar);
-    }
 
     // Un pasito de ratón antes: Windows no enciende un icono que ha aparecido debajo hasta que se mueve.
     private static void Click(bool isRight)

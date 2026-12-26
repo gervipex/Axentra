@@ -96,6 +96,17 @@ public sealed class ProcessService
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern bool QueryFullProcessImageNameW(nint process, uint flags, StringBuilder name, ref int size);
 
+    private static Dictionary<(int, long), string?> _paths = [];
+
+    /// <summary>Los procesos que hay ahora, con su ruta si Windows deja verla. Solo pregunta la de los nuevos.</summary>
+    public static IReadOnlyList<(int Id, string Path)> Paths()
+    {
+        var known = _paths;
+        var now = Read().DistinctBy(p => (p.Id, p.Created)).ToDictionary(p => (p.Id, p.Created), p => known.TryGetValue((p.Id, p.Created), out var path) ? path : PathOf(p.Id));
+        _paths = now;
+        return now.Where(p => p.Value is not null).Select(p => (p.Key.Item1, p.Value!)).ToList();
+    }
+
     /// <summary>Ruta del programa, o null si Windows no deja verla.</summary>
     public static string? PathOf(int id)
     {
