@@ -198,13 +198,13 @@ public static class WindowsTray
             List<Item> items = [];
             bool IsReady() => (items = Items(bar)).Any(i => i.Id == "SystemTrayIcon");
             // Si se oculta sola, sale al recibir el foco. Si ya lo tenía de antes no se entera: se le quita y se le da otra vez.
-            const int tries = 4;
+            const int tries = 7;
             for (var i = 0; ; i++)
             {
                 if (i > 0) SetForegroundWindow(GetShellWindow());
                 if (i % 2 == 0) SetForegroundWindow(bar);
                 else KeySender.Press(0x5B, (byte)'B'); // Windows no siempre deja dar el foco a otra ventana; así la saca él
-                if (Wait(IsReady, 500)) break;
+                if (Wait(IsReady, 250)) break;
                 if (i + 1 < tries) continue;
                 Problem = $"la barra no sale: {Taskbar.Describe()}";
                 return false;
