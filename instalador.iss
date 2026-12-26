@@ -39,27 +39,48 @@ Name: {userprograms}\Axentra; Filename: {app}\Axentra.exe
 Name: {userdesktop}\Axentra; Filename: {app}\Axentra.exe; Tasks: escritorio
 
 [Run]
-Filename: {app}\Axentra.exe; Description: "{cm:LaunchProgram,Axentra}"; Flags: nowait postinstall skipifsilent
+Filename: {app}\Axentra.exe; Description: "{cm:LaunchProgram,Axentra}"; Flags: nowait postinstall skipifsilent; Check: OpensHere
 
 [UninstallRun]
 Filename: {app}\Axentra.exe; Parameters: --desinstalar; RunOnceId: dock; Flags: runhidden
 
 [Code]
-// Con permiso de administrador, Axentra sigue abierta sin ventana: se le pide que se cierre para poder cambiar el archivo.
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+// Con permiso de administrador, Axentra sigue abierta sin ventana. Se le avisa: aparta su archivo y abre ella la versión nueva, sin perder el permiso.
+// Las anteriores a la 0.8.13 no saben hacerlo y solo se les pide que se cierren.
+var
+  HandedOver: Boolean;
+
+function Ask(What: String): Boolean;
 var
   Request: String;
   I: Integer;
 begin
   Request := ExpandConstant('{localappdata}\Axentra\abrir.txt');
-  if DirExists(ExtractFileDir(Request)) and SaveStringToFile(Request, 'salir', False) then
-  begin
-    I := 0;
-    while FileExists(Request) and (I < 20) do begin Sleep(100); I := I + 1; end;
-    DeleteFile(Request);
-    if I < 20 then Sleep(800);
-  end;
+  Result := False;
+  if not DirExists(ExtractFileDir(Request)) or not SaveStringToFile(Request, What, False) then Exit;
+  I := 0;
+  while FileExists(Request) and (I < 20) do begin Sleep(100); I := I + 1; end;
+  Result := I < 20;
+  DeleteFile(Request);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Exe: String;
+  I: Integer;
+begin
   Result := '';
+  Exe := ExpandConstant('{app}\Axentra.exe');
+  if not FileExists(Exe) or not Ask('relevo') then Exit;
+  I := 0;
+  while FileExists(Exe) and (I < 30) do begin Sleep(100); I := I + 1; end;
+  HandedOver := not FileExists(Exe);
+  if not HandedOver and Ask('salir') then Sleep(800);
+end;
+
+function OpensHere: Boolean;
+begin
+  Result := not HandedOver;
 end;
 
 [UninstallDelete]

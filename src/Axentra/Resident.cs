@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Axentra.Core;
 using Axentra.Dock;
+using Axentra.ViewModels;
 using Axentra.Views;
 
 namespace Axentra;
@@ -15,7 +16,7 @@ public sealed class Resident
 {
     /// <summary>Para probarlo donde no hay aviso de permisos.</summary>
     public const string Argument = "--permiso";
-    private const string RunningName = "Axentra.Permiso.Abierto", Leave = "salir";
+    private const string RunningName = "Axentra.Permiso.Abierto", Quits = "salir", HandsOver = "relevo";
     private static string RequestFile => Path.Combine(Services.DataFolder, "abrir.txt");
 
     [DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int process);
@@ -37,7 +38,21 @@ public sealed class Resident
 
     /// <summary>Se lo pide a la que ya tiene permiso. Devuelve false si no hay ninguna o no contesta.</summary>
     public static bool Show(string page) => Ask(page);
-    public static bool Quit() => Ask(Leave);
+    public static bool Quit() => Ask(Quits);
+
+    /// <summary>La que ha contestado sigue ahí un momento después. Si se estaba cerrando para actualizarse, hay que abrir otra.</summary>
+    public static bool Remains()
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            if (!IsRunning) return false;
+            Thread.Sleep(50);
+        }
+        return true;
+    }
+
+    /// <summary>La de este proceso; null si no tiene permiso de administrador.</summary>
+    public static Resident? Current { get; private set; }
 
     private static bool Ask(string what)
     {
@@ -61,7 +76,7 @@ public sealed class Resident
     private readonly MainWindow _window;
     private readonly Action<string?> _go;
     private readonly Action _hide;
-    private readonly Mutex _running = new(true, RunningName);
+    private Mutex? _running;
     private readonly FileSystemWatcher _watcher;
     private readonly KeyHook? _hook;
     private readonly KeyRouter _router = new() { WindowsKeyOpensLauncher = true };
@@ -76,7 +91,8 @@ public sealed class Resident
         _watcher = new(Services.DataFolder, Path.GetFileName(RequestFile)) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite };
         _watcher.Created += (_, _) => Read();
         _watcher.Changed += (_, _) => Read();
-        _watcher.EnableRaisingEvents = true;
+        Stay();
+        Current = this;
         try { _hook = new(OnKey); }
         catch (InvalidOperationException e) { Services.Log.Write($"Error en las teclas: {e.Message}"); }
     }
@@ -93,12 +109,54 @@ public sealed class Resident
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
         Dispatcher.UIThread.Post(() =>
         {
-            if (what == Leave) Environment.Exit(0);
+            if (what == Quits) Environment.Exit(0);
+            if (what == HandsOver) { _ = HandOverAsync(); return; }
             _window.Show();
             if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
             _go(what);
             _window.Activate();
         });
+    }
+
+    /// <summary>Deja de contestar por Axentra, porque va a abrirse otra.</summary>
+    public void Leave()
+    {
+        _watcher.EnableRaisingEvents = false;
+        _running?.Dispose();
+        _running = null;
+    }
+
+    public void Stay()
+    {
+        _running ??= new(true, RunningName);
+        _watcher.EnableRaisingEvents = true;
+    }
+
+    // El instalador va a cambiar el programa. Se aparta el archivo, se espera al nuevo y, si es el publicado, se abre con el permiso que ya se había dado.
+    private async Task HandOverAsync()
+    {
+        var exe = Environment.ProcessPath!;
+        try
+        {
+            File.Move(exe, UpdateService.OldFile(exe), overwrite: true); // al ver que no está, el instalador sigue
+            Leave();
+            _window.Hide();
+            var published = UpdateViewModel.Current.PublishedAsync();
+            await DockControl.StopAsync();
+            const int seconds = 180;
+            for (var i = 0; i < seconds * 4 && !IsWritten(exe); i++) await Task.Delay(250);
+            if (!File.Exists(exe)) File.Move(UpdateService.OldFile(exe), exe); // se ha cancelado
+            var isOpen = await published is { } sha256 && await Task.Run(() => UpdateService.StartVerified(exe, sha256, Argument));
+            if (!isOpen) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{exe}\""))?.Dispose(); // sin el permiso
+        }
+        catch (Exception e) { Services.Log.Write($"Error al dejar paso a la versión nueva: {e.Message}"); }
+        Environment.Exit(0);
+    }
+
+    private static bool IsWritten(string file)
+    {
+        try { using var open = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read); return open.Length > 0; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)

@@ -49,6 +49,13 @@ public partial class UpdateViewModel : ObservableObject
 
     private void ShowReady() => (Title, Message) = _update is null ? ("", "") : ("Nueva versión", $"Axentra {_update.Version} está lista.");
 
+    /// <summary>La huella de la versión que se está instalando, si es la última publicada.</summary>
+    public async Task<string?> PublishedAsync()
+    {
+        try { return (await _service.CheckAsync(Installed))?.Sha256; }
+        catch (Exception e) when (e is not OutOfMemoryException) { return null; }
+    }
+
     [RelayCommand]
     private async Task Check()
     {
@@ -80,9 +87,12 @@ public partial class UpdateViewModel : ObservableObject
             Message = "Un momento, se vuelve a abrir.";
             await Dock.DockControl.StopAsync(); // usa el mismo archivo; la versión nueva lo vuelve a abrir
             UpdateService.Swap(exe);
-            try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })?.Dispose(); }
+            // La nueva hereda el permiso de administrador. Si esta siguiera atendiendo, le contestaría que ya está abierta y se cerrarían las dos.
+            Resident.Current?.Leave();
+            try { if (!UpdateService.StartVerified(exe, update.Sha256, Resident.Current is null ? "" : Resident.Argument)) throw new InvalidDataException("La versión nueva no ha llegado bien. Vuelve a intentarlo."); }
             catch
             {
+                Resident.Current?.Stay();
                 UpdateService.Undo(exe);
                 throw;
             }

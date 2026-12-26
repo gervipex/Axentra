@@ -43,7 +43,7 @@ public class App : Application
             // "--page limpieza" abre directamente una sección.
             var index = Array.IndexOf(desktop.Args ?? [], "--page");
             var page = index >= 0 && index + 1 < desktop.Args!.Length ? desktop.Args[index + 1] : null;
-            if (Resident.Show(page ?? "inicio"))
+            if (Resident.Show(page ?? "inicio") && Resident.Remains())
             {
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => desktop.Shutdown());
                 base.OnFrameworkInitializationCompleted();

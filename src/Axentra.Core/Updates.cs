@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -84,7 +85,7 @@ public sealed class UpdateService(HttpClient http, string repository)
     }
 
     public static string NewFile(string exe) => exe + ".nueva";
-    private static string OldFile(string exe) => exe + ".anterior";
+    public static string OldFile(string exe) => exe + ".anterior";
 
     /// <summary>Pone la versión descargada en el sitio de la actual. Windows deja renombrar un programa abierto, pero no borrarlo.</summary>
     public static void Swap(string exe)
@@ -96,6 +97,15 @@ public sealed class UpdateService(HttpClient http, string repository)
             File.Move(OldFile(exe), exe);
             throw;
         }
+    }
+
+    /// <summary>Abre el programa solo si es exactamente el publicado. Mientras se comprueba y se abre nadie lo puede cambiar: puede ir con permiso de administrador.</summary>
+    public static bool StartVerified(string exe, string sha256, string arguments)
+    {
+        using var locked = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (!Convert.ToHexString(SHA256.HashData(locked)).Equals(sha256, StringComparison.OrdinalIgnoreCase)) return false;
+        Process.Start(new ProcessStartInfo(exe, arguments) { UseShellExecute = false })?.Dispose();
+        return true;
     }
 
     /// <summary>Deshace <see cref="Swap"/> si la versión nueva no se puede abrir.</summary>

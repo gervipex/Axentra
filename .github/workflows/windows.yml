@@ -628,6 +628,13 @@ jobs:
           Start-Process dist/Instalar-Axentra.exe -ArgumentList '/VERYSILENT' -Wait
           if (-not (Test-Path "$folder/Axentra.exe") -or -not (Test-Path $menu)) { throw 'No se ha instalado' }
           Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/Axentra_is1 | Format-List DisplayName, DisplayVersion, InstallLocation
+          # Con permiso y la ventana escondida, instalar encima no la deja cerrada: se aparta y vuelve a abrirse la nueva.
+          $old = Start-Process "$folder/Axentra.exe" -ArgumentList '--permiso' -PassThru; Start-Sleep 10
+          $clock = [Diagnostics.Stopwatch]::StartNew(); Start-Process dist/Instalar-Axentra.exe -ArgumentList '/VERYSILENT' -Wait; Write-Host "MEDIDA instalar encima: $($clock.ElapsedMilliseconds) ms"
+          if (-not $old.WaitForExit(30000)) { throw 'Al instalar encima sigue abierta la versión de antes' }
+          Start-Sleep 15; $now = @(Get-Process Axentra -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Resolve-Path "$folder/Axentra.exe").Path }); Write-Host "MEDIDA tras instalar encima: $($now.Count) abiertas; $(Get-Content "$env:LOCALAPPDATA/Axentra/registro.txt" -Tail 2)"
+          if ($now.Count -ne 1) { throw 'Al instalar encima no se vuelve a abrir una sola Axentra' }
+          $now | Stop-Process -Force; Start-Sleep 2
           Start-Process "$folder/unins000.exe" -ArgumentList '/VERYSILENT' -Wait; Start-Sleep 3
           if ((Test-Path "$folder/Axentra.exe") -or (Test-Path $menu)) { throw 'No se ha desinstalado' }
       - uses: actions/upload-artifact@v4
