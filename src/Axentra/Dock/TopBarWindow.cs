@@ -82,11 +82,11 @@ public sealed class TopBarWindow : Window
     private (string? Title, DateTime At) _closed;
     private nint _handle;
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(100) };
-    private readonly Button _power, _nameButton;
+    private readonly Button _power, _nameButton, _moreTitles;
     private readonly FineText _name = new() { FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _left = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left }, _titles = new() { Orientation = Orientation.Horizontal };
     private bool _isAway, _isCalled;
-    private int _ticks;
+    private int _ticks, _fitting;
 
     private readonly Core.Monitor _screen;
 
@@ -112,6 +112,8 @@ public sealed class TopBarWindow : Window
         var power = Button(new BarGlyph(atBottom ? BarDrawing.Power : BarDrawing.Axentra), "Equipo", null);
         _nameButton = Button(_name, "Programa", () => ShowMenu(_nameButton!, _front?.Name ?? "", () => _front is { IsClosed: false } app ? AppMenus.Own(app) : null));
         _nameButton.IsVisible = false;
+        _moreTitles = Button(new FineText { Text = "»", VerticalAlignment = VerticalAlignment.Center }, "Más menús", () => ShowMenu(_moreTitles!, "Más menús", () => _front?.Menus.Skip(_fitting).ToList()));
+        _moreTitles.PointerEntered += (_, _) => PassTo(_moreTitles);
         _nameButton.PointerEntered += (_, _) => PassTo(_nameButton);
         power.Click += (_, _) => ShowMenu(power, "Equipo", () => AppMenus.Principal(atBottom, a => Dispatcher.UIThread.Post(a), openApps, showTaskbar, close));
         if (!atBottom) power.PointerEntered += (_, _) => PassTo(power);
@@ -366,22 +368,29 @@ public sealed class TopBarWindow : Window
                 button.Padding = new(Air, 2);
                 _titles.Children.Add(button);
             }
+            _moreTitles.Padding = new(Air, 2);
+            _titles.Children.Add(_moreTitles);
         }
         FitTitles();
     }
 
-    // Los que no caben antes de lo de la derecha no salen, en vez de montarse encima.
+    // Los que no caben antes de lo de la derecha pasan al último botón, en vez de montarse encima.
     private void FitTitles()
     {
         const double air = 16;
         if (_row.Bounds.Width <= 0) return;
         double Wide(Control control) { control.IsVisible = true; control.Measure(Size.Infinity); return control.DesiredSize.Width; }
         var free = _row.Bounds.Width - _right.Bounds.Width - air - _power.Bounds.Width - Wide(_nameButton);
-        foreach (var button in _titles.Children)
+        var titles = _titles.Children.Where(c => c != _moreTitles).ToList();
+        var widths = titles.Select(Wide).ToList();
+        var fitting = titles.Count;
+        if (widths.Sum() > free)
         {
-            free = button is Control title ? free - Wide(title) : free;
-            button.IsVisible = free >= 0;
+            free -= Wide(_moreTitles);
+            for (fitting = 0; fitting < titles.Count && (free -= widths[fitting]) >= 0;) fitting++;
         }
+        for (var i = 0; i < titles.Count; i++) titles[i].IsVisible = i < fitting;
+        (_moreTitles.IsVisible, _fitting) = (fitting < titles.Count, fitting);
     }
 
     // Con un menú abierto, basta con pasar por encima de otro título.

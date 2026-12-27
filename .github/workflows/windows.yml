@@ -256,11 +256,13 @@ jobs:
           $chrome = (Get-Process chrome | Where-Object { $_.MainWindowHandle -ne 0 })[0]; Capture 'chrome-maximizado'; $r = [System.Windows.Automation.AutomationElement]::FromHandle($chrome.MainWindowHandle).Current.BoundingRectangle; $names = Bar-Names
           Write-Host "MEDIDA Chrome maximizado: $([W.Api]::IsZoomed($chrome.MainWindowHandle)) $r, menús $($names -join ' | ')"
           if ([W.Api]::At($x, 10) -ne $dock.Id -or $r.Y -lt 15) { throw 'Maximizada, la barra no se queda a la vista con la ventana debajo' }
-          foreach ($name in 'Archivo','Editar','Ver','Historial','Marcadores','Ventana','Ayuda') { if ($name -notin $names) { throw "Falta el menú $name" } }
+          foreach ($name in 'Archivo','Editar','Ver','Historial','Marcadores','Ventana','Ayuda') { if ($name -notin $names -and 'Más menús' -notin $names) { throw "Falta el menú $name" } }
+          # En una pantalla estrecha los que no caben están en el último botón.
+          if ('Más menús' -in $names) { Click-Name 'Barra de Axentra' 'Más menús'; Capture 'mas-menus'; Click-Name 'Menú Más menús' 'Ventana'; Capture 'mas-ventana'; [W.Api]::Press(0x1B); Start-Sleep 1 }
           Click-Name 'Barra de Axentra' 'Editar'; Capture 'menu-edicion'; Click-Name 'Menú Editar' 'Copiar'; $copied = Get-Clipboard; Write-Host "MEDIDA copiado desde la barra: $copied"; if ($copied -ne 'copiado desde la barra') { throw 'Copiar desde la barra no copia' }
           Click-Name 'Barra de Axentra' 'Ver'; Click-Name 'Menú Ver' 'Pantalla completa'; [W.Api]::SetCursorPos($x, 400) | Out-Null; Start-Sleep 3; Capture 'chrome-completa'
           $hidden = [W.Api]::At($x, 10) -ne $dock.Id; [W.Api]::SetCursorPos($x, 0) | Out-Null; Start-Sleep 2; Capture 'completa-llamada'; $called = [W.Api]::At($x, 10) -eq $dock.Id
-          Click-Name 'Barra de Axentra' 'Ventana'; Capture 'completa-menu'; $under = [W.Api]::At($x, $area.Height - 40) -ne $dock.Id; [W.Api]::Press(0x1B); [W.Api]::SetCursorPos($x, 400) | Out-Null; Start-Sleep 3; $gone = [W.Api]::At($x, 10) -ne $dock.Id
+          Click-Name 'Barra de Axentra' 'Ver'; Capture 'completa-menu'; $under = [W.Api]::At($x, $area.Height - 40) -ne $dock.Id; [W.Api]::Press(0x1B); [W.Api]::SetCursorPos($x, 400) | Out-Null; Start-Sleep 3; $gone = [W.Api]::At($x, 10) -ne $dock.Id
           Write-Host "MEDIDA pantalla completa: escondida $hidden, sale $called, sin dock $under, se va $gone"; if (-not ($hidden -and $called -and $under -and $gone)) { throw 'En pantalla completa la barra no se esconde y sale como debe' }
           Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
           $game = Start-Process "$env:RUNNER_TEMP/juego.exe" -ArgumentList '60','9',"$env:RUNNER_TEMP/juego.txt" -PassThru; Start-Sleep 4; [W.Api]::SetCursorPos($x, 0) | Out-Null; Start-Sleep 2
