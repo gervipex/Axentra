@@ -141,7 +141,7 @@ public static class WindowsTray
                 Problem = $"el icono no queda debajo del ratón: {area() is not null}, {OpenWindows.AreaOf(window)?.Left},{OpenWindows.AreaOf(window)?.Top}, ratón {mouse.X},{mouse.Y}";
                 return false;
             }
-            const int longest = 400, between = 40, firstTime = 200;
+            const int longest = 400, between = 40, firstTime = 500;
             // La primera vez desde que se abrió el Explorador, el icono ya está en su sitio pero todavía no responde.
             if (_used != window) Thread.Sleep(firstTime);
             _used = window;

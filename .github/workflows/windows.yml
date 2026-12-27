@@ -229,7 +229,7 @@ jobs:
           Open-Close 'apariencia','lanzador','teclado','ajustes'; Test-Kept 'Después de actualizar'
           Get-ScheduledTask 'Axentra Dock' | Select-Object TaskName, State | Out-Host
           Start-Process "$app/Axentra.exe" -ArgumentList '--desinstalar' -Wait; Test-Kept 'Después de desinstalar'
-          if ((Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Run).'Axentra Dock' -or (Get-ScheduledTask 'Axentra Dock' -ErrorAction SilentlyContinue)) { throw 'Sigue en el arranque de Windows' }
+          if ((Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Run -ErrorAction SilentlyContinue).'Axentra Dock' -or (Get-ScheduledTask 'Axentra Dock' -ErrorAction SilentlyContinue)) { throw 'Sigue en el arranque de Windows' }
           Remove-Item "$data/*.json", "$data/*.copia" -ErrorAction SilentlyContinue
       - name: Probar el instalador
         shell: pwsh
