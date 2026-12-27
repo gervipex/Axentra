@@ -135,7 +135,10 @@ jobs:
               [W.Mouse]::SetCursorPos($x, [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep -Milliseconds 60
               [W.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 170; [W.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
               $clock = [Diagnostics.Stopwatch]::StartNew(); $seen = $false
-              while (-not $seen -and $clock.ElapsedMilliseconds -lt 2500) { foreach ($t in $root.FindAll('Children', $texts)) { if ($t.Current.Name -like $subtitles[$name]) { $seen = $true } } }
+              while (-not $seen -and $clock.ElapsedMilliseconds -lt 2500) {
+                # Si pregunta justo cuando la sección cambia, Windows contesta con un error: vuelve a preguntar dentro del mismo plazo.
+                try { foreach ($t in $root.FindAll('Children', $texts)) { if ($t.Current.Name -like $subtitles[$name]) { $seen = $true } } } catch { Start-Sleep -Milliseconds 10 }
+              }
               Write-Host "Clic en ${step}: $(if ($seen) { "$($clock.ElapsedMilliseconds) ms" } else { $lost++; 'PERDIDO' })"
             }
             Stop-Process $p; $p.WaitForExit(); $lost
