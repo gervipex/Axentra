@@ -259,8 +259,10 @@ public sealed class LiquidGlass : Control
     public double RealStrength { get; set; }
     // Un fondo claro detrás del tema oscuro molesta más que al revés.
     private double RealTinted => RealStrength + (Tint.R < 128 ? 0.1 : 0);
+    // Con una ventana blanca detrás, un tinte casi blanco borraría las tarjetas.
+    private Color RealBase => Tint.R < 128 ? Tint : Color.FromRgb((byte)(Tint.R * 0.92), (byte)(Tint.G * 0.93), (byte)(Tint.B * 0.95));
     /// <summary>Lo que se vería con todo negro detrás.</summary>
-    public Color RealTint { get { byte On(byte c) => (byte)Math.Round(c * (RealTinted + Lens.Veil)); return Color.FromRgb(On(Tint.R), On(Tint.G), On(Tint.B)); } }
+    public Color RealTint { get { byte On(byte c) => (byte)Math.Round(c * (RealTinted + Lens.Veil)); return Color.FromRgb(On(RealBase.R), On(RealBase.G), On(RealBase.B)); } }
     /// <summary>Usa la versión muy desenfocada del fondo.</summary>
     public bool IsMisty { get; set; }
     /// <summary>Acerca lo de detrás al color del tema, para que siempre se lea.</summary>
@@ -307,7 +309,7 @@ public sealed class LiquidGlass : Control
         }
         // Nada de lo de detrás llega a acercarse al color de las letras, aunque sea mitad claro y mitad oscuro.
         var most = !Adapts ? 0 : Tint.R < 128 ? 0.30f : 0.22f;
-        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, Tint, isOpen, most));
+        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, isReal ? RealBase : Tint, isOpen, most));
     }
 
     private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint, bool IsOpen, float Most) : ICustomDrawOperation
