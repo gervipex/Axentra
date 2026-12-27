@@ -31,7 +31,7 @@
                 <Border Grid.Column="1" Width="48" IsVisible="{Binding IsChild}"/>
                 <Border Grid.Column="1" Classes="icon" Margin="0,0,12,0" IsVisible="{Binding IsMain}"><Panel><TextBlock IsVisible="{Binding Icon.IsMissing}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding Initial}"/>
                   <Image Width="26" Height="26" Source="{Binding Icon.Image}"/></Panel></Border>
-                <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock TextTrimming="CharacterEllipsis" IsVisible="{Binding IsMain}" Text="{Binding Name}"/><TextBlock Classes="muted" FontSize="12" Text="{Binding File}"/></StackPanel>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock TextTrimming="CharacterEllipsis" IsVisible="{Binding IsMain}" Text="{Binding Name}"/><TextBlock Classes="muted" FontSize="12" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding File}"/></StackPanel>
                 <TextBlock Grid.Column="3" Classes="number" Foreground="{DynamicResource Muted}" Text="{Binding Id}"/>
                 <TextBlock Grid.Column="4" Classes="number" Text="{Binding Cpu}"/><TextBlock Grid.Column="5" Classes="number" Text="{Binding Memory}"/>
                 <TextBlock Grid.Column="6" Classes="number" Text="{Binding Io}"/><TextBlock Grid.Column="7" Classes="number" Foreground="{DynamicResource Muted}" Text="{Binding Threads}"/>

@@ -14,7 +14,7 @@ public sealed class ControlTile : Button
 {
     private readonly Border _circle;
     private readonly Avalonia.Controls.Shapes.Path _icon;
-    private readonly FineText _detail = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = false };
+    private readonly FineText _detail = new() { FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = false };
 
     /// <param name="compact">Texto debajo del círculo en vez de al lado.</param>
     public ControlTile(string icon, string name, bool opensSettings, bool compact = false)
@@ -174,7 +174,7 @@ public sealed class ControlPanel : BarPanel
         Grid.SetColumn(second, 1);
         pair.Children.AddRange([first, second]);
 
-        var small = new Grid { ColumnDefinitions = new("*,*,*,*") };
+        var small = new Grid { ColumnDefinitions = new("5*,3*,5*,4*") }; // según lo largo de cada nombre
         foreach (var (icon, name, page) in new[] { (Icons.Access, "Accesibilidad", "ms-settings:easeofaccess"), (Icons.Key, "VPN", "ms-settings:network-vpn"), (Icons.Leaf, "Ahorro de energía", "ms-settings:powersleep"), (Icons.Night, "Luz nocturna", "ms-settings:nightlight") })
         {
             var tile = new ControlTile(icon, name, true, compact: true);
@@ -261,7 +261,7 @@ public sealed class ControlPanel : BarPanel
         _music.Refresh();
         var cable = Wifi.HasCable;
         var online = System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable();
-        _network.Show(online, cable ? "Por cable" : online ? "Wifi" : "Sin conexión");
+        _network.Show(online, cable ? "Por cable" : online ? "Wifi" : "Sin red");
         ShowPlane();
         if (!_switching) _dark.Show(AppearanceViewModel.Colors.SystemIsDark);
         var captions = Desktop.LiveCaptions;

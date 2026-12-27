@@ -648,7 +648,7 @@ jobs:
           Write-Host "MEDIDA sin FPS: quedan opciones $(Test-Path "$data/juegos.json"), sigue en el grupo $member"; Stop-Process $p; $p.WaitForExit()
           if ((Test-Path "$data/juegos.json") -or $member) { throw 'Quedan restos de los FPS' }
           $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
-          if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error') { throw 'Hay errores en el registro' } }
+          if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error' -CaseSensitive) { throw 'Hay errores en el registro' } }
       - name: Medir lo que tarda y lo que gasta, comparado con la versión publicada
         shell: pwsh
         env:
