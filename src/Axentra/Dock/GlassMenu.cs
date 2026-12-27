@@ -15,6 +15,14 @@ public sealed class GlassMenu : BarPanel
         Body.Spacing = 1;
     }
 
+    /// <summary>Lo que se pregunta, encima de los botones.</summary>
+    public void Ask(string title, string detail)
+    {
+        var (strong, more) = (Text(title), Text(detail, "muted"));
+        (strong.FontSize, strong.FontWeight, more.FontSize) = (14, FontWeight.SemiBold, 12);
+        Body.Children.Add(new StackPanel { Spacing = 3, Margin = new(10, 8, 10, 8), Children = { strong, more } });
+    }
+
     /// <param name="isLast">Va aparte y en rojo: cierra o quita algo.</param>
     public void Add(string icon, string text, Action action, bool isLast = false)
     {
@@ -26,7 +34,7 @@ public sealed class GlassMenu : BarPanel
             Body.Children.Add(line);
         }
         var name = Text(text);
-        (name.FontSize, name.TextWrapping) = (13, TextWrapping.NoWrap);
+        (name.FontSize, name.TextWrapping, name.TextTrimming, name.MaxWidth) = (13, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, 168);
         name.Bind(TextBlock.ForegroundProperty, name.GetResourceObservable(color));
         var drawing = Line(icon);
         (drawing.Width, drawing.Height, drawing.VerticalAlignment) = (20, 20, VerticalAlignment.Center);

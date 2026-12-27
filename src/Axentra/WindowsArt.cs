@@ -14,6 +14,26 @@ public static class WindowsArt
 
     public static Bitmap Trash(bool full, int size) => Paint(size, canvas => Bin(canvas, full));
 
+    public static Bitmap Downloads(int size) => Paint(size, canvas =>
+    {
+        PlaceFolder(canvas, "#3DD6B0", "#12917A");
+        canvas.DrawGeometry(null, Line("#1B9E86", 6), Geometry.Parse("M50,46 V65 M41,57 L50,66 L59,57"));
+    });
+
+    public static Bitmap Documents(int size) => Paint(size, canvas =>
+    {
+        PlaceFolder(canvas, "#FFB55C", "#E9792A");
+        for (var i = 0; i < 3; i++) Box(canvas, 34, 48 + i * 8, i == 2 ? 20 : 32, 3.6, 1.8, "#EE8A3A", "#E27A2C");
+    });
+
+    // La carpeta del Explorador con otro color, para no confundirlas.
+    private static void PlaceFolder(DrawingContext canvas, string top, string bottom)
+    {
+        Base(canvas, top, bottom);
+        Shape(canvas, "M20,32 a5,5 0 0 1 5,-5 h16 l7,7 h27 a5,5 0 0 1 5,5 v30 h-60 Z", "#D9FFFFFF", "#A6FFFFFF");
+        Box(canvas, 20, 40, 60, 35, 6, "#FFFFFF", "#F1F4F8");
+    }
+
     private static Bitmap Paint(int size, Action<DrawingContext> draw)
     {
         var bitmap = new RenderTargetBitmap(new PixelSize(size, size));

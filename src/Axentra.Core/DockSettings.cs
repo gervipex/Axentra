@@ -32,8 +32,38 @@ public sealed class DockSettings
     public List<string> HiddenIndicators { get; set; } = [];
     /// <summary>Cuándo se eligió la imagen del botón principal; null con el dibujo de Axentra.</summary>
     public long? LogoStamp { get; set; }
-    /// <summary>Con una ventana maximizada el dock se aparta, y vuelve al llevar el ratón a su borde.</summary>
+    /// <summary>Lo que se guardaba hasta la 0.8.16; solo se lee si aún no se ha elegido con <see cref="DockHides"/>.</summary>
     public bool HidesForWindows { get; set; } = true;
+    /// <summary>Cuándo se aparta el dock: con una ventana maximizada, siempre hasta que llega el ratón a su borde, o nunca.</summary>
+    public string? DockHides { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public string DockHiding => DockHides is Never or WhenMaximized or Always ? DockHides : HidesForWindows ? WhenMaximized : Never;
+    /// <summary>De 0, opaco, a 100, sin nada de color.</summary>
+    public int DockClear { get; set; } = 80;
+    /// <summary>Color del dock, con los mismos nombres que el de la barra de arriba.</summary>
+    public string DockColor { get; set; } = FromWallpaper;
+    /// <summary>Hueco entre iconos, en tanto por ciento del de siempre.</summary>
+    public int DockSpace { get; set; } = 100;
+    [System.Text.Json.Serialization.JsonIgnore] public double SpaceScale => Math.Clamp(DockSpace, 40, 260) / 100.0;
+    /// <summary>Aire de más encima y debajo de los iconos.</summary>
+    public int DockAir { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public int ShownAir => Math.Clamp(DockAir, 0, MostAir);
+    public const int MostAir = 16;
+    /// <summary>De 0, en ángulo recto, a 100, en media circunferencia.</summary>
+    public int DockRound { get; set; } = 76;
+    [System.Text.Json.Serialization.JsonIgnore] public double RoundScale => Math.Clamp(DockRound, 0, 100) / 200.0;
+    /// <summary>Distancia al borde de la pantalla.</summary>
+    public int DockEdge { get; set; } = 6;
+    [System.Text.Json.Serialization.JsonIgnore] public int ShownEdge => Math.Clamp(DockEdge, 0, MostEdge);
+    public const int MostEdge = 30;
+    public const string NoShadow = "ninguna", SoftShadow = "suave", StrongShadow = "marcada";
+    public string DockShadow { get; set; } = SoftShadow;
+    public const int LeastZoom = 110, NormalZoom = 165, MostZoom = 200;
+    /// <summary>Tamaño del icono que tiene el ratón encima, en tanto por ciento.</summary>
+    public int ZoomSize { get; set; } = NormalZoom;
+    [System.Text.Json.Serialization.JsonIgnore] public double ZoomScale => Math.Clamp(ZoomSize, LeastZoom, MostZoom) / 100.0;
+    public bool ShowsDownloads { get; set; } = true;
+    public bool ShowsDocuments { get; set; } = true;
+    public bool ShowsTrash { get; set; } = true;
     /// <summary>Ciudad del tiempo de la barra; null si no se ha elegido.</summary>
     public City? City { get; set; }
     public bool HideTaskbar { get; set; } = true;
@@ -66,7 +96,7 @@ public sealed class DockSettings
     /// <summary>El tamaño que toca; el del dock no se pierde al usar la barra.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public int ShownIcon => IsBar ? (int)Math.Round(BarTall * 0.56) : IconSize;
     /// <summary>La barra de cristal se queda siempre a la vista, como la de Windows.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public bool StepsAside => HidesForWindows && !IsBar;
+    [System.Text.Json.Serialization.JsonIgnore] public bool StepsAside => DockHiding != Never && !IsBar;
     /// <summary>null hasta que se abre por primera vez y se elige qué poner.</summary>
     public List<string>? Pinned { get; set; }
     /// <summary>Ya se han copiado las apps ancladas en la barra de Windows. Se vuelven a copiar cada vez que se activa.</summary>

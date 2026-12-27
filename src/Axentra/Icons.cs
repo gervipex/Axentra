@@ -27,6 +27,7 @@ public static class Icons
     public const string Add = "M10,4 V16 M4,10 H16", Close = "M5,5 L15,15 M15,5 L5,15";
     public const string Pin = "M7,3 H13 L12.3,9 L15,12 H5 L7.7,9 Z M10,12 V17.5", Unpin = Pin + " M3.5,3.5 L16.5,16.5";
     public const string OtherScreen = "M2.5,3.5 H12.5 V11 H2.5 Z M7.5,16.5 H17.5 V9 M12.5,14 L15,16.5 L12.5,19 M15,7 H17.5 V9";
+    public const string Eye = "M2,10 C5,5.5 15,5.5 18,10 C15,14.5 5,14.5 2,10 Z M10,7.8 A2.2,2.2 0 1 1 9.99,7.8";
     public const string Folder = "M2.5,5 H8 L9.5,7 H17.5 V16 H2.5 Z";
     public const string Picture = "M3,4 H17 V16 H3 Z M3,14 L8,9.5 L11.5,13 L13.5,11 L17,14 M13,7 V7.5";
     public const string Alert = "M10,3 L18,16.5 H2 Z M10,8 V12 M10,14 V14.3";

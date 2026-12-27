@@ -44,7 +44,28 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsTopOptions))] public partial bool TopBar { get; set; }
     [ObservableProperty] public partial bool AllScreens { get; set; }
     [ObservableProperty] public partial bool IsWithoutGlass { get; set; }
-    [ObservableProperty] public partial bool HidesForWindows { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DockStays), nameof(DockStepsAside), nameof(DockWaits))] public partial string DockHides { get; set; } = DockSettings.WhenMaximized;
+    public bool DockStays => DockHides == DockSettings.Never;
+    public bool DockStepsAside => DockHides == DockSettings.WhenMaximized;
+    public bool DockWaits => DockHides == DockSettings.Always;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DockIsFromWallpaper), nameof(DockIsLight), nameof(DockIsDark), nameof(DockIsAccent))] public partial string DockColor { get; set; } = DockSettings.FromWallpaper;
+    public bool DockIsFromWallpaper => DockColor == DockSettings.FromWallpaper;
+    public bool DockIsLight => DockColor == DockSettings.Light;
+    public bool DockIsDark => DockColor == DockSettings.Dark;
+    public bool DockIsAccent => DockColor == DockSettings.Accent;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShadowIsOff), nameof(ShadowIsSoft), nameof(ShadowIsStrong))] public partial string DockShadow { get; set; } = DockSettings.SoftShadow;
+    public bool ShadowIsOff => DockShadow == DockSettings.NoShadow;
+    public bool ShadowIsSoft => DockShadow == DockSettings.SoftShadow;
+    public bool ShadowIsStrong => DockShadow == DockSettings.StrongShadow;
+    [ObservableProperty] public partial int DockClear { get; set; }
+    [ObservableProperty] public partial int DockSpace { get; set; } = 100;
+    [ObservableProperty] public partial int DockAir { get; set; }
+    [ObservableProperty] public partial int DockRound { get; set; }
+    [ObservableProperty] public partial int DockEdge { get; set; }
+    [ObservableProperty] public partial int ZoomSize { get; set; } = DockSettings.NormalZoom;
+    [ObservableProperty] public partial bool ShowsDownloads { get; set; }
+    [ObservableProperty] public partial bool ShowsDocuments { get; set; }
+    [ObservableProperty] public partial bool ShowsTrash { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HidesInFullScreen), nameof(HidesWhenMaximized), nameof(HidesAlways), nameof(HidesNever))] public partial string BarHides { get; set; } = DockSettings.InFullScreen;
     public bool HidesInFullScreen => BarHides == DockSettings.InFullScreen;
     public bool HidesWhenMaximized => BarHides == DockSettings.WhenMaximized;
@@ -99,7 +120,8 @@ public partial class AppearanceViewModel : PageViewModel
         (Style, IsOn) = (settings.Style, settings.Enabled);
         (TopBar, HideTaskbar, Zoom, IconSize) = (settings.TopBar, settings.HideTaskbar, settings.Zoom, settings.IconSize);
         (BarSize, BarClear, BarAtLeft, Hours24) = (settings.BarTall, settings.BarClear, settings.BarAtLeft, settings.Hours24);
-        (OpensWithWindows, MacIcons, WindowsKey, AllScreens, HidesForWindows) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey, settings.AllScreens, settings.HidesForWindows);
+        (OpensWithWindows, MacIcons, WindowsKey, AllScreens) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey, settings.AllScreens);
+        LoadDock(settings);
         BarHides = settings.BarHides;
         (TopSize, TopClear, TopColor, TopSpace, HasLogo) = (settings.TopTall, settings.TopClear, settings.TopColor, settings.TopSpace, settings.LogoStamp is not null);
         Indicators = [.. DockSettings.Indicators.Select(name => new Indicator(name, !settings.HiddenIndicators.Contains(name), ShowIndicator))];
@@ -155,7 +177,15 @@ public partial class AppearanceViewModel : PageViewModel
 
     partial void OnTopBarChanged(bool value) => Apply(s => s.TopBar = value);
     partial void OnAllScreensChanged(bool value) => Apply(s => s.AllScreens = value);
-    partial void OnHidesForWindowsChanged(bool value) => Apply(s => s.HidesForWindows = value);
+    partial void OnDockClearChanged(int value) => Apply(s => s.DockClear = value);
+    partial void OnDockSpaceChanged(int value) => Apply(s => s.DockSpace = value);
+    partial void OnDockAirChanged(int value) => Apply(s => s.DockAir = value);
+    partial void OnDockRoundChanged(int value) => Apply(s => s.DockRound = value);
+    partial void OnDockEdgeChanged(int value) => Apply(s => s.DockEdge = value);
+    partial void OnZoomSizeChanged(int value) => Apply(s => s.ZoomSize = value);
+    partial void OnShowsDownloadsChanged(bool value) => Apply(s => s.ShowsDownloads = value);
+    partial void OnShowsDocumentsChanged(bool value) => Apply(s => s.ShowsDocuments = value);
+    partial void OnShowsTrashChanged(bool value) => Apply(s => s.ShowsTrash = value);
     partial void OnHideTaskbarChanged(bool value) => Apply(s => s.HideTaskbar = value);
     partial void OnZoomChanged(bool value) => Apply(s => s.Zoom = value);
     partial void OnMacIconsChanged(bool value) => Apply(s => s.MacIcons = value);
@@ -241,6 +271,48 @@ public partial class AppearanceViewModel : PageViewModel
         PlaceApps("centro");
         (BarSize, BarClear) = (normal.BarSize, normal.BarClear);
         Status = "La barra vuelve a ser la de siempre.";
+    }
+
+    private void LoadDock(DockSettings settings)
+    {
+        (DockHides, DockColor, DockShadow, DockClear) = (settings.DockHiding, settings.DockColor, settings.DockShadow, settings.DockClear);
+        (DockSpace, DockAir, DockRound, DockEdge, ZoomSize) = (settings.DockSpace, settings.ShownAir, settings.DockRound, settings.ShownEdge, settings.ZoomSize);
+        (ShowsDownloads, ShowsDocuments, ShowsTrash) = (settings.ShowsDownloads, settings.ShowsDocuments, settings.ShowsTrash);
+    }
+
+    [RelayCommand]
+    private void HideDock(string when)
+    {
+        DockHides = when;
+        Apply(s => s.DockHides = when);
+    }
+
+    [RelayCommand]
+    private void ColorDock(string color)
+    {
+        DockColor = color;
+        Apply(s => s.DockColor = color);
+    }
+
+    [RelayCommand]
+    private void ShadeDock(string shadow)
+    {
+        DockShadow = shadow;
+        Apply(s => s.DockShadow = shadow);
+    }
+
+    /// <summary>Vuelve al aspecto con el que viene. Las apps fijadas y sus carpetas no se tocan.</summary>
+    [RelayCommand]
+    private void ResetDock()
+    {
+        var normal = new DockSettings();
+        Apply(s =>
+        {
+            (s.IconSize, s.Zoom, s.ZoomSize, s.DockColor, s.DockShadow, s.DockClear) = (normal.IconSize, normal.Zoom, normal.ZoomSize, normal.DockColor, normal.DockShadow, normal.DockClear);
+            (s.DockSpace, s.DockAir, s.DockRound, s.DockEdge) = (normal.DockSpace, normal.DockAir, normal.DockRound, normal.DockEdge);
+        });
+        Load();
+        Status = "El dock vuelve a verse como venía.";
     }
 
     private async void Apply(Action<DockSettings> change)

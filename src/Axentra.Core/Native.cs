@@ -37,12 +37,15 @@ public static class RecycleBin
     public static void Empty() => SHEmptyRecycleBinW(0, null, 1 | 2 | 4);
 
     /// <summary>Envía una carpeta a la papelera. Devuelve false si sigue en su sitio.</summary>
-    public static bool MoveFolder(string path)
+    public static bool MoveFolder(string path) => Move([path]);
+
+    /// <summary>Envía archivos y carpetas a la papelera. Si alguno no cabe en ella, Windows avisa antes de borrarlo. Devuelve false si queda alguno.</summary>
+    public static bool Move(IReadOnlyList<string> paths)
     {
         const uint delete = 3;
         const ushort allowUndo = 0x40, noConfirmation = 0x10, warnIfPermanent = 0x4000;
-        var op = new FileOperation { Function = delete, From = path + "\0", Flags = allowUndo | noConfirmation | warnIfPermanent };
-        return SHFileOperationW(ref op) == 0 && !op.Aborted && !Directory.Exists(path);
+        var op = new FileOperation { Function = delete, From = string.Join('\0', paths) + "\0", Flags = allowUndo | noConfirmation | warnIfPermanent };
+        return SHFileOperationW(ref op) == 0 && !op.Aborted && !paths.Any(Path.Exists);
     }
 }
 
