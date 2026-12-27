@@ -34,7 +34,7 @@ public static partial class DockApps
         return PackageFamily.Of(path) ?? VersionFolder().Replace(path, "");
     }
 
-    private static string? FamilyOf(string? id) => id?.Contains('!') == true ? PackageFamily.Of(StoreApps.Prefix + id) : null;
+    internal static string? FamilyOf(string? id) => id?.Contains('!') == true ? PackageFamily.Of(StoreApps.Prefix + id) : null;
 
     /// <summary>Página instalada como app en Chrome, Edge, Brave…</summary>
     public static bool IsWebApp(string? id) => id?.Contains("._crx_", StringComparison.OrdinalIgnoreCase) == true;

@@ -15,10 +15,10 @@
         </Border>
         <Border Grid.Column="1" Classes="card" Padding="12">
           <DockPanel>
-            <Border DockPanel.Dock="Top" Height="190" CornerRadius="12" ClipToBounds="True"><Panel><d:StyleDrawing Scene="{Binding Scene}" IsBar="True"/>
+            <Border DockPanel.Dock="Top" Height="190" CornerRadius="12" ClipToBounds="True"><Panel><d:StyleDrawing Scene="{Binding Scene}" IsBar="True" Floats="{Binding BarFloats}"/>
               <Border CornerRadius="12" BorderThickness="2.5" BorderBrush="{DynamicResource Accent}" IsVisible="{Binding IsBar}"/></Panel></Border>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" Margin="6,14,6,4">
-              <StackPanel Spacing="3"><TextBlock Classes="title" Text="Barra de cristal"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="De lado a lado, como la de Windows, pero más baja y transparente."/></StackPanel>
+              <StackPanel Spacing="3"><TextBlock Classes="title" Text="Barra de cristal"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Una sola barra abajo, transparente y más baja que la de Windows."/></StackPanel>
               <Button Grid.Column="1" VerticalAlignment="Center" Classes.primary="{Binding !IsBar}" Classes.danger="{Binding IsBar}" IsEnabled="{Binding IsIdle}" Command="{Binding ToggleCommand}" CommandParameter="barra" Content="{Binding BarAction}" AutomationProperties.Name="{Binding BarAction}"/>
             </Grid>
           </DockPanel>
@@ -53,8 +53,23 @@
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14"><Slider Width="220" Minimum="0" Maximum="100" TickFrequency="2" IsSnapToTickEnabled="True" IsEnabled="{Binding !IsWithoutGlass}" Value="{Binding BarClear}" AutomationProperties.Name="Transparencia"/><TextBlock Width="44" VerticalAlignment="Center" Text="{Binding BarClear, StringFormat={}{0} %}"/></StackPanel></Grid></Border>
         <Border Classes="row" IsVisible="{Binding ShowsBarOptions}"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Apps de la barra"/><TextBlock Classes="muted" Text="A la izquierda, el tiempo pasa junto a la hora."/></StackPanel>
           <Border Grid.Column="1" Classes="choices"><StackPanel Orientation="Horizontal"><Button Classes="choice" Classes.active="{Binding BarAtLeft}" Command="{Binding PlaceAppsCommand}" CommandParameter="izquierda">Izquierda</Button><Button Classes="choice" Classes.active="{Binding !BarAtLeft}" Command="{Binding PlaceAppsCommand}" CommandParameter="centro">Centro</Button></StackPanel></Border></Grid></Border>
-        <Border Classes="row" IsVisible="{Binding ShowsBarOptions}"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Volver a la barra de siempre"/><TextBlock Classes="muted" Text="Tamaño, transparencia y apps como venían."/></StackPanel>
+        <Border Classes="row" IsVisible="{Binding ShowsBarOptions}"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Volver a la barra de siempre"/><TextBlock Classes="muted" Text="Tamaño, transparencia, apps y funciones como venían."/></StackPanel>
           <Button Grid.Column="1" Command="{Binding ResetBarCommand}">Restablecer</Button></Grid></Border>
+      </StackPanel></Border>
+      <TextBlock Classes="group" Margin="0,6,0,0" Text="Funciones de la barra" IsVisible="{Binding ShowsBarOptions}"/>
+      <Border Classes="list" IsVisible="{Binding ShowsBarOptions}"><StackPanel>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Barra flotante"/><TextBlock Classes="muted" Text="Separada del borde y con las esquinas redondas. Se pega abajo cuando una ventana llega hasta ella."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding BarFloats}" AutomationProperties.Name="Barra flotante"/></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Música en la barra"/><TextBlock Classes="muted" Text="Sale solo cuando algo suena: la carátula, la canción y los botones."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding BarMusic}" AutomationProperties.Name="Música en la barra"/></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Número de avisos en cada programa"/><TextBlock Classes="muted" Text="Cuenta las notificaciones que no has visto. Se quita al abrir el programa."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding BarCounts}" AutomationProperties.Name="Número de avisos en cada programa"/></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Volumen con la rueda"/><TextBlock Classes="muted" Text="Gira la rueda con el ratón sobre la barra. Con un clic de la rueda, silencio."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding BarWheel}" AutomationProperties.Name="Volumen con la rueda"/></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Ver el escritorio desde la esquina"/><TextBlock Classes="muted" Text="Un clic en la punta derecha baja todas las ventanas. Otro clic las devuelve."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding BarCorner}" AutomationProperties.Name="Ver el escritorio desde la esquina"/></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Esconderla con ventanas maximizadas"/><TextBlock Classes="muted" Text="Deja la pantalla entera a la ventana. Vuelve al llevar el ratón al borde de abajo."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsEnabled="{Binding IsIdle}" IsChecked="{Binding BarStepsAside}" AutomationProperties.Name="Esconderla con ventanas maximizadas"/></Grid></Border>
       </StackPanel></Border>
       <TextBlock Classes="group" Margin="0,6,0,0" Text="Dock" IsVisible="{Binding ShowsMacOptions}"/>
       <Border Classes="list" IsVisible="{Binding ShowsMacOptions}"><StackPanel>

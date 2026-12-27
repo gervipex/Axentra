@@ -21,6 +21,8 @@ public sealed class DockHost(Action shutdown)
     private readonly Weather _weather = new();
     private bool _hidesTaskbar, _reading;
     private string _barHides = DockSettings.InFullScreen;
+    private DockSettings _shown = new();
+    private IReadOnlyList<OpenWindow> _around = [];
 
     /// <summary>El dock y la barra de una pantalla.</summary>
     private sealed class Surface(Core.Monitor screen, DockWindow dock)
@@ -92,7 +94,7 @@ public sealed class DockHost(Action shutdown)
             });
             var hides = settings.HideTaskbar || settings.IsBar; // las dos en el mismo sitio no caben
             if (!hides) DockControl.RestoreTaskbar();
-            (_hidesTaskbar, _barHides) = (hides, settings.BarHides);
+            (_hidesTaskbar, _barHides, _shown) = (hides, settings.BarHides, settings);
             // Al entrar en Windows esto puede llegar antes que su barra: entonces se esconde en cuanto aparezca.
             if (_hidesTaskbar && (_taskbar = Taskbar.Handle) != 0 && FoldTaskbar()) await Task.Delay(500); // tarda en soltar su sitio
             HideTaskbar();
@@ -174,10 +176,25 @@ public sealed class DockHost(Action shutdown)
             {
                 surface.Bar = new TopBarWindow(screen, _weather, settings, OpenApps, SearchApps, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
                 surface.Bar.Show();
-                if (settings.IsBar) surface.Dock.StayAbove(surface.Bar);
+                if (settings.IsBar) Join(surface.Dock, surface.Bar);
             }
             else surface.Bar.Apply(settings);
         }
+    }
+
+    // Los iconos son otra ventana encima de la barra de cristal: van juntas a todas partes.
+    private static void Join(DockWindow dock, TopBarWindow bar)
+    {
+        dock.StayAbove(bar);
+        dock.Lift = bar.Lift;
+        bar.Lifted += () => dock.Lift = bar.Lift;
+        bar.IsHeld = () => dock.IsHeld;
+        bar.Called += isCalled =>
+        {
+            dock.StayAbove(bar);
+            dock.IsCalled = isCalled;
+        };
+        (dock.Wheeled, dock.WheelPressed) = (bar.TurnVolume, bar.ToggleSound);
     }
 
     /// <summary>Activa que se esconda sola y recuerda cómo estaba. Devuelve true si ha cambiado algo.</summary>
@@ -424,15 +441,15 @@ public sealed class DockHost(Action shutdown)
             // La lista solo se vuelve a leer si Windows ha avisado de algún cambio, o cada pocos segundos por si se ha perdido un aviso.
             if (_windowsChanged || DateTime.UtcNow - _windowsRead > TimeSpan.FromSeconds(4)) (_windowsChanged, _windowsRead, _windows) = (false, DateTime.UtcNow, null);
             var known = _windows;
-            var (windows, state) = await Task.Run(() => (known ?? OpenWindows.List().Where(w => w.ProcessId != Environment.ProcessId).ToList(), _barReader.Read(foreground)));
-            _windows = windows;
+            var (windows, state) = await Task.Run(() => (known ?? OpenWindows.List().Where(w => w.ProcessId != Environment.ProcessId).ToList(), _barReader.Read(foreground, _shown)));
+            (_windows, _around) = (windows, windows);
             foreach (var window in windows) _firstSeen.TryAdd(window.Handle, Environment.TickCount64);
             if (_firstSeen.Count > 200) foreach (var gone in _firstSeen.Keys.Where(w => !OpenWindows.IsThere(w)).ToList()) _firstSeen.Remove(gone);
             if (_running is null) return;
             if (DateTime.UtcNow - _pinsChecked > TimeSpan.FromSeconds(5)) await CheckPinsAsync();
             foreach (var surface in _surfaces)
             {
-                surface.Dock.Refresh(windows);
+                surface.Dock.Refresh(windows, state.Counts);
                 surface.Dock.Settle();
                 surface.Bar?.Refresh(state);
                 if (surface.Bar is { } bar && _style == DockSettings.GlassBar) surface.Dock.Room = bar.Room;
@@ -580,11 +597,20 @@ public sealed class DockHost(Action shutdown)
         bool IsFull(nint window) => OpenWindows.IsMaximized(window) && OpenWindows.AreaOf(window) is { } at && surface.Screen.Holds(at);
         if (OpenWindows.ProcessOf(foreground) != Environment.ProcessId && IsFull(foreground)) surface.Maximized = foreground;
         else if (surface.Maximized != 0 && !IsFull(surface.Maximized)) surface.Maximized = 0;
-        surface.Dock.IsLow = surface.Maximized != 0;
         // Al apartarse la barra, Windows agranda la ventana maximizada. En una que se está abriendo eso la vacía un instante: se espera a que haya cargado.
         var frees = _barHides == DockSettings.Always || _barHides == DockSettings.WhenMaximized && surface.Maximized != 0 && (surface.Bar?.IsAway == true || HasLoaded(surface.Maximized));
+        if (_style == DockSettings.GlassBar)
+        {
+            frees = _shown.BarStepsAside && surface.Maximized != 0 && (surface.Bar?.IsAway == true || HasLoaded(surface.Maximized));
+            // Se pega abajo con cualquier ventana que llegue hasta ella, no solo con las maximizadas: si no, la taparía.
+            const int unseenEdge = 8;
+            var tall = (int)Math.Round((_shown.BarTall + _shown.ShownLift - unseenEdge) * surface.Screen.Scale);
+            var zone = area with { Top = area.Bottom - tall };
+            if (surface.Bar is not null) surface.Bar.IsStuck = surface.Maximized != 0 || _around.Any(w => OpenWindows.Reaches(w.Handle, zone));
+        }
+        surface.Dock.IsLow = _style == DockSettings.GlassBar ? frees : surface.Maximized != 0;
         if (surface.Cover != before) surface.IsGame = surface.Cover != 0 && Games.IsGame(surface.Cover);
-        surface.Bar?.StepAside(frees || surface.Cover != 0 && _barHides != DockSettings.Never, frees, surface.Maximized != 0 && surface.Cover == 0);
+        surface.Bar?.StepAside(frees || _style == DockSettings.Mac && surface.Cover != 0 && _barHides != DockSettings.Never, frees, surface.Maximized != 0 && surface.Cover == 0);
         // En pantalla completa sigue escondida arriba, menos con un juego. La pequeña va abajo y se quita siempre.
         if (surface.Bar is not null) surface.Bar.IsVisible = surface.Cover == 0 || _style == DockSettings.Mac && !surface.IsGame;
         if (surface.Cover != 0 == (before != 0)) return;

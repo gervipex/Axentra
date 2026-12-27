@@ -112,6 +112,25 @@ public static class Volume
         catch (COMException) { }
     }
 
+    /// <summary>Sube o baja un poco. Al subir también se quita el silencio. null si no hay altavoz.</summary>
+    public static (int Percent, bool Muted)? Turn(int by)
+    {
+        if (Read() is not { } now) return null;
+        var next = After(now, by);
+        if (next.Percent != now.Percent) Set(next.Percent);
+        if (next.Muted != now.Muted) Mute(next.Muted);
+        return next;
+    }
+
+    public static (int Percent, bool Muted) After((int Percent, bool Muted) now, int by) => (Math.Clamp(now.Percent + by, 0, 100), now.Muted && by <= 0);
+
+    public static (int Percent, bool Muted)? ToggleMute()
+    {
+        if (Read() is not { } now) return null;
+        Mute(!now.Muted);
+        return now with { Muted = !now.Muted };
+    }
+
     public static void Mute(bool mute)
     {
         try { Open()?.SetMute(mute, Guid.Empty); }

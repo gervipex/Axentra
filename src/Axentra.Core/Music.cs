@@ -6,6 +6,19 @@ namespace Axentra.Core;
 /// <param name="App">Identificador de Windows del programa que suena.</param>
 public sealed record MusicNow(string Title, string Artist, string App, bool IsPlaying, bool CanGoBack, bool CanGoOn);
 
+/// <summary>Cuándo se enseña en la barra: al sonar algo, y un rato después de ponerlo en pausa por si se quiere seguir.</summary>
+public sealed class MusicWatch
+{
+    public static readonly TimeSpan Stay = TimeSpan.FromMinutes(2);
+    private DateTime _played;
+
+    public MusicNow? Shown(MusicNow? now, DateTime at)
+    {
+        if (now?.IsPlaying == true) _played = at;
+        return now is not null && at - _played < Stay ? now : null;
+    }
+}
+
 /// <summary>
 /// Lo que está sonando, en cualquier programa que se lo diga a Windows: Spotify, el navegador, el reproductor…
 /// Los números son el sitio de cada función en las interfaces de Windows.Media.Control. Todo puede tardar: no se llama desde el hilo de la ventana.

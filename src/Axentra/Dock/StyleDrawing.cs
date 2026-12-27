@@ -10,11 +10,14 @@ public sealed class StyleDrawing : Control
 {
     public static readonly StyledProperty<IImage?> SceneProperty = AvaloniaProperty.Register<StyleDrawing, IImage?>(nameof(Scene));
     public static readonly StyledProperty<bool> IsBarProperty = AvaloniaProperty.Register<StyleDrawing, bool>(nameof(IsBar));
+    public static readonly StyledProperty<bool> FloatsProperty = AvaloniaProperty.Register<StyleDrawing, bool>(nameof(Floats));
 
-    static StyleDrawing() => AffectsRender<StyleDrawing>(SceneProperty, IsBarProperty);
+    static StyleDrawing() => AffectsRender<StyleDrawing>(SceneProperty, IsBarProperty, FloatsProperty);
 
     public IImage? Scene { get => GetValue(SceneProperty); set => SetValue(SceneProperty, value); }
     public bool IsBar { get => GetValue(IsBarProperty); set => SetValue(IsBarProperty, value); }
+    /// <summary>La barra, separada del borde.</summary>
+    public bool Floats { get => GetValue(FloatsProperty); set => SetValue(FloatsProperty, value); }
 
     private static readonly IImmutableBrush Clear = new ImmutableSolidColorBrush(0x70FFFFFF), Ink = new ImmutableSolidColorBrush(0xF0FFFFFF), Paper = new ImmutableSolidColorBrush(0xF2F7F9FC), Lines = new ImmutableSolidColorBrush(0xFFD3DAE3), Shade = new ImmutableSolidColorBrush(0x30000000);
     private static readonly ImmutablePen Rim = new(new ImmutableSolidColorBrush(0x90FFFFFF), 0.8);
@@ -30,7 +33,7 @@ public sealed class StyleDrawing : Control
             context.DrawImage(scene, new Rect((size.Width - w) / 2, (size.Height - h) / 2, w, h), new Rect(0, 0, width, height));
         }
         Window(context, new Rect(width * 0.24, height * 0.2, width * 0.52, height * 0.5));
-        if (IsBar) DrawBar(context, width, height);
+        if (IsBar) DrawBar(context, width, height, Floats);
         else DrawMac(context, width, height);
     }
 
@@ -52,16 +55,21 @@ public sealed class StyleDrawing : Control
         for (var i = 0; i < Icons.Length; i++) context.DrawRectangle(Icons[i], null, new Rect(dock.X + pad + i * (side + gap), dock.Y + pad, side, side), 5.5, 5.5);
     }
 
-    private static void DrawBar(DrawingContext context, double width, double height)
+    private static void DrawBar(DrawingContext context, double width, double height, bool floats)
     {
         const double tall = 21, side = 12, gap = 8;
-        var y = height - tall;
-        context.FillRectangle(Clear, new Rect(0, y, width, tall));
-        context.DrawLine(Rim, new(0, y), new(width, y));
+        var lift = floats ? 6 : 0;
+        var y = height - tall - lift;
+        if (floats) context.DrawRectangle(Clear, Rim, new Rect(lift, y, width - 2 * lift, tall), 8, 8);
+        else
+        {
+            context.FillRectangle(Clear, new Rect(0, y, width, tall));
+            context.DrawLine(Rim, new(0, y), new(width, y));
+        }
         var x = (width - Icons.Length * (side + gap) + gap) / 2;
         for (var i = 0; i < Icons.Length; i++) context.DrawRectangle(Icons[i], null, new Rect(x + i * (side + gap), y + (tall - side) / 2, side, side), 3.5, 3.5);
-        Dash(context, 10, y + tall / 2, 24);
-        foreach (var (right, wide) in new[] { (10.0, 22.0), (38, 6), (49, 6), (60, 6) }) Dash(context, width - right - wide, y + tall / 2, wide);
+        Dash(context, 10 + lift, y + tall / 2, 24);
+        foreach (var (right, wide) in new[] { (10.0, 22.0), (38, 6), (49, 6), (60, 6) }) Dash(context, width - lift - right - wide, y + tall / 2, wide);
     }
 
     private static void Dash(DrawingContext context, double x, double middle, double wide) => context.DrawRectangle(Ink, null, new Rect(x, middle - 2, wide, 4), 2, 2);

@@ -19,6 +19,21 @@ public sealed class NoticeNotes
 {
     public List<long> Hidden { get; set; } = [];
     public DateTime Seen { get; set; }
+    /// <summary>Cuándo se usó por última vez cada programa que tenía notificaciones.</summary>
+    public Dictionary<string, DateTime> Opened { get; set; } = [];
+}
+
+/// <summary>Las notificaciones sin ver de cada programa del dock.</summary>
+public static class NoticeCounts
+{
+    /// <summary>El mismo nombre que da el dock al programa que la ha mandado.</summary>
+    /// <param name="linkOf">El acceso del menú Inicio que lleva ese identificador: sin él, Windows no deja mandar notificaciones a un programa de escritorio.</param>
+    public static string KeyOf(string app, Func<string, LinkInfo?> linkOf) =>
+        (DockApps.FamilyOf(app) ?? (!DockApps.IsWebApp(app) && linkOf(app) is { } link ? DockApps.KeyOf(link) : app)).ToLowerInvariant();
+
+    /// <param name="seen">Hasta cuándo se han visto todas, en el panel de notificaciones.</param>
+    public static Dictionary<string, int> Count(IEnumerable<(string Key, DateTime At)> notices, DateTime seen, IReadOnlyDictionary<string, DateTime> opened) =>
+        notices.Where(n => n.At > seen && (!opened.TryGetValue(n.Key, out var used) || n.At > used)).GroupBy(n => n.Key).ToDictionary(g => g.Key, g => g.Count());
 }
 
 /// <summary>
@@ -143,6 +158,18 @@ public static class Notices
         foreach (var hive in new[] { Hive.User, Hive.Machine })
             if (registry.Get(hive, $@"Software\Classes\AppUserModelId\{app}", value) is string { Length: > 0 } text && text[0] != '@' && !text.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase)) return Environment.ExpandEnvironmentVariables(text);
         return null;
+    }
+
+    [DllImport("shell32.dll")] private static extern int SHGetKnownFolderPath(in Guid folder, uint how, nint user, [MarshalAs(UnmanagedType.LPWStr)] out string? path);
+
+    /// <summary>A los programas sin identificador propio Windows les pone su ruta, con la carpeta en clave: «{…}\Programa\programa.exe».</summary>
+    public static string? FileOf(string app)
+    {
+        var end = app.IndexOf('\\');
+        if (end < 0) return null;
+        if (app[0] != '{') return Path.IsPathFullyQualified(app) ? app : null;
+        try { return Guid.TryParse(app[..end], out var folder) && SHGetKnownFolderPath(folder, 0, 0, out var path) == 0 && path is not null ? path + app[end..] : null; }
+        catch (DllNotFoundException) { return null; }
     }
 
     // Solo se nombra lo que se usa: lo demás guarda el sitio de cada función.

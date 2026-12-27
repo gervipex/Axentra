@@ -50,6 +50,41 @@ public static class NoticeBoard
         }
     }
 
+    private static readonly Dictionary<string, LinkInfo> Links = new(StringComparer.OrdinalIgnoreCase);
+    private static DateTime _linksRead;
+
+    // Leer todos los accesos cuesta: se hace al ver un programa nuevo, y no más de una vez cada varios minutos.
+    private static LinkInfo? LinkOf(string app)
+    {
+        if (Links.TryGetValue(app, out var known)) return known;
+        if (Notices.FileOf(app) is { } file) return Links[app] = new(file, file, "", null);
+        if (DateTime.UtcNow - _linksRead < TimeSpan.FromMinutes(5)) return null;
+        _linksRead = DateTime.UtcNow;
+        foreach (var item in Core.Launcher.StartMenu())
+            if (ShellLink.Read(item.Path) is { AppId: { } id } link) Links.TryAdd(id, link);
+        return Links.GetValueOrDefault(app);
+    }
+
+    /// <summary>Sin ver, por programa del dock. Puede tardar: no se llama desde el hilo de la ventana.</summary>
+    public static IReadOnlyDictionary<string, int> Counts()
+    {
+        lock (Turn)
+        {
+            if (Now is not { Count: > 0 } now || _notes is not { } notes) return new Dictionary<string, int>();
+            return NoticeCounts.Count(now.Where(n => n.At.ToUniversalTime() > notes.Seen).Select(n => (NoticeCounts.KeyOf(n.App, LinkOf), n.At.ToUniversalTime())), notes.Seen, notes.Opened);
+        }
+    }
+
+    /// <summary>Se está usando ese programa: lo suyo ya se ha visto.</summary>
+    public static void MarkOpened(string key)
+    {
+        lock (Turn) Save(n =>
+        {
+            foreach (var old in n.Opened.Where(o => DateTime.UtcNow - o.Value > TimeSpan.FromDays(30)).Select(o => o.Key).ToList()) n.Opened.Remove(old);
+            n.Opened[key.ToLowerInvariant()] = DateTime.UtcNow;
+        });
+    }
+
     public static void MarkSeen() { lock (Turn) Save(n => n.Seen = DateTime.UtcNow); }
 
     /// <summary>Quita estas de aquí y de Windows. Las que Windows no deja quitar no vuelven a salir aquí.</summary>

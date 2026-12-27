@@ -714,7 +714,7 @@ jobs:
             $settings | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 4
             $free = $area.Height - [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Bottom; Write-Host "MEDIDA barra de ${size}: hueco $free, apps $(Dock-Size)"
             if ($free -ne $size) { throw "Con la barra de $size queda un hueco de $free" }
-            if ([W.Api]::At($area.Width - 60, $area.Height - 4) -ne $dock.Id -or [W.Api]::At($area.Width - 60, $area.Height - $size - 4) -eq $dock.Id) { throw "La barra de $size no mide lo que dice" }
+            if ([W.Api]::At($area.Width - 60, $area.Height - 4) -ne $dock.Id -or [W.Api]::At($area.Width - 60, $area.Height - $size - 14) -eq $dock.Id) { throw "La barra de $size no mide lo que dice" }
           }
           foreach ($try in @(28, 100, $false), @(52, 20, $true)) {
             Set-Bar @try; Capture "barra-de-$($try[0])"
@@ -736,8 +736,40 @@ jobs:
           Write-Host "MEDIDA abrir desde la barra: $bar ms, sin la barra $plain ms, copias $copies"
           if ($copies -ne 1) { throw 'El icono de la barra no abre su app, o la abre dos veces' }
           Get-Process mentira -ErrorAction SilentlyContinue | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
+          # Flota separada del borde, se pega abajo con una ventana maximizada, se esconde si se pide, y su punta derecha enseña el escritorio.
+          function Set-Option($name, $value) { $s = Get-Content "$data/dock.json" -Raw | ConvertFrom-Json; $s | Add-Member $name $value -Force; $s | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 4 }
+          function Test-Place($when, $floats, $isThere) {
+            $top = [W.Api]::At(400, $area.Height - 40) -eq $dock.Id; $middle = [W.Api]::At(400, $area.Height - 20) -eq $dock.Id; $icon = [W.Api]::At($x, $area.Height - 20) -eq $dock.Id
+            Write-Host "MEDIDA barra ${when}: flota $top, está $middle, iconos $icon, libre $([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height) de $($area.Height)"; Capture "flotante-$($when -replace ' ', '-')"
+            if ($top -ne $floats -or $middle -ne $isThere -or $icon -ne $isThere) { throw "La barra no está en su sitio $when" }
+          }
+          [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1; Test-Place 'sola' $true $true
+          Start-Process "$fake/mentira.exe" -WindowStyle Maximized; Start-Sleep 4; $full = (Get-Process mentira)[0]
+          Test-Place 'con una maximizada' $false $true
+          Click-Spot ($area.Width - 3) ($area.Height - 20); Start-Sleep 2; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; $down = [W.Api]::At($x, 300) -ne $full.Id; Test-Place 'con el escritorio' $true $true
+          Click-Spot ($area.Width - 3) ($area.Height - 20); Start-Sleep 2; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; $back = [W.Api]::At($x, 300) -eq $full.Id
+          Write-Host "MEDIDA esquina: baja las ventanas $down, las devuelve $back"; if (-not ($down -and $back)) { throw 'La esquina de la barra no enseña el escritorio o no devuelve las ventanas' }
+          Set-Option BarStepsAside $true; Test-Place 'escondida' $false $false
+          if ([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height -ne $area.Height) { throw 'Escondida, la barra no deja su sitio' }
+          [W.Api]::SetCursorPos($x, $area.Height - 1) | Out-Null; Start-Sleep 2; Test-Place 'al llegar el ratón' $false $true
+          [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; Test-Place 'escondida otra vez' $false $false
+          Set-Option BarStepsAside $false; Test-Place 'de vuelta' $false $true
+          Stop-Process $full -Force; Start-Sleep 3; Test-Place 'suelta' $true $true
+          Set-Option BarFloats $false; Test-Place 'pegada siempre' $false $true; Set-Option BarFloats $true
+          # La rueda sobre la barra cambia el volumen. El PC de las pruebas puede no tener altavoz: entonces no sale nada.
+          [W.Api]::SetCursorPos(400, $area.Height - 20) | Out-Null; Start-Sleep -Milliseconds 500; foreach ($n in 1..3) { [W.Api]::mouse_event(0x800, 0, 0, [uint32]([uint32]::MaxValue - 119), [UIntPtr]::Zero); Start-Sleep -Milliseconds 100 }; Start-Sleep -Milliseconds 500
+          Capture 'rueda'; $level = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, 'Volumen de Axentra')); Write-Host "MEDIDA rueda: nivel a la vista $([W.Api]::FindWindowW([NullString]::Value, 'Volumen de Axentra') -ne 0)"
+          Start-Sleep 2; if ([W.Api]::FindWindowW([NullString]::Value, 'Volumen de Axentra') -ne 0) { throw 'El nivel del volumen no se va solo' }; [W.Api]::SetCursorPos(300, 300) | Out-Null
           Test-HiddenIcons 'barra' $true
           Test-Notices 'barra'
+          # El número de avisos sale sobre el icono del programa que los manda, y se quita al abrirlo.
+          $pins = (Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).Pinned; $shell = "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe"; Set-Option Pinned (@($pins) + $shell)
+          function Count-Red { $image = [System.Drawing.Bitmap]::new(400, 44); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($x - 200, $area.Height - 44, 0, 0, $image.Size); $red = 0; for ($i = 0; $i -lt 400; $i++) { for ($j = 0; $j -lt 44; $j++) { $p = $image.GetPixel($i, $j); if ([Math]::Abs($p.R - 224) + [Math]::Abs($p.G - 47) + [Math]::Abs($p.B - 60) -lt 24) { $red++ } } }; $image.Dispose(); $red }
+          $plain = Count-Red; powershell -NoProfile -ExecutionPolicy Bypass -File avisos.ps1 una; Start-Sleep 4; Capture 'numero-avisos'; $marked = Count-Red
+          $half = [int](Dock-Size).Split('x')[0] / 2; $old = @(Get-Process powershell -ErrorAction SilentlyContinue).Id; Click-Spot ($x + $half - 18) ($area.Height - 20); Start-Sleep 6; Capture 'numero-avisos-abierto'; $gone = Count-Red
+          Write-Host "MEDIDA número de avisos: $plain puntos rojos antes, $marked con uno, $gone al abrir el programa"; Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $old } | Stop-Process -Force
+          if ($marked -lt $plain + 40 -or $gone -ge $marked - 30) { throw 'El número de avisos no sale o no se quita' }
+          Set-Option Pinned @($pins); [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
           # Con dos ventanas de un programa, su icono las enseña y se elige una: con fotos en la barra y en una lista en el dock.
           function Test-Windows($style, $left, $top, $step) {
             foreach ($i in 1..2) { New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/v$i" | Out-Null; Start-Process "$fake/mentira.exe" "$env:RUNNER_TEMP\v$i"; Start-Sleep 3 }
@@ -831,6 +863,10 @@ jobs:
           </script>
           '@)
           Start-Process chrome -ArgumentList '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', "$env:RUNNER_TEMP/musica.html"; Start-Sleep 12
+          # En la barra, junto al tiempo, con sus botones.
+          Capture 'musica-barra'; $r = if ($next = Get-BarButton 'Pausa') { $next.Current.BoundingRectangle }; Write-Host "MEDIDA música en la barra: pausa en $r"; if (-not $r.Width) { throw 'La música no sale en la barra' }
+          Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 3; $stopped = [bool](Get-BarButton 'Reproducir'); if ($stopped) { Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 3 }; $again = [bool](Get-BarButton 'Pausa')
+          Write-Host "MEDIDA música en la barra: se para $stopped, sigue $again"; if (-not ($stopped -and $again)) { throw 'La pausa de la barra no funciona' }
           $panel = Open-Panel 'Centro de control'; Start-Sleep 3; Capture 'musica'
           $song = $panel.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($names, 'Canción de prueba')); $pause = Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'Pausa' }
           if ($pause) { $pause.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3 }

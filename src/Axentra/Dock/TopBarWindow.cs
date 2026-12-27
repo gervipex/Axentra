@@ -17,23 +17,27 @@ namespace Axentra.Dock;
 
 /// <summary>Lo que enseña la barra en un momento dado.</summary>
 public sealed record BarState(bool HasNetwork, bool ShowsCable, (int Percent, bool Muted)? Volume, (int Percent, bool Charging)? Battery,
-    bool Bluetooth, InputLanguage? Language, IReadOnlyList<TrayApp> Tray, bool HasNews);
+    bool Bluetooth, InputLanguage? Language, IReadOnlyList<TrayApp> Tray, bool HasNews, IReadOnlyDictionary<string, int> Counts, MusicNow? Music);
 
 /// <summary>Lee el estado del PC fuera del hilo que dibuja. Lo que cambia poco se mira cada varios segundos.</summary>
 public sealed class BarReader
 {
-    private BarState _last = new(true, false, null, null, false, null, [], false);
+    private BarState _last = new(true, false, null, null, false, null, [], false, new Dictionary<string, int>(), null);
     private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
-    private DateTime _read, _trayRead, _noticesRead;
+    private DateTime _read, _trayRead, _noticesRead, _musicRead;
+    private readonly MusicWatch _music = new();
     private bool _hasWifi = true;
 
-    public BarState Read(nint foreground)
+    public BarState Read(nint foreground, DockSettings settings)
     {
         var owner = OpenWindows.ProcessOf(foreground);
         if (owner != Environment.ProcessId) _last = _last with { Language = InputLanguages.All().Count > 1 ? InputLanguages.Current(foreground) : null };
         var now = DateTime.UtcNow;
         // Una notificación tiene que salir casi al llegar.
         if (now - _noticesRead > TimeSpan.FromSeconds(1)) { _noticesRead = now; NoticeBoard.Read(); _last = _last with { HasNews = NoticeBoard.HasNew }; }
+        if (_noticesRead == now) _last = _last with { Counts = settings is { IsBar: true, BarCounts: true } ? NoticeBoard.Counts() : new Dictionary<string, int>() };
+        if (settings is not { IsBar: true, BarMusic: true }) _last = _last with { Music = null };
+        else if (now - _musicRead > TimeSpan.FromSeconds(_last.Music is null ? 3 : 2)) (_musicRead, _last) = (now, _last with { Music = _music.Shown(Core.Music.Read(), now) });
         if (now - _read > TimeSpan.FromSeconds(3))
         {
             _read = now;
@@ -65,7 +69,11 @@ public sealed class TopBarWindow : Window
     private readonly Button _skyButton, _bellButton;
     private readonly Avalonia.Controls.Shapes.Ellipse _news = new() { Width = 6, Height = 6, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 1, 0, 0) };
     private readonly StackPanel _right;
-    private readonly Panel _row, _root;
+    private readonly Panel _row, _root, _body;
+    // Lo de la izquierda de la barra de cristal: el tiempo y lo que suena.
+    private readonly StackPanel _lead = new() { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly BarMusic _music = new();
+    private readonly Button _corner;
     private readonly FineText _degrees = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Avalonia.Controls.Shapes.Path _sky;
     private readonly Weather _weather;
@@ -165,7 +173,7 @@ public sealed class TopBarWindow : Window
         // Windows no deja que la ventana sea más baja de unos 39 píxeles: lo que sobra se recorta al abrirla.
         (_glass, _skyButton, _right) = (glass, sky, right);
         _row = new Panel { Margin = new(8, 0), Children = { right } };
-        if (atBottom) _row.Children.Add(sky);
+        if (atBottom) _row.Children.Add(_lead);
         else
         {
             right.Children.Insert(0, sky);
@@ -174,7 +182,19 @@ public sealed class TopBarWindow : Window
             _row.Children.Add(_left);
         }
         _scaled = new LayoutTransformControl { Child = _row };
-        Content = _root = new Panel { VerticalAlignment = VerticalAlignment.Top, Children = { glass, _scaled } };
+        var edge = new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left };
+        edge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Off"));
+        _corner = Button(edge, "Ver el escritorio", Taskbar.ToggleDesktop);
+        (_corner.Width, _corner.MinWidth, _corner.Height, _corner.Padding, _corner.IsVisible) = (CornerWidth, 0, double.NaN, new(0), false);
+        (_corner.HorizontalAlignment, _corner.VerticalAlignment, _corner.HorizontalContentAlignment, _corner.VerticalContentAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Stretch, HorizontalAlignment.Left, VerticalAlignment.Stretch);
+        _body = new Panel { Children = { glass, _scaled, _corner } };
+        Content = _root = new Panel { VerticalAlignment = VerticalAlignment.Top, Children = { _body } };
+        _lift = Float;
+        if (atBottom)
+        {
+            PointerWheelChanged += (_, e) => TurnVolume(e.Delta.Y);
+            PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed) ToggleSound(); };
+        }
         Arrange();
         // Los botones son más bajos que la barra: el clic en su borde, o en el de la pantalla, también es para ellos.
         PointerPressed += (_, e) => {
@@ -202,7 +222,7 @@ public sealed class TopBarWindow : Window
             if (button.TranslatePoint(default, this) is not { } start || button.TranslatePoint(new(button.Bounds.Width, 0), this) is not { } end) return double.MaxValue;
             return Math.Max(0, Math.Max(start.X - position.X, position.X - end.X));
         }
-        return _right.Children.OfType<Button>().Concat(_promoted.Children.OfType<Button>()).Concat(_left.Children.OfType<Button>()).Concat(_titles.Children.OfType<Button>()).Append(_skyButton).Distinct().Where(b => b.IsVisible && Distance(b) <= most).MinBy(Distance);
+        return _right.Children.OfType<Button>().Concat(_promoted.Children.OfType<Button>()).Concat(_left.Children.OfType<Button>()).Concat(_titles.Children.OfType<Button>()).Concat(_music.Buttons).Append(_skyButton).Append(_corner).Distinct().Where(b => b.IsEffectivelyVisible && Distance(b) <= most).MinBy(Distance);
     }
 
     private static void Push(Button button)
@@ -216,7 +236,7 @@ public sealed class TopBarWindow : Window
         get
         {
             const double air = 10;
-            var left = _settings.BarAtLeft ? 0 : _skyButton.TranslatePoint(new(_skyButton.Bounds.Width, 0), this)?.X + air ?? 0;
+            var left = _settings.BarAtLeft ? 0 : _lead.TranslatePoint(new(_lead.Bounds.Width, 0), this)?.X + air ?? 0;
             return (left, _right.Bounds.Width > 0 && _right.TranslatePoint(default, this) is { } start ? start.X - air : double.PositiveInfinity);
         }
     }
@@ -224,7 +244,9 @@ public sealed class TopBarWindow : Window
     // En la barra de cristal todo crece y mengua con ella.
     private void Arrange()
     {
-        _root.Height = BarHeight;
+        _root.Height = BarHeight + Float;
+        if (!_isMoving) _lift = _isStuck ? 0 : Float;
+        Place();
         foreach (var name in new[] { "El tiempo", "Red", "Volumen", "Centro de control", "Fecha y hora", "Notificaciones" }) Reveal(name, true);
         Reveal("Buscar", !_atBottom); // en la pequeña ya está junto a las apps
         _promoted.IsVisible = !_settings.HiddenIndicators.Contains("Programas activos");
@@ -242,15 +264,18 @@ public sealed class TopBarWindow : Window
         FollowTheme();
         _glass.Strength = _settings.BarStrength;
         // Con las apps a la izquierda, el tiempo pasa con lo demás.
-        _row.Children.Remove(_skyButton);
-        _right.Children.Remove(_skyButton);
-        if (_settings.BarAtLeft) _right.Children.Insert(0, _skyButton); else _row.Children.Insert(0, _skyButton);
+        foreach (var part in new Control[] { _skyButton, _music }) { _lead.Children.Remove(part); _right.Children.Remove(part); }
+        if (_settings.BarAtLeft) _right.Children.InsertRange(0, [_music, _skyButton]); else _lead.Children.AddRange([_skyButton, _music]);
+        _corner.IsVisible = _settings.BarCorner;
+        _row.Margin = new(8, 0, _settings.BarCorner ? 4 + CornerWidth / scale : 8, 0);
+        _music.Fit(_screen.Area.Width / _screen.Scale / scale);
+        if (!_settings.BarMusic) _music.Show(null);
     }
 
     /// <summary>Cambia el tamaño, la transparencia y el sitio de las apps sin cerrarla.</summary>
     public void Apply(DockSettings settings)
     {
-        var resized = (_atBottom ? settings.BarTall : settings.TopTall) != BarHeight;
+        var resized = (_atBottom ? settings.BarTall : settings.TopTall) != BarHeight || _atBottom && settings.ShownLift != Float;
         _settings = settings;
         Arrange();
         ShowTime();
@@ -258,12 +283,112 @@ public sealed class TopBarWindow : Window
         if (_handle == 0) return;
         FitColors();
         if (!resized) return;
-        Height = BarHeight;
+        Height = BarHeight + Float;
         if (_atBottom) Position = new PixelPoint(_screen.Area.Left, _screen.Area.Bottom - Tall);
         if (!_isFree) ReserveSpace();
         if (_isAway) Slide();
         else ShowArea(true);
     }
+
+    private const double CornerWidth = 12;
+    private double Float => _atBottom ? _settings.ShownLift : 0;
+    private double _lift;
+    private bool _isStuck, _isMoving;
+    private TimeSpan? _frame;
+
+    /// <summary>Lo que está separada del borde ahora mismo.</summary>
+    public double Lift => _lift;
+    public event Action? Lifted;
+
+    /// <summary>Hay una ventana que llega hasta abajo: se pega al borde y va de lado a lado.</summary>
+    public bool IsStuck
+    {
+        set
+        {
+            if (value == _isStuck) return;
+            _isStuck = value;
+            Settle();
+        }
+    }
+
+    private double Rest => _isStuck ? 0 : Float;
+
+    private void Settle()
+    {
+        if (_isMoving || _lift == Rest) return;
+        if (!Motion.IsEnabled || !IsVisible || _isAway || _handle == 0) { _lift = Rest; Place(); return; }
+        (_isMoving, _frame) = (true, null);
+        ShowArea(true);
+        RequestAnimationFrame(Step);
+    }
+
+    private void Step(TimeSpan now)
+    {
+        if (!_isMoving) return;
+        var seconds = Math.Clamp((now - (_frame ?? now - TimeSpan.FromMilliseconds(16))).TotalSeconds, 0, 0.05);
+        _frame = now;
+        _lift += (Rest - _lift) * (1 - Math.Exp(-seconds * 18));
+        if (Math.Abs(Rest - _lift) < 0.15) (_lift, _isMoving) = (Rest, false);
+        Place();
+        if (_isMoving) RequestAnimationFrame(Step);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        // Escondida no hay fotogramas: lo que se movía se quedaría a medias.
+        if (change.Property != IsVisibleProperty || !_isMoving) return;
+        (_isMoving, _lift) = (false, Rest);
+        Place();
+    }
+
+    private void Place()
+    {
+        if (!_atBottom) return;
+        var share = Float == 0 ? 0 : _lift / Float;
+        var round = share * BarHeight * 0.4;
+        _body.Margin = new(_lift, Float - _lift, _lift, _lift);
+        (_glass.Radius, _glass.Rim) = (round, share);
+        _corner.CornerRadius = new(0, round, round, 0);
+        if (!_isMoving && _handle != 0 && (!_isAway || _isCalled)) ShowArea(true);
+        Lifted?.Invoke();
+    }
+
+    private double _turned;
+    private bool _isTurning;
+
+    /// <summary>Una muesca de la rueda, o parte de ella con un panel táctil.</summary>
+    public async void TurnVolume(double notches)
+    {
+        if (!_atBottom || !_settings.BarWheel) return;
+        const int step = 4;
+        _turned += notches;
+        if (_isTurning) return;
+        _isTurning = true;
+        try
+        {
+            while ((int)(_turned * step) is not 0 and var by)
+            {
+                _turned -= (double)by / step;
+                ShowLevel(await Task.Run(() => Core.Volume.Turn(by)));
+            }
+        }
+        finally { _isTurning = false; }
+    }
+
+    public async void ToggleSound()
+    {
+        if (_atBottom && _settings.BarWheel) ShowLevel(await Task.Run(Core.Volume.ToggleMute));
+    }
+
+    private void ShowLevel((int Percent, bool Muted)? now)
+    {
+        if (now is not { } level || !IsVisible) return;
+        _volume.Drawing = DrawingFor(level);
+        VolumeLevel.Show(level, _screen, _settings.BarTall, PanelEdge, _lift);
+    }
+
+    private static BarDrawing DrawingFor((int Percent, bool Muted)? volume) => volume switch { null or { Muted: true } or { Percent: 0 } => BarDrawing.Silent, { Percent: < 50 } => BarDrawing.Low, _ => BarDrawing.Loud };
 
     private double Air => _settings.TopSpace switch { DockSettings.Tight => 5, DockSettings.Wide => 13, _ => 8 };
     private bool HasOwnColor => !_atBottom && _settings.TopColor != DockSettings.FromWallpaper;
@@ -436,7 +561,7 @@ public sealed class TopBarWindow : Window
         catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al abrir el menú {name}: {e.Message}"); }
     }
 
-    private int PanelEdge => _atBottom ? Position.Y : Position.Y + Tall;
+    private int PanelEdge => _atBottom ? _screen.Area.Bottom - (int)Math.Round((BarHeight + _lift) * _screen.Scale) : Position.Y + Tall;
 
     private void TogglePanel(Button button, string name, Func<BarPanel> create, bool isCentered = false)
     {
@@ -477,7 +602,7 @@ public sealed class TopBarWindow : Window
     {
         base.OnOpened(e);
         var (area, scale) = (Bounds(_screen), _screen.Scale);
-        (Width, Height) = (area.Width / scale, BarHeight);
+        (Width, Height) = (area.Width / scale, BarHeight + Float);
         _handle = TryGetPlatformHandle()!.Handle;
         OpenWindows.MakePanel(_handle);
         ReserveSpace();
@@ -489,9 +614,11 @@ public sealed class TopBarWindow : Window
         FitColors();
     }
 
-    private int Tall => (int)Math.Round(BarHeight * _screen.Scale);
+    private int Tall => (int)Math.Round((BarHeight + Float) * _screen.Scale);
+    // Las ventanas maximizadas llegan hasta la barra pegada: al separarse no se mueven.
+    private int Kept => (int)Math.Round(BarHeight * _screen.Scale);
     private void ReserveSpace() => Taskbar.Reserve(_handle, _atBottom ? Taskbar.Bottom : Taskbar.Top, Taken);
-    private ScreenRect Taken => _atBottom ? _screen.Area with { Top = _screen.Area.Bottom - Tall } : _screen.Area with { Bottom = _screen.Area.Top + Tall };
+    private ScreenRect Taken => _atBottom ? _screen.Area with { Top = _screen.Area.Bottom - Kept } : _screen.Area with { Bottom = _screen.Area.Top + Kept };
 
     /// <summary>Windows pone su barra encima al cerrar un juego, y aunque no se vea se queda con los clics.</summary>
     public bool IsCovered => _handle != 0 && IsVisible && !_isAway && OpenWindows.IsUnderTaskbar(Taken);
@@ -501,7 +628,7 @@ public sealed class TopBarWindow : Window
     /// <summary>A la vista, sin contar cuando está escondida arriba.</summary>
     public bool IsShown => IsVisible && (!_isAway || _isCalled);
     // Escondida no ocupa nada: los clics llegan a la ventana maximizada.
-    private void ShowArea(bool all) => OpenWindows.Clip(_handle, all ? new() { Right = _screen.Area.Width, Bottom = Tall } : new ScreenRect());
+    private void ShowArea(bool all) => OpenWindows.Clip(_handle, all ? new() { Top = _isMoving ? 0 : (int)Math.Round((Float - _lift) * _screen.Scale), Right = _screen.Area.Width, Bottom = Tall } : new ScreenRect());
 
     /// <summary>Está escondida y sale al parar el ratón en el borde de arriba.</summary>
     public bool IsAway => _isAway;
@@ -511,7 +638,7 @@ public sealed class TopBarWindow : Window
     /// <param name="hasCorner">En la esquina de arriba están los botones de minimizar y cerrar de una ventana.</param>
     public void StepAside(bool isAway, bool frees, bool hasCorner)
     {
-        if (_handle == 0 || _atBottom) return;
+        if (_handle == 0) return;
         _hasCorner = hasCorner;
         if (frees != _isFree)
         {
@@ -529,23 +656,32 @@ public sealed class TopBarWindow : Window
     {
         var isOut = _isAway && !_isCalled;
         if (!isOut) { ShowTime(); ShowArea(true); }
-        Glide.Move(_root, isOut ? -BarHeight - 1 : 0, isOut);
-        if (!isOut) { OpenWindows.Raise(_handle); return; }
+        Glide.Move(_root, !isOut ? 0 : _atBottom ? BarHeight + _lift : -BarHeight - 1, isOut);
+        if (!isOut) OpenWindows.Raise(_handle);
+        Called?.Invoke(_isCalled);
+        if (!isOut) return;
         await Task.Delay(Glide.TimeFor(true) + TimeSpan.FromMilliseconds(40));
         if (_isAway && !_isCalled && IsVisible) ShowArea(false);
     }
+
+    /// <summary>Escondida, ha salido al llevar el ratón al borde o se ha vuelto a ir.</summary>
+    public event Action<bool>? Called;
+    /// <summary>Los iconos tienen algo abierto y la barra no se puede ir.</summary>
+    public Func<bool> IsHeld { get; set; } = () => false;
 
     // Se mira dónde está el ratón en vez de dejar una tira arriba, que se quedaría con los clics de las pestañas del navegador.
     private void Watch()
     {
         if (!IsVisible) return; // hay un juego: ni se mira el ratón
-        const int toCall = 3, toLeave = 4; // veces seguidas
+        var (toCall, toLeave) = (_atBottom ? 2 : 3, 4); // veces seguidas
         const double windowButtons = 240;
         var (x, y, isPressed) = Core.Monitor.Pointer;
         var area = _screen.Area;
-        var isInside = x >= area.Left && x < area.Right && y >= area.Top;
+        var isInside = x >= area.Left && x < area.Right && y >= area.Top && y < area.Bottom;
         // En la esquina están los botones de minimizar y cerrar: ahí no sale, para no taparlos.
-        var isWanted = _isCalled ? isInside && y < area.Top + Tall + 6 || _panel is not null
+        const int strip = 3; // con otra pantalla debajo el ratón no se para justo en el borde
+        var isWanted = _atBottom ? _isCalled ? isInside && y >= area.Bottom - Tall - 6 || _panel is not null || IsHeld() : isInside && y >= area.Bottom - strip && !isPressed
+            : _isCalled ? isInside && y < area.Top + Tall + 6 || _panel is not null
             : isInside && y <= area.Top && x < area.Right - (_hasCorner ? windowButtons * _screen.Scale : 0) && !isPressed;
         _ticks = isWanted != _isCalled ? _ticks + 1 : 0;
         if (_ticks < (_isCalled ? toLeave : toCall)) return;
@@ -586,7 +722,8 @@ public sealed class TopBarWindow : Window
         _battery.Text = state.Battery is { } battery ? $"{battery.Percent} %{(battery.Charging ? " ⚡" : "")}" : "";
         Reveal("Batería", _battery.Text.Length > 0);
         _charge.Width = 15.0 * (state.Battery?.Percent ?? 0) / 100;
-        _volume.Drawing = state.Volume switch { null or { Muted: true } or { Percent: 0 } => BarDrawing.Silent, { Percent: < 50 } => BarDrawing.Low, _ => BarDrawing.Loud };
+        if (!_isTurning) _volume.Drawing = DrawingFor(state.Volume);
+        _music.Show(state.Music);
         _network.Drawing = state.ShowsCable ? BarDrawing.Cable : BarDrawing.Wifi;
         _network.Opacity = state.HasNetwork ? 1 : 0.35;
         Reveal("Bluetooth", state.Bluetooth);

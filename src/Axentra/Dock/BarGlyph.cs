@@ -25,6 +25,11 @@ public sealed record BarDrawing(string Lines, string Solids = "")
     public static BarDrawing Axentra { get; } = new("M2.8,13.4 L8,2.6 L13.2,13.4", "M8,9.4 A1.5,1.5 0 1 1 7.99,9.4 Z");
     public static BarDrawing Power { get; } = new("M8,2 V7.4 M4.8,4.1 A5.4,5.4 0 1 0 11.2,4.1");
     public static BarDrawing Bell { get; } = new("M3.2,11.4 C4.4,10.2 4.2,8.6 4.4,6.6 A3.6,3.6 0 0 1 11.6,6.6 C11.8,8.6 11.6,10.2 12.8,11.4 Z M8,1.8 V3 M6.6,13.6 A1.6,1.6 0 0 0 9.4,13.6");
+    public static BarDrawing Play { get; } = new("M4.6,3 L12.6,8 L4.6,13 Z", "M4.6,3 L12.6,8 L4.6,13 Z");
+    public static BarDrawing Pause { get; } = new("M5.2,3.4 V12.6 M10.8,3.4 V12.6", "M4.2,3 H6.2 V13 H4.2 Z M9.8,3 H11.8 V13 H9.8 Z");
+    public static BarDrawing Next { get; } = new("M3.4,3.6 L10.2,8 L3.4,12.4 Z M12.6,3.4 V12.6", "M3.4,3.6 L10.2,8 L3.4,12.4 Z");
+    public static BarDrawing Previous { get; } = new("M12.6,3.6 L5.8,8 L12.6,12.4 Z M3.4,3.4 V12.6", "M12.6,3.6 L5.8,8 L12.6,12.4 Z");
+    public static BarDrawing Note { get; } = new("M6.2,11.8 V3.8 L12.4,2.6 V10.6", "M4.6,10 A1.8,1.8 0 1 1 4.59,10 Z M10.8,8.8 A1.8,1.8 0 1 1 10.79,8.8 Z");
     public static BarDrawing More { get; } = new("M4,6.2 L8,10 L12,6.2");
     public static BarDrawing Bluetooth { get; } = new("M4.6,5.2 L11,10.8 L8,13.8 V2.2 L11,5.2 L4.6,10.8");
 }

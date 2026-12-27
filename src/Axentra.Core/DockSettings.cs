@@ -93,14 +93,29 @@ public sealed class DockSettings
     [System.Text.Json.Serialization.JsonIgnore] public double BarStrength => 1 - Math.Clamp(BarClear, 0, 100) / 100.0;
     /// <summary>Las apps a la izquierda, en vez de en el centro.</summary>
     public bool BarAtLeft { get; set; }
+    /// <summary>La barra de cristal, separada del borde y con las esquinas redondas. Con una ventana que llegue abajo se pega.</summary>
+    public bool BarFloats { get; set; } = true;
+    /// <summary>Lo que la barra de cristal se separa del borde.</summary>
+    public const int BarLift = 8;
+    [System.Text.Json.Serialization.JsonIgnore] public int ShownLift => IsBar && BarFloats ? BarLift : 0;
+    /// <summary>Lo que suena, junto al tiempo.</summary>
+    public bool BarMusic { get; set; } = true;
+    /// <summary>Cuántas notificaciones sin ver tiene cada programa, sobre su icono.</summary>
+    public bool BarCounts { get; set; } = true;
+    /// <summary>La rueda del ratón sobre la barra cambia el volumen.</summary>
+    public bool BarWheel { get; set; } = true;
+    /// <summary>Un clic en la punta derecha enseña el escritorio.</summary>
+    public bool BarCorner { get; set; } = true;
+    /// <summary>Con una ventana maximizada la barra se esconde, y vuelve al llevar el ratón al borde.</summary>
+    public bool BarStepsAside { get; set; }
     /// <summary>Las notificaciones salen un momento en pantalla al llegar.</summary>
     public bool ShowsNotices { get; set; } = true;
     /// <summary>La hora de 0 a 23, en vez de a. m. y p. m.</summary>
     public bool Hours24 { get; set; }
     /// <summary>El tamaño que toca; el del dock no se pierde al usar la barra.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public int ShownIcon => IsBar ? (int)Math.Round(BarTall * 0.56) : IconSize;
-    /// <summary>La barra de cristal se queda siempre a la vista, como la de Windows.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public bool StepsAside => DockHiding != Never && !IsBar;
+    /// <summary>La barra de cristal se queda a la vista, salvo que se elija otra cosa.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool StepsAside => IsBar ? BarStepsAside : DockHiding != Never;
     /// <summary>null hasta que se abre por primera vez y se elige qué poner.</summary>
     public List<string>? Pinned { get; set; }
     /// <summary>Ya se han copiado las apps ancladas en la barra de Windows. Se vuelven a copiar cada vez que se activa.</summary>

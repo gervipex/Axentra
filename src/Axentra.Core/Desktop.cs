@@ -178,6 +178,16 @@ public static class Taskbar
     public static string Describe() => string.Join("; ", Bars().Select(bar =>
         $"{(OpenWindows.AreaOf(bar) is { } at ? $"{at.Left},{at.Top} {at.Width}x{at.Height}" : "sin sitio")}, {(IsWindowVisible(bar) ? "sacada" : "escondida")}, {(IsClear(bar) ? "transparente" : "a la vista")}, zona {GetWindowRgnBox(bar, out _)}"));
 
+    [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint message, nint w, nint l);
+
+    /// <summary>Baja todas las ventanas, o las devuelve. Se le pide al Explorador: las teclas no llegarían con una ventana con permisos delante.</summary>
+    public static void ToggleDesktop()
+    {
+        const uint command = 0x111;
+        const int toggleDesktop = 407;
+        PostMessageW(Handle, command, toggleDesktop, 0);
+    }
+
     /// <summary>La barra principal; 0 mientras el Explorador no está abierto.</summary>
     public static nint Handle => FindWindowW("Shell_TrayWnd", null);
 
@@ -493,6 +503,11 @@ public static class OpenWindows
     [DllImport("user32.dll")] private static extern bool IsZoomed(nint window);
     /// <summary>Maximizada y a la vista: no cuenta en otro escritorio virtual.</summary>
     public static bool IsMaximized(nint window) => IsWindowVisible(window) && !IsIconic(window) && IsZoomed(window) &&
+        !(DwmGetWindowAttribute(window, Cloaked, out var hidden, 4) == 0 && hidden != 0);
+
+    /// <summary>Está a la vista y llega a esa zona.</summary>
+    public static bool Reaches(nint window, ScreenRect zone) => IsWindowVisible(window) && !IsIconic(window) && GetWindowRect(window, out var area) &&
+        area.Left < zone.Right && area.Right > zone.Left && area.Top < zone.Bottom && area.Bottom > zone.Top &&
         !(DwmGetWindowAttribute(window, Cloaked, out var hidden, 4) == 0 && hidden != 0);
 
     /// <summary>Saca la ventana principal que un programa tiene escondida, si parece una de verdad: con título, marco y tamaño.</summary>
