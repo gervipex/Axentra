@@ -163,7 +163,10 @@ public sealed class ProcessService
     {
         const uint setQuotaAndQueryLimited = 0x1100;
         var before = SystemMonitor.Memory().UsedBytes;
-        foreach (var process in Read().Where(p => !IsCritical(p.Name)))
+        var playing = Games.IsGame(OpenWindows.Foreground) ? OpenWindows.ProcessOf(OpenWindows.Foreground) : 0;
+        // Los juegos y sus antitrampas no se tocan.
+        var games = Paths().Where(p => Games.IsInLibrary(p.Path)).Select(p => p.Id).Append(playing).ToHashSet();
+        foreach (var process in Read().Where(p => !IsCritical(p.Name) && !games.Contains(p.Id) && !Games.IsGuard(p.Name)))
         {
             var handle = OpenProcess(setQuotaAndQueryLimited, false, process.Id);
             if (handle == 0) continue;

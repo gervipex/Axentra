@@ -21,10 +21,10 @@ public sealed record WindowPicture(int Width, int Height, byte[] Pixels)
     [DllImport("gdi32.dll")] private static extern bool StretchBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, int fromWidth, int fromHeight, uint how);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, int attribute, out ScreenRect value, int size);
 
-    /// <summary>Tarda lo que tarde el programa en dibujarse: hay que llamarlo fuera del hilo de la ventana. null si está minimizada o no se deja.</summary>
+    /// <summary>Tarda lo que tarde el programa en dibujarse: hay que llamarlo fuera del hilo de la ventana. null si está minimizada, no se deja o es un juego.</summary>
     public static WindowPicture? Take(nint window, int mostWidth, int mostHeight)
     {
-        if (IsIconic(window) || IsHungAppWindow(window) || OpenWindows.AreaOf(window) is not { Width: > 0, Height: > 0 } whole) return null;
+        if (IsIconic(window) || IsHungAppWindow(window) || Games.IsGame(window) || OpenWindows.AreaOf(window) is not { Width: > 0, Height: > 0 } whole) return null;
         const int visibleFrame = 9, halftone = 4;
         const uint everything = 2, copy = 0xCC0020;
         // Windows deja un borde invisible alrededor de casi todas.

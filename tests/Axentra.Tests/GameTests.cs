@@ -34,3 +34,27 @@ public class GameTests : TempFolder
         Assert.True(OldFrames.Clean(file));
     }
 }
+
+public class PlayingTests
+{
+    [Theory]
+    [InlineData(@"D:\SteamLibrary\steamapps\common\EA SPORTS FC 26\FC26.exe", false, true)]
+    [InlineData(@"C:\Program Files\EA Games\EA SPORTS FC 26\FC26.exe", false, true)]
+    [InlineData(@"C:\Program Files\Epic Games\Fortnite\FortniteGame\Binaries\Win64\FortniteClient-Win64-Shipping.exe", false, true)]
+    [InlineData(@"C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe", true, false)]
+    [InlineData(@"C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\wallpaper64.exe", true, false)]
+    [InlineData(@"C:\Juegos\Otro\otro.exe", true, true)]
+    [InlineData(@"C:\Juegos\Otro\otro.exe", false, false)]
+    [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", true, false)]
+    [InlineData(@"C:\Windows\System32\Mystify.scr", true, false)]
+    [InlineData(null, true, true)]
+    [InlineData(null, false, false)]
+    public void Games_are_told_from_videos_and_launchers(string? path, bool fillsScreen, bool expected) => Assert.Equal(expected, Games.IsGame(path, fillsScreen));
+
+    [Fact]
+    public void Anti_cheats_are_left_alone()
+    {
+        Assert.All(["EAAntiCheat.GameService", "EasyAntiCheat_EOS", "BEService_x64", "vgc"], n => Assert.True(Games.IsGuard(n)));
+        Assert.All(["chrome", "svchost", "Axentra"], n => Assert.False(Games.IsGuard(n)));
+    }
+}

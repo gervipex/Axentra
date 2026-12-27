@@ -210,7 +210,7 @@ public static class KeySender
     }
 }
 
-/// <summary>Escucha el teclado mientras existe. No guarda ni envía nada de lo que se escribe.</summary>
+/// <summary>Escucha el teclado mientras existe, menos cuando hay un juego. No guarda ni envía nada de lo que se escribe.</summary>
 public sealed class KeyHook : IDisposable
 {
     [StructLayout(LayoutKind.Sequential)] private struct HookData { public int Key, Scan, Flags, Time; public nint Extra; }
@@ -245,19 +245,47 @@ public sealed class KeyHook : IDisposable
     }
 
     public bool IsActive { get; private set; }
+    /// <summary>Hay un juego y no se escucha nada.</summary>
+    public bool IsPaused { get; private set; }
     /// <summary>Última tecla recibida, en <see cref="Environment.TickCount64"/>.</summary>
     public long LastKey { get; private set; }
 
     private void Listen()
     {
-        const int lowLevelKeyboard = 13;
+        const uint timer = 0x113, everySecond = 1000;
         _threadId = GetCurrentThreadId();
-        var hook = SetWindowsHookExW(lowLevelKeyboard, _callback, GetModuleHandleW(null), 0);
-        IsActive = hook != 0;
+        Check();
+        IsActive = _hook != 0 || IsPaused;
         _ready.Set();
         if (!IsActive) return;
-        while (GetMessageW(out _, 0, 0, 0) > 0) { }
-        UnhookWindowsHookEx(hook);
+        // Al pasar delante se sabe en el momento; el segundo es para el que se agranda después.
+        using var front = new OpenWindows.FrontWatch(_ => Check());
+        SetTimer(0, 0, everySecond, 0);
+        while (GetMessageW(out var message, 0, 0, 0) > 0)
+            if (message.Id == timer) Check();
+        Unhook();
+    }
+
+    [DllImport("user32.dll")] private static extern nint SetTimer(nint window, nint id, uint milliseconds, nint callback);
+
+    private readonly Games.Watch _games = new();
+    private nint _hook;
+
+    private void Check()
+    {
+        const int lowLevelKeyboard = 13;
+        var isPlaying = _games.IsPlaying();
+        // Con Alt + Tab a medias se espera: si no, no se oiría que se suelta.
+        if (isPlaying && _hook != 0 && AnyModifier) return;
+        if (isPlaying) Unhook();
+        else if (_hook == 0) _hook = SetWindowsHookExW(lowLevelKeyboard, _callback, GetModuleHandleW(null), 0);
+        IsPaused = isPlaying;
+    }
+
+    private void Unhook()
+    {
+        if (_hook != 0) UnhookWindowsHookEx(_hook);
+        _hook = 0;
     }
 
     private nint OnKey(int code, nint message, ref HookData data)

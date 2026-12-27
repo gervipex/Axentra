@@ -289,7 +289,7 @@ public sealed class DockHost(Action shutdown)
         if (window == 0) return;
         if (!KeySender.IsStart(window)) { _before = window; return; }
         // Si se ha oído alguna tecla, como Ctrl + Esc o Windows + S, o el ratón está en la barra de Windows, se ha abierto a propósito.
-        if (_replacing || _hook is null || _launchpad is not null || Environment.TickCount64 - _hook.LastKey < 1500) return;
+        if (_replacing || _hook is null or { IsPaused: true } || _launchpad is not null || Environment.TickCount64 - _hook.LastKey < 1500) return;
         var (x, y, isPressed) = Core.Monitor.Pointer;
         const int taskbar = 60;
         if (isPressed || !_hidesTaskbar && Core.Monitor.All().Any(m => x >= m.Area.Left && x < m.Area.Right && y < m.Area.Bottom && y >= m.Area.Bottom - taskbar * m.Scale)) return;

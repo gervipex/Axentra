@@ -464,6 +464,12 @@ jobs:
           $mark = [UIntPtr]::new(0x4158454E); [W.Api]::keybd_event(0x5B, 0, 0, $mark); Start-Sleep -Milliseconds 80; [W.Api]::keybd_event(0x5B, 0, 2, $mark); Start-Sleep 4; Capture 'tecla-perdida'; Get-Content "$data/registro.txt" -Tail 3
           Test-NoStart 'con la pulsación perdida'; if ([W.Api]::Front() -ne $dock.Id) { throw 'Una pulsación perdida de la tecla Windows no abre el lanzador' }
           [W.Api]::Press(0x5B); Start-Sleep 2
+          # Con un juego delante no se escuchan las teclas; al cerrarlo, otra vez.
+          $game = Start-Process "$env:RUNNER_TEMP/juego.exe" -ArgumentList '60','10',"$env:RUNNER_TEMP/juego.txt" -PassThru; Start-Sleep 4
+          $isFront = [W.Api]::Front() -eq $game.Id; [W.Api]::Press(0x5B); Start-Sleep 2; $quiet = [W.Api]::Front() -ne $dock.Id; [W.Api]::Press(0x1B); $game.WaitForExit(); Start-Sleep 3
+          [W.Api]::Press(0x5B); Start-Sleep 3; $back = [W.Api]::Front() -eq $dock.Id; Write-Host "MEDIDA juego: delante $isFront, sin escuchar teclas $quiet, vuelve al cerrarlo $back"
+          if (-not ($isFront -and $quiet -and $back)) { throw 'Con un juego delante se siguen escuchando las teclas, o no vuelven después' }
+          [W.Api]::Press(0x5B); Start-Sleep 2
           [W.Api]::Press(0x78); Start-Sleep 3
           if (-not (Get-Process charmap -ErrorAction SilentlyContinue)) { throw 'F9 no ha abierto su app' }
           Stop-Process -Name charmap

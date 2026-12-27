@@ -323,7 +323,7 @@ public static class OpenWindows
             if (window == _followed) return;
             if (_sizeHook != 0) UnhookWinEvent(_sizeHook);
             (_followed, _sizeHook, _wasMaximized) = (window, 0, IsZoomed(window));
-            if (GetWindowThreadProcessId(window, out var process) is not 0 and var thread && process != Environment.ProcessId) _sizeHook = SetWinEventHook(moved, moved, 0, _resized, process, thread, 0);
+            if (GetWindowThreadProcessId(window, out var process) is not 0 and var thread && process != Environment.ProcessId && !Games.IsGame(window)) _sizeHook = SetWinEventHook(moved, moved, 0, _resized, process, thread, 0);
         }
 
         /// <param name="changed">Recibe true si ha salido o se ha ido una ventana, y false si puede esperar.</param>
@@ -458,6 +458,9 @@ public static class OpenWindows
         const long caption = 0xC00000, sizeable = 0x40000;
         return IsZoomed(window) && (long)GetStyle(window, normalStyle) is var style && ((style & caption) == caption || (style & sizeable) != 0);
     }
+
+    /// <summary>Ni cerrada, ni escondida, ni minimizada.</summary>
+    public static bool IsOnScreen(nint window) => IsWindowVisible(window) && !IsIconic(window);
 
     /// <summary>Sigue cubriéndola aunque se esté usando otra pantalla.</summary>
     public static bool StillCovers(nint window, ScreenRect screen) => IsWindowVisible(window) && !IsIconic(window) && CoversScreen(window, screen);
