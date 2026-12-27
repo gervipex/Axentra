@@ -81,21 +81,24 @@ public sealed class DateDrawing : Control
         _shapes.Clear();
         var tall = 64 * settings.Size / 100.0;
         var rows = new List<(List<(Geometry, Matrix)> Shapes, double Width, double Height)>();
-        foreach (var (text, isDay) in lines) rows.Add(isDay ? Day(text, tall, settings.Letters) : Line(text, tall * 0.4, settings.Letters));
+        foreach (var (text, isDay) in lines) rows.Add(isDay ? Day(text, tall, settings.Letters) : Line(text, tall * 0.432, settings.Letters));
         var width = rows.Count == 0 ? 0 : rows.Max(r => r.Width);
         var y = Air;
-        foreach (var row in rows)
+        // Las medidas son las del adorno de Rainmeter que se tomó de modelo.
+        for (var i = 0; i < rows.Count; i++)
         {
+            var row = rows[i];
+            if (i > 0) y += tall * (lines[i - 1].IsDay ? 0.61 : 0.75);
             foreach (var (shape, at) in row.Shapes) _shapes.Add((shape, at * Matrix.CreateTranslation(Air + (width - row.Width) / 2, y)));
-            y += row.Height + tall * 0.55;
+            y += row.Height;
         }
-        _size = new(Math.Ceiling(width + 2 * Air), Math.Ceiling(Math.Max(0, y - tall * 0.55) + Air));
+        _size = new(Math.Ceiling(width + 2 * Air), Math.Ceiling(y + Air));
     }
 
-    // Las letras van muy separadas, y todas con el mismo hueco entre lo que se ve.
+    // Con Anurati cada letra lleva el hueco que trae de fábrica más uno fijo, como en Rainmeter. Con las demás, el hueco es el que se ve.
     private static (List<(Geometry, Matrix)>, double, double) Day(string text, double tall, string letters)
     {
-        var (shapes, x, gap) = (new List<(Geometry, Matrix)>(), 0.0, tall * (letters == WidgetSettings.Cut ? 0.62 : 0.3));
+        var (shapes, x, gap) = (new List<(Geometry, Matrix)>(), 0.0, tall * (letters != WidgetSettings.Cut ? 0.3 : _cut is null ? 0.62 : 0.493));
         foreach (var letter in text)
         {
             var (shape, left, wide, scale, top) = Letter(letter, letters);
@@ -121,6 +124,8 @@ public sealed class DateDrawing : Control
         // La altura es la de la E, que no sobresale: así la O y la S redondas no bailan.
         var (capital, shape) = (Shape('E')?.Bounds ?? new(0, 0, size, size), Shape(letter));
         if (shape is null) return (new StreamGeometry(), 0, size / 2, 1 / size, 0);
+        if (letters == WidgetSettings.Cut && _cut!.CharacterToGlyphMap.TryGetGlyph(letter, out var known) && _cut.TryGetHorizontalGlyphAdvance(known, out var advance))
+            return (shape, 0, advance * size / _cut.Metrics.DesignEmHeight, 1 / capital.Height, capital.Top);
         return (shape, shape.Bounds.Left, shape.Bounds.Width, 1 / capital.Height, capital.Top);
     }
 
@@ -130,7 +135,7 @@ public sealed class DateDrawing : Control
     private static (List<(Geometry, Matrix)>, double, double) Line(string text, double size, string letters)
     {
         var (shapes, x) = (new List<(Geometry, Matrix)>(), 0.0);
-        var (letterGap, wordGap) = (size * 0.08, size * 0.6);
+        var (letterGap, wordGap) = (size * (letters == WidgetSettings.Mac ? 0.08 : 0), Written(" ", size, letters, false).WidthIncludingTrailingWhitespace);
         var height = Written("E", size, letters, false).BuildGeometry(default)?.Bounds ?? new(0, 0, size, size);
         foreach (var word in text.Split(' '))
         {

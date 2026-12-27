@@ -6,7 +6,7 @@ namespace Axentra.Core;
 /// <summary>La fecha y la hora sobre el fondo de pantalla.</summary>
 public sealed class WidgetSettings
 {
-    public const string Cut = "cortada", Round = "redonda", Mac = "mac", DefaultColor = "#B62F5C";
+    public const string Cut = "cortada", Round = "redonda", Mac = "mac", DefaultColor = "#A73458";
     public const int Smallest = 40, Biggest = 260;
 
     public bool Enabled { get; set; }
@@ -43,7 +43,7 @@ public sealed class WidgetSettings
         return Letters != Cut ? day : new string([.. day.Normalize(NormalizationForm.FormD).Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)]);
     }
 
-    public static string DateText(DateTime now) => $"{now.Day} {now.ToString("MMMM", Spanish).ToUpper(Spanish)}, {now.Year}.";
+    public static string DateText(DateTime now) => $"{now.Day}  {now.ToString("MMMM", Spanish).ToUpper(Spanish)},  {now.Year}.";
     public string TimeText(DateTime now) => Hours24 ? now.ToString("H:mm", Spanish) : now.ToString("h:mm tt", CultureInfo.InvariantCulture);
 
     private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-ES");

@@ -11,7 +11,7 @@ public class DateTests
     public void It_reads_like_the_picture()
     {
         var settings = new WidgetSettings();
-        Assert.Equal(["SABADO", "26 DICIEMBRE, 2026.", "3:07 PM"], [settings.DayText(Saturday), WidgetSettings.DateText(Saturday), settings.TimeText(Saturday)]);
+        Assert.Equal(["SABADO", "26  DICIEMBRE,  2026.", "3:07 PM"], [settings.DayText(Saturday), WidgetSettings.DateText(Saturday), settings.TimeText(Saturday)]);
         (settings.Letters, settings.Hours24) = (WidgetSettings.Round, true);
         Assert.Equal(["SÁBADO", "15:07"], [settings.DayText(Saturday), settings.TimeText(Saturday)]);
     }
