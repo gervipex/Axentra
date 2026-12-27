@@ -437,7 +437,7 @@ jobs:
           foreach ($try in 1..8) {
           Start-Sleep 6; Capture 'fondo-animado'
           $shot = [System.Drawing.Bitmap]::new("$PWD/capturas/fondo-animado.png"); $same = 0
-          foreach ($i in 0..99) { $c = $shot.GetPixel([int]($area.Width * 0.15 + $i * $area.Width * 0.004), 14); $d = $shot.GetPixel(30, $area.Height - 12); if ($d.B -lt 60 -and [Math]::Abs($c.R - $d.R) + [Math]::Abs($c.G - $d.G) + [Math]::Abs($c.B - $d.B) -lt 60) { $same++ } }
+          foreach ($i in 0..99) { $c = $shot.GetPixel([int]($area.Width * 0.37 + $i * $area.Width * 0.0014), 14); $d = $shot.GetPixel(30, $area.Height - 12); if ($d.B -lt 60 -and [Math]::Abs($c.R - $d.R) + [Math]::Abs($c.G - $d.G) + [Math]::Abs($c.B - $d.B) -lt 60) { $same++ } }
           $shot.Dispose(); Write-Host "Fondo a través de la barra: $same de 100"; if ($same -ge 90) { break }
           }
           if ($same -lt 90) { throw 'La barra no deja ver el fondo del otro programa' }

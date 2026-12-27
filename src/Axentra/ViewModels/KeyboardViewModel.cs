@@ -272,7 +272,7 @@ public partial class KeyboardViewModel : PageViewModel
         (_mark, _keyboards) = await Task.Run(() => (ConnectedKeyboards.Mark(), ConnectedKeyboards.External()));
         var parts = new List<string> { $"{(computer.IsLaptop ? "Portátil" : "PC de escritorio")} {computer.Brand}".Trim() };
         if (_keyboards.Count > 0) parts.Add("conectado: " + string.Join(", ", ConnectedKeyboards.Grouped(_keyboards)));
-        else if (!computer.IsLaptop) parts.Add("sin teclado conectado");
+        else if (!computer.IsLaptop) parts.Add("sin teclado USB ni Bluetooth");
         DeviceText = string.Join("  ·  ", parts);
         if (tell && ConnectedKeyboards.Change(before, _keyboards) is { Length: > 0 } change) Status = change;
     }
