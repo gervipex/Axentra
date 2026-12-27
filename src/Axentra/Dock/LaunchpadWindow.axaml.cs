@@ -21,6 +21,7 @@ public partial class LaunchpadWindow : Window
     private readonly LaunchpadModel _model = new();
     private readonly DispatcherTimer _turn = new() { Interval = TimeSpan.FromMilliseconds(650) };
     private readonly bool _canPin;
+    private readonly Core.Monitor? _screen;
     private LaunchpadApp? _pressed;
     private Point _start, _last;
     private long _pressedAt;
@@ -31,7 +32,7 @@ public partial class LaunchpadWindow : Window
     /// <param name="hasDock">Está puesto el dock: se le pueden añadir apps.</param>
     public LaunchpadWindow(bool hasDock, Core.Monitor? screen)
     {
-        _canPin = hasDock;
+        (_canPin, _screen) = (hasDock, screen);
         InitializeComponent();
         Sheet.Margin = new(60, 40);
         DataContext = _model;
@@ -48,6 +49,7 @@ public partial class LaunchpadWindow : Window
         Grid.SizeChanged += (_, e) => _model.GridHeight = e.NewSize.Height;
         _model.PropertyChanged += OnModelChanged;
         PowerButton.Flyout = PowerMenu();
+        BackButton.Click += (_, _) => Leave();
         // Antes que el buscador, que tiene el foco y se quedaría con las flechas.
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         PointerPressed += OnPress;
@@ -111,7 +113,16 @@ public partial class LaunchpadWindow : Window
                 return;
             }
         }
-        Leave();
+        if (!IsUsedElsewhere()) Leave();
+    }
+
+    // Con varias pantallas, usar otra no lo cierra. Si lo que sale delante está en esta, sí: quedaría tapado.
+    private bool IsUsedElsewhere()
+    {
+        var (x, y, _) = Core.Monitor.Pointer;
+        if (_screen is not { Area: var area } || x >= area.Left && x < area.Right && y >= area.Top && y < area.Bottom) return false;
+        var front = OpenWindows.Foreground;
+        return OpenWindows.IsDesktop(front) || OpenWindows.AreaOf(front) is { } box && !_screen.Holds(box);
     }
 
     public async void Leave()
@@ -146,7 +157,7 @@ public partial class LaunchpadWindow : Window
     private void OnPress(object? sender, PointerPressedEventArgs e)
     {
         (_pressed, _start, _pressedAt) = (AppAt(e.Source), e.GetPosition(this), Environment.TickCount64);
-        if (_pressed is null) { Leave(); return; }
+        if (_pressed is null) return; // en el vacío no se cierra: solo con Escape, la tecla Windows o su botón
         if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed) { OpenMenu(_pressed, (Control)e.Source!); _pressed = null; return; }
         e.Pointer.Capture(this); // al reordenar, el icono pulsado deja de estar debajo del ratón
     }

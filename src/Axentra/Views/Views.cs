@@ -51,8 +51,8 @@ public partial class MainWindow : Window
         SeeBehind();
         PositionChanged += (_, _) => { Backing.InvalidateVisual(); Side.InvalidateVisual(); };
         var wallpaper = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        wallpaper.Tick += (_, _) => { if (Backdrop.Own == 0 || Core.OpenWindows.IsSeen(Backdrop.Own)) ReadWallpaper(); };
-        Opened += (_, _) => { ReadWallpaper(); wallpaper.Start(); };
+        wallpaper.Tick += (_, _) => { if (Backdrop.Own == 0 || Core.OpenWindows.IsSeen(Backdrop.Own)) { ReadWallpaper(); CheckBlur(); } };
+        Opened += (_, _) => { ReadWallpaper(); wallpaper.Start(); Avalonia.Threading.DispatcherTimer.RunOnce(CheckBlur, TimeSpan.FromMilliseconds(700)); };
         PointerPressed += OnFreePress;
         // Escondida no hace falta mirar el fondo.
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && !IsVisible) wallpaper.Stop(); };
@@ -67,8 +67,25 @@ public partial class MainWindow : Window
     /// <summary>Detrás del cristal se ve lo que hay de verdad, desenfocado por Windows. Si Windows no puede, una copia del fondo de escritorio.</summary>
     public void SeeBehind()
     {
-        var wanted = Glass.IsLiquid && Core.Desktop.BlursBehind(Services.Registry) ? WindowTransparencyLevel.AcrylicBlur : WindowTransparencyLevel.None;
+        var wanted = !_isBlank && Glass.IsLiquid && Core.Desktop.BlursBehind(Services.Registry) ? WindowTransparencyLevel.AcrylicBlur : WindowTransparencyLevel.None;
         if (TransparencyLevelHint is not [var now] || now != wanted) TransparencyLevelHint = [wanted];
+    }
+
+    private bool _isBlank, _isReal;
+
+    // Hay gráficas con las que Windows dice que desenfoca y pinta negro: entonces solo se ve el tinte, igual en todas partes. Se mira en la franja que queda a la izquierda del menú.
+    private void CheckBlur()
+    {
+        if (_isReal || ActualTransparencyLevel != WindowTransparencyLevel.AcrylicBlur || !IsActive || WindowState == WindowState.Minimized) return;
+        const int points = 12, near = 3;
+        var (from, to) = (Backing.PointToScreen(new(3, Bounds.Height * 0.3)), Backing.PointToScreen(new(7, Bounds.Height * 0.9)));
+        if (Core.ScreenPicture.Read(new() { Left = from.X, Top = from.Y, Right = to.X, Bottom = to.Y }, 1, points) is not { } seen) return;
+        var tint = Backing.RealTint;
+        _isBlank = Enumerable.Range(0, points).All(i => Math.Abs(seen[4 * i] - tint.B) <= near && Math.Abs(seen[4 * i + 1] - tint.G) <= near && Math.Abs(seen[4 * i + 2] - tint.R) <= near);
+        _isReal = !_isBlank;
+        if (!_isBlank) return;
+        Services.Log.Write("Windows no desenfoca lo que hay detrás de la ventana en este equipo");
+        ReadWallpaper();
     }
 
     private IDisposable? _back;

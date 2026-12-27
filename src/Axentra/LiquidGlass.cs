@@ -257,6 +257,10 @@ public sealed class LiquidGlass : Control
     public bool SeesThrough { get; set; }
     /// <summary>Tinte cuando detrás está el desenfoque de Windows, que enseña lo que hay de verdad.</summary>
     public double RealStrength { get; set; }
+    // Un fondo claro detrás del tema oscuro molesta más que al revés.
+    private double RealTinted => RealStrength + (Tint.R < 128 ? 0.1 : 0);
+    /// <summary>Lo que se vería con todo negro detrás.</summary>
+    public Color RealTint { get { byte On(byte c) => (byte)Math.Round(c * (RealTinted + Lens.Veil)); return Color.FromRgb(On(Tint.R), On(Tint.G), On(Tint.B)); } }
     /// <summary>Usa la versión muy desenfocada del fondo.</summary>
     public bool IsMisty { get; set; }
     /// <summary>Acerca lo de detrás al color del tema, para que siempre se lea.</summary>
@@ -295,10 +299,8 @@ public sealed class LiquidGlass : Control
             return;
         }
         var origin = this.PointToScreen(default);
-        var (isOpen, strength) = (isReal, Strength);
-        // Un fondo claro detrás del tema oscuro molesta más que al revés.
-        if (isReal) strength = RealStrength + (Tint.R < 128 ? 0.1 : 0);
-        else if (FollowsWallpaper && (top as WindowBase)?.Screens.ScreenFromWindow((WindowBase)top) is { } screen)
+        var (isOpen, strength) = (isReal, isReal ? RealTinted : Strength);
+        if (!isReal && FollowsWallpaper && (top as WindowBase)?.Screens.ScreenFromWindow((WindowBase)top) is { } screen)
         {
             behind = behind.On(screen.Bounds);
             isOpen = SeesThrough && Backdrop.IsLiveOn(screen.Bounds);
@@ -362,6 +364,9 @@ public sealed class LiquidGlass : Control
                 return half4(half3(clamp(color, 0.0, 1.0)) * alpha, alpha);
             }
             """;
+
+        /// <summary>Tinte de más cuando se ve a través: el 0.10 de arriba.</summary>
+        public const double Veil = 0.10;
 
         /// <summary>Para cuando no hay imagen que doblar.</summary>
         public static Backdrop Empty { get; } = MakeEmpty();

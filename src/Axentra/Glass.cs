@@ -32,6 +32,10 @@ public static class Glass
         const int darkMode = 20;
         var dark = window.ActualThemeVariant == ThemeVariant.Dark ? 1 : 0;
         if (window.TryGetPlatformHandle() is { Handle: not 0 } handle) DwmSetWindowAttribute(handle.Handle, darkMode, ref dark, sizeof(int));
+        // Windows pinta su barra de título debajo de la ventana, y a través del cristal se vería.
+        const int captionColor = 35;
+        var none = unchecked((int)0xFFFFFFFE);
+        if (window.TryGetPlatformHandle() is { Handle: not 0 } own) DwmSetWindowAttribute(own.Handle, captionColor, ref none, sizeof(int));
         foreach (var (key, glass) in Swaps)
             if (IsLiquid && Application.Current!.TryFindResource(glass, window.ActualThemeVariant, out var found)) window.Resources[key] = found;
             else window.Resources.Remove(key);

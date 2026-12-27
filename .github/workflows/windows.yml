@@ -101,8 +101,10 @@ jobs:
             Set-ItemProperty $themes EnableTransparency ([int]($way -eq 'real')) -Type DWord; $sheet.BackColor = 'Red'; $sheet.Show()
             $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','ajustes' -PassThru; Start-Sleep 9; $p.Refresh(); $red = Get-Seen "$way-rojo"
             $sheet.BackColor = 'Blue'; $blue = Get-Seen "$way-azul"; $sheet.Hide(); $free = Get-Seen "$way-fondo"
-            $seen = [Math]::Abs($red.R - $blue.R) + [Math]::Abs($red.B - $blue.B); Write-Host "MEDIDA cristal ${way}: cambia $seen; $(Get-Content "$env:LOCALAPPDATA/Axentra/registro.txt" -Tail 1)"
-            Stop-Process $p; $p.WaitForExit(); if (($seen -gt 40) -ne ($way -eq 'real')) { throw "Con el cristal $way la ventana no enseña lo que debe" }
+            $seen = [Math]::Abs($red.R - $blue.R) + [Math]::Abs($red.B - $blue.B); Write-Host "MEDIDA cristal ${way}: cambia $seen; $(Get-Content "$env:LOCALAPPDATA/Axentra/registro.txt" -Tail 2)"
+            # En las máquinas sin gráfica Windows no desenfoca: la ventana tiene que darse cuenta y enseñar la copia, no quedarse gris.
+            $can = $way -eq 'real' -and -not (Select-String -Path "$env:LOCALAPPDATA/Axentra/registro.txt" -Pattern 'no desenfoca' -Quiet)
+            Stop-Process $p; $p.WaitForExit(); if (($seen -gt 40) -ne $can) { throw "Con el cristal $way la ventana no enseña lo que debe" }
           }
           $sheet.Close(); if ($null -eq $was) { Remove-ItemProperty $themes EnableTransparency } else { Set-ItemProperty $themes EnableTransparency $was }
           # Privacidad: el botón activa todas las recomendadas, Windows lo confirma y el otro botón las quita.
@@ -636,6 +638,9 @@ jobs:
           [W.Api]::Press(0x5B); Start-Sleep 2; [W.Api]::Press(0x5B); Start-Sleep -Milliseconds 350; [W.Api]::Press(0x11, 0x1B); Start-Sleep 3; Capture 'inicio-colado'
           Test-NoStart 'con el menú colado'; if ([W.Api]::Front() -ne $dock.Id) { throw 'El menú Inicio le quita el sitio al lanzador' }
           [W.Api]::Press(0x22); Start-Sleep 1; Capture 'segunda-pagina'
+          # Un clic en el vacío no lo cierra; su botón sí.
+          foreach ($at in ($area.Height / 2), ($area.Height - 8)) { Click-Spot 8 $at; Start-Sleep 1; if ([W.Api]::Front() -ne $dock.Id) { throw 'Un clic en el vacío cierra el lanzador' } }
+          Invoke-Named 'Todas las apps' 'Cerrar el lanzador'; Start-Sleep 1; if ([W.Api]::Front() -eq $dock.Id) { throw 'El botón no cierra el lanzador' }; [W.Api]::Press(0x5B); Start-Sleep 2
           [W.Api]::Press(0x5B); Start-Sleep 2
           if ([W.Api]::Front() -eq $dock.Id) { throw 'La tecla Windows no ha cerrado el lanzador' }
           # Una pulsación que no llega a Axentra, como con una ventana con permisos delante: sale el menú Inicio y en su lugar tiene que quedar el lanzador.

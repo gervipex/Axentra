@@ -37,6 +37,7 @@
         </Button></Panel>
         <Panel>
         <Button x:Name="PowerButton" Classes="app round" AutomationProperties.Name="Apagar o reiniciar" ToolTip.Tip="Apagar o reiniciar"><Path Classes="line" Stroke="White" Data="{x:Static a:Icons.Power}"/></Button></Panel>
+        <Button x:Name="BackButton" Classes="app round" AutomationProperties.Name="Cerrar el lanzador" ToolTip.Tip="Cerrar (Esc)"><Path Classes="line" Stroke="White" Data="{x:Static a:Icons.Close}"/></Button>
       </StackPanel>
 
       <ItemsControl x:Name="Grid" Grid.Row="1" Margin="0,28,0,10" MaxWidth="1480" ItemsSource="{Binding Apps}">
