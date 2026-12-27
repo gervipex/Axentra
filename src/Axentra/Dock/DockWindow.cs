@@ -460,7 +460,8 @@ public sealed class DockWindow : Window
     {
         set
         {
-            if (Math.Abs(value.Left - _room.Left) < 1 && Math.Abs(value.Right - _room.Right) < 1) return;
+            const double same = 5; // la hora no mide igual en cada minuto: los iconos no se mueven por eso
+            if (Math.Abs(value.Left - _room.Left) < same && Math.Abs(value.Right - _room.Right) < same) return;
             _room = value;
             Arrange();
         }
