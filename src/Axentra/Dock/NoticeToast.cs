@@ -25,16 +25,19 @@ public sealed class NoticeToast : Window
 
     /// <param name="bar">Alto de la barra de cristal, que está abajo. Null con la de arriba.</param>
     /// <param name="edge">Borde de la barra, en píxeles: de ahí sale.</param>
-    public static void Show(Notice notice, Core.Monitor screen, int? bar, int edge)
+    /// <param name="open">Lo que hace al pulsarla, si no es de otro programa.</param>
+    public static NoticeToast Show(Notice notice, Core.Monitor screen, int? bar, int edge, Action? open = null)
     {
         while (Open.Count >= Most) Open[0].Leave(false);
-        new NoticeToast(notice, screen, bar, edge).Appear();
+        var toast = new NoticeToast(notice, screen, bar, edge, open);
+        toast.Appear();
+        return toast;
     }
 
     /// <summary>Con el panel abierto o un juego delante sobran.</summary>
     public static void CloseAll() { foreach (var toast in Open.ToList()) toast.Leave(false); }
 
-    private NoticeToast(Notice notice, Core.Monitor screen, int? bar, int edge)
+    private NoticeToast(Notice notice, Core.Monitor screen, int? bar, int edge, Action? open)
     {
         (_screen, _isBelow, _edge) = (screen, bar is not null, edge);
         var size = bar is { } tall ? BarPanel.SizeFor(tall) : 1;
@@ -50,7 +53,7 @@ public sealed class NoticeToast : Window
         var glass = new LiquidGlass { Radius = 20 * size, Strength = 0.5, Adapts = true };
         glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("Card"));
         glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
-        var (card, ago) = NoticeCard.Make(notice, screen.Scale * size, () => Leave(false), () => { Leave(true); _ = Task.Run(() => NoticeBoard.Remove([notice])); });
+        var (card, ago) = NoticeCard.Make(notice, screen.Scale * size, () => { open?.Invoke(); Leave(false); }, () => { Leave(true); if (notice.Id != Notice.Own) _ = Task.Run(() => NoticeBoard.Remove([notice])); });
         ago.Text = Format.Ago(notice.At, DateTime.Now);
         card.Margin = new(6);
         CrispText.SetScale(card, size * screen.Scale);

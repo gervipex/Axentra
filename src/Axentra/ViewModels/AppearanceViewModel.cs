@@ -57,11 +57,14 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty] public partial bool HasOldWallpaper { get; set; }
     [ObservableProperty] public partial IReadOnlyList<SceneItem> Scenes { get; set; } = [];
 
-    public override Task ShowAsync()
+    /// <summary>El fondo de este PC, para los dibujos de los dos estilos.</summary>
+    [ObservableProperty] public partial Bitmap? Scene { get; set; }
+
+    public override async Task ShowAsync()
     {
         Load();
+        Scene = await Backdrop.PreviewAsync();
         if (Scenes.Count == 0) Scenes = Artwork.Scenes.Select(s => new SceneItem(s, Artwork.Wallpaper(s, 320, 180))).ToList();
-        return Task.CompletedTask;
     }
 
     /// <summary>Windows guarda qué iconos están siempre junto al reloj y cuáles dentro de la flecha.</summary>

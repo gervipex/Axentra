@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.CleaningView" x:DataType="vm:CleaningViewModel">
-  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="14">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="14">
     <Border Classes="card hero" Margin="0,0,14,0">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="24">
         <Panel Width="72" Height="72">
@@ -22,10 +22,12 @@
         </UniformGrid>
       </Grid>
     </Border>
-    <Border Grid.Row="1" Classes="choices" Margin="0,0,14,0" HorizontalAlignment="Center"><StackPanel Orientation="Horizontal">
+    <Border Grid.Row="1" Classes="card" Padding="16,12" Margin="0,0,14,0"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Limpieza automática"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding PlanText}"/></StackPanel>
+      <Border Grid.Column="1" Classes="choices" VerticalAlignment="Center"><StackPanel Orientation="Horizontal"><Button Classes="choice" Classes.active="{Binding IsNever}" Command="{Binding ChoosePlanCommand}" CommandParameter="nunca">Nunca</Button><Button Classes="choice" Classes.active="{Binding IsWeekly}" Command="{Binding ChoosePlanCommand}" CommandParameter="semana">Cada semana</Button><Button Classes="choice" Classes.active="{Binding IsMonthly}" Command="{Binding ChoosePlanCommand}" CommandParameter="mes">Cada mes</Button></StackPanel></Border></Grid></Border>
+    <Border Grid.Row="2" Classes="choices" Margin="0,0,14,0" HorizontalAlignment="Center"><StackPanel Orientation="Horizontal">
       <Button Classes="choice" IsEnabled="{Binding IsIdle}" Command="{Binding SelectCommand}" CommandParameter="recomendado">Recomendado</Button><Button Classes="choice" IsEnabled="{Binding IsIdle}" Command="{Binding SelectCommand}" CommandParameter="todo">Todo</Button><Button Classes="choice" IsEnabled="{Binding IsIdle}" Command="{Binding SelectCommand}" CommandParameter="nada">Nada</Button>
     </StackPanel></Border>
-    <ScrollViewer Classes="page" Grid.Row="2" Padding="0,0,14,34">
+    <ScrollViewer Classes="page" Grid.Row="3" Padding="0,0,14,34">
       <ItemsControl ItemsSource="{Binding Groups}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:CleanGroup">

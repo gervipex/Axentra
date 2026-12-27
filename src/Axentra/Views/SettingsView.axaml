@@ -12,6 +12,16 @@
         </Border>
         <Border Classes="row">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+            <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Color de Axentra"/><TextBlock Classes="muted" Text="Botones, iconos y lo que está encendido, también en el dock y la barra."/></StackPanel>
+            <ItemsControl Grid.Column="1" ItemsSource="{Binding Accents}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate><DataTemplate DataType="vm:AccentChoice">
+                <Button Classes="flat square swatch" Classes.on="{Binding IsActive}" ToolTip.Tip="{Binding Color.Name}" AutomationProperties.Name="{Binding Color.Name}" Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ChooseAccentCommand}" CommandParameter="{Binding}"><Ellipse Width="22" Height="22" Fill="{Binding Fill}"/></Button>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Grid>
+        </Border>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
             <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Letra"/><TextBlock Classes="muted" Text="En Axentra, el dock y la barra. «Mac» es Inter, muy parecida a la de Apple."/></StackPanel>
             <Border Grid.Column="1" Classes="choices"><StackPanel Orientation="Horizontal"><Button Classes="choice" Classes.active="{Binding IsMacFont}" Command="{Binding ChooseFontCommand}" CommandParameter="mac">Mac</Button><Button Classes="choice" Classes.active="{Binding !IsMacFont}" Command="{Binding ChooseFontCommand}" CommandParameter="windows">Windows</Button></StackPanel></Border>
           </Grid>

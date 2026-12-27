@@ -8,6 +8,13 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Axentra.ViewModels;
 
+public partial class AccentChoice(AccentColor color) : ObservableObject
+{
+    public AccentColor Color { get; } = color;
+    public IBrush Fill { get; } = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(color.Light);
+    [ObservableProperty] public partial bool IsActive { get; set; }
+}
+
 public partial class SettingsViewModel : PageViewModel
 {
     public override string Title => "Ajustes";
@@ -25,6 +32,18 @@ public partial class SettingsViewModel : PageViewModel
         Status = Services.SaveSettings() ?? "";
         if (Application.Current!.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow: { } window }) Glass.Refresh(window);
         // El dock lee el estilo al abrirse.
+        if (Dock.DockControl.IsRunning) await Dock.DockControl.ApplyAsync();
+    });
+
+    public IReadOnlyList<AccentChoice> Accents { get; } = Axentra.Accents.All.Select(a => new AccentChoice(a) { IsActive = a.Id == Services.Settings.Accent }).ToList();
+
+    [RelayCommand]
+    private Task ChooseAccent(AccentChoice choice) => RunAsync("", async () =>
+    {
+        foreach (var accent in Accents) accent.IsActive = accent == choice;
+        Services.Settings.Accent = choice.Color.Id;
+        Axentra.Accents.Apply(choice.Color.Id);
+        Status = Services.SaveSettings() ?? "";
         if (Dock.DockControl.IsRunning) await Dock.DockControl.ApplyAsync();
     });
 

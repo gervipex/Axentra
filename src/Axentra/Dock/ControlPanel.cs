@@ -30,7 +30,7 @@ public sealed class ControlTile : Button
         var title = new FineText { Text = name, FontWeight = compact ? FontWeight.Normal : FontWeight.SemiBold, FontSize = compact ? 11.5 : 13, TextWrapping = TextWrapping.Wrap };
         if (compact)
         {
-            title.TextAlignment = TextAlignment.Center;
+            (title.TextAlignment, title.FontSize) = (TextAlignment.Center, 11);
             (Height, Padding, VerticalContentAlignment) = (78, new(0, 6), VerticalAlignment.Top);
             Content = new StackPanel { Spacing = 6, Children = { _circle, title } };
         }
@@ -127,6 +127,7 @@ public sealed class ControlPanel : BarPanel
     private readonly Avalonia.Controls.Shapes.Path _speaker = Line(Icons.ForAction("subir-volumen"));
     private readonly TextBlock _percent = Text("", "muted"), _question = Text("");
     private readonly OutputList _outputs = new();
+    private readonly MusicCard _music = new();
     private readonly Border _sound, _screen, _confirm;
     private readonly bool _hasWifi;
     private bool? _hasBluetooth;
@@ -207,7 +208,7 @@ public sealed class ControlPanel : BarPanel
         _confirm.IsVisible = false;
 
         Body.Margin = new(12);
-        Body.Children.AddRange([pair, _confirm, _sound, _screen, Card(small), SettingsLink("Todos los ajustes de Windows", "ms-settings:")]);
+        Body.Children.AddRange([pair, _confirm, _music, _sound, _screen, Card(small), SettingsLink("Todos los ajustes de Windows", "ms-settings:")]);
         ReadBluetooth();
     }
 
@@ -257,6 +258,7 @@ public sealed class ControlPanel : BarPanel
 
     protected override void Refresh()
     {
+        _music.Refresh();
         var cable = Wifi.HasCable;
         var online = System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable();
         _network.Show(online, cable ? "Por cable" : online ? "Wifi" : "Sin conexión");

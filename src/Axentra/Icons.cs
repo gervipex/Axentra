@@ -58,6 +58,8 @@ public static class Icons
     public const string Access = "M10,2.8 A1.3,1.3 0 1 1 9.99,2.8 M4,7 L8,8 V11.5 L6.5,17 M16,7 L12,8 V11.5 L13.5,17 M8,8 H12 M8,11.5 H12";
     public const string Leaf = "M4,16.5 C4,8 8,4 16.5,3.5 C17,12 13,15.5 6.5,14.5 M4,16.5 C6,12.5 9,9.5 12.5,7.5";
     public const string Bell = "M5,14 V9 A5,5 0 0 1 15,9 V14 L16.5,15 H3.5 Z M8.5,17.2 H11.5 M10,4 V2.8";
+    public const string Music = "M7,14 A2.3,2.3 0 1 1 6.99,14 M9.2,15 V4.5 L16,3 V13 M13.8,11.4 A2.3,2.3 0 1 1 13.79,11.4";
+    public const string Pause = "M6.5,4 V16 M13.5,4 V16";
     public const string Bluetooth = "M5.5,6.5 L14,13.5 L10,17 V3 L14,6.5 L5.5,13.5";
     public const string Wifi = "M2.5,7.5 C7,3.5 13,3.5 17.5,7.5 M5,10.5 C8,8 12,8 15,10.5 M7.5,13.3 C9,12.2 11,12.2 12.5,13.3 M10,16 V16.3";
     public const string Cable = "M7.5,2.5 H12.5 V7 H7.5 Z M2.5,13 H7.5 V17.5 H2.5 Z M12.5,13 H17.5 V17.5 H12.5 Z M10,7 V10 M5,13 V10 H15 V13";

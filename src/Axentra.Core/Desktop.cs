@@ -15,6 +15,17 @@ public struct ScreenRect
 /// <summary>Una pantalla encendida, en píxeles del escritorio.</summary>
 public sealed record Monitor(ScreenRect Area, double Scale, bool IsPrimary)
 {
+    /// <summary>Lo que dejan libre las barras, en este momento.</summary>
+    public ScreenRect Work
+    {
+        get
+        {
+            var info = new Info { Size = Marshal.SizeOf<Info>() };
+            return GetMonitorInfoW(MonitorFromRect(Area, 0), ref info) ? info.Work : Area;
+        }
+    }
+
+    [DllImport("user32.dll")] private static extern nint MonitorFromRect(in ScreenRect area, uint otherwise);
     [StructLayout(LayoutKind.Sequential)] private struct Info { public int Size; public ScreenRect Area, Work; public uint Flags; }
     [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
     private delegate bool Visit(nint monitor, nint dc, nint area, nint param);

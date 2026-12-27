@@ -56,8 +56,8 @@ public partial class DateViewModel : PageViewModel
 
     public override async Task ShowAsync()
     {
-        Scene ??= Artwork.Wallpaper(Artwork.Scenes[0], 960, 540);
         Load();
+        Scene = await Backdrop.PreviewAsync();
         if (!HasFont) HasFont = await Task.Run(() => CutLetters.Find(Services.LettersFile)) && DateDrawing.LoadCut(Services.LettersFile);
         Load();
     }

@@ -169,6 +169,7 @@ public static class NoticeCard
         open.Click += (_, _) =>
         {
             opened();
+            if (notice.Id == Notice.Own) return;
             _ = Task.Run(() =>
             {
                 try { Notices.Open(notice); }
@@ -194,7 +195,7 @@ public static class NoticeCard
         var image = new Image { Width = pixels / scale, Height = pixels / scale };
         RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
         var stand = new BarGlyph(BarDrawing.Bell) { HorizontalAlignment = HorizontalAlignment.Center };
-        if (!Pictures.TryGetValue((app, pixels), out var lazy)) Pictures[(app, pixels)] = lazy = LazyIcon.ForNotice(app, pixels);
+        if (!Pictures.TryGetValue((app, pixels), out var lazy)) Pictures[(app, pixels)] = lazy = app.Length == 0 ? new(() => IconReader.LargeForPath(Environment.ProcessPath!)) : LazyIcon.ForNotice(app, pixels);
         void Put() => (image.Source, stand.IsVisible) = (lazy.Image, lazy.IsMissing);
         Put();
         if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => Put();

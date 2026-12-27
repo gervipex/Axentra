@@ -40,11 +40,10 @@ public partial class GamesViewModel : PageViewModel
     public Avalonia.Layout.HorizontalAlignment PreviewX => (Place % 3) switch { 0 => Avalonia.Layout.HorizontalAlignment.Left, 1 => Avalonia.Layout.HorizontalAlignment.Center, _ => Avalonia.Layout.HorizontalAlignment.Right };
     public Avalonia.Layout.VerticalAlignment PreviewY => (Place / 3) switch { 0 => Avalonia.Layout.VerticalAlignment.Top, 1 => Avalonia.Layout.VerticalAlignment.Center, _ => Avalonia.Layout.VerticalAlignment.Bottom };
 
-    public override Task ShowAsync()
+    public override async Task ShowAsync()
     {
-        Scene ??= Artwork.Wallpaper(Artwork.Scenes[0], 960, 540);
         Load();
-        return Task.CompletedTask;
+        Scene = await Backdrop.PreviewAsync();
     }
 
     private void Load()

@@ -168,7 +168,7 @@ public partial class HomeViewModel : PageViewModel
             var samples = await Task.Run(_processes.Sample);
             var own = samples.Where(s => s.Name.StartsWith("Axentra", StringComparison.OrdinalIgnoreCase)).ToList();
             OwnUse = $"Axentra: {own.Sum(s => s.CpuPercent ?? 0):0.0} % de procesador y {Format.Bytes(own.Sum(s => s.MemoryBytes))} de memoria, con el dock incluido.";
-            ProcessItem.Sync(Top, samples.OrderByDescending(s => s.CpuPercent ?? 0).ThenByDescending(s => s.MemoryBytes).Take(6));
+            ProcessItem.Sync(Top, ProcessGroup.Of(samples).OrderByDescending(g => g.Whole.CpuPercent ?? 0).ThenByDescending(g => g.Whole.MemoryBytes).Take(6).Select(g => new ProcessRow(g.Key, g.Whole, g.Members)));
         }
         finally { _sampling = false; }
     }

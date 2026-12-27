@@ -61,6 +61,40 @@ public partial class CleaningViewModel : PageViewModel
         PropertyChanged += (_, e) => { if (e.PropertyName == nameof(IsIdle)) OnPropertyChanged(nameof(CanClean)); };
     }
 
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsNever), nameof(IsWeekly), nameof(IsMonthly))] public partial string Every { get; set; } = CleanPlan.Never;
+    public bool IsNever => Every == CleanPlan.Never;
+    public bool IsWeekly => Every == CleanPlan.Weekly;
+    public bool IsMonthly => Every == CleanPlan.Monthly;
+    [ObservableProperty] public partial string PlanText { get; set; } = "";
+
+    public override Task ShowAsync()
+    {
+        ShowPlan();
+        return Task.CompletedTask;
+    }
+
+    private void ShowPlan()
+    {
+        var plan = AutoClean.Plan;
+        Every = plan.Every;
+        PlanText = "Solo lo recomendado, nunca la papelera. La caché de un navegador, si está cerrado."
+            + (plan.Last is { } last ? $" La última, el {last:d 'de' MMMM}: {Format.Bytes(plan.Freed)}." : "");
+    }
+
+    [RelayCommand]
+    private Task ChoosePlan(string every) => RunAsync("", async () =>
+    {
+        var done = await Task.Run(() => AutoClean.Set(every));
+        ShowPlan();
+        Status = !done ? "Windows no ha dejado programar la limpieza." : every switch
+        {
+            CleanPlan.Weekly => "Axentra limpiará sola cada semana y te dirá cuánto ha liberado.",
+            CleanPlan.Monthly => "Axentra limpiará sola cada cuatro semanas y te dirá cuánto ha liberado.",
+            _ => "La limpieza automática está apagada.",
+        };
+        if (done) Services.Log.Write($"Limpieza automática: {every}");
+    });
+
     private void UpdateTotal()
     {
         if (!_scanned) return;

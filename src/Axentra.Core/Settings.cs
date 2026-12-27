@@ -11,6 +11,8 @@ public sealed class AppSettings
     public bool Glass { get; set; } = true;
     /// <summary>La letra parecida a la de los Mac, en vez de la de Windows. La de Apple no se puede repartir con un programa de Windows.</summary>
     public bool MacFont { get; set; } = true;
+    /// <summary>El color de Axentra.</summary>
+    public string Accent { get; set; } = "verde";
     public List<string> Pinned { get; set; } = [];
 
     /// <summary>Había opciones guardadas, pero no se han podido leer: guardar estas las borraría.</summary>

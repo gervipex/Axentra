@@ -27,6 +27,7 @@ public class App : Application
             };
             SettingsViewModel.ApplyTheme(Services.Settings.Theme);
             SettingsViewModel.ApplyFont();
+            Accents.Apply(Services.Settings.Accent);
             Controls.CrispText.Start();
             if ((desktop.Args ?? []).Contains(Installation.UninstallArgument))
             {
@@ -38,6 +39,13 @@ public class App : Application
             {
                 desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
                 new DockHost(() => desktop.Shutdown()).Start(atLogin: desktop.Args!.Contains(DockControl.LoginArgument));
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
+            if ((desktop.Args ?? []).Contains(AutoClean.Argument))
+            {
+                desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
+                AutoClean.Run(() => Avalonia.Threading.Dispatcher.UIThread.Post(() => desktop.Shutdown()));
                 base.OnFrameworkInitializationCompleted();
                 return;
             }

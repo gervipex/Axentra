@@ -26,6 +26,7 @@ public static class Services
     public static string ReviewFile { get; } = Path.Combine(DataFolder, "revisado.json");
     public static string NoticesFile { get; } = Path.Combine(DataFolder, "avisos.json");
     public static string GameFile { get; } = Path.Combine(DataFolder, "juegos.json");
+    public static string CleanFile { get; } = Path.Combine(DataFolder, "limpieza.json");
     public static string WidgetFile { get; } = Path.Combine(DataFolder, "fecha.json");
     /// <summary>La copia de la letra Anurati de este PC, si la tiene.</summary>
     public static string LettersFile { get; } = Path.Combine(DataFolder, "letras", "anurati.otf");
@@ -48,7 +49,7 @@ public static class Services
     public static void ReloadLook()
     {
         var saved = AppSettings.Load(SettingsFile);
-        (Settings.Glass, Settings.Theme, Settings.MacFont) = (saved.Glass, saved.Theme, saved.MacFont);
+        (Settings.Glass, Settings.Theme, Settings.MacFont, Settings.Accent) = (saved.Glass, saved.Theme, saved.MacFont, saved.Accent);
     }
 
     /// <summary>Devuelve el motivo si no se han podido guardar.</summary>

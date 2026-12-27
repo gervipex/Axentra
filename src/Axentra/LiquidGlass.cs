@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
@@ -78,6 +79,36 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
     }
 
     private static int _tries;
+    private static ((string, DateTime, nint) Of, Bitmap Picture)? _preview;
+
+    /// <summary>El fondo de escritorio en pequeño y sin desenfocar, para los dibujos de muestra. Si no se puede leer, uno de los de Axentra.</summary>
+    public static async Task<Bitmap> PreviewAsync()
+    {
+        const int width = 960, height = 540;
+        var (wide, tall) = Desktop.ScreenSize;
+        var path = Desktop.Wallpaper;
+        var (live, written) = await Task.Run(() => (LiveWallpaper.On(new() { Left = 0, Top = 0, Right = wide, Bottom = tall }), File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default));
+        if (_preview is { } last && last.Of == (path, written, live)) return last.Picture;
+        Bitmap? picture = null;
+        try
+        {
+            picture = await Task.Run(() =>
+            {
+                using var full = (live == 0 ? null : HasDetail(Shot(live, new(0, 0, wide, tall)))) ?? (File.Exists(path) ? SKImage.FromEncodedData(path) : null);
+                if (full is null) return null;
+                var scale = Math.Max((float)width / full.Width, (float)height / full.Height);
+                using var small = SKSurface.Create(new SKImageInfo(width, height));
+                small.Canvas.DrawImage(full, SKRect.Create((width - full.Width * scale) / 2, (height - full.Height * scale) / 2, full.Width * scale, full.Height * scale), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+                using var drawn = small.Snapshot();
+                using var data = drawn.Encode(SKEncodedImageFormat.Jpeg, 92);
+                return new Bitmap(data.AsStream());
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Services.Log.Write($"Error al leer el fondo para la muestra: {e.Message}"); }
+        picture ??= Dock.Artwork.Wallpaper(Dock.Artwork.Scenes[0], width, height);
+        _preview = ((path, written, live), picture);
+        return picture;
+    }
 
     /// <summary>Ventana que no debe salir en la foto de la pantalla, porque es la que lleva el cristal.</summary>
     public static nint Own { get; set; }

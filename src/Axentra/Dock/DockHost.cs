@@ -74,6 +74,7 @@ public sealed class DockHost(Action shutdown)
             Backdrop.Repaint();
             ViewModels.SettingsViewModel.ApplyTheme(Services.Settings.Theme);
             ViewModels.SettingsViewModel.ApplyFont();
+            Accents.Apply(Services.Settings.Accent);
             ReadKeys();
             var settings = DockSettings.Load(Services.DockFile);
             _router.WindowsKeyOpensLauncher = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || settings is { Enabled: true, WindowsKey: true };

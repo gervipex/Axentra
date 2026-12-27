@@ -1,27 +1,30 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.AppearanceView" x:DataType="vm:AppearanceViewModel">
+             xmlns:d="using:Axentra.Dock" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.AppearanceView" x:DataType="vm:AppearanceViewModel">
   <ScrollViewer Classes="page" Padding="0,0,14,34">
     <StackPanel Spacing="12">
-      <Border Classes="card banner hero">
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
-          <Border Classes="icon" Width="56" Height="56"><Path Classes="line" Data="M2.5,3.5 H17.5 V16.5 H2.5 Z M2.5,6 H17.5 M6,13.5 H14"/></Border>
-          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-            <TextBlock Classes="title" Text="Estilo Mac"/>
-            <TextBlock Classes="muted" Text="Dock abajo, barra arriba y el lanzador con tus apps. Se quita con el mismo botón y todo vuelve a su sitio."/>
-          </StackPanel>
-          <Button Grid.Column="2" Classes.primary="{Binding !IsMac}" Classes.danger="{Binding IsMac}" IsEnabled="{Binding IsIdle}" Command="{Binding ToggleCommand}" CommandParameter="mac" Content="{Binding MacAction}" AutomationProperties.Name="{Binding MacAction}"/>
-        </Grid>
-      </Border>
-      <Border Classes="card banner hero">
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
-          <Border Classes="icon" Width="56" Height="56"><Path Classes="line" Data="M2.5,3.5 H17.5 V16.5 H2.5 Z M2.5,13.5 H17.5 M7,15 H13"/></Border>
-          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-            <TextBlock Classes="title" Text="Barra pequeña de cristal"/>
-            <TextBlock Classes="muted" Text="Como la de Windows, de lado a lado, pero más baja y transparente. Al pulsar un programa con varias ventanas eliges cuál abrir."/>
-          </StackPanel>
-          <Button Grid.Column="2" Classes.primary="{Binding !IsBar}" Classes.danger="{Binding IsBar}" IsEnabled="{Binding IsIdle}" Command="{Binding ToggleCommand}" CommandParameter="barra" Content="{Binding BarAction}" AutomationProperties.Name="{Binding BarAction}"/>
-        </Grid>
-      </Border>
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+        <Border Grid.Column="0" Classes="card" Padding="12">
+          <DockPanel>
+            <Border DockPanel.Dock="Top" Height="190" CornerRadius="12" ClipToBounds="True"><Panel><d:StyleDrawing Scene="{Binding Scene}" IsBar="False"/>
+              <Border CornerRadius="12" BorderThickness="2.5" BorderBrush="{DynamicResource Accent}" IsVisible="{Binding IsMac}"/></Panel></Border>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" Margin="6,14,6,4">
+              <StackPanel Spacing="3"><TextBlock Classes="title" Text="Estilo Mac"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Dock abajo, barra arriba y el lanzador con tus apps."/></StackPanel>
+              <Button Grid.Column="1" VerticalAlignment="Center" Classes.primary="{Binding !IsMac}" Classes.danger="{Binding IsMac}" IsEnabled="{Binding IsIdle}" Command="{Binding ToggleCommand}" CommandParameter="mac" Content="{Binding MacAction}" AutomationProperties.Name="{Binding MacAction}"/>
+            </Grid>
+          </DockPanel>
+        </Border>
+        <Border Grid.Column="1" Classes="card" Padding="12">
+          <DockPanel>
+            <Border DockPanel.Dock="Top" Height="190" CornerRadius="12" ClipToBounds="True"><Panel><d:StyleDrawing Scene="{Binding Scene}" IsBar="True"/>
+              <Border CornerRadius="12" BorderThickness="2.5" BorderBrush="{DynamicResource Accent}" IsVisible="{Binding IsBar}"/></Panel></Border>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" Margin="6,14,6,4">
+              <StackPanel Spacing="3"><TextBlock Classes="title" Text="Barra de cristal"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="De lado a lado, como la de Windows, pero más baja y transparente."/></StackPanel>
+              <Button Grid.Column="1" VerticalAlignment="Center" Classes.primary="{Binding !IsBar}" Classes.danger="{Binding IsBar}" IsEnabled="{Binding IsIdle}" Command="{Binding ToggleCommand}" CommandParameter="barra" Content="{Binding BarAction}" AutomationProperties.Name="{Binding BarAction}"/>
+            </Grid>
+          </DockPanel>
+        </Border>
+      </Grid>
+      <TextBlock Classes="muted" Margin="4,0,0,0" Text="Se quita con el mismo botón y todo vuelve a su sitio."/>
       <Border Classes="card banner" IsVisible="{Binding IsWithoutGlass}">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
           <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="El dock y la barra salen sin transparencia"/><TextBlock Classes="muted" Text="El estilo cristal está apagado en Ajustes."/></StackPanel>

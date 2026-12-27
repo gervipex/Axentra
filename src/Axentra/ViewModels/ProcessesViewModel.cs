@@ -7,34 +7,47 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Axentra.ViewModels;
 
-public partial class ProcessItem(ProcessSample sample) : ObservableObject
+/// <summary>Una fila: un programa con todos sus procesos o, si está desplegado, uno de ellos.</summary>
+/// <param name="Key">Distingue la fila aunque cambien los números.</param>
+/// <param name="Members">Los procesos que cierra. Uno solo si no hay más.</param>
+public sealed record ProcessRow(string Key, ProcessSample Sample, IReadOnlyList<ProcessSample> Members, bool IsChild = false, bool IsOpen = false);
+
+public partial class ProcessItem(ProcessRow row) : ObservableObject
 {
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Cpu), nameof(Memory), nameof(Io), nameof(Threads))]
-    public partial ProcessSample Sample { get; set; } = sample;
-    public LazyIcon Icon { get; } = new(() => sample.Path is { } path ? IconReader.ForPath(path) : null);
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Cpu), nameof(Memory), nameof(Io), nameof(Threads), nameof(File), nameof(IsGroup), nameof(Id), nameof(Turn))]
+    public partial ProcessRow Row { get; set; } = row;
+    public ProcessSample Sample => Row.Sample;
+    public LazyIcon? Icon { get; } = row.IsChild ? null : new(() => row.Sample.Path is { } path ? IconReader.ForPath(path) : null);
     public string Initial => Name.Length == 0 ? "?" : Name[..1].ToUpperInvariant();
     public string Name => Sample.Title;
-    public string File => Sample.Path is { } path ? System.IO.Path.GetFileName(path) : Sample.Name;
-    public int Id => Sample.Id;
+    private string FileName => Sample.Path is { } path ? System.IO.Path.GetFileName(path) : Sample.Name;
+    public string File => IsGroup ? $"{FileName}  ·  {Row.Members.Count} procesos" : FileName;
+    public bool IsGroup => Row.Members.Count > 1;
+    public bool IsChild => Row.IsChild;
+    public bool IsMain => !IsChild;
+    /// <summary>La flecha apunta abajo cuando está desplegado.</summary>
+    public Avalonia.Media.Geometry Turn => Row.IsOpen ? Down : Right;
+    private static readonly Avalonia.Media.Geometry Down = Avalonia.Media.Geometry.Parse("M0,0 L4,4 L8,0"), Right = Avalonia.Media.Geometry.Parse("M0,0 L4,4 L0,8");
+    public string Id => IsGroup ? "" : $"{Sample.Id}";
     public int Threads => Sample.Threads;
     public string Cpu => Sample.CpuPercent is { } cpu ? $"{cpu:0.0} %" : "—";
     public string Memory => Format.Bytes(Sample.MemoryBytes);
     public string Io => Format.ByteRate(Sample.BytesPerSecond);
 
     /// <summary>Pone la lista al día moviendo las filas que ya existen, para que no salte mientras se usa.</summary>
-    public static void Sync(ObservableCollection<ProcessItem> items, IEnumerable<ProcessSample> wanted)
+    public static void Sync(ObservableCollection<ProcessItem> items, IEnumerable<ProcessRow> wanted)
     {
         var index = 0;
-        foreach (var sample in wanted)
+        foreach (var row in wanted)
         {
             var at = -1;
             for (var i = index; i < items.Count; i++)
-                if (items[i].Sample.Id == sample.Id && items[i].Sample.Created == sample.Created) { at = i; break; }
-            if (at < 0) items.Insert(index, new(sample));
+                if (items[i].Row.Key == row.Key) { at = i; break; }
+            if (at < 0) items.Insert(index, new(row));
             else
             {
                 if (at != index) items.Move(at, index);
-                items[index].Sample = sample;
+                items[index].Row = row;
             }
             index++;
         }
@@ -45,7 +58,7 @@ public partial class ProcessItem(ProcessSample sample) : ObservableObject
 public partial class ProcessesViewModel : PageViewModel
 {
     public override string Title => "Procesos";
-    public override string Subtitle => "Todo lo que se está ejecutando ahora mismo. Selecciona uno para finalizarlo o ver dónde está.";
+    public override string Subtitle => "Todo lo que se está ejecutando ahora mismo. La flecha enseña cada proceso de un programa.";
 
     private readonly ProcessService _service = new();
     private readonly SystemMonitor _monitor = new();
@@ -116,21 +129,43 @@ public partial class ProcessesViewModel : PageViewModel
         finally { _refreshing = false; }
     }
 
+    private readonly HashSet<string> _open = [];
+
+    /// <summary>Enseña u oculta los procesos de un programa.</summary>
+    [RelayCommand]
+    private void Unfold(ProcessItem item)
+    {
+        if (!item.IsGroup) return;
+        if (!_open.Remove(item.Row.Key)) _open.Add(item.Row.Key);
+        Rebuild();
+    }
+
     private void Rebuild()
     {
         var search = Search.Trim();
-        var found = _samples.Where(s => s.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)
-            || s.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || s.Id.ToString().StartsWith(search));
-        var sorted = Sort == "nombre"
-            ? found.OrderBy(s => s.Title, StringComparer.CurrentCultureIgnoreCase).ThenBy(s => s.Id)
-            : found.OrderBy(s => Sort switch
-            {
-                "pid" => s.Id, "cpu" => s.CpuPercent ?? -1, "disco" => s.BytesPerSecond ?? -1, "hilos" => s.Threads, _ => s.MemoryBytes,
-            }).ThenBy(s => s.MemoryBytes);
-        var selected = Selected?.Sample;
-        ProcessItem.Sync(Items, Ascending ? sorted : sorted.Reverse());
+        var found = ProcessGroup.Of(_samples).Where(g => g.Members.Any(s => s.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+            || s.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || s.Id.ToString().StartsWith(search)));
+        var selected = Selected?.Row.Key;
+        ProcessItem.Sync(Items, InOrder(found, g => g.Whole).SelectMany(g =>
+        {
+            // Si se busca un número, se despliega para que se vea cuál es.
+            var isOpen = g.Members.Count > 1 && (_open.Contains(g.Key) || search.Length > 1 && search.All(char.IsAsciiDigit));
+            var children = isOpen ? InOrder(g.Members, m => m).Select(m => new ProcessRow($"{m.Id}:{m.Created}", m, [m], IsChild: true)) : [];
+            return children.Prepend(new(g.Key, g.Whole, g.Members, IsOpen: isOpen));
+        }));
         // Al mover filas la lista pierde la selección.
-        Selected = selected is null ? null : Items.FirstOrDefault(i => i.Sample.Id == selected.Id && i.Sample.Created == selected.Created);
+        Selected = selected is null ? null : Items.FirstOrDefault(i => i.Row.Key == selected);
+    }
+
+    private IEnumerable<T> InOrder<T>(IEnumerable<T> all, Func<T, ProcessSample> sample)
+    {
+        var sorted = Sort == "nombre"
+            ? all.OrderBy(s => sample(s).Title, StringComparer.CurrentCultureIgnoreCase).ThenBy(s => sample(s).Id)
+            : all.OrderBy(s => Sort switch
+            {
+                "pid" => sample(s).Id, "cpu" => sample(s).CpuPercent ?? -1, "disco" => sample(s).BytesPerSecond ?? -1, "hilos" => sample(s).Threads, _ => sample(s).MemoryBytes,
+            }).ThenBy(s => sample(s).MemoryBytes);
+        return Ascending ? sorted : sorted.Reverse();
     }
 
     [RelayCommand]
@@ -145,10 +180,12 @@ public partial class ProcessesViewModel : PageViewModel
     private async Task EndAll(bool tree)
     {
         if (Selected is not { Sample.IsProtected: false } item) return;
-        var targets = tree ? ProcessService.Tree(item.Sample, _samples) : ProcessService.App(item.Sample, _samples);
+        var members = item.Row.Members;
+        var targets = tree ? members.SelectMany(m => ProcessService.Tree(m, _samples)).Distinct().ToList() : members;
+        var hasMore = targets.Count > members.Count;
         var names = string.Join("\n", targets.GroupBy(t => t.Title).Select(g => g.Count() == 1 ? $"•  {g.Key}" : $"•  {g.Key} ({g.Count()})"));
-        if (!await Dialogs.Current.AskAsync(tree && targets.Count > 1 ? $"¿Finalizar {item.Name} y lo que ha abierto?" : $"¿Finalizar {item.Name}?",
-                (tree && targets.Count > 1 ? names + "\n\n" : "") + "Se cierra de golpe y se pierde lo que no se haya guardado.", "Finalizar", danger: true)) return;
+        if (!await Dialogs.Current.AskAsync(hasMore ? $"¿Finalizar {item.Name} y lo que ha abierto?" : $"¿Finalizar {item.Name}?",
+                (hasMore ? names + "\n\n" : members.Count > 1 ? $"Se cierra el programa entero, con sus {members.Count} procesos. " : "") + "Se cierra de golpe y se pierde lo que no se haya guardado.", "Finalizar", danger: true)) return;
         (IReadOnlyList<ProcessSample> Left, bool IsDenied) result = ([], false);
         ProcessSample? again = null;
         await RunAsync($"Finalizando {item.Name}…", async () =>

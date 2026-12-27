@@ -8,7 +8,11 @@ namespace Axentra.Core;
 /// <param name="App">Identificador del programa en Windows.</param>
 /// <param name="Launch">Lo que pide el programa que se le diga al pulsarlo.</param>
 /// <param name="IsLink"><paramref name="Launch"/> es una dirección para abrir.</param>
-public sealed record Notice(long Id, string App, string AppName, string Title, string Text, DateTime At, string Tag, string Group, string Launch, bool IsLink);
+public sealed record Notice(long Id, string App, string AppName, string Title, string Text, DateTime At, string Tag, string Group, string Launch, bool IsLink)
+{
+    /// <summary>El número de los avisos de Axentra, que Windows no conoce.</summary>
+    public const long Own = 0;
+}
 
 /// <summary>Lo que ya se ha quitado o visto desde Axentra.</summary>
 public sealed class NoticeNotes
