@@ -11,7 +11,7 @@ public static class MenuGuard
 {
     private static DispatcherTimer? _timer;
 
-    public static void Watch(Action close)
+    public static void Watch(Action close, bool withEscape = false)
     {
         _timer?.Stop();
         OpenWindows.ClickedElsewhere(); // olvida el clic que lo ha abierto
@@ -19,7 +19,7 @@ public static class MenuGuard
         var until = DateTime.UtcNow.AddMinutes(1);
         timer.Tick += (_, _) =>
         {
-            if (!OpenWindows.ClickedElsewhere() && DateTime.UtcNow < until) return;
+            if (!OpenWindows.ClickedElsewhere() && !(withEscape && KeyHook.IsDown(0x1B)) && DateTime.UtcNow < until) return;
             timer.Stop();
             close();
         };

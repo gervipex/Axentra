@@ -45,7 +45,7 @@ public sealed class StyleDrawing : Control
     {
         const double top = 13, side = 20, gap = 6, pad = 6;
         context.FillRectangle(Clear, new Rect(0, 0, width, top));
-        Dash(context, 8, top / 2, 26);
+        foreach (var (left, wide) in new[] { (8.0, 6.0), (19, 20), (44, 14), (63, 14), (82, 14) }) Dash(context, left, top / 2, wide);
         foreach (var (right, wide) in new[] { (8.0, 22.0), (36, 6), (47, 6), (58, 6) }) Dash(context, width - right - wide, top / 2, wide);
         var dock = new Rect(0, 0, Icons.Length * (side + gap) - gap + 2 * pad, side + 2 * pad).WithX((width - Icons.Length * (side + gap) + gap) / 2 - pad).WithY(height - side - 2 * pad - 7);
         context.DrawRectangle(Clear, Rim, dock, 10, 10);

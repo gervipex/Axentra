@@ -10,6 +10,11 @@
     <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Sin esto .NET deja acumular lo que ya no se usa según la caché del procesador: en uno de 32 MB, decenas de megas por programa. -->
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="6291456" />
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
+  <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
       <_Parameter1>windows</_Parameter1>
     </AssemblyAttribute>

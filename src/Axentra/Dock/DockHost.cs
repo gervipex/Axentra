@@ -19,7 +19,8 @@ public sealed class DockHost(Action shutdown)
     private readonly BarReader _barReader = new();
     private readonly DateWidget _date = new();
     private readonly Weather _weather = new();
-    private bool _hidesTaskbar, _hidesForWindows, _reading;
+    private bool _hidesTaskbar, _reading;
+    private string _barHides = DockSettings.InFullScreen;
 
     /// <summary>El dock y la barra de una pantalla.</summary>
     private sealed class Surface(Core.Monitor screen, DockWindow dock)
@@ -29,6 +30,8 @@ public sealed class DockHost(Action shutdown)
         public TopBarWindow? Bar { get; set; }
         /// <summary>Juego o vídeo que la ocupa entera; 0 si no hay.</summary>
         public nint Cover { get; set; }
+        /// <summary>Es un juego: ahí la barra no sale ni con el ratón arriba.</summary>
+        public bool IsGame { get; set; }
         /// <summary>Ventana maximizada para la que se han apartado el dock y la barra; 0 si no hay.</summary>
         public nint Maximized { get; set; }
 
@@ -89,7 +92,7 @@ public sealed class DockHost(Action shutdown)
             });
             var hides = settings.HideTaskbar || settings.IsBar; // las dos en el mismo sitio no caben
             if (!hides) DockControl.RestoreTaskbar();
-            (_hidesTaskbar, _hidesForWindows) = (hides, settings.StepsAside);
+            (_hidesTaskbar, _barHides) = (hides, settings.BarHides);
             // Al entrar en Windows esto puede llegar antes que su barra: entonces se esconde en cuanto aparezca.
             if (_hidesTaskbar && (_taskbar = Taskbar.Handle) != 0 && FoldTaskbar()) await Task.Delay(500); // tarda en soltar su sitio
             HideTaskbar();
@@ -169,7 +172,7 @@ public sealed class DockHost(Action shutdown)
             if (!settings.TopBar && !settings.IsBar) { surface.Bar?.Close(); surface.Bar = null; }
             else if (surface.Bar is null)
             {
-                surface.Bar = new TopBarWindow(screen, _weather, settings, SearchApps, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
+                surface.Bar = new TopBarWindow(screen, _weather, settings, OpenApps, SearchApps, () => _ = ReloadAsync(), ShowTaskbarForAWhile);
                 surface.Bar.Show();
                 if (settings.IsBar) surface.Dock.StayAbove(surface.Bar);
             }
@@ -413,7 +416,7 @@ public sealed class DockHost(Action shutdown)
             Uncover(surface, foreground);
             Uncover(surface);
         }
-        if (_surfaces.All(s => s.Cover != 0) || _reading) return;
+        if (_surfaces.All(s => s.Cover != 0 && s.Bar?.IsShown != true) || _reading) return;
         _reading = true;
         try
         {
@@ -437,6 +440,44 @@ public sealed class DockHost(Action shutdown)
         }
         catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al actualizar el dock: {e.Message}"); }
         finally { _reading = false; }
+        _ = NameAppAsync();
+    }
+
+    private bool _naming;
+    private (nint Window, bool IsClosed) _judged;
+    private readonly Dictionary<string, string> _appNames = new(StringComparer.OrdinalIgnoreCase);
+
+    // El nombre y los menús del programa que se usa, para las barras de arriba.
+    private async Task NameAppAsync()
+    {
+        if (_naming || _style != DockSettings.Mac || _surfaces.All(s => s.Bar?.IsShown != true)) return;
+        var window = OpenWindows.Foreground;
+        // Un cuadro cuenta como la ventana que lo ha abierto; un panel de Axentra no cambia nada.
+        if (window == 0 || OpenWindows.ProcessOf(window) == Environment.ProcessId) return;
+        if (_surfaces[0].Dock.AppOf(window) is null && OpenWindows.OwnerOf(window) is not 0 and var owner) window = owner;
+        var isDesktop = OpenWindows.IsDesktop(window);
+        var known = isDesktop ? null : _surfaces[0].Dock.AppOf(window);
+        if (!isDesktop && known is null) return; // todavía no la conoce el dock, o es algo de Windows sin ventana propia
+        _naming = true;
+        try
+        {
+            var app = await Task.Run(() =>
+            {
+                if (isDesktop) return With(new FrontApp(window, "Escritorio", AppKind.Desktop, [], null, false));
+                if (_judged.Window != window) _judged = (window, Games.IsGame(window) || !Shell.IsAdmin && OpenWindows.IsProtected(window));
+                var (name, windows, another) = known!.Value;
+                var own = windows.First(w => w.Handle == window);
+                // Lo que no está fijado lleva en el dock el título de su ventana: aquí va el nombre del programa.
+                if (name is null && (own.AppId is not { } app || !DockWindow.StoreNames.TryGetValue(StoreApps.Prefix + app, out name)) && !_appNames.TryGetValue(own.Path, out name)) _appNames[own.Path] = name = TrayApps.NameOf(own.Path);
+                var isApp = own.AppId is { } id && id.Contains("_crx_", StringComparison.OrdinalIgnoreCase);
+                return With(new FrontApp(window, name!, AppKinds.Of(own.Path, isApp), windows.ToList(), _judged.IsClosed ? null : another, _judged.IsClosed));
+            });
+            foreach (var surface in _surfaces) surface.Bar?.ShowApp(app);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al leer los menús del programa: {e.Message}"); }
+        finally { _naming = false; }
+
+        static FrontApp With(FrontApp app) => app with { Menus = AppMenus.For(app) };
     }
 
     private OpenWindows.ListWatch? _watch;
@@ -479,6 +520,7 @@ public sealed class DockHost(Action shutdown)
             if (_running is null) return;
             var foreground = OpenWindows.Foreground;
             foreach (var surface in _surfaces) Uncover(surface, foreground);
+            _ = NameAppAsync();
         });
     }
 
@@ -530,6 +572,8 @@ public sealed class DockHost(Action shutdown)
         var area = surface.Screen.Area;
         var before = surface.Cover;
         if (OpenWindows.ProcessOf(foreground) != Environment.ProcessId && OpenWindows.CoversScreen(foreground, area)) surface.Cover = foreground;
+        // Un menú de la propia barra se abre encima sin quitar nada.
+        else if (before != 0 && _launchpad is null && OpenWindows.ProcessOf(foreground) == Environment.ProcessId && OpenWindows.StillCovers(before, area)) { }
         // Al usar otra pantalla el juego sigue en la suya.
         else if (before != 0 && (!OpenWindows.IsDesktop(foreground) && OpenWindows.AreaOf(foreground) is { } used && surface.Screen.Holds(used) || !OpenWindows.StillCovers(before, area))) surface.Cover = 0;
         // Con una maximizada se apartan el dock y la barra, y siguen apartados si se le abre delante un cuadro o una ventana pequeña.
@@ -538,9 +582,12 @@ public sealed class DockHost(Action shutdown)
         else if (surface.Maximized != 0 && !IsFull(surface.Maximized)) surface.Maximized = 0;
         surface.Dock.IsLow = surface.Maximized != 0;
         // Al apartarse la barra, Windows agranda la ventana maximizada. En una que se está abriendo eso la vacía un instante: se espera a que haya cargado.
-        surface.Bar?.IsAway = surface.Maximized != 0 && _hidesForWindows && (surface.Bar.IsAway || HasLoaded(surface.Maximized));
+        var frees = _barHides == DockSettings.Always || _barHides == DockSettings.WhenMaximized && surface.Maximized != 0 && (surface.Bar?.IsAway == true || HasLoaded(surface.Maximized));
+        if (surface.Cover != before) surface.IsGame = surface.Cover != 0 && Games.IsGame(surface.Cover);
+        surface.Bar?.StepAside(frees || surface.Cover != 0 && _barHides != DockSettings.Never, frees, surface.Maximized != 0 && surface.Cover == 0);
+        // En pantalla completa sigue escondida arriba, menos con un juego. La pequeña va abajo y se quita siempre.
+        if (surface.Bar is not null) surface.Bar.IsVisible = surface.Cover == 0 || _style == DockSettings.Mac && !surface.IsGame;
         if (surface.Cover != 0 == (before != 0)) return;
-        if (surface.Bar is not null) surface.Bar.IsVisible = surface.Cover == 0;
         surface.Dock.SetVisible(surface.Cover == 0);
         if (surface.Cover != 0) return;
         // Al cerrar un juego Windows saca su barra: se esconde del todo aunque antes hubiera insistido.

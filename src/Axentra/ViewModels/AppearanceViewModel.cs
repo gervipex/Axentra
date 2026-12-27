@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using Axentra.Core;
 using Axentra.Dock;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -33,17 +34,37 @@ public partial class AppearanceViewModel : PageViewModel
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsMac), nameof(IsBar), nameof(MacAction), nameof(BarAction))] public partial bool IsOn { get; set; }
     /// <summary>El estilo puesto, o el último que lo estuvo.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsMac), nameof(IsBar), nameof(MacAction), nameof(BarAction), nameof(ShowsMacOptions), nameof(ShowsBarOptions))] public partial string Style { get; set; } = DockSettings.Mac;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsMac), nameof(IsBar), nameof(MacAction), nameof(BarAction), nameof(ShowsMacOptions), nameof(ShowsTopOptions), nameof(ShowsBarOptions))] public partial string Style { get; set; } = DockSettings.Mac;
     public bool IsMac => IsOn && Style == DockSettings.Mac;
     public bool IsBar => IsOn && Style == DockSettings.GlassBar;
     public bool ShowsMacOptions => Style == DockSettings.Mac;
     public bool ShowsBarOptions => Style == DockSettings.GlassBar;
     public string MacAction => IsMac ? "Quitar" : "Activar";
     public string BarAction => IsBar ? "Quitar" : "Activar";
-    [ObservableProperty] public partial bool TopBar { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsTopOptions))] public partial bool TopBar { get; set; }
     [ObservableProperty] public partial bool AllScreens { get; set; }
     [ObservableProperty] public partial bool IsWithoutGlass { get; set; }
     [ObservableProperty] public partial bool HidesForWindows { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HidesInFullScreen), nameof(HidesWhenMaximized), nameof(HidesAlways), nameof(HidesNever))] public partial string BarHides { get; set; } = DockSettings.InFullScreen;
+    public bool HidesInFullScreen => BarHides == DockSettings.InFullScreen;
+    public bool HidesWhenMaximized => BarHides == DockSettings.WhenMaximized;
+    public bool HidesAlways => BarHides == DockSettings.Always;
+    public bool HidesNever => BarHides == DockSettings.Never;
+    public bool ShowsTopOptions => ShowsMacOptions && TopBar;
+    [ObservableProperty] public partial int TopSize { get; set; } = DockSettings.NormalTop;
+    [ObservableProperty] public partial int TopClear { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ColorIsFromWallpaper), nameof(ColorIsLight), nameof(ColorIsDark), nameof(ColorIsAccent))] public partial string TopColor { get; set; } = DockSettings.FromWallpaper;
+    public bool ColorIsFromWallpaper => TopColor == DockSettings.FromWallpaper;
+    public bool ColorIsLight => TopColor == DockSettings.Light;
+    public bool ColorIsDark => TopColor == DockSettings.Dark;
+    public bool ColorIsAccent => TopColor == DockSettings.Accent;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SpaceIsTight), nameof(SpaceIsNormal), nameof(SpaceIsWide))] public partial string TopSpace { get; set; } = DockSettings.Normal;
+    public bool SpaceIsTight => TopSpace == DockSettings.Tight;
+    public bool SpaceIsNormal => TopSpace == DockSettings.Normal;
+    public bool SpaceIsWide => TopSpace == DockSettings.Wide;
+    [ObservableProperty] public partial bool HasLogo { get; set; }
+    /// <summary>Lo que se puede poner o quitar de la barra.</summary>
+    public IReadOnlyList<Indicator> Indicators { get; private set; } = [];
     [ObservableProperty] public partial bool HideTaskbar { get; set; }
     [ObservableProperty] public partial bool Zoom { get; set; }
     [ObservableProperty] public partial bool MacIcons { get; set; }
@@ -79,6 +100,10 @@ public partial class AppearanceViewModel : PageViewModel
         (TopBar, HideTaskbar, Zoom, IconSize) = (settings.TopBar, settings.HideTaskbar, settings.Zoom, settings.IconSize);
         (BarSize, BarClear, BarAtLeft, Hours24) = (settings.BarTall, settings.BarClear, settings.BarAtLeft, settings.Hours24);
         (OpensWithWindows, MacIcons, WindowsKey, AllScreens, HidesForWindows) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey, settings.AllScreens, settings.HidesForWindows);
+        BarHides = settings.BarHides;
+        (TopSize, TopClear, TopColor, TopSpace, HasLogo) = (settings.TopTall, settings.TopClear, settings.TopColor, settings.TopSpace, settings.LogoStamp is not null);
+        Indicators = [.. DockSettings.Indicators.Select(name => new Indicator(name, !settings.HiddenIndicators.Contains(name), ShowIndicator))];
+        OnPropertyChanged(nameof(Indicators));
         IsWithoutGlass = !Glass.IsLiquid;
         LoadColors();
         HasOldWallpaper = settings.OriginalWallpaper is not null;
@@ -150,6 +175,56 @@ public partial class AppearanceViewModel : PageViewModel
     {
         BarAtLeft = where == "izquierda";
         Apply(s => s.BarAtLeft = BarAtLeft);
+    }
+
+    [RelayCommand]
+    private void HideBar(string when)
+    {
+        BarHides = when;
+        Apply(s => s.BarHides = when);
+    }
+
+    private void ShowIndicator(string name, bool isShown) => Apply(s =>
+    {
+        s.HiddenIndicators.Remove(name);
+        if (!isShown) s.HiddenIndicators.Add(name);
+    });
+
+    partial void OnTopSizeChanged(int value) => Apply(s => s.TopSize = value);
+    partial void OnTopClearChanged(int value) => Apply(s => s.TopClear = value);
+
+    [RelayCommand]
+    private void ColorBar(string color)
+    {
+        TopColor = color;
+        Apply(s => s.TopColor = color);
+    }
+
+    [RelayCommand]
+    private void SpaceBar(string space)
+    {
+        TopSpace = space;
+        Apply(s => s.TopSpace = space);
+    }
+
+    [RelayCommand]
+    private Task ChooseLogo() => RunAsync("", async () =>
+    {
+        var files = await LauncherViewModel.Storage.OpenFilePickerAsync(new() { Title = "Elige el logotipo", FileTypeFilter = [new("Imágenes") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.ico"] }] });
+        if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
+        try { using var test = File.OpenRead(path); using var picture = Bitmap.DecodeToHeight(test, 96); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException) { Status = "Esa imagen no se puede usar."; return; }
+        File.Copy(path, Services.LogoFile, overwrite: true);
+        HasLogo = true;
+        Apply(s => s.LogoStamp = DateTime.UtcNow.Ticks);
+    });
+
+    [RelayCommand]
+    private void RemoveLogo()
+    {
+        HasLogo = false;
+        Apply(s => s.LogoStamp = null);
+        File.Delete(Services.LogoFile);
     }
 
     [RelayCommand]
@@ -260,4 +335,11 @@ public partial class AppearanceViewModel : PageViewModel
         Services.Log.Write("Fondo anterior restaurado");
         Status = "Has vuelto a tu fondo de antes.";
     }
+}
+
+/// <summary>Un indicador de la barra, puesto o quitado.</summary>
+public sealed partial class Indicator(string name, bool isShown, Action<string, bool> change) : ObservableObject
+{
+    public string Name => name;
+    public bool IsShown { get; set { if (SetProperty(ref field, value)) change(name, value); } } = isShown;
 }

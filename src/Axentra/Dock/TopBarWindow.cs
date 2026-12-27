@@ -9,6 +9,7 @@ using Axentra.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Axentra.Core;
 
@@ -52,12 +53,13 @@ public sealed class BarReader
     }
 }
 
-/// <summary>Barra superior: el tiempo a la izquierda y el estado del PC a la derecha.</summary>
+/// <summary>Barra superior, como la del Mac: a la izquierda el programa que se usa y sus menús, y a la derecha el estado del PC.</summary>
 public sealed class TopBarWindow : Window
 {
     private readonly bool _atBottom;
     private DockSettings _settings;
-    private double BarHeight => _atBottom ? _settings.BarTall : 30;
+    private double BarHeight => _atBottom ? _settings.BarTall : _settings.TopTall;
+    private double Growth => BarHeight / (_atBottom ? DockSettings.NormalBar : DockSettings.NormalTop);
     private readonly LiquidGlass _glass;
     private readonly LayoutTransformControl _scaled;
     private readonly Button _skyButton, _bellButton;
@@ -80,14 +82,16 @@ public sealed class TopBarWindow : Window
     private (string? Title, DateTime At) _closed;
     private nint _handle;
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(100) };
-    private readonly Button _power;
+    private readonly Button _power, _nameButton;
+    private readonly FineText _name = new() { FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _left = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left }, _titles = new() { Orientation = Orientation.Horizontal };
     private bool _isAway, _isCalled;
     private int _ticks;
 
     private readonly Core.Monitor _screen;
 
     /// <param name="settings">Con la barra de cristal va abajo, más alta y con las apps en medio, que las pone el dock.</param>
-    public TopBarWindow(Core.Monitor screen, Weather weather, DockSettings settings, Action openSearch, Action close, Action showTaskbar)
+    public TopBarWindow(Core.Monitor screen, Weather weather, DockSettings settings, Action openApps, Action openSearch, Action close, Action showTaskbar)
     {
         (_screen, _weather, _settings, _atBottom) = (screen, weather, settings, settings.IsBar);
         var atBottom = _atBottom;
@@ -103,12 +107,14 @@ public sealed class TopBarWindow : Window
         Background = Brushes.Transparent;
         // Tapa del todo lo que hay debajo: las ventanas maximizadas meten ahí unos píxeles y se verían.
         var glass = new LiquidGlass { FollowsWallpaper = true, SeesThrough = true, Radius = 0, Rim = 0, Strength = 0.22 };
-        glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("BarBg"));
-        glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
 
-        var power = Button(new BarGlyph(BarDrawing.Power), "Equipo", null);
-        power.Flyout = Menu(atBottom ? "Quitar esta barra" : "Quitar el estilo Mac", close, showTaskbar);
+        var power = Button(new BarGlyph(atBottom ? BarDrawing.Power : BarDrawing.Axentra), "Equipo", null);
+        _nameButton = Button(_name, "Programa", () => ShowMenu(_nameButton!, _front?.Name ?? "", () => _front is { IsClosed: false } app ? AppMenus.Own(app) : null));
+        _nameButton.IsVisible = false;
+        _nameButton.PointerEntered += (_, _) => PassTo(_nameButton);
+        power.Click += (_, _) => ShowMenu(power, "Equipo", () => AppMenus.Principal(atBottom, a => Dispatcher.UIThread.Post(a), openApps, showTaskbar, close));
+        if (!atBottom) power.PointerEntered += (_, _) => PassTo(power);
         _power = power;
         _watch.Tick += (_, _) => Watch();
         _sky = Line(Icons.ForSky(Sky.Partly, true));
@@ -125,7 +131,15 @@ public sealed class TopBarWindow : Window
         var networkButton = PanelButton(_network, "Red", () => new WifiPanel());
         sky.HorizontalAlignment = HorizontalAlignment.Left;
         var search = Button(new BarGlyph(BarDrawing.Search), "Buscar", openSearch);
-        search.IsVisible = !atBottom; // ya está junto a las apps
+        Button controls = null!;
+        controls = PanelButton(new BarGlyph(BarDrawing.Controls), "Centro de control", () => new ControlPanel(() => TogglePanel(networkButton.IsVisible ? networkButton : controls, "Red", () => new WifiPanel())));
+        var volume = PanelButton(_volume, "Volumen", () => new VolumePanel());
+        var calendar = PanelButton(_clock, "Calendario", () => new CalendarPanel(_settings.Hours24));
+        _indicators = new()
+        {
+            ["El tiempo"] = sky, ["Programas activos"] = _trayButton, ["Buscar"] = search, ["Idioma del teclado"] = _languageButton, ["Bluetooth"] = _bluetoothButton, ["Red"] = networkButton,
+            ["Volumen"] = volume, ["Batería"] = _batteryButton, ["Centro de control"] = controls, ["Fecha y hora"] = calendar, ["Notificaciones"] = _bellButton,
+        };
         var right = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 1, HorizontalAlignment = HorizontalAlignment.Right,
@@ -137,31 +151,45 @@ public sealed class TopBarWindow : Window
                 _languageButton,
                 _bluetoothButton,
                 networkButton,
-                PanelButton(_volume, "Volumen", () => new VolumePanel()),
+                volume,
                 _batteryButton,
-                PanelButton(new BarGlyph(BarDrawing.Controls), "Centro de control", () => new ControlPanel(() => networkButton.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)))),
+                controls,
                 power,
-                PanelButton(_clock, "Calendario", () => new CalendarPanel(_settings.Hours24)),
+                calendar,
                 _bellButton,
             },
         };
         // Windows no deja que la ventana sea más baja de unos 39 píxeles: lo que sobra se recorta al abrirla.
         (_glass, _skyButton, _right) = (glass, sky, right);
-        _row = new Panel { Margin = new(8, 0), Children = { sky, right } };
+        _row = new Panel { Margin = new(8, 0), Children = { right } };
+        if (atBottom) _row.Children.Add(sky);
+        else
+        {
+            right.Children.Insert(0, sky);
+            right.Children.Remove(power);
+            _left.Children.AddRange([power, _nameButton, _titles]);
+            _row.Children.Add(_left);
+        }
         _scaled = new LayoutTransformControl { Child = _row };
         Content = _root = new Panel { VerticalAlignment = VerticalAlignment.Top, Children = { glass, _scaled } };
         Arrange();
         // Los botones son más bajos que la barra: el clic en su borde, o en el de la pantalla, también es para ellos.
-        PointerPressed += (_, e) => _missed = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed ? ButtonAt(e.GetPosition(this)) : null;
+        PointerPressed += (_, e) => {
+            _missed = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed ? ButtonAt(e.GetPosition(this)) : null;
+            if (_missed is null && _panel is TitleMenu open) open.Close();
+        };
         PointerReleased += (_, e) =>
         {
             if (_missed is { } button && ButtonAt(e.GetPosition(this)) == button) Push(button);
             _missed = null;
         };
-        power.Flyout.Opened += (_, _) => MenuGuard.Watch(power.Flyout.Hide);
     }
 
     private Button? _missed;
+    private readonly Dictionary<string, Button> _indicators;
+
+    // Lo que se ha quitado en Apariencia no sale aunque tenga algo que decir.
+    private void Reveal(string name, bool isWanted) => _indicators[name].IsVisible = isWanted && !_settings.HiddenIndicators.Contains(name);
 
     private Button? ButtonAt(Point position)
     {
@@ -171,13 +199,12 @@ public sealed class TopBarWindow : Window
             if (button.TranslatePoint(default, this) is not { } start || button.TranslatePoint(new(button.Bounds.Width, 0), this) is not { } end) return double.MaxValue;
             return Math.Max(0, Math.Max(start.X - position.X, position.X - end.X));
         }
-        return _right.Children.OfType<Button>().Concat(_promoted.Children.OfType<Button>()).Append(_skyButton).Distinct().Where(b => b.IsVisible && Distance(b) <= most).MinBy(Distance);
+        return _right.Children.OfType<Button>().Concat(_promoted.Children.OfType<Button>()).Concat(_left.Children.OfType<Button>()).Concat(_titles.Children.OfType<Button>()).Append(_skyButton).Distinct().Where(b => b.IsVisible && Distance(b) <= most).MinBy(Distance);
     }
 
     private static void Push(Button button)
     {
-        if (button.Flyout is { } flyout) flyout.ShowAt(button);
-        else button.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+        button.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
     }
 
     /// <summary>Lo que queda libre para los iconos entre el tiempo y los botones de la derecha.</summary>
@@ -195,11 +222,22 @@ public sealed class TopBarWindow : Window
     private void Arrange()
     {
         _root.Height = BarHeight;
-        if (!_atBottom) return;
-        _glass.Strength = _settings.BarStrength;
-        var scale = BarHeight / DockSettings.NormalBar;
+        foreach (var name in new[] { "El tiempo", "Red", "Volumen", "Centro de control", "Fecha y hora", "Notificaciones" }) Reveal(name, true);
+        Reveal("Buscar", !_atBottom); // en la pequeña ya está junto a las apps
+        _promoted.IsVisible = !_settings.HiddenIndicators.Contains("Programas activos");
+        ShowLogo();
+        var scale = Growth;
         _scaled.LayoutTransform = scale == 1 ? null : new ScaleTransform(scale, scale);
         CrispText.SetScale(_row, scale * _screen.Scale);
+        if (!_atBottom)
+        {
+            Color();
+            foreach (var button in _left.Children.Concat(_right.Children).Concat(_titles.Children).OfType<Button>()) button.Padding = new(Air, 2);
+            _right.Spacing = Air < 8 ? 0 : 1;
+            return;
+        }
+        FollowTheme();
+        _glass.Strength = _settings.BarStrength;
         // Con las apps a la izquierda, el tiempo pasa con lo demás.
         _row.Children.Remove(_skyButton);
         _right.Children.Remove(_skyButton);
@@ -209,17 +247,66 @@ public sealed class TopBarWindow : Window
     /// <summary>Cambia el tamaño, la transparencia y el sitio de las apps sin cerrarla.</summary>
     public void Apply(DockSettings settings)
     {
-        var resized = settings.BarTall != _settings.BarTall;
+        var resized = (_atBottom ? settings.BarTall : settings.TopTall) != BarHeight;
         _settings = settings;
-        ShowTime();
-        if (!_atBottom) return;
         Arrange();
-        if (!resized || _handle == 0) return;
-        Height = BarHeight;
-        Position = new PixelPoint(_screen.Area.Left, _screen.Area.Bottom - Tall);
-        ShowArea(true);
-        ReserveSpace();
+        ShowTime();
+        FitTitles();
+        if (_handle == 0) return;
         FitColors();
+        if (!resized) return;
+        Height = BarHeight;
+        if (_atBottom) Position = new PixelPoint(_screen.Area.Left, _screen.Area.Bottom - Tall);
+        if (!_isFree) ReserveSpace();
+        if (_isAway) Slide();
+        else ShowArea(true);
+    }
+
+    private double Air => _settings.TopSpace switch { DockSettings.Tight => 5, DockSettings.Wide => 13, _ => 8 };
+    private bool HasOwnColor => !_atBottom && _settings.TopColor != DockSettings.FromWallpaper;
+
+    // Con un color elegido hace falta algo más de tinte: si no, las letras no se leerían sobre un fondo del color contrario.
+    private void Color()
+    {
+        const double least = 0.55;
+        var strength = 1 - Math.Clamp(_settings.TopClear, 0, 100) / 100.0;
+        _glass.Strength = HasOwnColor ? least + (1 - least) * strength : strength;
+        if (_settings.TopColor == DockSettings.Accent && Avalonia.Application.Current!.TryGetResource("Accent", ThemeVariant.Light, out var found) && found is ISolidColorBrush accent)
+        {
+            // Si no se suelta, el tema volvería a poner el suyo al cambiar entre claro y oscuro.
+            foreach (var bond in _bonds) bond.Dispose();
+            _bonds = [];
+            _glass.Tint = accent.Color;
+            _glass.Plain = accent;
+            return;
+        }
+        FollowTheme();
+    }
+
+    private IDisposable[] _bonds = [];
+
+    private void FollowTheme()
+    {
+        if (_bonds.Length == 0) _bonds = [_glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("BarBg")), _glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"))];
+    }
+
+    private long? _logo = -1;
+
+    private void ShowLogo()
+    {
+        if (_settings.LogoStamp == _logo) return;
+        _logo = _settings.LogoStamp;
+        Control content = new BarGlyph(_atBottom ? BarDrawing.Power : BarDrawing.Axentra);
+        if (_logo is not null)
+            try
+            {
+                using var file = File.OpenRead(Services.LogoFile);
+                var picture = new Image { Source = Avalonia.Media.Imaging.Bitmap.DecodeToHeight(file, 96), Width = 18, Height = 18 };
+                RenderOptions.SetBitmapInterpolationMode(picture, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
+                content = picture;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException) { Services.Log.Write($"Error al leer el logotipo de la barra: {e.Message}"); }
+        _power.Content = content;
     }
 
     private static Avalonia.Controls.Shapes.Path Line(string data)
@@ -251,6 +338,76 @@ public sealed class TopBarWindow : Window
         var button = Button(content, name, null);
         button.Click += (_, _) => TogglePanel(button, name, create);
         return button;
+    }
+
+    private FrontApp? _front;
+
+    /// <summary>El programa que se está usando: su nombre y sus menús.</summary>
+    public void ShowApp(FrontApp? app)
+    {
+        if (_atBottom || app is null) return;
+        if (app.Window != _front?.Window && _panel is TitleMenu old) old.Close();
+        var same = app.Name == _front?.Name && _front.Menus.Select(m => m.Text).SequenceEqual(app.Menus.Select(m => m.Text));
+        _front = app;
+        if (!same)
+        {
+            const int longest = 28;
+            _name.Text = app.Name.Length > longest ? app.Name[..(longest - 1)].TrimEnd() + "…" : app.Name;
+            ToolTip.SetTip(_nameButton, null);
+            Avalonia.Automation.AutomationProperties.SetName(_nameButton, app.Name);
+            _nameButton.IsVisible = true;
+            _titles.Children.Clear();
+            foreach (var (title, at) in app.Menus.Select((m, i) => (m.Text, i)))
+            {
+                Button button = null!;
+                button = Button(new FineText { Text = title, VerticalAlignment = VerticalAlignment.Center }, title, () => ShowMenu(button, title, () => _front is { } now && now.Menus.ElementAtOrDefault(at)?.More is { } more ? more() : null));
+                ToolTip.SetTip(button, null);
+                button.PointerEntered += (_, _) => PassTo(button);
+                button.Padding = new(Air, 2);
+                _titles.Children.Add(button);
+            }
+        }
+        FitTitles();
+    }
+
+    // Los que no caben antes de lo de la derecha no salen, en vez de montarse encima.
+    private void FitTitles()
+    {
+        const double air = 16;
+        if (_row.Bounds.Width <= 0) return;
+        double Wide(Control control) { control.IsVisible = true; control.Measure(Size.Infinity); return control.DesiredSize.Width; }
+        var free = _row.Bounds.Width - _right.Bounds.Width - air - _power.Bounds.Width - Wide(_nameButton);
+        foreach (var button in _titles.Children)
+        {
+            free = button is Control title ? free - Wide(title) : free;
+            button.IsVisible = free >= 0;
+        }
+    }
+
+    // Con un menú abierto, basta con pasar por encima de otro título.
+    private void PassTo(Button button)
+    {
+        if (_panel is TitleMenu open && open.Title != TitleMenu.TitleFor(Avalonia.Automation.AutomationProperties.GetName(button) ?? "")) Push(button);
+    }
+
+    private int _asked;
+
+    private async void ShowMenu(Button button, string name, Func<IReadOnlyList<MenuEntry>?> read)
+    {
+        var (turn, isOpen) = (++_asked, _panel?.Title == TitleMenu.TitleFor(name));
+        if (isOpen) { _panel!.Close(); return; }
+        try
+        {
+            var entries = await Task.Run(read); // el programa puede tardar en contestar
+            if (turn != _asked || entries is null || !IsVisible) return;
+            _panel?.Close();
+            var menu = new TitleMenu(name, entries);
+            _panel = menu;
+            menu.Closed += (_, _) => { if (_panel == menu) _panel = null; };
+            var right = _atBottom ? button.PointToScreen(new(button.Bounds.Width, 0)).X : button.PointToScreen(default).X + (int)Math.Round(menu.CardWidth * _screen.Scale);
+            menu.ShowUnder(right, PanelEdge, Bounds(_screen), _screen.Scale, _atBottom ? _settings.BarTall : null, isQuiet: true);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al abrir el menú {name}: {e.Message}"); }
     }
 
     private int PanelEdge => _atBottom ? Position.Y : Position.Y + Tall;
@@ -290,44 +447,6 @@ public sealed class TopBarWindow : Window
         Task.Run(() => KeySender.Press(windows, key));
     }
 
-    private static MenuFlyout Menu(string remove, Action close, Action showTaskbar)
-    {
-        static MenuItem Item(string text, Action? action)
-        {
-            var item = new MenuItem { Header = text };
-            if (action is not null) item.Click += (_, _) => action();
-            return item;
-        }
-        static MenuItem Confirm(string text, string yes, Action action)
-        {
-            var item = Item(text, null);
-            item.Items.Add(Item(yes, action));
-            return item;
-        }
-        void Remove(bool keepsLauncher)
-        {
-            DockControl.Save(macStyle: false, launcher: keepsLauncher);
-            DockControl.SetLogin();
-            close();
-        }
-        return new MenuFlyout
-        {
-            Items =
-            {
-                Item("Abrir Axentra", () => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--page apariencia") { UseShellExecute = false })?.Dispose()),
-                Item("Configuración de Windows", () => Process.Start(new ProcessStartInfo("explorer.exe", "ms-settings:"))?.Dispose()),
-                new Separator(),
-                Item("Bloquear", Desktop.Lock),
-                Item("Suspender", Desktop.Sleep),
-                Confirm("Reiniciar", "Sí, reiniciar ahora", () => Desktop.PowerOff(restart: true)),
-                Confirm("Apagar", "Sí, apagar ahora", () => Desktop.PowerOff(restart: false)),
-                new Separator(),
-                Item("Ver la barra de Windows 20 segundos", showTaskbar),
-                new MenuItem { Header = remove, Items = { Item("Y desactivar el lanzador", () => Remove(false)), Item("Y dejar el lanzador", () => Remove(true)) } },
-            },
-        };
-    }
-
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
@@ -351,29 +470,39 @@ public sealed class TopBarWindow : Window
     /// <summary>Windows pone su barra encima al cerrar un juego, y aunque no se vea se queda con los clics.</summary>
     public bool IsCovered => _handle != 0 && IsVisible && !_isAway && OpenWindows.IsUnderTaskbar(Taken);
     public void Raise() => OpenWindows.Raise(_handle);
-    public void ReserveAgain() { if (!_isAway) ReserveSpace(); }
+    public void ReserveAgain() { if (!_isFree) ReserveSpace(); }
+
+    /// <summary>A la vista, sin contar cuando está escondida arriba.</summary>
+    public bool IsShown => IsVisible && (!_isAway || _isCalled);
     // Escondida no ocupa nada: los clics llegan a la ventana maximizada.
     private void ShowArea(bool all) => OpenWindows.Clip(_handle, all ? new() { Right = _screen.Area.Width, Bottom = Tall } : new ScreenRect());
 
-    /// <summary>Hay una ventana maximizada: la barra le deja su sitio y sale al parar el ratón en el borde de arriba.</summary>
-    public bool IsAway
+    /// <summary>Está escondida y sale al parar el ratón en el borde de arriba.</summary>
+    public bool IsAway => _isAway;
+    private bool _isFree, _hasCorner;
+
+    /// <param name="frees">Las ventanas maximizadas se quedan con su sitio. En pantalla completa no hace falta, y las demás se moverían.</param>
+    /// <param name="hasCorner">En la esquina de arriba están los botones de minimizar y cerrar de una ventana.</param>
+    public void StepAside(bool isAway, bool frees, bool hasCorner)
     {
-        get => _isAway;
-        set
+        if (_handle == 0 || _atBottom) return;
+        _hasCorner = hasCorner;
+        if (frees != _isFree)
         {
-            if (value == _isAway || _handle == 0 || _atBottom) return;
-            _isAway = _watch.IsEnabled = value;
-            (_isCalled, _ticks) = (false, 0);
-            if (value) Taskbar.Release(_handle);
+            _isFree = frees;
+            if (frees) Taskbar.Release(_handle);
             else ReserveSpace();
-            Slide();
         }
+        if (isAway == _isAway) return;
+        _isAway = _watch.IsEnabled = isAway;
+        (_isCalled, _ticks) = (false, 0);
+        Slide();
     }
 
     private async void Slide()
     {
         var isOut = _isAway && !_isCalled;
-        if (!isOut) ShowArea(true);
+        if (!isOut) { ShowTime(); ShowArea(true); }
         Glide.Move(_root, isOut ? -BarHeight - 1 : 0, isOut);
         if (!isOut) { OpenWindows.Raise(_handle); return; }
         await Task.Delay(Glide.TimeFor(true) + TimeSpan.FromMilliseconds(40));
@@ -383,14 +512,15 @@ public sealed class TopBarWindow : Window
     // Se mira dónde está el ratón en vez de dejar una tira arriba, que se quedaría con los clics de las pestañas del navegador.
     private void Watch()
     {
+        if (!IsVisible) return; // hay un juego: ni se mira el ratón
         const int toCall = 3, toLeave = 4; // veces seguidas
         const double windowButtons = 240;
         var (x, y, isPressed) = Core.Monitor.Pointer;
         var area = _screen.Area;
         var isInside = x >= area.Left && x < area.Right && y >= area.Top;
         // En la esquina están los botones de minimizar y cerrar: ahí no sale, para no taparlos.
-        var isWanted = _isCalled ? isInside && y < area.Top + Tall + 6 || _panel is not null || _power.Flyout!.IsOpen
-            : isInside && y <= area.Top && x < area.Right - windowButtons * _screen.Scale && !isPressed;
+        var isWanted = _isCalled ? isInside && y < area.Top + Tall + 6 || _panel is not null
+            : isInside && y <= area.Top && x < area.Right - (_hasCorner ? windowButtons * _screen.Scale : 0) && !isPressed;
         _ticks = isWanted != _isCalled ? _ticks + 1 : 0;
         if (_ticks < (_isCalled ? toLeave : toCall)) return;
         (_isCalled, _ticks) = (isWanted, 0);
@@ -408,7 +538,7 @@ public sealed class TopBarWindow : Window
     }
 
     private void FitColors() =>
-        RequestedThemeVariant = Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), _screen.Scale)), Bounds(_screen));
+        RequestedThemeVariant = HasOwnColor ? _settings.TopColor == DockSettings.Light ? ThemeVariant.Light : ThemeVariant.Dark : Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), _screen.Scale)), Bounds(_screen));
 
     private static new PixelRect Bounds(Core.Monitor screen) => new(screen.Area.Left, screen.Area.Top, screen.Area.Width, screen.Area.Height);
 
@@ -428,14 +558,14 @@ public sealed class TopBarWindow : Window
     {
         ShowTime();
         _battery.Text = state.Battery is { } battery ? $"{battery.Percent} %{(battery.Charging ? " ⚡" : "")}" : "";
-        _batteryButton.IsVisible = _battery.Text.Length > 0;
+        Reveal("Batería", _battery.Text.Length > 0);
         _charge.Width = 15.0 * (state.Battery?.Percent ?? 0) / 100;
         _volume.Drawing = state.Volume switch { null or { Muted: true } or { Percent: 0 } => BarDrawing.Silent, { Percent: < 50 } => BarDrawing.Low, _ => BarDrawing.Loud };
         _network.Drawing = state.ShowsCable ? BarDrawing.Cable : BarDrawing.Wifi;
         _network.Opacity = state.HasNetwork ? 1 : 0.35;
-        _bluetoothButton.IsVisible = state.Bluetooth;
+        Reveal("Bluetooth", state.Bluetooth);
         _language.Text = state.Language?.Short;
-        _languageButton.IsVisible = state.Language is not null;
+        Reveal("Idioma del teclado", state.Language is not null);
         _news.IsVisible = state.HasNews && _panel is not NoticesPanel;
         ShowTray(state.Tray);
     }
@@ -451,7 +581,7 @@ public sealed class TopBarWindow : Window
     private void ShowTray(IReadOnlyList<TrayApp> apps)
     {
         _tray = apps;
-        _trayButton.IsVisible = apps.Any(a => !a.IsPromoted);
+        Reveal("Programas activos", apps.Any(a => !a.IsPromoted));
         const int most = 6;
         var shown = apps.Where(a => a.IsPromoted).Take(most).ToList();
         if (shown.Select(a => a.Path).SequenceEqual(_inBar)) return;
@@ -459,7 +589,7 @@ public sealed class TopBarWindow : Window
         _promoted.Children.Clear();
         foreach (var app in shown)
         {
-            var picture = TrayPanel.Picture(app, 16, _screen.Scale * (_atBottom ? BarHeight / DockSettings.NormalBar : 1));
+            var picture = TrayPanel.Picture(app, 16, _screen.Scale * Growth);
             if (picture.Source is Avalonia.Media.Imaging.Bitmap color) picture.Source = BarGlyph.WithoutColor(color);
             var button = Button(picture, app.Name, () => TrayPanel.Open(app));
             button.Padding = new(6, 2);

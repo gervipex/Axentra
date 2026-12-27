@@ -176,7 +176,7 @@ public static class KeySender
     private static Input Make(byte key, bool up)
     {
         const uint extended = 1, release = 2;
-        var isExtended = key is 0x5B or 0x5C or 0x2C || key is >= 0xA6 and <= 0xB7;
+        var isExtended = key is 0x5B or 0x5C or 0x2C || key is >= 0xA6 and <= 0xB7 or >= 0x25 and <= 0x28; // sin eso las flechas serían las del teclado numérico
         return new() { Type = 1, Key = new() { Key = key, Flags = (up ? release : 0) | (isExtended ? extended : 0), Extra = Mark } };
     }
 

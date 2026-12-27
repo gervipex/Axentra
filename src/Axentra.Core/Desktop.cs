@@ -594,6 +594,36 @@ public static class OpenWindows
         ShowWindowAsync(window, maximize);
     }
 
+    /// <summary>La agranda del todo o la devuelve a su tamaño.</summary>
+    public static void Zoom(nint window, bool isLarge)
+    {
+        const int maximize = 3, restore = 9;
+        ShowWindowAsync(window, isLarge ? maximize : restore);
+    }
+
+    /// <summary>La pone en media pantalla, dentro de lo que dejan libre las barras.</summary>
+    public static void PlaceInHalf(nint window, bool isLeft)
+    {
+        const uint noOrder = 4, noActivate = 0x10, later = 0x4000;
+        const int visibleFrame = 9;
+        if (IsZoomed(window))
+        {
+            Zoom(window, false);
+            for (var i = 0; i < 20 && IsZoomed(window); i++) Thread.Sleep(25);
+        }
+        if (!GetWindowRect(window, out var whole) || (Monitor.All().FirstOrDefault(m => m.Holds(whole)) ?? Monitor.All().FirstOrDefault()) is not { } screen) return;
+        // Windows deja un borde invisible alrededor: sin contarlo quedaría un hueco.
+        var seen = DwmGetFrame(window, visibleFrame, out var frame, 16) == 0 && frame.Width > 0 ? frame : whole;
+        var (free, half) = (screen.Work, screen.Work.Width / 2);
+        var left = isLeft ? free.Left : free.Left + half;
+        SetWindowPos(window, 0, left - (seen.Left - whole.Left), free.Top - (seen.Top - whole.Top), half + whole.Width - seen.Width, free.Height + whole.Height - seen.Height, noOrder | noActivate | later);
+    }
+
+    [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] private static extern int DwmGetFrame(nint window, int attribute, out ScreenRect value, int size);
+
+    /// <summary>La ventana de la que cuelga un cuadro.</summary>
+    public static nint OwnerOf(nint window) => GetAncestor(window, 3);
+
     public static bool IsMinimized(nint window) => IsIconic(window);
     [DllImport("user32.dll")] private static extern bool IsWindow(nint window);
     public static bool IsThere(nint window) => IsWindow(window);

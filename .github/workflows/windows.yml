@@ -237,6 +237,38 @@ jobs:
           [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; Capture 'zoom-quieto'
           [W.Api]::SetCursorPos($x, $area.Height - 45) | Out-Null; Start-Sleep -Milliseconds 300; [W.Api]::SetCursorPos($x - 6, $area.Height - 45) | Out-Null; Start-Sleep 1; Capture 'zoom-raton'
           Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          # Como en el Mac: maximizada queda debajo de la barra; en pantalla completa se esconde y sale con el ratón arriba; a la izquierda, los menús del programa.
+          function Set-Hides($when) { $s = Get-Content "$data/dock.json" -Raw | ConvertFrom-Json; $s | Add-Member BarHides $when -Force; $s | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 3 }
+          function Bar-Names { $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')); @($bar.FindAll('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)) | ForEach-Object { $_.Current.Name }) }
+          function Click-At($a, $b) { [W.Api]::SetCursorPos($a, $b) | Out-Null; Start-Sleep -Milliseconds 400; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2 }
+          function Click-Name($parent, $name) {
+            $r = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $parent)).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name)).Current.BoundingRectangle
+            Click-At ([int]($r.X + $r.Width / 2)) ([int]($r.Y + $r.Height / 2)) }
+          $seven = Start-Process 'C:/Program Files/7-Zip/7zFM.exe' -PassThru; Start-Sleep 5; $seven.Refresh(); $names = Bar-Names; Write-Host "MEDIDA menús de 7-Zip: $($names -join ' | ')"; Capture 'menus-propios'
+          if ('File' -notin $names -and 'Archivo' -notin $names) { throw 'No salen los menús del programa' }
+          $first = if ('File' -in $names) { 'File' } else { 'Archivo' }; Click-Name 'Barra de Axentra' $first; Capture 'menu-abierto'
+          if ([W.Api]::Front() -ne $seven.Id) { throw 'El menú le quita el foco al programa' }
+          $rows = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, "Menú $first")).FindAll('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))
+          Write-Host "MEDIDA dentro de ${first}: $(@($rows | ForEach-Object { $_.Current.Name }) -join ' | ')"; $exit = @($rows | Where-Object { $_.Current.Name -match '^(Exit|Salir)$' })[0].Current.Name
+          Click-Name "Menú $first" $exit; if (-not $seven.WaitForExit(5000)) { throw 'La orden del menú no llega al programa' }
+          Set-Content "$env:RUNNER_TEMP/texto.html" '<body><textarea autofocus style="width:90%;height:300px">copiado desde la barra</textarea><script>document.querySelector("textarea").select()</script>'
+          Set-Clipboard 'nada'; Start-Process chrome -ArgumentList '--no-first-run', '--no-default-browser-check', '--start-maximized', "$env:RUNNER_TEMP/texto.html"; Start-Sleep 12
+          $chrome = (Get-Process chrome | Where-Object { $_.MainWindowHandle -ne 0 })[0]; Capture 'chrome-maximizado'; $r = [System.Windows.Automation.AutomationElement]::FromHandle($chrome.MainWindowHandle).Current.BoundingRectangle; $names = Bar-Names
+          Write-Host "MEDIDA Chrome maximizado: $([W.Api]::IsZoomed($chrome.MainWindowHandle)) $r, menús $($names -join ' | ')"
+          if ([W.Api]::At($x, 10) -ne $dock.Id -or $r.Y -lt 15) { throw 'Maximizada, la barra no se queda a la vista con la ventana debajo' }
+          foreach ($name in 'Archivo','Editar','Ver','Historial','Marcadores','Ventana','Ayuda') { if ($name -notin $names) { throw "Falta el menú $name" } }
+          Click-Name 'Barra de Axentra' 'Editar'; Capture 'menu-edicion'; Click-Name 'Menú Editar' 'Copiar'; $copied = Get-Clipboard; Write-Host "MEDIDA copiado desde la barra: $copied"; if ($copied -ne 'copiado desde la barra') { throw 'Copiar desde la barra no copia' }
+          Click-Name 'Barra de Axentra' 'Ver'; Click-Name 'Menú Ver' 'Pantalla completa'; [W.Api]::SetCursorPos($x, 400) | Out-Null; Start-Sleep 3; Capture 'chrome-completa'
+          $hidden = [W.Api]::At($x, 10) -ne $dock.Id; [W.Api]::SetCursorPos($x, 0) | Out-Null; Start-Sleep 2; Capture 'completa-llamada'; $called = [W.Api]::At($x, 10) -eq $dock.Id
+          Click-Name 'Barra de Axentra' 'Ventana'; Capture 'completa-menu'; $under = [W.Api]::At($x, $area.Height - 40) -ne $dock.Id; [W.Api]::Press(0x1B); [W.Api]::SetCursorPos($x, 400) | Out-Null; Start-Sleep 3; $gone = [W.Api]::At($x, 10) -ne $dock.Id
+          Write-Host "MEDIDA pantalla completa: escondida $hidden, sale $called, sin dock $under, se va $gone"; if (-not ($hidden -and $called -and $under -and $gone)) { throw 'En pantalla completa la barra no se esconde y sale como debe' }
+          Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
+          $game = Start-Process "$env:RUNNER_TEMP/juego.exe" -ArgumentList '60','9',"$env:RUNNER_TEMP/juego.txt" -PassThru; Start-Sleep 4; [W.Api]::SetCursorPos($x, 0) | Out-Null; Start-Sleep 2
+          $clean = [W.Api]::At($x, 10) -eq $game.Id; $game.WaitForExit(); [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3; Write-Host "MEDIDA juego con el ratón arriba: sin barra $clean, vuelve $([W.Api]::At($x, 10) -eq $dock.Id)"
+          if (-not $clean -or [W.Api]::At($x, 10) -ne $dock.Id) { throw 'La barra sale con un juego, o no vuelve al cerrarlo' }
+          Set-Hides 'siempre'; $free = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Y; $hidden = [W.Api]::At($x, 10) -ne $dock.Id; [W.Api]::SetCursorPos($x, 0) | Out-Null; Start-Sleep 1; $called = [W.Api]::At($x, 10) -eq $dock.Id; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2
+          Write-Host "MEDIDA siempre escondida: $hidden, sitio $free, sale $called"; if (-not $hidden -or $free -ne 0 -or -not $called) { throw 'Ocultar siempre la barra no funciona' }
+          Set-Hides 'maximizada'
           # Maximizada con la barra arriba, los botones se ven enteros y responden al ratón.
           $main = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','ajustes' -PassThru; Start-Sleep 8; $main.Refresh(); $window = $main.MainWindowHandle
           function Click-Button($name) {

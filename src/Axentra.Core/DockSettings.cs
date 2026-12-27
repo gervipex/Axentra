@@ -11,7 +11,28 @@ public sealed class DockSettings
     public bool TopBar { get; set; } = true;
     /// <summary>En cada pantalla, no solo en la principal.</summary>
     public bool AllScreens { get; set; } = true;
-    /// <summary>Con una ventana maximizada el dock y la barra se apartan, y vuelven al llevar el ratón a su borde.</summary>
+    public const string InFullScreen = "completa", WhenMaximized = "maximizada", Always = "siempre", Never = "nunca";
+    /// <summary>Cuándo se esconde sola la barra de arriba. Como en el Mac, solo en pantalla completa.</summary>
+    public string BarHides { get; set; } = InFullScreen;
+    public const int SmallestTop = 24, NormalTop = 30, LargestTop = 44;
+    /// <summary>Alto de la barra de arriba.</summary>
+    public int TopSize { get; set; } = NormalTop;
+    [System.Text.Json.Serialization.JsonIgnore] public int TopTall => Math.Clamp(TopSize, SmallestTop, LargestTop);
+    /// <summary>De 0, opaca, a 100, sin nada de color.</summary>
+    public int TopClear { get; set; } = 78;
+    public const string FromWallpaper = "fondo", Light = "claro", Dark = "oscuro", Accent = "acento";
+    /// <summary>Color de la barra de arriba.</summary>
+    public string TopColor { get; set; } = FromWallpaper;
+    public const string Tight = "junto", Normal = "normal", Wide = "amplio";
+    /// <summary>Aire entre lo que hay en la barra de arriba.</summary>
+    public string TopSpace { get; set; } = Normal;
+    /// <summary>Indicadores que se pueden quitar de la barra.</summary>
+    public static readonly string[] Indicators = ["El tiempo", "Programas activos", "Buscar", "Idioma del teclado", "Bluetooth", "Red", "Volumen", "Batería", "Centro de control", "Fecha y hora", "Notificaciones"];
+    /// <summary>Los que se han quitado.</summary>
+    public List<string> HiddenIndicators { get; set; } = [];
+    /// <summary>Cuándo se eligió la imagen del botón principal; null con el dibujo de Axentra.</summary>
+    public long? LogoStamp { get; set; }
+    /// <summary>Con una ventana maximizada el dock se aparta, y vuelve al llevar el ratón a su borde.</summary>
     public bool HidesForWindows { get; set; } = true;
     /// <summary>Ciudad del tiempo de la barra; null si no se ha elegido.</summary>
     public City? City { get; set; }
