@@ -113,6 +113,7 @@ jobs:
             $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
             [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
             $image.Save("$PWD/capturas/$page.png")
+            if ($page -in 'apariencia','inicio','procesos','limpieza','arranque') { $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:${page}:$([Convert]::ToBase64String($m.ToArray()))" }
             Stop-Process $p; $p.WaitForExit()
           }
           # El cristal de la ventana enseña lo que tiene detrás: si cambia de color, cambia ella. Sin las transparencias de Windows, una copia del fondo.
@@ -178,7 +179,7 @@ jobs:
           Write-Host "MEDIDA mover la ventana: desde arriba $free, desde un título $title, desde un botón $button"
           if ($free -ne '-40,32' -or $title -ne '-40,32' -or $button -ne '0,0') { throw 'La ventana no se mueve desde una zona libre, o se mueve desde un botón' }
           # Otro color, y la limpieza de cada semana queda en el Programador de tareas y se va al apagarla.
-          Press-Name 'Naranja'; Start-Sleep 1; $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/ajustes-naranja.png"); Press-Name 'Verde'
+          Press-Name 'Naranja'; Start-Sleep 1; $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/ajustes-naranja.png"); $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:ajustes_naranja:$([Convert]::ToBase64String($m.ToArray()))"; Press-Name 'Verde'
           Press-Name 'Limpieza'; Start-Sleep 1; Press-Name 'Cada semana'; Start-Sleep 2
           $task = Get-ScheduledTask 'Axentra Limpieza' -ErrorAction SilentlyContinue; Write-Host "MEDIDA limpieza semanal: $($task.State), próxima $((Get-ScheduledTaskInfo 'Axentra Limpieza' -ErrorAction SilentlyContinue).NextRunTime)"; if (-not $task) { throw 'La limpieza semanal no queda programada' }
           Press-Name 'Nunca'; Start-Sleep 2; if (Get-ScheduledTask 'Axentra Limpieza' -ErrorAction SilentlyContinue) { throw 'La limpieza semanal sigue programada al apagarla' }
@@ -190,7 +191,7 @@ jobs:
           $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--limpiar' -PassThru; $clock = [Diagnostics.Stopwatch]::StartNew(); $toast = $null
           while (-not $p.HasExited -and $clock.Elapsed.TotalSeconds -lt 90) {
             if (-not $toast -and ($toast = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Notificación de Axentra')))) {
-              Start-Sleep 1; $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/limpieza-sola.png")
+              Start-Sleep 1; $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/limpieza-sola.png"); $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:limpieza_sola:$([Convert]::ToBase64String($m.ToArray()))"
             }
             Start-Sleep -Milliseconds 200
           }
@@ -351,6 +352,7 @@ jobs:
             $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
             [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
             $image.Save("$PWD/capturas/$name.png")
+            $m = [System.IO.MemoryStream]::new(); $image.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMG:$($name -replace '-','_'):$([Convert]::ToBase64String($m.ToArray()))"
           }
           $data = "$env:LOCALAPPDATA/Axentra"; New-Item -ItemType Directory -Force $data | Out-Null
           # En Teclado se elige la tecla al pulsarla, y al darle una acción queda funcionando.

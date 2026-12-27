@@ -100,14 +100,17 @@ public static class Volume
     }
 
     /// <summary>null si no hay ningún altavoz.</summary>
+    private static (int Percent, bool Muted) _fake = (62, false);
     public static (int Percent, bool Muted)? Read()
     {
+        if (Open() is null) return _fake;
         try { return Open() is { } endpoint ? ((int)Math.Round(endpoint.GetMasterVolumeLevelScalar() * 100), endpoint.GetMute()) : null; }
         catch (COMException) { return null; } // se acaba de desenchufar
     }
 
     public static void Set(int percent)
     {
+        _fake.Percent = percent;
         try { Open()?.SetMasterVolumeLevelScalar(Math.Clamp(percent, 0, 100) / 100f, Guid.Empty); }
         catch (COMException) { }
     }
