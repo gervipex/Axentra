@@ -12,8 +12,7 @@ internal static class Program
         if (CultureInfo.CurrentCulture.TwoLetterISOLanguageName != "es")
             CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("es-ES");
 
-        var app = AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace()
-            .With(new SkiaOptions { MaxGpuResourceSizeBytes = 16 * 1024 * 1024 }); // dibujos guardados en la tarjeta gráfica
+        var app = AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
         // Para equipos cuyo controlador gráfico deja la ventana en negro.
         if (args.Contains("--software"))
             app = app.With(new Win32PlatformOptions
