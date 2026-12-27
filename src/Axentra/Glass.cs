@@ -35,6 +35,7 @@ public static class Glass
         foreach (var (key, glass) in Swaps)
             if (IsLiquid && Application.Current!.TryFindResource(glass, window.ActualThemeVariant, out var found)) window.Resources[key] = found;
             else window.Resources.Remove(key);
+        (window as Views.MainWindow)?.SeeBehind();
         Backdrop.Repaint();
     }
 }

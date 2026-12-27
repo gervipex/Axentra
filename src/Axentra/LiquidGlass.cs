@@ -15,7 +15,7 @@ namespace Axentra;
 /// <summary>Lo que se ve a través del cristal: una imagen reducida y la zona de la pantalla que ocupa.</summary>
 public sealed record Backdrop(SKImage Image, PixelRect Area)
 {
-    private static (string Path, DateTime Written, string Style, PixelSize Size, nint Live)? _read;
+    private static (string Path, DateTime Written, string Style, PixelRect Screen, nint Live)? _read;
     // Pantallas donde pinta el fondo otro programa, con la claridad de arriba y de abajo.
     private static Dictionary<PixelRect, (double? Top, double? Bottom)> _live = [];
 
@@ -55,7 +55,7 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
         var live = await Task.Run(() => LiveWallpaper.On(new() { Left = screen.X, Top = screen.Y, Right = screen.Right, Bottom = screen.Bottom }));
         var path = Desktop.Wallpaper;
         var style = $"{Services.Registry.Get(Hive.User, @"Control Panel\Desktop", "WallpaperStyle")}/{ScreenPicture.DesktopColor:X}";
-        var now = (path, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default, style, screen.Size, live);
+        var now = (path, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default, style, screen, live);
         if (now == _read) return;
         _read = now;
         var empty = false;
@@ -255,6 +255,8 @@ public sealed class LiquidGlass : Control
     public bool FollowsWallpaper { get; set; }
     /// <summary>Con un fondo animado no lo copia: deja ver el de verdad, sin gastar nada en seguirlo.</summary>
     public bool SeesThrough { get; set; }
+    /// <summary>Tinte cuando detrás está el desenfoque de Windows, que enseña lo que hay de verdad.</summary>
+    public double RealStrength { get; set; }
     /// <summary>Usa la versión muy desenfocada del fondo.</summary>
     public bool IsMisty { get; set; }
     /// <summary>Acerca lo de detrás al color del tema, para que siempre se lea.</summary>
@@ -284,22 +286,26 @@ public sealed class LiquidGlass : Control
     {
         var area = new Rect(Bounds.Size);
         if (area.Width < 1 || area.Height < 1) return;
-        if (Behind is not { } behind || !Glass.IsLiquid || TopLevel.GetTopLevel(this) is not { } top || Lens.Effect is null)
+        var top = TopLevel.GetTopLevel(this);
+        var isReal = SeesThrough && top?.ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur;
+        if ((isReal ? Lens.Empty : Behind) is not { } behind || !Glass.IsLiquid || top is null || Lens.Effect is null)
         {
             var radius = Math.Min(Radius, Math.Min(area.Width, area.Height) / 2);
             context.DrawRectangle(Plain, null, area, radius, radius);
             return;
         }
         var origin = this.PointToScreen(default);
-        var isOpen = false;
-        if (FollowsWallpaper && (top as WindowBase)?.Screens.ScreenFromWindow((WindowBase)top) is { } screen)
+        var (isOpen, strength) = (isReal, Strength);
+        // Un fondo claro detrás del tema oscuro molesta más que al revés.
+        if (isReal) strength = RealStrength + (Tint.R < 128 ? 0.1 : 0);
+        else if (FollowsWallpaper && (top as WindowBase)?.Screens.ScreenFromWindow((WindowBase)top) is { } screen)
         {
             behind = behind.On(screen.Bounds);
             isOpen = SeesThrough && Backdrop.IsLiveOn(screen.Bounds);
         }
         // Nada de lo de detrás llega a acercarse al color de las letras, aunque sea mitad claro y mitad oscuro.
         var most = !Adapts ? 0 : Tint.R < 128 ? 0.30f : 0.22f;
-        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)Strength, Tint, isOpen, most));
+        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, Tint, isOpen, most));
     }
 
     private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint, bool IsOpen, float Most) : ICustomDrawOperation
@@ -356,6 +362,15 @@ public sealed class LiquidGlass : Control
                 return half4(half3(clamp(color, 0.0, 1.0)) * alpha, alpha);
             }
             """;
+
+        /// <summary>Para cuando no hay imagen que doblar.</summary>
+        public static Backdrop Empty { get; } = MakeEmpty();
+
+        private static Backdrop MakeEmpty()
+        {
+            using var dot = SKSurface.Create(new SKImageInfo(1, 1));
+            return new(dot.Snapshot(), new(0, 0, 1, 1));
+        }
 
         public static SKRuntimeEffect? Effect { get; } = Create();
 

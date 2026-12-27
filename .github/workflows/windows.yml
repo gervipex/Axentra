@@ -89,6 +89,22 @@ jobs:
             $image.Save("$PWD/capturas/$page.png")
             Stop-Process $p; $p.WaitForExit()
           }
+          # El cristal de la ventana enseña lo que tiene detrás: si cambia de color, cambia ella. Sin las transparencias de Windows, una copia del fondo.
+          $sheet = [System.Windows.Forms.Form]@{ FormBorderStyle = 'None'; StartPosition = 'Manual'; Bounds = $area; BackColor = 'Red'; ShowInTaskbar = $false }
+          function Get-Seen($name) {
+            foreach ($i in 1..15) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+            $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/cristal-$name.png")
+            $r = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle).Current.BoundingRectangle; $c = $image.GetPixel([int]($r.X + $r.Width * 0.75), [int]($r.Y + 62)); Write-Host "MEDIDA cristal ${name}: $($c.R),$($c.G),$($c.B)"; $c
+          }
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $themes = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Themes/Personalize'; $was = (Get-ItemProperty $themes -ErrorAction SilentlyContinue).EnableTransparency
+          foreach ($way in 'real', 'copia') {
+            Set-ItemProperty $themes EnableTransparency ([int]($way -eq 'real')) -Type DWord; $sheet.BackColor = 'Red'; $sheet.Show()
+            $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','ajustes' -PassThru; Start-Sleep 9; $p.Refresh(); $red = Get-Seen "$way-rojo"
+            $sheet.BackColor = 'Blue'; $blue = Get-Seen "$way-azul"; $sheet.Hide(); $free = Get-Seen "$way-fondo"
+            $seen = [Math]::Abs($red.R - $blue.R) + [Math]::Abs($red.B - $blue.B); Write-Host "MEDIDA cristal ${way}: cambia $seen; $(Get-Content "$env:LOCALAPPDATA/Axentra/registro.txt" -Tail 1)"
+            Stop-Process $p; $p.WaitForExit(); if (($seen -gt 40) -ne ($way -eq 'real')) { throw "Con el cristal $way la ventana no enseña lo que debe" }
+          }
+          $sheet.Close(); if ($null -eq $was) { Remove-ItemProperty $themes EnableTransparency } else { Set-ItemProperty $themes EnableTransparency $was }
           # Privacidad: el botón activa todas las recomendadas, Windows lo confirma y el otro botón las quita.
           Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
           $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','privacidad' -PassThru; Start-Sleep 10; $p.Refresh()

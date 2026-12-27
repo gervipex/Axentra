@@ -47,6 +47,8 @@ public partial class MainWindow : Window
         Opened += (_, _) => FitToScreen();
         Opened += (_, _) => { if (TryGetPlatformHandle() is { } handle) { Core.OpenWindows.ObeyDock(handle.Handle); Backdrop.Own = handle.Handle; } };
         // El cristal enseña el trozo de fondo que tiene detrás: al mover la ventana cambia.
+        FitBack();
+        SeeBehind();
         PositionChanged += (_, _) => { Backing.InvalidateVisual(); Side.InvalidateVisual(); };
         var wallpaper = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         wallpaper.Tick += (_, _) => { if (Backdrop.Own == 0 || Core.OpenWindows.IsSeen(Backdrop.Own)) ReadWallpaper(); };
@@ -56,10 +58,29 @@ public partial class MainWindow : Window
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && !IsVisible) wallpaper.Stop(); };
     }
 
-    private static void ReadWallpaper()
+    private void ReadWallpaper()
     {
-        var (width, height) = Core.Desktop.ScreenSize;
-        _ = Backdrop.CheckAsync(new(0, 0, width, height));
+        SeeBehind();
+        if (ActualTransparencyLevel != WindowTransparencyLevel.AcrylicBlur && Screens.ScreenFromWindow(this) is { } screen) _ = Backdrop.CheckAsync(screen.Bounds);
+    }
+
+    /// <summary>Detrás del cristal se ve lo que hay de verdad, desenfocado por Windows. Si Windows no puede, una copia del fondo de escritorio.</summary>
+    public void SeeBehind()
+    {
+        var wanted = Glass.IsLiquid && Core.Desktop.BlursBehind(Services.Registry) ? WindowTransparencyLevel.AcrylicBlur : WindowTransparencyLevel.None;
+        if (TransparencyLevelHint is not [var now] || now != wanted) TransparencyLevelHint = [wanted];
+    }
+
+    private IDisposable? _back;
+
+    private void FitBack()
+    {
+        _back?.Dispose();
+        _back = null;
+        if (ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur) Background = Brushes.Transparent;
+        else _back = this.Bind(BackgroundProperty, this.GetResourceObservable("Bg"));
+        Backing.InvalidateVisual();
+        Side.InvalidateVisual();
     }
 
     // En portátiles con poca pantalla la ventana nace más pequeña para que la barra de título siempre se vea.
@@ -77,6 +98,11 @@ public partial class MainWindow : Window
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == ActualTransparencyLevelProperty && Backing is not null)
+        {
+            FitBack();
+            Services.Log.Write(ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur ? "La ventana enseña lo que tiene detrás" : "La ventana enseña una copia del fondo de escritorio");
+        }
         // En pantallas bajas el menú necesita ese sitio.
         if (change.Property == ClientSizeProperty) Classes.Set("short", ClientSize.Height < 810);
         if (change.Property == WindowStateProperty && MaximizeIcon is not null) MaximizeIcon.Data = WindowState == WindowState.Maximized ? Double : Single;

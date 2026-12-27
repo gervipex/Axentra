@@ -822,6 +822,8 @@ public static class Desktop
 
     private const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
+    /// <summary>Windows desenfoca lo que hay detrás de las ventanas: lo deja de hacer sin sus transparencias o con el ahorro de batería.</summary>
+    public static bool BlursBehind(IRegistryStore registry) => registry.Get(Hive.User, Personalize, "EnableTransparency") is not 0 && !(GetSystemPowerStatus(out var power) && power.Saver == 1);
     public static bool IsDark(IRegistryStore registry) => registry.Get(Hive.User, Personalize, "AppsUseLightTheme") is 0;
 
     public static void SetDark(IRegistryStore registry, bool dark)
