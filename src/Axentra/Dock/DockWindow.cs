@@ -186,7 +186,7 @@ public sealed class DockWindow : Window
         PointerExited += (_, _) => { if (!_menuOpen) Leave(); };
         // Los clics se atienden aquí y no en cada icono: así también valen en el hueco que lo rodea y en el borde de la pantalla.
         PointerPressed += (_, e) => PressDown(IconAt(e.GetPosition(this)), e.GetCurrentPoint(this).Properties.IsLeftButtonPressed);
-        PointerReleased += (_, e) => Release(IconAt(e.GetPosition(this)), e.InitialPressMouseButton, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        PointerReleased += (_, e) => Release(IconAt(e.GetPosition(this)), e.InitialPressMouseButton, e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.Timestamp);
     }
 
     protected override void OnOpened(EventArgs e)
@@ -500,24 +500,24 @@ public sealed class DockWindow : Window
         Launch(icon);
     }
 
-    private void Release(DockIcon? icon, MouseButton button, bool isShifted)
+    private void Release(DockIcon? icon, MouseButton button, bool isShifted, ulong at)
     {
         var isSame = icon is not null && icon == _pressed;
         _pressed = null;
         if (!isSame) return;
         // Con Mayús o con el botón central se abre otra ventana, como en la barra de Windows.
         if (icon!.Path is not null && (button == MouseButton.Middle || button == MouseButton.Left && isShifted)) Launch(icon);
-        else if (button == MouseButton.Left && icon.Path is not null && icon == _last.Icon && Environment.TickCount64 - _last.At <= DoubleClick) { var hidden = _last.Hidden; _last = default; OpenAnother(icon, hidden); }
+        else if (button == MouseButton.Left && icon.Path is not null && icon == _last.Icon && at - _last.At <= DoubleClick) { var hidden = _last.Hidden; _last = default; OpenAnother(icon, hidden); }
         else if (button == MouseButton.Left)
         {
-            _last = icon.Windows.Count > 0 ? (icon, Environment.TickCount64, icon.Windows.Count == 1 && icon.Windows[0].Handle == OpenWindows.Foreground ? icon.Windows[0].Handle : 0) : default;
+            _last = icon.Windows.Count > 0 ? (icon, at, icon.Windows.Count == 1 && icon.Windows[0].Handle == OpenWindows.Foreground ? icon.Windows[0].Handle : 0) : default;
             Press(icon);
         }
         else if (button == MouseButton.Right) OpenMenu(icon!);
     }
 
     private const int DoubleClick = 500;
-    private (DockIcon? Icon, long At, nint Hidden) _last;
+    private (DockIcon? Icon, ulong At, nint Hidden) _last; // la hora del clic y no la de ahora: sacar la lista puede tardar
 
     // Doble clic en un programa abierto: otra ventana. El primer clic ya ha escondido la que había o ha sacado la lista: se deshace.
     private void OpenAnother(DockIcon icon, nint hidden)
