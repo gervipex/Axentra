@@ -1010,8 +1010,8 @@ public sealed class DockWindow : Window
     }
 
     /// <summary>El programa del dock al que pertenece una ventana. Sin nombre si no está fijado.</summary>
-    public (string? Name, IReadOnlyList<OpenWindow> Windows, Action OpenAnother)? AppOf(nint window) =>
-        _icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == window)) is { } icon ? (icon.IsPinned ? icon.Title : null, icon.Windows, () => Avalonia.Threading.Dispatcher.UIThread.Post(() => Launch(icon))) : null;
+    public (string? Name, IReadOnlyList<OpenWindow> Windows, Action OpenAnother, Bitmap? Icon)? AppOf(nint window) =>
+        _icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == window)) is { } icon ? (icon.IsPinned ? icon.Title : null, icon.Windows, () => Avalonia.Threading.Dispatcher.UIThread.Post(() => Launch(icon)), icon.Image) : null;
 
     // Con tres pantallas va pasando por todas.
     public static void MoveToOther(nint window, IReadOnlyList<Core.Monitor> screens) => Task.Run(() =>

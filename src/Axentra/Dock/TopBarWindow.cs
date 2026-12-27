@@ -293,23 +293,28 @@ public sealed class TopBarWindow : Window
         if (_bonds.Length == 0) _bonds = [_glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("BarBg")), _glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"))];
     }
 
-    private long? _logo = -1;
+    private (string, long?, Avalonia.Media.Imaging.Bitmap?)? _logo;
 
+    /// <summary>El icono del programa que se usa, el de Axentra o una imagen propia. En el escritorio, el de Axentra.</summary>
     private void ShowLogo()
     {
-        if (_settings.LogoStamp == _logo) return;
-        _logo = _settings.LogoStamp;
-        Control content = new BarGlyph(_atBottom ? BarDrawing.Power : BarDrawing.Axentra);
-        if (_logo is not null)
+        var kind = _atBottom && _settings.ShownLogo == DockSettings.AppLogo ? DockSettings.OwnLogo : _settings.ShownLogo; // en la de abajo las apps ya están al lado
+        var wanted = (kind, kind == DockSettings.PictureLogo ? _settings.LogoStamp : null, kind == DockSettings.AppLogo ? _front?.Icon : null);
+        if (wanted == _logo) return;
+        _logo = wanted;
+        var source = wanted.Item3;
+        if (kind == DockSettings.PictureLogo)
             try
             {
                 using var file = File.OpenRead(Services.LogoFile);
-                var picture = new Image { Source = Avalonia.Media.Imaging.Bitmap.DecodeToHeight(file, 96), Width = 18, Height = 18 };
-                RenderOptions.SetBitmapInterpolationMode(picture, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
-                content = picture;
+                source = Avalonia.Media.Imaging.Bitmap.DecodeToHeight(file, 96);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException) { Services.Log.Write($"Error al leer el logotipo de la barra: {e.Message}"); }
-        _power.Content = content;
+        if (source is null) { _power.Content = new BarGlyph(_atBottom ? BarDrawing.Power : BarDrawing.Axentra); return; }
+        const double size = 20;
+        var picture = new Image { Source = source, Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        RenderOptions.SetBitmapInterpolationMode(picture, Avalonia.Media.Imaging.BitmapInterpolationMode.MediumQuality);
+        _power.Content = picture;
     }
 
     private static Avalonia.Controls.Shapes.Path Line(string data)
@@ -352,6 +357,7 @@ public sealed class TopBarWindow : Window
         if (app.Window != _front?.Window && _panel is TitleMenu old) old.Close();
         var same = app.Name == _front?.Name && _front.Menus.Select(m => m.Text).SequenceEqual(app.Menus.Select(m => m.Text));
         _front = app;
+        ShowLogo();
         if (!same)
         {
             const int longest = 28;

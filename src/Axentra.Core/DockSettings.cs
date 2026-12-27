@@ -30,8 +30,12 @@ public sealed class DockSettings
     public static readonly string[] Indicators = ["El tiempo", "Programas activos", "Buscar", "Idioma del teclado", "Bluetooth", "Red", "Volumen", "Batería", "Centro de control", "Fecha y hora", "Notificaciones"];
     /// <summary>Los que se han quitado.</summary>
     public List<string> HiddenIndicators { get; set; } = [];
-    /// <summary>Cuándo se eligió la imagen del botón principal; null con el dibujo de Axentra.</summary>
+    /// <summary>Cuándo se eligió la imagen propia del botón principal; null si no hay ninguna.</summary>
     public long? LogoStamp { get; set; }
+    public const string AppLogo = "programa", OwnLogo = "axentra", PictureLogo = "imagen";
+    /// <summary>Qué enseña el botón principal de la barra de arriba; hasta la 0.8.17 no se guardaba.</summary>
+    public string? Logo { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public string ShownLogo => Logo is AppLogo or OwnLogo || Logo == PictureLogo && LogoStamp is not null ? Logo : LogoStamp is null ? AppLogo : PictureLogo;
     /// <summary>Lo que se guardaba hasta la 0.8.16; solo se lee si aún no se ha elegido con <see cref="DockHides"/>.</summary>
     public bool HidesForWindows { get; set; } = true;
     /// <summary>Cuándo se aparta el dock: con una ventana maximizada, siempre hasta que llega el ratón a su borde, o nunca.</summary>

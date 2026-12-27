@@ -8,6 +8,8 @@ public sealed record FrontApp(nint Window, string Name, AppKind Kind, IReadOnlyL
 {
     /// <summary>Los menús que salen junto a su nombre.</summary>
     public IReadOnlyList<MenuEntry> Menus { get; init; } = [];
+    /// <summary>El mismo dibujo que tiene en el dock; null en el escritorio.</summary>
+    public Avalonia.Media.Imaging.Bitmap? Icon { get; init; }
 }
 
 /// <summary>

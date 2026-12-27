@@ -43,4 +43,12 @@ public class TopBarTests : TempFolder
         Assert.Equal((DockSettings.LargestTop, 20, "oscuro", "amplio", "nunca", 5L), (read.TopTall, read.TopClear, read.TopColor, read.TopSpace, read.BarHides, read.LogoStamp!.Value));
         Assert.Equal(["Buscar"], read.HiddenIndicators);
     }
+
+    [Theory]
+    [InlineData(null, null, "programa")]
+    [InlineData(null, 5L, "imagen")] // quien ya había puesto la suya la conserva
+    [InlineData("axentra", 5L, "axentra")]
+    [InlineData("imagen", null, "programa")]
+    [InlineData("otra", null, "programa")]
+    public void The_bar_shows_the_icon_of_the_app_unless_changed(string? logo, long? stamp, string shown) => Assert.Equal(shown, new DockSettings { Logo = logo, LogoStamp = stamp }.ShownLogo);
 }

@@ -83,7 +83,10 @@ public partial class AppearanceViewModel : PageViewModel
     public bool SpaceIsTight => TopSpace == DockSettings.Tight;
     public bool SpaceIsNormal => TopSpace == DockSettings.Normal;
     public bool SpaceIsWide => TopSpace == DockSettings.Wide;
-    [ObservableProperty] public partial bool HasLogo { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LogoIsApp), nameof(LogoIsOwn), nameof(LogoIsPicture))] public partial string Logo { get; set; } = DockSettings.AppLogo;
+    public bool LogoIsApp => Logo == DockSettings.AppLogo;
+    public bool LogoIsOwn => Logo == DockSettings.OwnLogo;
+    public bool LogoIsPicture => Logo == DockSettings.PictureLogo;
     /// <summary>Lo que se puede poner o quitar de la barra.</summary>
     public IReadOnlyList<Indicator> Indicators { get; private set; } = [];
     [ObservableProperty] public partial bool HideTaskbar { get; set; }
@@ -123,7 +126,7 @@ public partial class AppearanceViewModel : PageViewModel
         (OpensWithWindows, MacIcons, WindowsKey, AllScreens) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey, settings.AllScreens);
         LoadDock(settings);
         BarHides = settings.BarHides;
-        (TopSize, TopClear, TopColor, TopSpace, HasLogo) = (settings.TopTall, settings.TopClear, settings.TopColor, settings.TopSpace, settings.LogoStamp is not null);
+        (TopSize, TopClear, TopColor, TopSpace, Logo) = (settings.TopTall, settings.TopClear, settings.TopColor, settings.TopSpace, settings.ShownLogo);
         Indicators = [.. DockSettings.Indicators.Select(name => new Indicator(name, !settings.HiddenIndicators.Contains(name), ShowIndicator))];
         OnPropertyChanged(nameof(Indicators));
         IsWithoutGlass = !Glass.IsLiquid;
@@ -245,16 +248,15 @@ public partial class AppearanceViewModel : PageViewModel
         try { using var test = File.OpenRead(path); using var picture = Bitmap.DecodeToHeight(test, 96); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException) { Status = "Esa imagen no se puede usar."; return; }
         File.Copy(path, Services.LogoFile, overwrite: true);
-        HasLogo = true;
-        Apply(s => s.LogoStamp = DateTime.UtcNow.Ticks);
+        Logo = DockSettings.PictureLogo;
+        Apply(s => (s.Logo, s.LogoStamp) = (DockSettings.PictureLogo, DateTime.UtcNow.Ticks));
     });
 
     [RelayCommand]
-    private void RemoveLogo()
+    private void SetLogo(string logo)
     {
-        HasLogo = false;
-        Apply(s => s.LogoStamp = null);
-        File.Delete(Services.LogoFile);
+        Logo = logo;
+        Apply(s => s.Logo = logo);
     }
 
     [RelayCommand]

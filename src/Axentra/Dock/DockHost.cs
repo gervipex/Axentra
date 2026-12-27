@@ -465,12 +465,12 @@ public sealed class DockHost(Action shutdown)
             {
                 if (isDesktop) return With(new FrontApp(window, "Escritorio", AppKind.Desktop, [], null, false));
                 if (_judged.Window != window) _judged = (window, Games.IsGame(window) || !Shell.IsAdmin && OpenWindows.IsProtected(window));
-                var (name, windows, another) = known!.Value;
+                var (name, windows, another, icon) = known!.Value;
                 var own = windows.First(w => w.Handle == window);
                 // Lo que no está fijado lleva en el dock el título de su ventana: aquí va el nombre del programa.
                 if (name is null && (own.AppId is not { } app || !DockWindow.StoreNames.TryGetValue(StoreApps.Prefix + app, out name)) && !_appNames.TryGetValue(own.Path, out name)) _appNames[own.Path] = name = TrayApps.NameOf(own.Path);
                 var isApp = own.AppId is { } id && id.Contains("_crx_", StringComparison.OrdinalIgnoreCase);
-                return With(new FrontApp(window, name!, AppKinds.Of(own.Path, isApp), windows.ToList(), _judged.IsClosed ? null : another, _judged.IsClosed));
+                return With(new FrontApp(window, name!, AppKinds.Of(own.Path, isApp), windows.ToList(), _judged.IsClosed ? null : another, _judged.IsClosed) { Icon = icon });
             });
             foreach (var surface in _surfaces) surface.Bar?.ShowApp(app);
         }
