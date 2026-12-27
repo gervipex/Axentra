@@ -8,7 +8,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.version.outputs.version }}
     env:
@@ -42,7 +42,37 @@ jobs:
       - name: Crear Axentra.exe
         run: ./publicar.ps1
         shell: pwsh
-      - name: Comprobar que se abre
+      - name: Crear el instalador
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Qp "/DVersion=${{ steps.version.outputs.version }}" instalador.iss
+          if ($LASTEXITCODE) { throw 'No se ha creado el instalador' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Axentra
+          path: |
+            dist/Axentra/Axentra.exe
+            dist/Instalar-Axentra.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piezas
+          path: |
+            ${{ runner.temp }}/juego.exe
+            ${{ runner.temp }}/escondida.exe
+          retention-days: 1
+  # Las pruebas con el programa abierto van a la vez, cada una en su máquina. Si falla una, no se publica.
+  ventana:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Axentra
+          path: dist
+      - name: La ventana y sus secciones
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -161,6 +191,89 @@ jobs:
           $sizes = "$((Get-Content "$kept/dock.json" -Raw | ConvertFrom-Json).IconSize)"; Write-Host "MEDIDA tamaños después de pasar por las secciones: $sizes"
           if ($sizes -ne '72') { throw "Al pasar por las secciones cambian los tamaños elegidos: $sizes" }
           Remove-Item "$kept/dock.json*"
+          $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
+          if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error' -CaseSensitive) { throw 'Hay errores en el registro' } }
+      - name: Actualizar desde la versión publicada conserva los ajustes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
+          $data = "$env:LOCALAPPDATA/Axentra"; $app = "$env:RUNNER_TEMP/actualizar"; New-Item -ItemType Directory -Force $app | Out-Null
+          Remove-Item "$data/*.json", "$data/*.copia" -ErrorAction SilentlyContinue
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern Axentra.exe --dir $app
+          $chosen = @{
+            'dock.json' = @{ Enabled = $true; TopBar = $false; AllScreens = $false; HideTaskbar = $false; Zoom = $false; MacIcons = $false; WindowsKey = $false; IconSize = 72; AtLogin = $false; HasTaskbarPins = $true; Pinned = @('C:\Windows\notepad.exe') }
+            'lanzador.json' = @{ Enabled = $true; Columns = 6; Rows = 4; IconSize = 72; Darkness = 30; HasMacGrid = $true; Hidden = @('C:\Windows\notepad.exe') }
+            'teclado.json' = @{ Enabled = $true; ActionsFirst = $false }
+            'ajustes.json' = @{ Theme = 'oscuro'; CheckUpdatesOnStart = $false; Glass = $false; Pinned = @('C:\Windows\notepad.exe') }
+          }
+          foreach ($file in $chosen.Keys) { $chosen[$file] | ConvertTo-Json | Set-Content "$data/$file" }
+          function Test-Kept($when) {
+            foreach ($file in $chosen.Keys) {
+              $now = Get-Content "$data/$file" -Raw | ConvertFrom-Json
+              foreach ($name in $chosen[$file].Keys) { if ("$file/$name" -eq 'dock.json/Pinned') { if ($now.Pinned -notcontains $chosen[$file][$name][0]) { throw "${when}: el dock ha perdido una app anclada ($($now.Pinned))" }; continue } # se añade lo de la barra de Windows
+              if ("$($now.$name)" -ne "$($chosen[$file][$name])") { throw "${when}: $file ha perdido $name ($($now.$name))" } }
+            }
+            Write-Host "${when}: todo igual"
+          }
+          function Open-Close($times) {
+            foreach ($page in $times) {
+              $p = Start-Process "$app/Axentra.exe" -ArgumentList '--page',$page -PassThru; Start-Sleep 9
+              if ($p.HasExited) { throw "No se ha abierto $page" }
+              $p.CloseMainWindow() | Out-Null; Start-Sleep 1; Get-Process Axentra | Stop-Process -Force; Start-Sleep 1
+            }
+          }
+          Open-Close 'apariencia'; Test-Kept 'Con la versión publicada'
+          Move-Item "$app/Axentra.exe" "$app/Axentra.exe.anterior"; Copy-Item dist/Axentra/Axentra.exe "$app/Axentra.exe"
+          Open-Close 'apariencia','lanzador','teclado','ajustes'; Test-Kept 'Después de actualizar'
+          Get-ScheduledTask 'Axentra Dock' | Select-Object TaskName, State | Out-Host
+          Start-Process "$app/Axentra.exe" -ArgumentList '--desinstalar' -Wait; Test-Kept 'Después de desinstalar'
+          if ((Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Run).'Axentra Dock' -or (Get-ScheduledTask 'Axentra Dock' -ErrorAction SilentlyContinue)) { throw 'Sigue en el arranque de Windows' }
+          Remove-Item "$data/*.json", "$data/*.copia" -ErrorAction SilentlyContinue
+      - name: Probar el instalador
+        shell: pwsh
+        run: |
+          $folder = "$env:LOCALAPPDATA/Programs/Axentra"; $menu = "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/Axentra.lnk"
+          Start-Process dist/Instalar-Axentra.exe -ArgumentList '/VERYSILENT' -Wait
+          if (-not (Test-Path "$folder/Axentra.exe") -or -not (Test-Path $menu)) { throw 'No se ha instalado' }
+          Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/Axentra_is1 | Format-List DisplayName, DisplayVersion, InstallLocation
+          # Con permiso y la ventana escondida, instalar encima no la deja cerrada: se aparta y vuelve a abrirse la nueva.
+          $old = Start-Process "$folder/Axentra.exe" -ArgumentList '--permiso' -PassThru; Start-Sleep 10
+          $clock = [Diagnostics.Stopwatch]::StartNew(); Start-Process dist/Instalar-Axentra.exe -ArgumentList '/VERYSILENT' -Wait; Write-Host "MEDIDA instalar encima: $($clock.ElapsedMilliseconds) ms"
+          if (-not $old.WaitForExit(30000)) { throw 'Al instalar encima sigue abierta la versión de antes' }
+          Start-Sleep 15; $now = @(Get-Process Axentra -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Resolve-Path "$folder/Axentra.exe").Path }); Write-Host "MEDIDA tras instalar encima: $($now.Count) abiertas; $(Get-Content "$env:LOCALAPPDATA/Axentra/registro.txt" -Tail 2)"
+          if ($now.Count -ne 1) { throw 'Al instalar encima no se vuelve a abrir una sola Axentra' }
+          $now | Stop-Process -Force; Start-Sleep 2
+          Start-Process "$folder/unins000.exe" -ArgumentList '/VERYSILENT' -Wait; Start-Sleep 3
+          if ((Test-Path "$folder/Axentra.exe") -or (Test-Path $menu)) { throw 'No se ha desinstalado' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-ventana
+          path: capturas
+          retention-days: 7
+  dock:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Axentra
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: piezas
+          path: ${{ runner.temp }}
+      - name: El dock, la barra de arriba, el lanzador y el teclado
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          New-Item -ItemType Directory capturas | Out-Null
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          # La primera vez que se abre en una máquina tarda más: esa no cuenta.
+          $p = Start-Process dist/Axentra/Axentra.exe -PassThru; Start-Sleep 12; Stop-Process $p; $p.WaitForExit()
           # Estilo Mac: se activa, deja pasar los clics por encima del dock y al quitarlo la barra de Windows vuelve.
           Add-Type -Namespace W -Name Api -MemberDefinition @'
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -638,6 +751,7 @@ jobs:
               foreach ($i in 1..25) { [W.Api]::SetCursorPos($a + ($to - $a) * $i / 25, $b + ($y - $b) * $i / 25) | Out-Null; Start-Sleep -Milliseconds 40 }
               foreach ($i in 1..6) { [W.Api]::SetCursorPos($to + $i % 2, $y) | Out-Null; Start-Sleep -Milliseconds 150 }
               Capture "soltar-$($like.Trim('*'))"; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 3
+              [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2 # con el ratón encima el dock mide más
             }
             Drag-File 'tirar*' $right
             $held = $bin.Items().Count; $moved = -not (Test-Path "$folder\tirar.txt"); Write-Host "MEDIDA papelera: fuera de su carpeta $moved, elementos $before y luego $held"; if (-not $moved -or $held -le $before) { throw 'El archivo soltado no llega a la papelera' }
@@ -736,13 +850,28 @@ jobs:
           if ((Test-Path "$data/juegos.json") -or $member) { throw 'Quedan restos de los FPS' }
           $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
           if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error' -CaseSensitive) { throw 'Hay errores en el registro' } }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-dock
+          path: capturas
+          retention-days: 7
+  medir:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Axentra
+          path: dist
       - name: Medir lo que tarda y lo que gasta, comparado con la versión publicada
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
-          $data = "$env:LOCALAPPDATA/Axentra"; $old = "$env:RUNNER_TEMP/anterior"; New-Item -ItemType Directory -Force $old | Out-Null
+          $data = "$env:LOCALAPPDATA/Axentra"; $old = "$env:RUNNER_TEMP/anterior"; New-Item -ItemType Directory -Force $old, $data | Out-Null
           gh release download --repo $env:GITHUB_REPOSITORY --pattern Axentra.exe --dir $old
           Add-Type -Namespace M -Name Api -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string type, string title); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window); [DllImport("kernel32.dll")] public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);'
           function Busy { $i = 0L; $k = 0L; $u = 0L; [M.Api]::GetSystemTimes([ref]$i, [ref]$k, [ref]$u) | Out-Null; ($k + $u - $i) / 10000 }
@@ -764,80 +893,10 @@ jobs:
             }
           }
           Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
-      - name: Actualizar desde la versión publicada conserva los ajustes
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
-          $data = "$env:LOCALAPPDATA/Axentra"; $app = "$env:RUNNER_TEMP/actualizar"; New-Item -ItemType Directory -Force $app | Out-Null
-          Remove-Item "$data/*.json", "$data/*.copia" -ErrorAction SilentlyContinue
-          gh release download --repo $env:GITHUB_REPOSITORY --pattern Axentra.exe --dir $app
-          $chosen = @{
-            'dock.json' = @{ Enabled = $true; TopBar = $false; AllScreens = $false; HideTaskbar = $false; Zoom = $false; MacIcons = $false; WindowsKey = $false; IconSize = 72; AtLogin = $false; HasTaskbarPins = $true; Pinned = @('C:\Windows\notepad.exe') }
-            'lanzador.json' = @{ Enabled = $true; Columns = 6; Rows = 4; IconSize = 72; Darkness = 30; HasMacGrid = $true; Hidden = @('C:\Windows\notepad.exe') }
-            'teclado.json' = @{ Enabled = $true; ActionsFirst = $false }
-            'ajustes.json' = @{ Theme = 'oscuro'; CheckUpdatesOnStart = $false; Glass = $false; Pinned = @('C:\Windows\notepad.exe') }
-          }
-          foreach ($file in $chosen.Keys) { $chosen[$file] | ConvertTo-Json | Set-Content "$data/$file" }
-          function Test-Kept($when) {
-            foreach ($file in $chosen.Keys) {
-              $now = Get-Content "$data/$file" -Raw | ConvertFrom-Json
-              foreach ($name in $chosen[$file].Keys) { if ("$file/$name" -eq 'dock.json/Pinned') { if ($now.Pinned -notcontains $chosen[$file][$name][0]) { throw "${when}: el dock ha perdido una app anclada ($($now.Pinned))" }; continue } # se añade lo de la barra de Windows
-              if ("$($now.$name)" -ne "$($chosen[$file][$name])") { throw "${when}: $file ha perdido $name ($($now.$name))" } }
-            }
-            Write-Host "${when}: todo igual"
-          }
-          function Open-Close($times) {
-            foreach ($page in $times) {
-              $p = Start-Process "$app/Axentra.exe" -ArgumentList '--page',$page -PassThru; Start-Sleep 9
-              if ($p.HasExited) { throw "No se ha abierto $page" }
-              $p.CloseMainWindow() | Out-Null; Start-Sleep 1; Get-Process Axentra | Stop-Process -Force; Start-Sleep 1
-            }
-          }
-          Open-Close 'apariencia'; Test-Kept 'Con la versión publicada'
-          Move-Item "$app/Axentra.exe" "$app/Axentra.exe.anterior"; Copy-Item dist/Axentra/Axentra.exe "$app/Axentra.exe"
-          Open-Close 'apariencia','lanzador','teclado','ajustes'; Test-Kept 'Después de actualizar'
-          Get-ScheduledTask 'Axentra Dock' | Select-Object TaskName, State | Out-Host
-          Start-Process "$app/Axentra.exe" -ArgumentList '--desinstalar' -Wait; Test-Kept 'Después de desinstalar'
-          if ((Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Run).'Axentra Dock' -or (Get-ScheduledTask 'Axentra Dock' -ErrorAction SilentlyContinue)) { throw 'Sigue en el arranque de Windows' }
-          Remove-Item "$data/*.json", "$data/*.copia" -ErrorAction SilentlyContinue
-      - name: Crear y probar el instalador
-        shell: pwsh
-        run: |
-          $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          & $iscc /Qp "/DVersion=${{ steps.version.outputs.version }}" instalador.iss
-          if ($LASTEXITCODE) { throw 'No se ha creado el instalador' }
-          $folder = "$env:LOCALAPPDATA/Programs/Axentra"; $menu = "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/Axentra.lnk"
-          Start-Process dist/Instalar-Axentra.exe -ArgumentList '/VERYSILENT' -Wait
-          if (-not (Test-Path "$folder/Axentra.exe") -or -not (Test-Path $menu)) { throw 'No se ha instalado' }
-          Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/Axentra_is1 | Format-List DisplayName, DisplayVersion, InstallLocation
-          # Con permiso y la ventana escondida, instalar encima no la deja cerrada: se aparta y vuelve a abrirse la nueva.
-          $old = Start-Process "$folder/Axentra.exe" -ArgumentList '--permiso' -PassThru; Start-Sleep 10
-          $clock = [Diagnostics.Stopwatch]::StartNew(); Start-Process dist/Instalar-Axentra.exe -ArgumentList '/VERYSILENT' -Wait; Write-Host "MEDIDA instalar encima: $($clock.ElapsedMilliseconds) ms"
-          if (-not $old.WaitForExit(30000)) { throw 'Al instalar encima sigue abierta la versión de antes' }
-          Start-Sleep 15; $now = @(Get-Process Axentra -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Resolve-Path "$folder/Axentra.exe").Path }); Write-Host "MEDIDA tras instalar encima: $($now.Count) abiertas; $(Get-Content "$env:LOCALAPPDATA/Axentra/registro.txt" -Tail 2)"
-          if ($now.Count -ne 1) { throw 'Al instalar encima no se vuelve a abrir una sola Axentra' }
-          $now | Stop-Process -Force; Start-Sleep 2
-          Start-Process "$folder/unins000.exe" -ArgumentList '/VERYSILENT' -Wait; Start-Sleep 3
-          if ((Test-Path "$folder/Axentra.exe") -or (Test-Path $menu)) { throw 'No se ha desinstalado' }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Axentra
-          path: |
-            dist/Axentra/Axentra.exe
-            dist/Instalar-Axentra.exe
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: capturas
-          path: capturas
-          retention-days: 7
   # Cada versión nueva que llega a main y pasa las pruebas se publica sola. Para volver a hacerlo a mano, borra "github.ref == 'refs/heads/main' ||".
   publicar:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: build
+    needs: [build, ventana, dock, medir]
     runs-on: ubuntu-latest
     concurrency: publicar
     permissions:
