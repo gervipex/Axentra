@@ -211,7 +211,11 @@ public sealed record ComputerInfo(bool IsLaptop, string Brand)
 }
 
 /// <param name="Id">El mismo cada vez que se conecta; vacío en el del portátil.</param>
-public sealed record ConnectedKeyboard(string Id, string Name);
+public sealed record ConnectedKeyboard(string Id, string Name)
+{
+    /// <summary>Windows lo da como teclado, pero parece un ratón.</summary>
+    public bool IsMouse { get; init; }
+}
 
 public static class ConnectedKeyboards
 {
@@ -222,11 +226,30 @@ public static class ConnectedKeyboards
     private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint mode, uint flags, nint template);
     [DllImport("hid.dll")] private static extern bool HidD_GetProductString(Microsoft.Win32.SafeHandles.SafeFileHandle device, byte[] text, int size);
 
-    /// <summary>Los teclados externos. Un receptor inalámbrico puede ser también el del ratón: Windows no los distingue.</summary>
+    /// <summary>Todo lo externo que Windows da como teclado, con la señal de si parece un ratón.</summary>
     public static IReadOnlyList<ConnectedKeyboard> External()
     {
-        return Paths().Where(IsExternal).DistinctBy(Identity).Select(p => (Id: Identity(p), Name: Product(p))).Where(k => !IsMouse(k.Name))
-            .Select(k => new ConnectedKeyboard($"{k.Id}/{k.Name}", k.Name.Length > 0 ? k.Name : "Teclado externo")).ToList();
+        const uint mouse = 0, keyboard = 1;
+        var (keys, mice) = (Paths(keyboard).Where(IsExternal).ToList(), Paths(mouse).Where(IsExternal).ToList());
+        return keys.DistinctBy(Identity).Select(p => (Id: Identity(p), Name: Product(p)))
+            .Select(k => new ConnectedKeyboard($"{k.Id}/{k.Name}", k.Name.Length > 0 ? k.Name : "Teclado externo") { IsMouse = IsMouse(k.Name) || IsMouseFirst(k.Id, keys, mice) }).ToList();
+    }
+
+    /// <summary>
+    /// El receptor de un ratón se anuncia primero como ratón y después como teclado, para los botones que mandan teclas. En un teclado es al revés.
+    /// </summary>
+    public static bool IsMouseFirst(string id, IEnumerable<string> keyboards, IEnumerable<string> mice)
+    {
+        static int First(string id, IEnumerable<string> paths) => paths.Where(p => Identity(p) == id).Select(Part).DefaultIfEmpty(int.MaxValue).Min();
+        return First(id, mice) < First(id, keyboards);
+    }
+
+    // «MI_01&Col05»: qué parte del aparato es.
+    private static int Part(string path)
+    {
+        int Number(string mark) => path.IndexOf(mark, StringComparison.OrdinalIgnoreCase) is >= 0 and var at && at + mark.Length + 2 <= path.Length
+            && int.TryParse(path.AsSpan(at + mark.Length, 2), System.Globalization.NumberStyles.HexNumber, null, out var number) ? number : 0;
+        return Number("&MI_") * 256 + Number("&Col");
     }
 
     /// <summary>Muchos ratones con botones se anuncian también como teclado.</summary>
@@ -243,7 +266,7 @@ public static class ConnectedKeyboards
         names.GroupBy(n => n).Select(g => g.Count() > 1 ? $"{g.Key} ({g.Count()})" : g.Key).ToList();
 
     /// <summary>Cambia al conectar o quitar un teclado. No abre ninguno, así que se puede mirar a menudo.</summary>
-    public static string Mark() => string.Join('|', Paths().Where(IsExternal).Order(StringComparer.Ordinal));
+    public static string Mark() => string.Join('|', Paths(1).Where(IsExternal).Order(StringComparer.Ordinal));
 
     /// <summary>Lo que se le cuenta a la persona; vacío si no ha cambiado nada.</summary>
     public static string Change(IReadOnlyList<string> before, IReadOnlyList<string> now)
@@ -262,16 +285,16 @@ public static class ConnectedKeyboards
         }
     }
 
-    private static IEnumerable<string> Paths()
+    private static IEnumerable<string> Paths(uint type)
     {
-        const uint keyboard = 1, deviceName = 0x20000007;
+        const uint deviceName = 0x20000007;
         var size = (uint)Marshal.SizeOf<Device>();
         uint count = 0;
         if (GetRawInputDeviceList(null, ref count, size) != 0 || count == 0) yield break;
         var devices = new Device[count];
         var read = GetRawInputDeviceList(devices, ref count, size);
         if (read == uint.MaxValue) yield break;
-        foreach (var device in devices.Take((int)read).Where(d => d.Type == keyboard))
+        foreach (var device in devices.Take((int)read).Where(d => d.Type == type))
         {
             uint length = 0;
             GetRawInputDeviceInfoW(device.Handle, deviceName, null, ref length);

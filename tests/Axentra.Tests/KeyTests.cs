@@ -77,6 +77,22 @@ public class KeyTests : TempFolder
     }
 
     [Fact]
+    public void The_receiver_of_a_mouse_is_not_a_keyboard()
+    {
+        const string mouse = @"\\?\HID#VID_0DB0&PID_0001&MI_00#7&1#{378de44c}", itsKeys = @"\\?\HID#VID_0DB0&PID_0001&MI_01&Col01#7&2#{884b96c3}";
+        const string keyboard = @"\\?\HID#VID_046D&PID_C52B&MI_00#7&3#{884b96c3}", itsMouse = @"\\?\HID#VID_046D&PID_C52B&MI_01&Col01#7&4#{378de44c}";
+        string[] keys = [itsKeys, keyboard], mice = [mouse, itsMouse];
+        Assert.True(ConnectedKeyboards.IsMouseFirst(ConnectedKeyboards.Identity(itsKeys), keys, mice));
+        Assert.False(ConnectedKeyboards.IsMouseFirst(ConnectedKeyboards.Identity(keyboard), keys, mice));
+        Assert.False(ConnectedKeyboards.IsMouseFirst(ConnectedKeyboards.Identity(keyboard), keys, []));
+
+        ConnectedKeyboard receiver = new("r", "2.4G 8K HS Receiver") { IsMouse = true }, plain = new("p", "USB Device");
+        Assert.True(!new KeySettings().Counts(receiver) && new KeySettings().Counts(plain));
+        var said = new KeySettings { IsKeyboard = { ["r"] = true, ["p"] = false } }; // manda lo que diga la persona
+        Assert.True(said.Counts(receiver) && !said.Counts(plain));
+    }
+
+    [Fact]
     public void Plugging_and_unplugging_a_keyboard_is_told()
     {
         Assert.Equal(["A (2)", "B"], ConnectedKeyboards.Grouped(["A", "B", "A"]));

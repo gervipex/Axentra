@@ -72,6 +72,9 @@ public sealed class KeySettings
     public Dictionary<int, string> Names { get; set; } = [];
     /// <summary>El dibujo elegido para cada teclado.</summary>
     public Dictionary<string, string> Shapes { get; set; } = [];
+    /// <summary>Lo que ha dicho la persona de cada aparato: si es un teclado o no. Manda sobre lo que parece.</summary>
+    public Dictionary<string, bool> IsKeyboard { get; set; } = [];
+    public bool Counts(ConnectedKeyboard keyboard) => IsKeyboard.TryGetValue(keyboard.Id, out var said) ? said : !keyboard.IsMouse;
     /// <summary>El último teclado que se vio en su pantalla; null si ninguno.</summary>
     public string? Keyboard { get; set; }
 
@@ -317,6 +320,8 @@ public sealed class KeyHook : IDisposable
     public static bool OwnWindowIsActive => GetWindowThreadProcessId(GetForegroundWindow(), out var process) != 0 && process == Environment.ProcessId;
 
     public static bool IsDown(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
+    /// <summary>También si se ha pulsado y soltado desde la última vez que se preguntó.</summary>
+    public static bool WasPressed(int key) => GetAsyncKeyState(key) != 0;
     public static bool AnyModifier => IsDown(0x10) || IsDown(0x11) || IsDown(0x12) || IsDown(0x5B) || IsDown(0x5C);
     public static bool CtrlAlt => IsDown(0x11) && IsDown(0x12);
 

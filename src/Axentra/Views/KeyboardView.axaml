@@ -22,6 +22,12 @@
           <ComboBox Grid.Column="1" Width="230" VerticalAlignment="Center" ItemsSource="{Binding Shapes}" SelectedItem="{Binding Shape}" AutomationProperties.Name="Forma del teclado">
             <ComboBox.ItemTemplate><DataTemplate DataType="core:KeyboardShape"><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox></Grid></Border>
+        <Border Classes="row" IsVisible="{Binding CanDeny}"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+          <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="¿No es un teclado?"/><TextBlock Classes="muted" Text="Windows confunde con un teclado algunos mouse y sus receptores. Quítalo y no volverá a salir."/></StackPanel>
+          <Button Grid.Column="1" VerticalAlignment="Center" Command="{Binding DenyCommand}">No es un teclado</Button></Grid></Border>
+        <Border Classes="row" IsVisible="{Binding HasOthers}"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+          <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Mouse y receptores"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding OthersText}"/></StackPanel>
+          <Button Grid.Column="1" VerticalAlignment="Center" Command="{Binding RestoreCommand}">Sí es un teclado</Button></Grid></Border>
       </StackPanel></Border>
       <Border Name="KeyboardCard" Classes="card" Padding="18,16"><StackPanel Spacing="12">
         <StackPanel Spacing="4">

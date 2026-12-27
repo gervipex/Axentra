@@ -9,17 +9,19 @@ namespace Axentra.Dock;
 /// </summary>
 public static class MenuGuard
 {
+    private const int Escape = 0x1B;
     private static DispatcherTimer? _timer;
 
     public static void Watch(Action close, bool withEscape = false)
     {
         _timer?.Stop();
         OpenWindows.ClickedElsewhere(); // olvida el clic que lo ha abierto
+        KeyHook.WasPressed(Escape);
         var timer = _timer = new() { Interval = TimeSpan.FromMilliseconds(80) };
         var until = DateTime.UtcNow.AddMinutes(1);
         timer.Tick += (_, _) =>
         {
-            if (!OpenWindows.ClickedElsewhere() && !(withEscape && KeyHook.IsDown(0x1B)) && DateTime.UtcNow < until) return;
+            if (!OpenWindows.ClickedElsewhere() && !(withEscape && KeyHook.WasPressed(Escape)) && DateTime.UtcNow < until) return;
             timer.Stop();
             close();
         };

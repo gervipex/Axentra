@@ -397,14 +397,23 @@ public sealed class TopBarWindow : Window
     // Con un menú abierto, basta con pasar por encima de otro título.
     private void PassTo(Button button)
     {
-        if (_panel is TitleMenu open && open.Title != TitleMenu.TitleFor(Avalonia.Automation.AutomationProperties.GetName(button) ?? "")) Push(button);
+        if (_panel is TitleMenu open && open.Title != TitleMenu.TitleFor(Avalonia.Automation.AutomationProperties.GetName(button) ?? ""))
+        {
+            _passed = Environment.TickCount64;
+            Push(button);
+        }
     }
 
     private int _asked;
+    // Cuándo se ha abierto uno solo por pasar por encima.
+    private long _passed;
 
     private async void ShowMenu(Button button, string name, Func<IReadOnlyList<MenuEntry>?> read)
     {
         var (turn, isOpen) = (++_asked, _panel?.Title == TitleMenu.TitleFor(name));
+        // Quien va al título y lo pulsa quiere abrirlo, aunque al llegar ya se haya abierto solo.
+        const int justPassed = 600;
+        if (isOpen && Environment.TickCount64 - _passed < justPassed) return;
         if (isOpen) { _panel!.Close(); return; }
         try
         {

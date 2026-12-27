@@ -94,6 +94,8 @@ public partial class KeyboardViewModel : PageViewModel
     private DispatcherTimer? _watch;
     private string _mark = "";
     private IReadOnlyList<ConnectedKeyboard> _external = [];
+    // Lo que Windows da como teclado y no lo es.
+    private IReadOnlyList<ConnectedKeyboard> _others = [];
 
     public IReadOnlyList<KeyItem> Keys { get; }
     public IReadOnlyList<TweakItem> Items { get; }
@@ -110,6 +112,10 @@ public partial class KeyboardViewModel : PageViewModel
     /// <summary>El del portátil ya se sabe cómo es.</summary>
     [ObservableProperty] public partial bool CanChooseShape { get; set; }
     [ObservableProperty] public partial string ShapeText { get; set; } = "";
+    /// <summary>El que se ve es un aparato externo, y se puede decir que no es un teclado.</summary>
+    [ObservableProperty] public partial bool CanDeny { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOthers))] public partial string OthersText { get; set; } = "";
+    public bool HasOthers => OthersText.Length > 0;
     /// <summary>Las cambiadas que no salen en el dibujo.</summary>
     public ObservableCollection<Keycap> Extra { get; } = [];
     public IReadOnlyList<ActionTile> Actions { get; }
@@ -180,6 +186,7 @@ public partial class KeyboardViewModel : PageViewModel
         var id = _settings.ShapeOf(keyboard, _computer);
         _isShowing = true;
         CanChooseShape = keyboard.Id.Length > 0 || !_computer.IsLaptop;
+        CanDeny = Keyboard is { Id.Length: > 0 };
         Shape = Shapes.FirstOrDefault(s => s.Id == id);
         var board = Board.Make(id);
         ShapeText = board.HasFunctions ? "Elige el que se parece al tuyo. Axentra lo recuerda para cuando lo vuelvas a conectar."
@@ -314,7 +321,10 @@ public partial class KeyboardViewModel : PageViewModel
     private async Task ReadDevices(bool tell = false)
     {
         var (computer, before) = (_computer, _external);
-        (_mark, _external) = await Task.Run(() => (ConnectedKeyboards.Mark(), ConnectedKeyboards.External()));
+        (_mark, var found) = await Task.Run(() => (ConnectedKeyboards.Mark(), ConnectedKeyboards.External()));
+        var said = SharedFile.Load<KeySettings>(Services.KeysFile);
+        (_external, _others) = (found.Where(said.Counts).ToList(), found.Where(k => !said.Counts(k)).ToList());
+        OthersText = _others.Count == 0 ? "" : $"No {(_others.Count == 1 ? "sale" : "salen")} como teclado: {string.Join(", ", ConnectedKeyboards.Grouped(_others.Select(k => k.Name)))}.";
         var parts = new List<string> { $"{(computer.IsLaptop ? "Portátil" : "PC de escritorio")} {computer.Brand}".Trim() };
         if (_external.Count > 0) parts.Add("conectado: " + string.Join(", ", ConnectedKeyboards.Grouped(_external.Select(k => k.Name))));
         else if (!computer.IsLaptop) parts.Add("sin teclado USB ni Bluetooth");
@@ -331,6 +341,30 @@ public partial class KeyboardViewModel : PageViewModel
         var isNew = shown.Id.Length > 0 && before.All(k => k.Id != shown.Id);
         if (isNew) SharedFile.Change<KeySettings>(Services.KeysFile, s => s.Keyboard = shown.Id);
         Status = isNew && !_settings.Shapes.ContainsKey(shown.Id) && Board.Guess(shown.Name) is null ? change + ". Elige su forma y Axentra la recordará." : change;
+    }
+
+    /// <summary>Un ratón o su receptor: deja de salir, también la próxima vez que se conecte.</summary>
+    [RelayCommand]
+    private async Task Deny()
+    {
+        if (Keyboard is not { Id.Length: > 0 } wrong) return;
+        SharedFile.Change<KeySettings>(Services.KeysFile, s =>
+        {
+            s.IsKeyboard[wrong.Id] = false;
+            if (s.Keyboard == wrong.Id) s.Keyboard = null;
+        });
+        await ReadDevices();
+        Status = $"{wrong.Name} ya no sale como teclado.";
+    }
+
+    /// <summary>Por si alguno de los quitados sí era un teclado.</summary>
+    [RelayCommand]
+    private async Task Restore()
+    {
+        var back = _others;
+        SharedFile.Change<KeySettings>(Services.KeysFile, s => { foreach (var one in back) s.IsKeyboard[one.Id] = true; });
+        await ReadDevices();
+        Status = "Vuelven a salir como teclado.";
     }
 
     private void Watch()
