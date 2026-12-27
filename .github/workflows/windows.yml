@@ -63,6 +63,30 @@ jobs:
             ${{ runner.temp }}/escondida.exe
           retention-days: 1
   # Las pruebas con el programa abierto van a la vez, cada una en su máquina. Si falla una, no se publica.
+  sin-permiso:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Axentra
+          path: dist
+      - name: Funciona sin permiso de administrador, como en un PC normal
+        shell: pwsh
+        run: |
+          # Las máquinas de GitHub van siempre como administrador y ahí Windows deja abrir todos los procesos: hay fallos que solo salen sin ese permiso.
+          $log = "$env:LOCALAPPDATA/Axentra/registro.txt"; $exe = (Resolve-Path dist/Axentra/Axentra.exe).Path
+          Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class T { [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint a, out IntPtr t); [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t, int k, out int v, int s, out int n); public static bool IsAdmin(IntPtr p) { IntPtr t; int v, n; if (!OpenProcessToken(p, 8, out t)) throw new Exception("token"); GetTokenInformation(t, 20, out v, 4, out n); return v != 0; } }'
+          foreach ($what in '--page inicio', '--page rendimiento', '--page procesos', '--page limpieza', '--page privacidad', '--page aplicaciones', '--page arranque', '--page apariencia', '--page lanzador', '--page teclado', '--page ajustes', '--dock') {
+            runas /trustlevel:0x20000 "`"$exe`" $what" | Out-Null; Start-Sleep $(if ($what -eq '--dock') { 25 } else { 9 })
+            $open = @(Get-Process Axentra -ErrorAction SilentlyContinue)
+            if (-not $open) { Get-Content $log -Tail 20 -ErrorAction SilentlyContinue; throw "Sin permiso, Axentra no se queda abierta con $what" }
+            Write-Host "MEDIDA sin permiso ${what}: abierta, administrador $([T]::IsAdmin($open[0].Handle))"
+            if ([T]::IsAdmin($open[0].Handle)) { throw 'La prueba no ha quitado el permiso' }
+            $open | Stop-Process -Force; Start-Sleep 1
+            if (Select-String -Path $log -Pattern 'Error inesperado' -Quiet -ErrorAction SilentlyContinue) { Get-Content $log -Tail 30; throw "Sin permiso, $what da un error" }
+          }
   ventana:
     needs: build
     runs-on: windows-latest
@@ -920,7 +944,7 @@ jobs:
   # Cada versión nueva que llega a main y pasa las pruebas se publica sola. Para volver a hacerlo a mano, borra "github.ref == 'refs/heads/main' ||".
   publicar:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [build, ventana, dock, medir]
+    needs: [build, ventana, dock, medir, sin-permiso]
     runs-on: ubuntu-latest
     concurrency: publicar
     permissions:

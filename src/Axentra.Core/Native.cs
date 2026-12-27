@@ -68,7 +68,9 @@ public static class NativeInfo
             Marshal.WriteInt16(buffer, 10, size);
             Marshal.WriteIntPtr(buffer, 16, buffer + header);
             if (NtQuerySystemInformation(processImage, buffer, header, out _) != 0) return null;
-            var path = Marshal.PtrToStringUni(Marshal.ReadIntPtr(buffer, 16), (ushort)Marshal.ReadInt16(buffer, 8) / 2);
+            // Los del propio núcleo, como «Registry», no tienen archivo.
+            if (Marshal.ReadIntPtr(buffer, 16) is not (not 0 and var text)) return null;
+            var path = Marshal.PtrToStringUni(text, (ushort)Marshal.ReadInt16(buffer, 8) / 2);
             return WithLetter(path, Drives.Value);
         }
         finally { Marshal.FreeHGlobal(buffer); }

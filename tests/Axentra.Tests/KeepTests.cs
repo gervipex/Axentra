@@ -286,6 +286,8 @@ public sealed class TrayTests
         // Es del sistema: sin permiso de administrador no se puede abrir.
         using var service = System.Diagnostics.Process.GetProcessesByName("winlogon")[0];
         Assert.EndsWith(@"\System32\winlogon.exe", NativeInfo.ImageOf(service.Id), StringComparison.OrdinalIgnoreCase);
+        // Con ninguno falla, aunque no tenga archivo.
+        foreach (var process in new ProcessService().Sample()) NativeInfo.ImageOf(process.Id);
     }
 }
 
