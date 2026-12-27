@@ -89,6 +89,39 @@ public class KeyTests : TempFolder
     }
 
     [Fact]
+    public void Shape_is_guessed_from_the_name() =>
+        Assert.Equal([Board.Compact, Board.Sixty, Board.Complete, null, null],
+            new[] { "AULA F75", "RK61 RGB", "Keyboard 104 keys", "Gaming Keyboard", "USB 2.4G 1080" }.Select(Board.Guess));
+
+    [Fact]
+    public void Every_shape_is_drawn()
+    {
+        if (!OperatingSystem.IsWindows() && !System.Runtime.InteropServices.NativeLibrary.TryLoad("user32.dll", typeof(Board).Assembly, null, out _)) Assert.Skip("Solo Windows");
+        Assert.All(Board.Shapes, s => Assert.Equal(s.Id, Board.Make(s.Id).Id));
+        Assert.Equal([5, 5, 6, 6, 6, 6], Board.Shapes.Select(s => Board.Make(s.Id).Rows));
+        Assert.Equal([61, 68], new[] { Board.Sixty, Board.SixtyFive }.Select(s => Board.Make(s).Keys.Count));
+        Assert.Equal([87, 104], new[] { Board.NoNumbers, Board.Complete }.Select(s => Board.Make(s).Keys.Count));
+        // Ninguna tecla se monta encima de otra ni se sale.
+        Assert.All(Board.Shapes.Select(s => Board.Make(s.Id)), b => Assert.All(b.Keys, k => Assert.True(k.X + k.Width <= b.Columns + 0.001
+            && !b.Keys.Any(o => o != k && (o.Row == k.Row || k.Height == KeyHeight.Tall && o.Row == k.Row + 1) && o.X < k.X + k.Width - 0.001 && k.X < o.X + o.Width - 0.001), $"{b.Id} {k.Name}")));
+    }
+
+    [Fact]
+    public void The_keyboard_just_plugged_is_shown_with_its_shape()
+    {
+        ConnectedKeyboard own = new("", "El del portátil"), a = new("a", "Gaming Keyboard"), b = new("b", "BT Keyboard");
+        var settings = new KeySettings { Keyboard = "a", Shapes = { ["a"] = Board.Sixty } };
+        Assert.Equal(b, ConnectedKeyboards.Pick([own, a, b], [own, a], settings));
+        Assert.Equal(a, ConnectedKeyboards.Pick([own, a, b], [], settings));
+        Assert.Equal(own, ConnectedKeyboards.Pick([own], [own, a], settings));
+        Assert.Equal(a, ConnectedKeyboards.Pick([b, a], [], new() { Shapes = { ["a"] = Board.Sixty } }));
+        ComputerInfo laptop = new(true, "ASUS"), desktop = new(false, "");
+        Assert.Equal([Board.Asus, Board.Sixty, Board.Compact], new[] { own, a, b }.Select(k => settings.ShapeOf(k, laptop)));
+        Assert.Equal(Board.Compact, settings.ShapeOf(new("", "Teclado"), desktop));
+        Assert.True(ConnectedKeyboards.IsMouse("Gaming Mouse") && !ConnectedKeyboards.IsMouse("Keyboard Mouse Receiver"));
+    }
+
+    [Fact]
     public void Settings_survive_saving()
     {
         var file = Path.Combine(Root, "teclado.json");

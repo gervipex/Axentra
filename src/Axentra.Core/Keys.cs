@@ -70,6 +70,15 @@ public sealed class KeySettings
     public Dictionary<int, KeyAction> Functions { get; set; } = Defaults();
     public Dictionary<int, KeyAction> Others { get; set; } = [];
     public Dictionary<int, string> Names { get; set; } = [];
+    /// <summary>El dibujo elegido para cada teclado.</summary>
+    public Dictionary<string, string> Shapes { get; set; } = [];
+    /// <summary>El último teclado que se vio en su pantalla; null si ninguno.</summary>
+    public string? Keyboard { get; set; }
+
+    /// <summary>El dibujo de un teclado: el elegido, el que dice su nombre o el que trae de serie.</summary>
+    public string ShapeOf(ConnectedKeyboard keyboard, ComputerInfo computer) =>
+        keyboard.Id.Length > 0 || !computer.IsLaptop ? Shapes.GetValueOrDefault(keyboard.Id) ?? Board.Guess(keyboard.Name) ?? Board.Compact : Board.IdFor(computer);
+
     public KeyAction ActionOf(int key) => (IsFunction(key) ? Functions : Others).GetValueOrDefault(key) ?? KeyAction.Keep;
 
     public void Set(int key, KeyAction action, string name)

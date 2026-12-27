@@ -63,10 +63,12 @@ public partial class Keycap : ObservableObject
     [ObservableProperty] public partial Geometry? Icon { get; set; }
     [ObservableProperty] public partial string Tip { get; set; } = "";
 
-    public Keycap(BoardKey key)
+    /// <param name="under">Hueco bajo la fila de las teclas F.</param>
+    public Keycap(BoardKey key, double under)
     {
-        (Key, Name, X, Y, Width, CanChange) = (key.Key, key.Name, key.X * Unit, key.Row * Unit + (key.Row > 0 ? 10 : 0), key.Width * Unit - Gap, KeySettings.CanChange(key.Key));
-        if (key.Height == KeyHeight.Full) return;
+        (Key, Name, X, Y, Width, CanChange) = (key.Key, key.Name, key.X * Unit, key.Row * Unit + (key.Row > 0 ? under : 0), key.Width * Unit - Gap, KeySettings.CanChange(key.Key));
+        if (key.Height == KeyHeight.Tall) Height += Unit;
+        if (key.Height is KeyHeight.Full or KeyHeight.Tall) return;
         const double half = (Unit - Gap - 2) / 2;
         if (key.Height == KeyHeight.Lower) Y += half + 2;
         Height = half;
@@ -91,12 +93,23 @@ public partial class KeyboardViewModel : PageViewModel
     private KeyHook? _hook;
     private DispatcherTimer? _watch;
     private string _mark = "";
-    private IReadOnlyList<string> _keyboards = [];
+    private IReadOnlyList<ConnectedKeyboard> _external = [];
 
     public IReadOnlyList<KeyItem> Keys { get; }
     public IReadOnlyList<TweakItem> Items { get; }
     [ObservableProperty] public partial IReadOnlyList<Keycap> Caps { get; set; } = [];
-    [ObservableProperty] public partial double BoardWidth { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(WidestBoard))] public partial double BoardWidth { get; set; }
+    [ObservableProperty] public partial double BoardHeight { get; set; }
+    /// <summary>Las teclas no crecen más en un teclado pequeño que en uno grande.</summary>
+    public double WidestBoard => BoardWidth * 1.19;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSeveral))] public partial IReadOnlyList<ConnectedKeyboard> Keyboards { get; set; } = [];
+    [ObservableProperty] public partial ConnectedKeyboard? Keyboard { get; set; }
+    public bool HasSeveral => Keyboards.Count > 1;
+    public IReadOnlyList<KeyboardShape> Shapes => Board.Shapes;
+    [ObservableProperty] public partial KeyboardShape? Shape { get; set; }
+    /// <summary>El del portátil ya se sabe cómo es.</summary>
+    [ObservableProperty] public partial bool CanChooseShape { get; set; }
+    [ObservableProperty] public partial string ShapeText { get; set; } = "";
     /// <summary>Las cambiadas que no salen en el dibujo.</summary>
     public ObservableCollection<Keycap> Extra { get; } = [];
     public IReadOnlyList<ActionTile> Actions { get; }
@@ -130,23 +143,24 @@ public partial class KeyboardViewModel : PageViewModel
     private void Draw(Board board)
     {
         if (board.Id == _board) return;
-        (_board, BoardWidth) = (board.Id, board.Columns * Keycap.Unit - Keycap.Gap);
-        var caps = board.Keys.Select(k => new Keycap(k)).ToList();
+        double under = board.HasFunctions ? 10 : 0;
+        (_board, BoardWidth, BoardHeight) = (board.Id, board.Columns * Keycap.Unit - Keycap.Gap + 2, board.Rows * Keycap.Unit - Keycap.Gap + under);
+        var caps = board.Keys.Select(k => new Keycap(k, under)).ToList();
         _byKey = caps.Where(c => c.Key != 0).DistinctBy(c => c.Key).ToDictionary(c => c.Key);
         Caps = caps;
-        if (Selected is { } now) Selected = _byKey.GetValueOrDefault(now.Key) ?? now;
+        if (Selected is { } now) Selected = _byKey.GetValueOrDefault(now.Key) ?? new(now.Key, now.Name);
     }
 
     private void LoadActions()
     {
         _settings = SharedFile.Load<KeySettings>(Services.KeysFile);
         (IsRemapping, ActionsFirst) = (_settings.Enabled, _settings.ActionsFirst);
-        var board = Board.For(_computer);
+        ShowKeyboard();
         if (_settings.Fit(_computer) && _settings.Enabled) SharedFile.Change<KeySettings>(Services.KeysFile, s => s.Fit(_computer));
-        Draw(board);
         Extra.Clear();
-        foreach (var key in _settings.Others.Keys.Where(k => !_byKey.ContainsKey(k)))
-            Extra.Add(Selected?.Key == key ? Selected : new(key, _settings.Names.GetValueOrDefault(key) ?? $"Tecla {key}"));
+        // En un teclado sin fila de teclas F, salen aparte.
+        foreach (var key in Enumerable.Range(KeySettings.F1, 12).Concat(_settings.Others.Keys).Where(k => !_byKey.ContainsKey(k)))
+            Extra.Add(Selected?.Key == key ? Selected : new(key, _settings.Names.GetValueOrDefault(key) ?? (KeySettings.IsFunction(key) ? $"F{key - KeySettings.F1 + 1}" : $"Tecla {key}")));
         if (Selected is { } now && !_byKey.ContainsKey(now.Key) && !Extra.Contains(now)) Extra.Add(now);
         HasExtra = Extra.Count > 0;
         foreach (var cap in Caps.Concat(Extra).Where(c => c.CanChange))
@@ -156,6 +170,37 @@ public partial class KeyboardViewModel : PageViewModel
             cap.Tip = $"{cap.Name}: {NameOf(action)}";
         }
         ShowSelection();
+    }
+
+    private bool _isShowing;
+
+    private void ShowKeyboard()
+    {
+        var keyboard = Keyboard ?? new(_settings.Keyboard ?? "", "Teclado"); // mientras se leen, el último
+        var id = _settings.ShapeOf(keyboard, _computer);
+        _isShowing = true;
+        CanChooseShape = keyboard.Id.Length > 0 || !_computer.IsLaptop;
+        Shape = Shapes.FirstOrDefault(s => s.Id == id);
+        var board = Board.Make(id);
+        ShapeText = board.HasFunctions ? "Elige el que se parece al tuyo. Axentra lo recuerda para cuando lo vuelvas a conectar."
+            : "Axentra lo recuerda. En los pequeños, F1 a F12 salen con Fn y los números.";
+        Draw(board);
+        _isShowing = false;
+    }
+
+    partial void OnShapeChanged(KeyboardShape? value)
+    {
+        if (_isShowing || value is null || Keyboard is not { } keyboard) return;
+        SharedFile.Change<KeySettings>(Services.KeysFile, s => (s.Shapes[keyboard.Id], s.Keyboard) = (value.Id, keyboard.Id));
+        LoadActions();
+        Status = $"{keyboard.Name}: {value.Name}.";
+    }
+
+    partial void OnKeyboardChanged(ConnectedKeyboard? value)
+    {
+        if (_isShowing || value is null) return;
+        SharedFile.Change<KeySettings>(Services.KeysFile, s => s.Keyboard = value.Id);
+        LoadActions();
     }
 
     private static string NameOf(KeyAction action) => action switch
@@ -268,13 +313,24 @@ public partial class KeyboardViewModel : PageViewModel
 
     private async Task ReadDevices(bool tell = false)
     {
-        var (computer, before) = (_computer, _keyboards);
-        (_mark, _keyboards) = await Task.Run(() => (ConnectedKeyboards.Mark(), ConnectedKeyboards.External()));
+        var (computer, before) = (_computer, _external);
+        (_mark, _external) = await Task.Run(() => (ConnectedKeyboards.Mark(), ConnectedKeyboards.External()));
         var parts = new List<string> { $"{(computer.IsLaptop ? "Portátil" : "PC de escritorio")} {computer.Brand}".Trim() };
-        if (_keyboards.Count > 0) parts.Add("conectado: " + string.Join(", ", ConnectedKeyboards.Grouped(_keyboards)));
+        if (_external.Count > 0) parts.Add("conectado: " + string.Join(", ", ConnectedKeyboards.Grouped(_external.Select(k => k.Name))));
         else if (!computer.IsLaptop) parts.Add("sin teclado USB ni Bluetooth");
         DeviceText = string.Join("  ·  ", parts);
-        if (tell && ConnectedKeyboards.Change(before, _keyboards) is { Length: > 0 } change) Status = change;
+        var old = Keyboards;
+        IReadOnlyList<ConnectedKeyboard> all = computer.IsLaptop ? [new("", "El del portátil"), .. _external] : _external.Count > 0 ? _external : [new("", "Teclado")];
+        var shown = ConnectedKeyboards.Pick(all, tell ? old : [], _settings);
+        // Al cambiar la lista, el desplegable suelta lo que tenía.
+        _isShowing = true;
+        (Keyboards, Keyboard) = (all, shown);
+        _isShowing = false;
+        LoadActions();
+        if (!tell || ConnectedKeyboards.Change([.. before.Select(k => k.Name)], [.. _external.Select(k => k.Name)]) is not { Length: > 0 } change) return;
+        var isNew = shown.Id.Length > 0 && before.All(k => k.Id != shown.Id);
+        if (isNew) SharedFile.Change<KeySettings>(Services.KeysFile, s => s.Keyboard = shown.Id);
+        Status = isNew && !_settings.Shapes.ContainsKey(shown.Id) && Board.Guess(shown.Name) is null ? change + ". Elige su forma y Axentra la recordará." : change;
     }
 
     private void Watch()

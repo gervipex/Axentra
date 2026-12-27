@@ -25,23 +25,58 @@ public static class KeyTemplates
         computer.IsLaptop && !computer.IsAsusLaptop ? null : All.First(t => t.Board == Board.IdFor(computer));
 }
 
-public enum KeyHeight { Full, Upper, Lower }
+/// <summary>Tall ocupa dos filas, como el Intro de los números.</summary>
+public enum KeyHeight { Full, Upper, Lower, Tall }
 
 /// <summary>Una tecla del teclado dibujado, con el sitio y el ancho en teclas normales. Las flechas de un portátil ocupan media fila.</summary>
 public sealed record BoardKey(int Key, string Name, double X, int Row, double Width, KeyHeight Height = KeyHeight.Full);
 
+/// <summary>Un tipo de teclado de los que se venden.</summary>
+public sealed record KeyboardShape(string Id, string Name);
+
 /// <summary>El teclado dibujado. Las letras y los signos son los que tenga puestos Windows.</summary>
 public sealed record Board(string Id, double Columns, IReadOnlyList<BoardKey> Keys)
 {
-    public const string Compact = "compacto", Asus = "asus";
-    public const int Rows = 6;
+    public const string Compact = "compacto", Asus = "asus", Sixty = "60", SixtyFive = "65", NoNumbers = "80", Packed = "96", Complete = "100";
+
+    /// <summary>Los que se pueden elegir. El de un portátil no: es el suyo.</summary>
+    public static IReadOnlyList<KeyboardShape> Shapes { get; } =
+    [
+        new(Sixty, "60 %, sin teclas F"), new(SixtyFive, "65 %, con flechas"), new(Compact, "75 %, con teclas F"),
+        new(NoNumbers, "80 %, sin números"), new(Packed, "96 %, con números"), new(Complete, "100 %, completo"),
+    ];
+
+    public int Rows => Keys.Max(k => k.Row) + 1;
+    /// <summary>En los pequeños, F1 a F12 salen con Fn y los números.</summary>
+    public bool HasFunctions => Keys.Any(k => k.Key == KeySettings.F1);
+
+    public static Board Make(string id) => id switch
+    {
+        Asus => AsusLaptop(), Sixty => Small(hasArrows: false), SixtyFive => Small(hasArrows: true),
+        NoNumbers => Large(hasNumbers: false), Packed => NinetySix(), Complete => Large(hasNumbers: true), _ => SeventyFive(),
+    };
+
+    /// <summary>Muchos llevan el tamaño o el número de teclas en el nombre, como «F75» o «K87»; null si no dice nada.</summary>
+    public static string? Guess(string product)
+    {
+        foreach (System.Text.RegularExpressions.Match number in System.Text.RegularExpressions.Regex.Matches(product, @"(?<!\d)\d{2,3}(?!\d)"))
+        {
+            var shape = int.Parse(number.Value) switch
+            {
+                60 or 61 or 63 or 64 => Sixty, 65 or 66 or 67 or 68 => SixtyFive, 75 or 81 or 82 or 84 => Compact,
+                80 or 87 or 88 => NoNumbers, 96 or 98 or 99 => Packed, 100 or 104 or 105 or 108 => Complete, _ => null,
+            };
+            if (shape is not null) return shape;
+        }
+        return null;
+    }
 
     [DllImport("user32.dll")] private static extern uint MapVirtualKeyW(uint code, uint kind);
 
     public static string IdFor(ComputerInfo computer) => computer.IsAsusLaptop ? Asus : Compact;
 
     /// <summary>El que corresponde a este equipo.</summary>
-    public static Board For(ComputerInfo computer) => computer.IsAsusLaptop ? AsusLaptop() : SeventyFive();
+    public static Board For(ComputerInfo computer) => Make(IdFor(computer));
 
     private sealed class Sheet
     {
@@ -51,6 +86,18 @@ public sealed record Board(string Id, double Columns, IReadOnlyList<BoardKey> Ke
         public void Add(int key, string name, double width = 1, KeyHeight height = KeyHeight.Full) { Keys.Add(new(key, name, X, _row, width, height)); X += width; }
         public void Scan(int first, int last) { for (var i = first; i <= last; i++) { var (key, name) = Printed(i); Add(key, name); } }
         public void Next() => (_row, X) = (_row + 1, 0);
+        /// <summary>Las cuatro filas de escribir, de 15 teclas de ancho, con lo que lleve cada una a su derecha.</summary>
+        public void Letters(double shift, string corner, params Action[] sides)
+        {
+            if (corner.Length > 0) Add(0x1B, corner); else Scan(0x29, 0x29);
+            Scan(0x02, 0x0D); Add(0x08, "⌫", 2); sides[0](); Next();
+            Add(0x09, "Tab", 1.5); Scan(0x10, 0x1B); var (last, sign) = Printed(0x2B); Add(last, sign, 1.5); sides[1](); Next();
+            Add(0x14, "Bloq Mayús", 1.75); Scan(0x1E, 0x28); Add(0x0D, "Intro", 2.25); sides[2](); Next();
+            Add(0xA0, "Mayús", 2.25); Scan(0x2C, 0x35); Add(0xA1, "Mayús", shift); sides[3](); Next();
+            Add(0xA2, "Ctrl", 1.25); Add(0x5B, "Win", 1.25); Add(0xA4, "Alt", 1.25); Add(0x20, "", 6.25);
+        }
+        public void Arrows() { Add(0x25, "←"); Add(0x28, "↓"); Add(0x27, "→"); }
+        public void Numbers(int first) { for (var i = 0; i < 3; i++) Add(0x60 + first + i, $"{first + i}"); }
     }
 
     public static Board SeventyFive()
@@ -59,13 +106,54 @@ public sealed record Board(string Id, double Columns, IReadOnlyList<BoardKey> Ke
         b.Add(0x1B, "Esc"); b.X += 0.4;
         for (var i = 0; i < 12; i++) { b.Add(KeySettings.F1 + i, $"F{i + 1}"); if (i % 4 == 3) b.X += i == 11 ? 0 : 0.3; }
         b.X = 14; b.Add(0x2D, "Ins"); b.Add(0x2E, "Supr"); b.Next();
-        b.Scan(0x29, 0x29); b.Scan(0x02, 0x0D); b.Add(0x08, "⌫", 2); b.Add(0x24, "Inicio"); b.Next();
-        b.Add(0x09, "Tab", 1.5); b.Scan(0x10, 0x1B); var (last, sign) = Printed(0x2B); b.Add(last, sign, 1.5); b.Add(0x21, "Re Pág"); b.Next();
-        b.Add(0x14, "Bloq Mayús", 1.75); b.Scan(0x1E, 0x28); b.Add(0x0D, "Intro", 2.25); b.Add(0x22, "Av Pág"); b.Next();
-        b.Add(0xA0, "Mayús", 2.25); b.Scan(0x2C, 0x35); b.Add(0xA1, "Mayús", 1.75); b.Add(0x26, "↑"); b.Add(0x23, "Fin"); b.Next();
-        b.Add(0xA2, "Ctrl", 1.25); b.Add(0x5B, "Win", 1.25); b.Add(0xA4, "Alt", 1.25); b.Add(0x20, "", 6.25); b.Add(0xA5, "Alt Gr"); b.Add(0, "Fn"); b.Add(0xA3, "Ctrl");
-        b.Add(0x25, "←"); b.Add(0x28, "↓"); b.Add(0x27, "→");
+        b.Letters(1.75, "", () => b.Add(0x24, "Inicio"), () => b.Add(0x21, "Re Pág"), () => b.Add(0x22, "Av Pág"), () => { b.Add(0x26, "↑"); b.Add(0x23, "Fin"); });
+        b.Add(0xA5, "Alt Gr"); b.Add(0, "Fn"); b.Add(0xA3, "Ctrl"); b.Arrows();
         return new(Compact, 16, b.Keys);
+    }
+
+    private static Board Small(bool hasArrows)
+    {
+        var b = new Sheet();
+        if (hasArrows)
+        {
+            b.Letters(1.75, "Esc", () => b.Add(0x2E, "Supr"), () => b.Add(0x21, "Re Pág"), () => b.Add(0x22, "Av Pág"), () => { b.Add(0x26, "↑"); b.Add(0x23, "Fin"); });
+            b.Add(0xA5, "Alt Gr"); b.Add(0, "Fn"); b.Add(0xA3, "Ctrl"); b.Arrows();
+            return new(SixtyFive, 16, b.Keys);
+        }
+        b.Letters(2.75, "Esc", () => { }, () => { }, () => { }, () => { });
+        b.Add(0xA5, "Alt Gr", 1.25); b.Add(0x5C, "Win", 1.25); b.Add(0xA3, "Ctrl", 1.25); b.Add(0, "Fn", 1.25);
+        return new(Sixty, 15, b.Keys);
+    }
+
+    private static Board Large(bool hasNumbers)
+    {
+        const double side = 15.25, pad = 18.5;
+        var b = new Sheet();
+        b.Add(0x1B, "Esc"); b.X = 2;
+        for (var i = 0; i < 12; i++) { b.Add(KeySettings.F1 + i, $"F{i + 1}"); if (i is 3 or 7) b.X += 0.5; }
+        b.X = side; b.Add(0x2C, "Imp Pant"); b.Add(0x91, "Bloq Despl"); b.Add(0x13, "Pausa"); b.Next();
+        void Pad(Action keys) { if (!hasNumbers) return; b.X = pad; keys(); }
+        b.Letters(2.75, "",
+            () => { b.X = side; b.Add(0x2D, "Insert"); b.Add(0x24, "Inicio"); b.Add(0x21, "Re Pág"); Pad(() => { b.Add(0x90, "Bloq Num"); b.Add(0x6F, "/"); b.Add(0x6A, "*"); b.Add(0x6D, "-"); }); },
+            () => { b.X = side; b.Add(0x2E, "Supr"); b.Add(0x23, "Fin"); b.Add(0x22, "Av Pág"); Pad(() => { b.Numbers(7); b.Add(0x6B, "+", 1, KeyHeight.Tall); }); },
+            () => Pad(() => b.Numbers(4)),
+            () => { b.X = side + 1; b.Add(0x26, "↑"); Pad(() => { b.Numbers(1); b.Add(0, "Intro", 1, KeyHeight.Tall); }); });
+        b.Add(0xA5, "Alt Gr", 1.25); b.Add(0x5C, "Win", 1.25); b.Add(0x5D, "Menú", 1.25); b.Add(0xA3, "Ctrl", 1.25); b.X = side; b.Arrows();
+        Pad(() => { b.Add(0x60, "0", 2); b.Add(0x6E, "."); });
+        return new(hasNumbers ? Complete : NoNumbers, hasNumbers ? pad + 4 : side + 3, b.Keys);
+    }
+
+    private static Board NinetySix()
+    {
+        var b = new Sheet();
+        b.Add(0x1B, "Esc");
+        for (var i = 0; i < 12; i++) b.Add(KeySettings.F1 + i, $"F{i + 1}");
+        foreach (var (key, name) in new[] { (0x2C, "Imp Pant"), (0x2E, "Supr"), (0x24, "Inicio"), (0x23, "Fin"), (0x21, "Re Pág"), (0x22, "Av Pág") }) b.Add(key, name);
+        b.Next();
+        b.Letters(1.75, "", () => { b.Add(0x90, "Bloq Num"); b.Add(0x6F, "/"); b.Add(0x6A, "*"); b.Add(0x6D, "-"); }, () => { b.Numbers(7); b.Add(0x6B, "+", 1, KeyHeight.Tall); },
+            () => b.Numbers(4), () => { b.Add(0x26, "↑"); b.Numbers(1); b.Add(0, "Intro", 1, KeyHeight.Tall); });
+        b.Add(0xA5, "Alt Gr"); b.Add(0, "Fn"); b.Add(0xA3, "Ctrl"); b.Arrows(); b.Add(0x60, "0"); b.Add(0x6E, ".");
+        return new(Packed, 19, b.Keys);
     }
 
     /// <summary>Vivobook con números a la derecha: tecla &lt; junto a Mayús, flechas de media altura y la fila de arriba sin huecos.</summary>
@@ -122,6 +210,9 @@ public sealed record ComputerInfo(bool IsLaptop, string Brand)
     }
 }
 
+/// <param name="Id">El mismo cada vez que se conecta; vacío en el del portátil.</param>
+public sealed record ConnectedKeyboard(string Id, string Name);
+
 public static class ConnectedKeyboards
 {
     [StructLayout(LayoutKind.Sequential)] private struct Device { public nint Handle; public uint Type; }
@@ -131,11 +222,21 @@ public static class ConnectedKeyboards
     private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint mode, uint flags, nint template);
     [DllImport("hid.dll")] private static extern bool HidD_GetProductString(Microsoft.Win32.SafeHandles.SafeFileHandle device, byte[] text, int size);
 
-    /// <summary>Nombres de los teclados externos, uno por teclado. Un receptor inalámbrico puede ser también el del ratón: Windows no los distingue.</summary>
-    public static IReadOnlyList<string> External()
+    /// <summary>Los teclados externos. Un receptor inalámbrico puede ser también el del ratón: Windows no los distingue.</summary>
+    public static IReadOnlyList<ConnectedKeyboard> External()
     {
-        return Paths().Where(IsExternal).DistinctBy(Identity).Select(p => Product(p) is { Length: > 0 } name ? name : "Teclado externo").ToList();
+        return Paths().Where(IsExternal).DistinctBy(Identity).Select(p => (Id: Identity(p), Name: Product(p))).Where(k => !IsMouse(k.Name))
+            .Select(k => new ConnectedKeyboard($"{k.Id}/{k.Name}", k.Name.Length > 0 ? k.Name : "Teclado externo")).ToList();
     }
+
+    /// <summary>Muchos ratones con botones se anuncian también como teclado.</summary>
+    public static bool IsMouse(string product) => product.Contains("mouse", StringComparison.OrdinalIgnoreCase) && !product.Contains("keyboard", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>El que se enseña: el que se acaba de conectar, el último que se vio, uno que ya se conozca o el primero.</summary>
+    public static ConnectedKeyboard Pick(IReadOnlyList<ConnectedKeyboard> all, IReadOnlyList<ConnectedKeyboard> before, KeySettings settings) =>
+        all.LastOrDefault(k => before.All(b => b.Id != k.Id)) is { } added && before.Count > 0 ? added
+            : all.FirstOrDefault(k => k.Id == settings.Keyboard) ?? all.FirstOrDefault(k => k.Id.Length > 0 && settings.Shapes.ContainsKey(k.Id))
+            ?? all.FirstOrDefault(k => k.Id.Length > 0 && Board.Guess(k.Name) is not null) ?? all.FirstOrDefault() ?? new("", "Teclado");
 
     /// <summary>Dos teclados iguales salen como uno solo con su número.</summary>
     public static IReadOnlyList<string> Grouped(IEnumerable<string> names) =>

@@ -252,8 +252,9 @@ jobs:
           Write-Host "MEDIDA dentro de ${first}: $(@($rows | ForEach-Object { $_.Current.Name }) -join ' | ')"; $exit = @($rows | Where-Object { $_.Current.Name -match '^(Exit|Salir)$' })[0]
           $exit.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); if (-not $seven.WaitForExit(5000)) { throw 'La orden del menú no llega al programa' }
           Set-Content "$env:RUNNER_TEMP/texto.html" '<body><textarea autofocus style="width:90%;height:300px">copiado desde la barra</textarea><script>document.querySelector("textarea").select()</script>'
-          Set-Clipboard 'nada'; Start-Process chrome -ArgumentList '--no-first-run', '--no-default-browser-check', '--start-maximized', "$env:RUNNER_TEMP/texto.html"; Start-Sleep 12
-          $chrome = (Get-Process chrome | Where-Object { $_.MainWindowHandle -ne 0 })[0]; Capture 'chrome-maximizado'; $r = [System.Windows.Automation.AutomationElement]::FromHandle($chrome.MainWindowHandle).Current.BoundingRectangle; $names = Bar-Names
+          Set-Clipboard 'nada'; Start-Process chrome -ArgumentList '--no-first-run', '--no-default-browser-check', '--start-maximized', "$env:RUNNER_TEMP/texto.html"; Start-Sleep 8
+          foreach ($try in 1..30) { $chrome = @(Get-Process chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*texto*' })[0]; if ($chrome) { break }; Start-Sleep 2 }
+          if (-not $chrome) { throw 'Chrome no se ha abierto' }; Start-Sleep 3; Capture 'chrome-maximizado'; $r = [System.Windows.Automation.AutomationElement]::FromHandle($chrome.MainWindowHandle).Current.BoundingRectangle; $names = Bar-Names
           Write-Host "MEDIDA Chrome maximizado: $([W.Api]::IsZoomed($chrome.MainWindowHandle)) $r, menús $($names -join ' | ')"
           if ([W.Api]::At($x, 10) -ne $dock.Id -or $r.Y -lt 15) { throw 'Maximizada, la barra no se queda a la vista con la ventana debajo' }
           foreach ($name in 'Archivo','Editar','Ver','Historial','Marcadores','Ventana','Ayuda') { if ($name -notin $names -and 'Más menús' -notin $names) { throw "Falta el menú $name" } }
