@@ -17,7 +17,6 @@ public sealed class DockHost(Action shutdown)
     private readonly SemaphoreSlim _turn = new(1);
     private DateTime _taskbarUntil, _wallpaperRead;
     private readonly BarReader _barReader = new();
-    private readonly GameOverlay _game = new();
     private readonly DateWidget _date = new();
     private readonly Weather _weather = new();
     private bool _hidesTaskbar, _hidesForWindows, _reading;
@@ -78,7 +77,6 @@ public sealed class DockHost(Action shutdown)
             ReadKeys();
             var settings = DockSettings.Load(Services.DockFile);
             _router.WindowsKeyOpensLauncher = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || settings is { Enabled: true, WindowsKey: true };
-            _game.Apply(GameSettings.Load(Services.GameFile));
             SetHook(_router.Keys.Enabled || _router.WindowsKeyOpensLauncher);
             WatchStart(_router.WindowsKeyOpensLauncher);
             _date.Apply(WidgetSettings.Load(Services.WidgetFile), SkyText);
@@ -612,7 +610,6 @@ public sealed class DockHost(Action shutdown)
         ListenTaskbar();
         _hook?.Dispose();
         WatchStart(false);
-        _game.Apply(new());
         _date.Apply(new(), null);
         _launchpad?.Close();
         CloseSurfaces();

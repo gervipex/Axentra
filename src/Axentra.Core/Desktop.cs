@@ -615,8 +615,6 @@ public static class OpenWindows
     }
 
     [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(nint window, uint color, byte alpha, uint flags);
-    [DllImport("user32.dll")] public static extern bool RegisterHotKey(nint window, int id, uint modifiers, uint key);
-    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(nint window, int id);
 
     private const int ClickThrough = 0x20 | 0x80000; // transparente para el ratón y por capas
 

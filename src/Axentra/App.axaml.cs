@@ -14,6 +14,14 @@ public class App : Application
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
+    private static void CleanOldFrames()
+    {
+        if (!File.Exists(Services.OldFramesFile)) return;
+        try { if (OldFrames.Clean(Services.OldFramesFile)) Services.Log.Write("Los FPS en los juegos se han quitado de Axentra, con su permiso de Windows"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { } // se vuelve a intentar la próxima vez
+        DockControl.SetLogin(); // si solo se abría por ellos, ya no hace falta
+    }
+
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -62,6 +70,7 @@ public class App : Application
             desktop.MainWindow = new MainWindow { DataContext = main };
             Glass.Attach(desktop.MainWindow);
             main.Start(page);
+            _ = Task.Run(CleanOldFrames);
             if (Shell.WasGranted || (desktop.Args ?? []).Contains(Resident.Argument)) _resident = new((MainWindow)desktop.MainWindow, main.Show, main.Hide);
         }
         base.OnFrameworkInitializationCompleted();

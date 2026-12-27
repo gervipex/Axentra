@@ -38,7 +38,6 @@ jobs:
       - name: Pruebas
         shell: pwsh
         run: |
-          $env:JUEGO = "$env:RUNNER_TEMP/juego.exe"
           dotnet run --project tests/Axentra.Tests -c Release -- -diagnostics
       - name: Crear Axentra.exe
         run: ./publicar.ps1
@@ -122,7 +121,7 @@ jobs:
             Start-Sleep -Milliseconds 700
             $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
             $names = [System.Windows.Automation.AutomationElement]::NameProperty
-            $subtitles = @{ Rendimiento = 'Procesador, memoria*'; Procesos = 'Todo lo que se*'; Limpieza = 'Restos que*'; Privacidad = 'Apaga la tele*'; Aplicaciones = 'Desinstala programas*'; Arranque = 'Programas que se abren*'; Apariencia = 'Dale a Windows*'; Lanzador = 'Todas tus apps*'; Teclado = 'Toca una tecla*'; Juegos = 'Los FPS y*'; Inicio = '*encendido desde*' }
+            $subtitles = @{ Rendimiento = 'Procesador, memoria*'; Procesos = 'Todo lo que se*'; Limpieza = 'Restos que*'; Privacidad = 'Apaga la tele*'; Aplicaciones = 'Desinstala programas*'; Arranque = 'Programas que se abren*'; Apariencia = 'Dale a Windows*'; Lanzador = 'Todas tus apps*'; Teclado = 'Toca una tecla*'; Inicio = '*encendido desde*' }
             $boxes = @{}
             foreach ($name in $subtitles.Keys) {
               $both = [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new($names, $name), [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))
@@ -130,7 +129,7 @@ jobs:
             }
             $texts = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
             $lost = 0
-            foreach ($step in 'Procesos','Inicio','Rendimiento','Limpieza','Privacidad|borde','Inicio|borde','Aplicaciones','Arranque','Apariencia|borde','Lanzador','Teclado|borde','Inicio','Lanzador|borde','Juegos','Privacidad') {
+            foreach ($step in 'Procesos','Inicio','Rendimiento','Limpieza','Privacidad|borde','Inicio|borde','Aplicaciones','Arranque','Apariencia|borde','Lanzador','Teclado|borde','Inicio','Lanzador|borde','Privacidad') {
               $name, $where = $step.Split('|'); $r = $boxes[$name]
               $x = if ($where) { [int]$r.Right - 3 } else { [int]($r.X + $r.Width / 2) }
               [W.Mouse]::SetCursorPos($x, [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep -Milliseconds 60
@@ -143,11 +142,11 @@ jobs:
           }
           # Pasar por las secciones no cambia lo elegido en ellas.
           $kept = "$env:LOCALAPPDATA/Axentra"; New-Item -ItemType Directory -Force $kept | Out-Null
-          Set-Content "$kept/dock.json" '{ "Enabled": false, "IconSize": 72 }'; Set-Content "$kept/juegos.json" '{ "Enabled": false, "Size": 130 }'
+          Set-Content "$kept/dock.json" '{ "Enabled": false, "IconSize": 72 }'
           if ((Test-Clicks 'dist/Axentra/Axentra.exe') -gt 0) { throw 'Se pierden clics en el menú' }
-          $sizes = "$((Get-Content "$kept/dock.json" -Raw | ConvertFrom-Json).IconSize) y $((Get-Content "$kept/juegos.json" -Raw | ConvertFrom-Json).Size)"; Write-Host "MEDIDA tamaños después de pasar por las secciones: $sizes"
-          if ($sizes -ne '72 y 130') { throw "Al pasar por las secciones cambian los tamaños elegidos: $sizes" }
-          Remove-Item "$kept/dock.json*", "$kept/juegos.json*"
+          $sizes = "$((Get-Content "$kept/dock.json" -Raw | ConvertFrom-Json).IconSize)"; Write-Host "MEDIDA tamaños después de pasar por las secciones: $sizes"
+          if ($sizes -ne '72') { throw "Al pasar por las secciones cambian los tamaños elegidos: $sizes" }
+          Remove-Item "$kept/dock.json*"
           # Estilo Mac: se activa, deja pasar los clics por encima del dock y al quitarlo la barra de Windows vuelve.
           Add-Type -Namespace W -Name Api -MemberDefinition @'
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -642,29 +641,12 @@ jobs:
           Start-Sleep 3; $resident.Refresh(); Capture 'permiso-vuelve'; if ($resident.MainWindowHandle -eq 0) { throw 'La ventana con permiso no vuelve' }
           Start-Process dist/Axentra/Axentra.exe -ArgumentList '--desinstalar' -Wait
           if (-not $resident.WaitForExit(5000)) { throw 'La ventana con permiso no se cierra al desinstalar' }
-          # Los números salen solos encima de un juego, dejan pasar los clics y se van con él.
+          # Quien tenía los FPS se queda sin ellos y sin su permiso de Windows.
           Set-Content "$data/dock.json" '{ "Enabled": false }'; Set-Content "$data/teclado.json" '{ "Enabled": false }'; Set-Content "$data/lanzador.json" '{ "Enabled": false }'
-          Set-Content "$data/juegos.json" '{ "Enabled": true, "Design": 1 }'
-          $overlay = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--dock' -PassThru; Start-Sleep 12
-          function Overlay { [W.Api]::FindWindowW([NullString]::Value, 'FPS de Axentra') }
-          if ((Overlay) -ne [IntPtr]::Zero) { throw 'Los FPS salen sin juego' }
-          $overlay.Refresh(); $idle = $overlay.TotalProcessorTime.TotalMilliseconds; $idleMemory = $overlay.PrivateMemorySize64 / 1MB; Start-Sleep 5; $overlay.Refresh()
-          Write-Host "Sin juego: $([math]::Round(($overlay.TotalProcessorTime.TotalMilliseconds - $idle) / 50, 2)) % de un núcleo, $([math]::Round($idleMemory)) MB"
-          $game = Start-Process "$env:RUNNER_TEMP/juego.exe" -ArgumentList '60','40',"$env:RUNNER_TEMP/juego.txt" -PassThru; Start-Sleep 7; Capture 'fps-1'
-          if ((Overlay) -eq [IntPtr]::Zero) { Get-Content "$data/registro.txt" -Tail 5; throw 'Los FPS no salen en el juego' }
-          Write-Host "Debajo del ratón: $([W.Api]::At(40, 30)); juego $($game.Id), FPS $($overlay.Id), estilo $([W.Api]::GetWindowLongW((Overlay), -20).ToString('X'))"
-          if ([W.Api]::At(40, 30) -ne $game.Id) { throw 'Los números se quedan con los clics' }
-          foreach ($n in 2..4) { [W.Api]::Press(0x11, 0x12, 0x46); Start-Sleep 2; Capture "fps-$n" }
-          if ((Get-Content "$data/juegos.json" -Raw | ConvertFrom-Json).Design -ne 4) { throw 'El atajo no cambia de diseño' }
-          $overlay.Refresh(); $busy = $overlay.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $overlay.Refresh()
-          Write-Host "Con juego: $([math]::Round(($overlay.TotalProcessorTime.TotalMilliseconds - $busy) / 100, 2)) % de un núcleo, $([math]::Round($overlay.PrivateMemorySize64 / 1MB)) MB"
-          [W.Api]::Press(0x11, 0x12, 0x46); Start-Sleep 2; Capture 'fps-escondido'
-          $game.WaitForExit(); Start-Sleep 3
-          if ((Overlay) -ne [IntPtr]::Zero) { throw 'Los FPS se quedan al cerrar el juego' }
-          Start-Process dist/Axentra/Axentra.exe -ArgumentList '--desinstalar' -Wait
-          if (-not $overlay.WaitForExit(8000)) { throw 'Los FPS no se han cerrado' }
-          if (logman query 'Axentra FPS' -ets 2>$null | Select-String 'Axentra FPS') { throw 'Queda la escucha de los FPS' }
-          $global:LASTEXITCODE = 0 # logman se queja cuando no la encuentra, que es lo que se busca
+          Add-LocalGroupMember -SID S-1-5-32-559 -Member $env:USERNAME -ErrorAction SilentlyContinue; Set-Content "$data/juegos.json" '{ "Enabled": true, "HasPermission": true }'
+          $p = Start-Process dist/Axentra/Axentra.exe -PassThru; Start-Sleep 14; $member = @(Get-LocalGroupMember -SID S-1-5-32-559 | Where-Object { $_.Name -like "*\$env:USERNAME" }).Count
+          Write-Host "MEDIDA sin FPS: quedan opciones $(Test-Path "$data/juegos.json"), sigue en el grupo $member"; Stop-Process $p; $p.WaitForExit()
+          if ((Test-Path "$data/juegos.json") -or $member) { throw 'Quedan restos de los FPS' }
           $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
           if (Test-Path $log) { Get-Content $log; if (Select-String -Path $log -Pattern 'Error') { throw 'Hay errores en el registro' } }
       - name: Medir lo que tarda y lo que gasta, comparado con la versión publicada

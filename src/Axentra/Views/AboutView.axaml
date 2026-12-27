@@ -30,7 +30,7 @@
       </UniformGrid>
       <Border Classes="card"><StackPanel Spacing="8">
         <TextBlock Classes="h2" Text="Para qué usa los permisos de administrador"/>
-        <TextBlock Classes="muted" Text="Se abre sin ellos. Solo los necesita para limpiar carpetas de Windows, cambiar servicios, tareas y directivas, cambiar teclas y crear puntos de restauración. No instala servicios. Al cerrarla solo sigue lo que hayas activado, como el dock o los FPS, o el permiso de administrador hasta apagar el PC."/>
+        <TextBlock Classes="muted" Text="Se abre sin ellos. Solo los necesita para limpiar carpetas de Windows, cambiar servicios, tareas y directivas, cambiar teclas y crear puntos de restauración. No instala servicios. Al cerrarla solo sigue lo que hayas activado, como el dock, o el permiso de administrador hasta apagar el PC."/>
         <TextBlock Classes="h2" Margin="0,10,0,0" Text="Lo que nunca toca"/>
         <TextBlock Classes="muted" Text="Documentos, fotos, contraseñas, cookies ni historial de navegación. Los procesos esenciales de Windows están protegidos y no se pueden cerrar desde aquí."/>
         <Button Margin="0,10,0,0" HorizontalAlignment="Center" Command="{Binding OpenCodeCommand}">Ver el código en GitHub</Button>

@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Globalization;
 using Axentra.Core;
 using Xunit;
 
@@ -16,38 +14,6 @@ public class GameTests : TempFolder
     }
 
     [Fact]
-    public void Frames_per_second_come_from_the_last_second()
-    {
-        var meter = new FrameMeter();
-        Assert.Null(meter.Read());
-        for (var i = 0; i < 40; i++) meter.Add(i * 100); // 10 FPS mientras cargaba
-        for (var i = 1; i <= 288; i++) meter.Add(3900 + i * 1000 / 144.0);
-        var reading = meter.Read()!;
-        Assert.Equal(144, reading.Fps);
-        Assert.Equal(6.94, reading.Milliseconds, 2);
-        Assert.Equal(90, reading.History.Count);
-        meter.Clear();
-        Assert.Null(meter.Read());
-    }
-
-    [Fact]
-    public void Numbers_go_where_they_are_asked()
-    {
-        Assert.Equal((10, 10), GameSettings.Corner(0, 1920, 1080, 200, 100, 10));
-        Assert.Equal((860, 490), GameSettings.Corner(4, 1920, 1080, 200, 100, 10));
-        Assert.Equal((1710, 970), GameSettings.Corner(8, 1920, 1080, 200, 100, 10));
-        Assert.Equal((1710, 970), GameSettings.Corner(99, 1920, 1080, 200, 100, 10));
-    }
-
-    [Fact]
-    public void Browsers_are_not_games()
-    {
-        Assert.False(GameSettings.IsGame(@"C:\Program Files\Google\Chrome\Application\chrome.exe"));
-        Assert.False(GameSettings.IsGame(null));
-        Assert.True(GameSettings.IsGame(@"D:\Juegos\Partida.exe"));
-    }
-
-    [Fact]
     public void The_busiest_part_of_the_card_counts()
     {
         Assert.Equal(0, GraphicsMeter.Busiest([]));
@@ -55,38 +21,16 @@ public class GameTests : TempFolder
     }
 
     [Fact]
-    public async Task Permission_can_be_given_twice()
+    public void Old_frame_settings_leave_nothing_behind()
     {
-        // Cambia un grupo de Windows: solo en el PC de pruebas de GitHub.
-        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("JUEGO") is not { Length: > 0 }) { Assert.Skip("Solo en GitHub"); return; }
-        Assert.True(await FramePermission.SetAsync(true));
-        Assert.True(await FramePermission.SetAsync(true));
-        Assert.True(await FramePermission.SetAsync(false));
-    }
-
-    [Fact]
-    public async Task Reads_the_same_frames_the_game_draws()
-    {
-        // El juego de prueba (tests/juego.cpp) solo se compila en GitHub.
-        if (Environment.GetEnvironmentVariable("JUEGO") is not { Length: > 0 } game) { Assert.Skip("Sin juego de prueba"); return; }
-        foreach (var wanted in new[] { 30, 60, 120 })
-        {
-            var result = Path.Combine(Root, $"{wanted}.txt");
-            using var running = Process.Start(game, [$"{wanted}", "7", result]);
-            using var trace = new FrameTrace { Process = running.Id };
-            // Si el PC se atasca un momento, el juego recupera de golpe los fotogramas perdidos: unas lecturas salen altas y otras bajas, y vale la media.
-            var readings = new List<int>();
-            await Task.Delay(2500, TestContext.Current.CancellationToken);
-            for (var i = 0; i < 7; i++)
-            {
-                await Task.Delay(500, TestContext.Current.CancellationToken);
-                if (trace.Read() is { } reading) readings.Add(reading.Fps);
-            }
-            await running.WaitForExitAsync(TestContext.Current.CancellationToken);
-            var real = double.Parse(File.ReadAllText(result), CultureInfo.InvariantCulture);
-            TestContext.Current.SendDiagnosticMessage($"Pedidos {wanted}, dibujados {real}, leídos {string.Join(", ", readings)}");
-            Assert.True(readings.Count >= 5);
-            Assert.InRange(readings.Average(), real * 0.88 - 1, real * 1.12 + 1);
-        }
+        var file = Path.Combine(Root, "juegos.json");
+        File.WriteAllText(file, """{ "Enabled": true, "Design": 2 }""");
+        File.WriteAllText(file + ".copia", "{}");
+        Assert.True(OldFrames.Clean(file));
+        Assert.Empty(Directory.GetFiles(Root, "juegos*"));
+        // Solo en GitHub: cambia un grupo de Windows. Que no estuviera dentro no es un fallo.
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+        File.WriteAllText(file, """{ "HasPermission": true }""");
+        Assert.True(OldFrames.Clean(file));
     }
 }
