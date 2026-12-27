@@ -49,6 +49,21 @@ public sealed record Monitor(ScreenRect Area, double Scale, bool IsPrimary)
     public static Monitor? WithPointer() => All() is var all && GetCursorPos(out var at) ? all.FirstOrDefault(m => m.Contains(at.X, at.Y)) ?? all.FirstOrDefault() : all.FirstOrDefault();
 }
 
+/// <summary>Sitio de una ventana al pasar de una pantalla a otra.</summary>
+public static class ScreenPlace
+{
+    /// <returns>El mismo tamaño a la vista y el mismo sitio relativo, sin salirse.</returns>
+    public static ScreenRect Between(ScreenRect window, Monitor from, Monitor to)
+    {
+        var ratio = to.Scale / from.Scale;
+        var (width, height) = ((int)Math.Min(window.Width * ratio, to.Area.Width), (int)Math.Min(window.Height * ratio, to.Area.Height));
+        static double Share(int start, int size, int first, int whole) => whole <= size ? 0.5 : Math.Clamp((double)(start - first) / (whole - size), 0, 1);
+        var left = to.Area.Left + (int)Math.Round(Share(window.Left, window.Width, from.Area.Left, from.Area.Width) * (to.Area.Width - width));
+        var top = to.Area.Top + (int)Math.Round(Share(window.Top, window.Height, from.Area.Top, from.Area.Height) * (to.Area.Height - height));
+        return new() { Left = left, Top = top, Right = left + width, Bottom = top + height };
+    }
+}
+
 /// <summary>La barra de tareas de Windows y las zonas reservadas de la pantalla.</summary>
 public static class Taskbar
 {
@@ -543,6 +558,26 @@ public static class OpenWindows
         const uint allow = 1, close = 0x10;
         ChangeWindowMessageFilterEx(window, SystemCommand, allow, 0);
         ChangeWindowMessageFilterEx(window, close, allow, 0);
+    }
+
+    /// <summary>La lleva a otra pantalla, en el mismo sitio y sin que se salga. No hace falta arrastrarla: algunos juegos no dejan salir el ratón de la suya.</summary>
+    public static void MoveTo(nint window, Monitor from, Monitor to)
+    {
+        const int maximize = 3, restore = 9;
+        const uint noOrder = 4, noActivate = 0x10, later = 0x4000;
+        if (IsIconic(window)) ShowWindowAsync(window, restore);
+        var isMaximized = IsZoomed(window);
+        if (isMaximized || IsIconic(window))
+        {
+            ShowWindowAsync(window, restore);
+            for (var i = 0; i < 20 && (IsZoomed(window) || IsIconic(window)); i++) Thread.Sleep(25);
+        }
+        if (!GetWindowRect(window, out var now)) return;
+        var place = CoversScreen(window, from.Area) ? to.Area : ScreenPlace.Between(now, from, to);
+        SetWindowPos(window, 0, place.Left, place.Top, place.Width, place.Height, noOrder | noActivate | later);
+        if (!isMaximized) return;
+        Thread.Sleep(80); // se agranda en la pantalla donde está
+        ShowWindowAsync(window, maximize);
     }
 
     public static bool IsMinimized(nint window) => IsIconic(window);

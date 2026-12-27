@@ -10,7 +10,8 @@ namespace Axentra.Core;
 /// </summary>
 public sealed class FrameTrace : IDisposable
 {
-    private const string SessionName = "Axentra FPS";
+    // Con el primero basta. Los otros son por si queda una escucha anterior que Windows no deja cerrar.
+    private static readonly string[] Names = ["Axentra FPS", "Axentra FPS 2", "Axentra FPS 3"];
     private static readonly Guid Dxgi = new("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9"), Direct3D9 = new("783ACA0A-790E-4D7F-8451-AA850511C6B9"), Kernel = new("802EC45A-1E99-4B83-9920-87C98277BA9D");
     private const ushort DxgiPresent = 42, DxgiPresentLayers = 55, D3D9Present = 1, KernelPresent = 184;
 
@@ -28,18 +29,27 @@ public sealed class FrameTrace : IDisposable
     private readonly EventCallback _callback; // Windows lo llama mientras dura: no puede recogerlo el recolector
     private readonly FrameMeter _direct = new(), _kernel = new();
     private readonly ulong _session, _trace;
+    private readonly string _name = Names[0];
     private volatile int _process;
 
     /// <exception cref="Win32Exception">Windows no da permiso.</exception>
     public FrameTrace()
     {
         _callback = OnEvent;
-        var error = Start(out _session);
         const uint alreadyExists = 183;
-        if (error == alreadyExists)
+        var error = alreadyExists;
+        foreach (var name in Names)
         {
-            Stop(0); // quedó de un cierre brusco
-            error = Start(out _session);
+            _name = name;
+            error = Start(name, out _session);
+            // Quedó de un cierre brusco, o la de hace un momento se está cerrando todavía.
+            for (var i = 0; error == alreadyExists && i < 3; i++)
+            {
+                Stop(name, 0);
+                Thread.Sleep(100 * i);
+                error = Start(name, out _session);
+            }
+            if (error != alreadyExists) break;
         }
         if (error != 0) throw new Win32Exception((int)error);
         const ulong kernelPresent = 0x8000001;
@@ -50,7 +60,7 @@ public sealed class FrameTrace : IDisposable
         if (_trace == ulong.MaxValue)
         {
             var failure = Marshal.GetLastWin32Error();
-            Stop(_session);
+            Stop(_name, _session);
             throw new Win32Exception(failure);
         }
         var trace = _trace;
@@ -116,15 +126,15 @@ public sealed class FrameTrace : IDisposable
         finally { Marshal.FreeHGlobal(memory); }
     }
 
-    private static uint Start(out ulong session)
+    private static uint Start(string name, out ulong session)
     {
         ulong started = 0;
-        var error = WithProperties(p => StartTraceW(out started, SessionName, p));
+        var error = WithProperties(p => StartTraceW(out started, name, p));
         session = started;
         return error;
     }
 
-    private static void Stop(ulong session) => WithProperties(p => ControlTraceW(session, session == 0 ? SessionName : null, p, 1));
+    private static void Stop(string name, ulong session) => WithProperties(p => ControlTraceW(session, session == 0 ? name : null, p, 1));
 
     // Solo los avisos que hacen falta: Windows descarta los demás antes de enviarlos.
     private void Listen(Guid provider, ulong keywords, params ushort[] ids)
@@ -155,11 +165,11 @@ public sealed class FrameTrace : IDisposable
         // EVENT_TRACE_LOGFILEW en 64 bits.
         const int size = 448, nameAt = 8, modeAt = 28, callbackAt = 424;
         const int mode = 0x100 | 0x10000000 | 0x1000; // al momento, con el formato nuevo y la hora sin convertir
-        var (log, name) = (Marshal.AllocHGlobal(size), Marshal.StringToHGlobalUni(SessionName));
+        var (log, session) = (Marshal.AllocHGlobal(size), Marshal.StringToHGlobalUni(_name));
         try
         {
             Marshal.Copy(new byte[size], 0, log, size);
-            Marshal.WriteIntPtr(log, nameAt, name);
+            Marshal.WriteIntPtr(log, nameAt, session);
             Marshal.WriteInt32(log, modeAt, mode);
             Marshal.WriteIntPtr(log, callbackAt, Marshal.GetFunctionPointerForDelegate(_callback));
             return OpenTraceW(log);
@@ -167,13 +177,13 @@ public sealed class FrameTrace : IDisposable
         finally
         {
             Marshal.FreeHGlobal(log);
-            Marshal.FreeHGlobal(name);
+            Marshal.FreeHGlobal(session);
         }
     }
 
     public void Dispose()
     {
-        Stop(_session);
+        Stop(_name, _session);
         CloseTrace(_trace);
         GC.KeepAlive(_callback);
     }

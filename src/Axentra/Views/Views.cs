@@ -1,4 +1,7 @@
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Avalonia.Interactivity;
 using Avalonia;
 using Avalonia.Controls;
@@ -49,6 +52,7 @@ public partial class MainWindow : Window
         var wallpaper = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         wallpaper.Tick += (_, _) => { if (Backdrop.Own == 0 || Core.OpenWindows.IsSeen(Backdrop.Own)) ReadWallpaper(); };
         Opened += (_, _) => { ReadWallpaper(); wallpaper.Start(); };
+        PointerPressed += OnFreePress;
         // Escondida no hace falta mirar el fondo.
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && !IsVisible) wallpaper.Stop(); };
     }
@@ -77,6 +81,14 @@ public partial class MainWindow : Window
         // En pantallas bajas el menú necesita ese sitio.
         if (change.Property == ClientSizeProperty) Classes.Set("short", ClientSize.Height < 810);
         if (change.Property == WindowStateProperty && MaximizeIcon is not null) MaximizeIcon.Data = WindowState == WindowState.Maximized ? Double : Single;
+    }
+
+    // Se mueve desde cualquier sitio donde no haya nada que pulsar. Con el dedo eso ya desplaza la página.
+    private void OnFreePress(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Handled || e.ClickCount > 1 || e.Pointer.Type != PointerType.Mouse || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if ((e.Source as Visual)?.GetSelfAndVisualAncestors().Any(v => v is Button or TextBox or SelectableTextBlock or RangeBase or Thumb or ListBoxItem or ComboBox or CheckBox) == true) return;
+        BeginMoveDrag(e);
     }
 
     private void OnMinimize(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

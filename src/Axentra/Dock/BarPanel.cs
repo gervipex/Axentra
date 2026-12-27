@@ -55,12 +55,25 @@ public abstract class BarPanel : Window
         }
         _timer.Interval = refresh;
         _timer.Tick += (_, _) => Refresh();
-        Deactivated += (_, _) => { if (!Stays) Close(); };
+        Deactivated += (_, _) => { if (!Stays && !IsQuiet) Close(); };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
     }
 
     /// <summary>Cuánto se reduce un panel para ir con el tamaño de la barra de cristal.</summary>
     public static double SizeFor(int bar) => Math.Clamp(0.86 * bar / DockSettings.NormalBar, 0.8, 1);
+
+    /// <summary>Ha salido solo, al pasar el ratón: no coge el foco y lo cierra quien lo ha abierto.</summary>
+    public bool IsQuiet { get; private set; }
+
+    /// <summary>Pasa a ser un panel como los demás: se queda hasta que se pulsa fuera.</summary>
+    public void Hold()
+    {
+        IsQuiet = false;
+        Activate();
+    }
+
+    /// <summary>El ratón está encima, en píxeles de la pantalla.</summary>
+    public bool IsUnder(int x, int y) => x >= Position.X && y >= Position.Y && x < Position.X + Bounds.Width * RenderScaling && y < Position.Y + Bounds.Height * RenderScaling;
 
     /// <summary>No se cierra al perder el foco.</summary>
     protected bool Stays { get; set; }
@@ -72,8 +85,10 @@ public abstract class BarPanel : Window
     /// <param name="screen">Pantalla donde está la barra.</param>
     /// <param name="isCentered"><paramref name="right"/> es el centro del panel.</param>
     /// <param name="bar">Alto de la barra de cristal, que está abajo: el panel sale por encima de <paramref name="top"/> y va con su tamaño. Null con la del estilo Mac.</param>
-    public void ShowUnder(int right, int top, PixelRect screen, double scale, int? bar = null, bool isCentered = false)
+    public void ShowUnder(int right, int top, PixelRect screen, double scale, int? bar = null, bool isCentered = false, bool isQuiet = false)
     {
+        IsQuiet = isQuiet;
+        ShowActivated = !isQuiet;
         var above = bar is not null;
         if (bar is { } tallness)
         {
@@ -106,7 +121,7 @@ public abstract class BarPanel : Window
         }
         // Ya se sabe lo que mide: cuenta solo lo que de verdad queda debajo del panel.
         if (_glass.Behind is { } covered) Match(covered.LightAt(new PixelRect(Position, new PixelSize(width, Math.Max(1, (int)(Bounds.Height * scale))))));
-        Activate();
+        if (!isQuiet) Activate();
         (_card.Opacity, _card.RenderTransform) = (1, TransformOperations.Parse("translateY(0px)"));
         _timer.Start();
     }
@@ -154,7 +169,7 @@ public abstract class BarPanel : Window
         ToolTip.SetTip(button, tip);
     }
 
-    protected static Avalonia.Controls.Shapes.Path Line(string data)
+    internal static Avalonia.Controls.Shapes.Path Line(string data)
     {
         var path = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data) };
         path.Classes.Add("line");

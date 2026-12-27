@@ -62,6 +62,17 @@ public sealed class DockSettings
     public static DockSettings Change(string file, Action<DockSettings> change) => SharedFile.Change(file, change);
 }
 
+/// <summary>Orden de lo fijado en el dock.</summary>
+public static class DockOrder
+{
+    /// <summary>Pone los que se ven en su orden nuevo. Los que no se ven, como los de un disco desconectado, conservan su sitio.</summary>
+    public static List<string> Apply(IReadOnlyList<string> pinned, IReadOnlyList<string> shown)
+    {
+        var next = new Queue<string>(shown.Where(s => pinned.Contains(s, StringComparer.OrdinalIgnoreCase)));
+        return [.. pinned.Select(p => shown.Contains(p, StringComparer.OrdinalIgnoreCase) ? next.Dequeue() : p)];
+    }
+}
+
 /// <summary>Tamaño y sitio de los iconos del dock, sin dibujar nada.</summary>
 public static class DockLayout
 {

@@ -77,15 +77,17 @@ public sealed class GameOverlay
     private GraphicsMeter? _graphics;
     private SystemMonitor? _monitor;
     private nint _front;
-    private DateTime _started;
-    private bool _reading, _refused, _hidden;
+    private DateTime _started, _retry;
+    private Task _closing = Task.CompletedTask;
+    private bool _reading, _isDenied, _hidden;
+    private int _failure;
 
     public GameOverlay() => _timer.Tick += (_, _) => Update();
 
     public void Apply(GameSettings settings)
     {
         _settings = settings;
-        (_refused, _hidden) = (false, false);
+        (_retry, _isDenied, _hidden) = (default, false, false);
         _timer.IsEnabled = settings.Enabled;
         if (!settings.Enabled) Stop();
     }
@@ -95,7 +97,7 @@ public sealed class GameOverlay
         _window?.Close();
         (_window, _monitor, _front) = (null, null, 0);
         // Cerrar la escucha espera a Windows.
-        if (_trace is { } trace) _ = Task.Run(trace.Dispose);
+        if (_trace is { } trace) _closing = Task.Run(trace.Dispose);
         if (_graphics is { } graphics) _ = Task.Run(graphics.Dispose);
         (_trace, _graphics) = (null, null);
     }
@@ -122,19 +124,32 @@ public sealed class GameOverlay
             if (!Find(front, out var id, out var area) && !(ScreenOf(_front) is { } its && OpenWindows.StillCovers(_front, its.Area)
                 && !(ScreenOf(front) is { } used && used == its && !OpenWindows.IsDesktop(front)) && Find(front = _front, out id, out area))) { Stop(); return; }
             _front = front;
-            if (_trace is null && !_refused)
+            if (_trace is null && DateTime.UtcNow >= _retry)
             {
-                try { _trace = await Task.Run(() => new FrameTrace()); }
-                catch (Win32Exception e) { _refused = true; Services.Log.Write($"FPS: Windows no deja leerlos: {e.Message}"); }
+                await _closing; // la del juego anterior
+                try
+                {
+                    _trace = await Task.Run(() => new FrameTrace());
+                    (_isDenied, _failure) = (false, 0);
+                }
+                catch (Win32Exception e)
+                {
+                    // Un fallo al entrar en un juego puede ser de un momento: se vuelve a intentar.
+                    _retry = DateTime.UtcNow.AddSeconds(5);
+                    _isDenied = !FramePermission.IsReady;
+                    if (_failure != e.NativeErrorCode) Services.Log.Write($"FPS: Windows no deja leerlos ({e.NativeErrorCode}, {(_isDenied ? "sin" : "con")} permiso): {e.Message}");
+                    _failure = e.NativeErrorCode;
+                }
                 _started = DateTime.UtcNow;
             }
             _graphics ??= new();
             _monitor ??= new();
             if (_trace is not null) _trace.Process = id;
             var (trace, graphics, monitor) = (_trace, _graphics, _monitor);
+            var denied = _isDenied;
             var needsMore = _settings.Design != 1;
             var data = await Task.Run(() => new GameData(trace?.Read(), needsMore ? graphics.Percent() : null, needsMore ? GraphicsMeter.Temperature() : null,
-                (int)Math.Round(monitor.CpuPercent()), SystemMonitor.Memory().UsedBytes / 1024.0 / 1024 / 1024, trace is null));
+                (int)Math.Round(monitor.CpuPercent()), SystemMonitor.Memory().UsedBytes / 1024.0 / 1024 / 1024, trace is not null ? null : denied ? "sin permiso" : "no disponible"));
             if (!_timer.IsEnabled || _graphics is null) return;
             // Una ventana que no dibuja no es un juego. Al principio los avisos tardan un par de segundos.
             if (data.Frames is null && trace is not null)

@@ -193,18 +193,18 @@ public partial class LaunchpadWindow : Window
     private void OpenMenu(LaunchpadApp app, Control over)
     {
         var menu = new ContextMenu();
-        void Add(string text, Action action)
+        void Add(string icon, string text, Action action)
         {
-            var item = new MenuItem { Header = text };
+            var item = new MenuItem { Header = text, Icon = BarPanel.Line(icon) };
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
         var fromStore = app.Item.Path.StartsWith(StoreApps.Prefix, StringComparison.Ordinal);
-        Add("Abrir", () => Open(app));
-        if (!fromStore) Add("Abrir como administrador", () => Open(app, asAdmin: true));
-        if (!fromStore && _canPin) Add("Añadir al dock", () => DockWindow.AddPin(app.Item.Path));
-        Add("Mover al principio", () => _model.MoveFirst(app));
-        Add("Quitar del lanzador", () => _model.Hide(app));
+        Add(Icons.Add, "Abrir", () => Open(app));
+        if (!fromStore) Add(Icons.Shield, "Abrir como administrador", () => Open(app, asAdmin: true));
+        if (!fromStore && _canPin) Add(Icons.Pin, "Añadir al dock", () => DockWindow.AddPin(app.Item.Path));
+        Add(Icons.Undo, "Mover al principio", () => _model.MoveFirst(app));
+        Add(Icons.Close, "Quitar del lanzador", () => _model.Hide(app));
         menu.Open(over);
     }
 

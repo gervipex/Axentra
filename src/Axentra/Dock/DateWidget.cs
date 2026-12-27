@@ -36,15 +36,15 @@ public sealed class DateWindow : Window
         if (_isLocked) return;
         Cursor = new Cursor(StandardCursorType.SizeAll);
         var menu = new ContextMenu();
-        void Item(string text, Action run)
+        void Item(string icon, string text, Action run)
         {
-            var item = new MenuItem { Header = text };
+            var item = new MenuItem { Header = text, Icon = BarPanel.Line(icon) };
             item.Click += (_, _) => run();
             menu.Items.Add(item);
         }
-        Item("Editar", () => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--page fecha") { UseShellExecute = false })?.Dispose());
-        Item("Bloquear en su sitio", () => Change(s => s.Locked = true));
-        Item("Quitar", () => Change(s => s.Enabled = false));
+        Item(Icons.Gear, "Editar", () => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--page fecha") { UseShellExecute = false })?.Dispose());
+        Item(Icons.Pin, "Bloquear en su sitio", () => Change(s => s.Locked = true));
+        Item(Icons.Close, "Quitar", () => Change(s => s.Enabled = false));
         _drawing.ContextMenu = menu;
         menu.Opened += (_, _) => MenuGuard.Watch(menu.Close);
         _drawing.PointerPressed += (_, e) =>

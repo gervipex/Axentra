@@ -24,7 +24,7 @@ public sealed class WindowsPanel : BarPanel
     private IReadOnlyList<(nint, string)> _shown = [];
 
     /// <param name="openAnother">Abre otra ventana del mismo programa.</param>
-    public WindowsPanel(DockIcon icon, double scale, bool isList, Action openAnother) : base($"Ventanas de {icon.Title}", isList ? ListWidth : WidthFor(icon.Windows.Count), TimeSpan.FromSeconds(1))
+    public WindowsPanel(DockIcon icon, double scale, bool isList, Action openAnother) : base(TitleFor(icon), isList ? ListWidth : WidthFor(icon.Windows.Count), TimeSpan.FromSeconds(1))
     {
         (_icon, _scale, _isList) = (icon, scale, isList);
         _grid = new() { ColumnSpacing = Gap, RowSpacing = isList ? 2 : Gap };
@@ -40,6 +40,8 @@ public sealed class WindowsPanel : BarPanel
         another.Click += (_, _) => { openAnother(); Close(); };
         Body.Children.Add(another);
     }
+
+    public static string TitleFor(DockIcon icon) => $"Ventanas de {icon.Title}";
 
     private static double WidthFor(int count) => Math.Min(count, MostColumns) is var columns ? 36 + columns * TileWidth + (columns - 1) * Gap : 0;
 
