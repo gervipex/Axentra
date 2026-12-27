@@ -33,7 +33,7 @@ public sealed class GlassMenu : BarPanel
         if (isLast) drawing.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, drawing.GetResourceObservable(color));
         var row = new Button
         {
-            Classes = { "flat" }, Height = RowHeight, MinHeight = 0, Padding = new(10, 0), CornerRadius = new(9), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+            Classes = { "flat" }, Height = RowHeight, MinHeight = 0, Padding = new(10, 0), CornerRadius = new(BarPanel.ItemCorner), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
             Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { drawing, name } },
         };
         Avalonia.Automation.AutomationProperties.SetName(row, text);

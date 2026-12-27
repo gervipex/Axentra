@@ -18,13 +18,15 @@ namespace Axentra.Dock;
 /// <summary>Panel que cuelga de un botón de la barra superior. Se cierra al pulsar fuera o con Esc.</summary>
 public abstract class BarPanel : Window
 {
-    private const double Shadow = 14;
+    protected const double Shadow = 14;
+    /// <summary>Cuánto se redondean los paneles y menús, las tarjetas de dentro y lo que va en ellas.</summary>
+    public const double Corner = 14, CardCorner = 10, ItemCorner = 8;
     private readonly DispatcherTimer _timer = new();
     private readonly Panel _card;
-    private readonly LiquidGlass _glass = new() { Radius = 24, Strength = 0.5, Adapts = true };
+    private readonly LiquidGlass _glass = new() { Radius = Corner, Strength = 0.5, Adapts = true };
     protected StackPanel Body { get; } = new() { Spacing = 10 };
     private readonly LayoutTransformControl _scaled = new();
-    private readonly Border _shade = new() { CornerRadius = new(24), BoxShadow = BoxShadows.Parse("0 4 12 0 #40000000") };
+    private readonly Border _shade = new() { CornerRadius = new(Corner), BoxShadow = BoxShadows.Parse("0 4 12 0 #40000000") };
 
     protected BarPanel(string title, double width, TimeSpan refresh)
     {
@@ -46,17 +48,45 @@ public abstract class BarPanel : Window
         Content = _card;
         if (Motion.IsEnabled)
         {
-            (_card.Opacity, _card.RenderTransform) = (0, TransformOperations.Parse("translateY(-8px)"));
-            _card.Transitions =
-            [
-                new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(140) },
-                new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(180), Easing = new CubicEaseOut() },
-            ];
+            _card.Opacity = 0;
+            _card.Transitions = Moves(coming: true);
         }
         _timer.Interval = refresh;
         _timer.Tick += (_, _) => Refresh();
         Deactivated += (_, _) => { if (!Stays && !IsQuiet) Close(); };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+    }
+
+    // Llega frenando y se va un poco más deprisa.
+    private static Transitions Moves(bool coming) =>
+    [
+        new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(coming ? 150 : LeaveTime) },
+        new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(coming ? 240 : LeaveTime), Easing = coming ? new QuinticEaseOut() : new CubicEaseIn() },
+    ];
+
+    private const int LeaveTime = 120;
+    private bool _isLeaving, _isGone;
+    private TransformOperations _away = TransformOperations.Parse("translateY(-8px) scale(0.97)");
+
+    /// <summary>Sin despedida: otro ocupa ya su sitio.</summary>
+    public void CloseNow()
+    {
+        _isGone = true;
+        Close();
+    }
+
+    // Vuelve hacia la barra de la que ha salido y entonces se cierra.
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_isGone || !IsVisible || !Motion.IsEnabled || e.CloseReason is not (WindowCloseReason.WindowClosing or WindowCloseReason.Undefined)) return;
+        e.Cancel = true;
+        if (_isLeaving) return;
+        (_isLeaving, _card.IsHitTestVisible) = (true, false);
+        _timer.Stop();
+        _card.Transitions = Moves(coming: false);
+        (_card.Opacity, _card.RenderTransform) = (0, _away);
+        DispatcherTimer.RunOnce(CloseNow, TimeSpan.FromMilliseconds(LeaveTime + 20));
     }
 
     /// <summary>Cuánto se reduce un panel para ir con el tamaño de la barra de cristal.</summary>
@@ -78,36 +108,68 @@ public abstract class BarPanel : Window
     /// <summary>No se cierra al perder el foco.</summary>
     protected bool Stays { get; set; }
 
+    /// <summary>Lo más ancho que puede llegar a ser abierto: el cristal enseña lo que hay detrás hasta ahí.</summary>
+    protected virtual double Widest => 0;
+    private double _size = 1;
+    private int _top;
+    private Action? _place, _rest;
+
+    /// <summary>Uno que sale por encima de algo que cambia de alto lo sigue.</summary>
+    public void Follow(int top)
+    {
+        if (top == _top) return;
+        _top = top;
+        _rest?.Invoke();
+    }
+
+    /// <summary>Cambia de ancho ya abierto, sin despegarse de su botón.</summary>
+    protected void Resize(double width)
+    {
+        Width = width * _size + 2 * Shadow;
+        _place?.Invoke();
+    }
+
     /// <summary>Vuelve a leer lo que enseña.</summary>
     protected abstract void Refresh();
 
     /// <param name="right">Borde derecho del botón, en píxeles de la pantalla.</param>
     /// <param name="screen">Pantalla donde está la barra.</param>
     /// <param name="isCentered"><paramref name="right"/> es el centro del panel.</param>
+    /// <param name="isSwap">Sustituye a otro que ya estaba abierto.</param>
     /// <param name="bar">Alto de la barra de cristal, que está abajo: el panel sale por encima de <paramref name="top"/> y va con su tamaño. Null con la del estilo Mac.</param>
-    public void ShowUnder(int right, int top, PixelRect screen, double scale, int? bar = null, bool isCentered = false, bool isQuiet = false)
+    public void ShowUnder(int right, int top, PixelRect screen, double scale, int? bar = null, bool isCentered = false, bool isQuiet = false, bool isSwap = false)
     {
+        // Al pasar de un título a otro no se vuelve a presentar.
+        if (isSwap) (_card.Transitions, _card.Opacity) = (null, 1);
         IsQuiet = isQuiet;
         ShowActivated = !isQuiet;
         var above = bar is not null;
         if (bar is { } tallness)
         {
             var size = SizeFor(tallness);
+            _size = size;
             _scaled.LayoutTransform = new ScaleTransform(size, size);
             CrispText.SetScale(Body, size * scale);
             Width = (Width - 2 * Shadow) * size + 2 * Shadow;
-            _glass.Radius = 24 * size;
-            _shade.CornerRadius = new(24 * size);
         }
+        _glass.Radius = Corner * _size;
+        _shade.CornerRadius = new(Corner * _size);
+        _top = top;
+        if (above) _away = TransformOperations.Parse("translateY(10px) scale(0.97)");
+        _card.RenderTransformOrigin = new(0.5, above ? 1 : 0, RelativeUnit.Relative);
+        if (Motion.IsEnabled) _card.RenderTransform = _away;
         Refresh();
         var width = (int)Math.Round(Width * scale);
         var margin = (int)Math.Round(Shadow * scale);
-        Position = new PixelPoint(Math.Clamp(isCentered ? right - width / 2 : right - width + margin, screen.X, Math.Max(screen.X, screen.Right - width)), top);
+        int Left(int wide) => Math.Clamp(isCentered ? right - wide / 2 : right - wide + margin, screen.X, Math.Max(screen.X, screen.Right - wide));
+        Position = new PixelPoint(Left(width), top);
+        _place = () => Position = Position.WithX(Left((int)Math.Round(Width * scale)));
         // Se mira lo que hay debajo justo antes de taparlo.
         const double tallest = 720;
         var tall = (int)Math.Min(tallest * scale, above ? top - screen.Y : screen.Bottom - top);
         if (above) Position = Position.WithY(top - tall);
-        _glass.Behind = Backdrop.Capture(new PixelRect(Position, new PixelSize(width, tall)));
+        var widest = Math.Max(width, (int)Math.Round((Widest * _size + 2 * Shadow) * scale));
+        _glass.Behind = Backdrop.Capture(new PixelRect(Left(widest), Position.Y, widest, tall));
         // Sobre un fondo oscuro, cristal oscuro: uno claro tendría que taparlo casi entero para poder leerse.
         void Match(double light) => RequestedThemeVariant = light < 0.55 ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
         if (_glass.Behind is { } behind) Match(behind.Light);
@@ -115,14 +177,14 @@ public abstract class BarPanel : Window
         if (above)
         {
             // Se apoya en la barra, también si cambia de alto al desplegar algo.
-            void Rest() => Position = Position.WithY(Math.Max(screen.Y, top - (int)Math.Round(Bounds.Height * scale)));
-            Rest();
-            SizeChanged += (_, _) => Rest();
+            _rest = () => Position = Position.WithY(Math.Max(screen.Y, _top - (int)Math.Round(Bounds.Height * scale)));
+            _rest();
+            SizeChanged += (_, _) => _rest();
         }
         // Ya se sabe lo que mide: cuenta solo lo que de verdad queda debajo del panel.
         if (_glass.Behind is { } covered) Match(covered.LightAt(new PixelRect(Position, new PixelSize(width, Math.Max(1, (int)(Bounds.Height * scale))))));
         if (!isQuiet) Activate();
-        (_card.Opacity, _card.RenderTransform) = (1, TransformOperations.Parse("translateY(0px)"));
+        (_card.Opacity, _card.RenderTransform) = (1, TransformOperations.Parse("translateY(0px) scale(1)"));
         _timer.Start();
     }
 
@@ -158,15 +220,18 @@ public abstract class BarPanel : Window
     }
 
     /// <summary>Convierte un botón en la cruz pequeña de una esquina.</summary>
-    internal static void MakeCross(Button button, string name, string tip)
+    internal static void MakeCross(Button button, string name, string tip) => MakeSign(button, "M0,0 L8,8 M8,0 L0,8", name, tip);
+
+    /// <summary>Un botón pequeño con un signo dibujado en un cuadro de 8.</summary>
+    internal static void MakeSign(Button button, string drawing, string name, string? tip = null)
     {
-        var cross = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0,0 L8,8 M8,0 L0,8"), StrokeThickness = 1.4 };
+        var cross = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(drawing), StrokeThickness = 1.4 };
         cross.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, cross.GetResourceObservable("Ink"));
         button.Classes.Add("flat");
         (button.Content, button.Width, button.Height, button.MinWidth, button.MinHeight, button.Padding, button.CornerRadius) = (cross, 24, 24, 0, 0, new(0), new(8));
         (button.HorizontalAlignment, button.HorizontalContentAlignment) = (HorizontalAlignment.Right, HorizontalAlignment.Center);
         Avalonia.Automation.AutomationProperties.SetName(button, name);
-        ToolTip.SetTip(button, tip);
+        ToolTip.SetTip(button, tip ?? name);
     }
 
     internal static Avalonia.Controls.Shapes.Path Line(string data)
@@ -351,7 +416,7 @@ public sealed class WifiPanel : BarPanel
         Grid.SetColumn(texts, 1);
         var button = new Button
         {
-            Classes = { "flat" }, CornerRadius = new(14), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new(10, 7),
+            Classes = { "flat" }, CornerRadius = new(ItemCorner), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new(10, 7),
             Content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 12, Children = { signal, texts } },
         };
         Avalonia.Automation.AutomationProperties.SetName(button, network.Name);
@@ -415,27 +480,49 @@ public sealed class WifiPanel : BarPanel
 /// <summary>Programas abiertos que en Windows están junto al reloj.</summary>
 public sealed class TrayPanel : BarPanel
 {
-    private const double IconSide = 24, Cell = 42;
+    private const double Air = 18, Narrowest = 196;
     private const int MostColumns = 5;
     public const string PanelName = "Programas activos";
     private readonly Avalonia.Controls.Primitives.UniformGrid _grid = new();
+    private readonly Button _smaller = new(), _larger = new();
     /// <summary>Está abierto: la lista se lee más a menudo.</summary>
     public static bool IsWatched { get; private set; }
     private readonly Func<IReadOnlyList<TrayApp>> _read;
     private readonly double _scale;
+    private int _side;
     private List<string>? _shown;
     private readonly ClickCounter _clicks = new();
 
     /// <param name="read">Los que hay ahora: mientras está abierto, salen y se van con sus programas.</param>
     /// <param name="scale">Píxeles de la pantalla por cada unidad del panel: los iconos se piden con sus píxeles justos para que salgan nítidos.</param>
-    public TrayPanel(Func<IReadOnlyList<TrayApp>> read, double scale) : base(PanelName, 24 + Math.Clamp(read().Count, 1, MostColumns) * Cell, TimeSpan.FromSeconds(1))
+    /// <param name="side">Lado de los iconos.</param>
+    /// <param name="resized">Guarda el tamaño nuevo.</param>
+    public TrayPanel(Func<IReadOnlyList<TrayApp>> read, double scale, int side, Action<int> resized) : base(PanelName, WidthFor(read().Count, side), TimeSpan.FromSeconds(1))
     {
-        (_read, _scale, IsWatched) = (read, scale, true);
+        (_read, _scale, _side, IsWatched) = (read, scale, side, true);
         Closed += (_, _) => { IsWatched = false; _clicks.Dispose(); };
         Body.Margin = new(12);
-        Body.Children.Add(_grid);
-        _grid.Columns = Math.Clamp(read().Count, 1, MostColumns);
+        var title = Text(PanelName);
+        (title.FontSize, title.FontWeight, title.Margin, title.TextWrapping) = (13, FontWeight.SemiBold, new(6, 0, 0, 0), TextWrapping.NoWrap);
+        MakeSign(_smaller, "M0,4 H8", "Iconos más pequeños");
+        MakeSign(_larger, "M0,4 H8 M4,0 V8", "Iconos más grandes");
+        _smaller.Click += (_, _) => Step(-1);
+        _larger.Click += (_, _) => Step(1);
+        Body.Children.AddRange([Row(title, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { _smaller, _larger } }), _grid]);
+
+        void Step(int by)
+        {
+            var sizes = DockSettings.TraySizes;
+            _side = sizes[Math.Clamp(Array.IndexOf(sizes, _side) + by, 0, sizes.Length - 1)];
+            _shown = null;
+            Refresh();
+            resized(_side);
+        }
     }
+
+    private static int Columns(int count) => Math.Clamp(count, 1, MostColumns);
+    private static double WidthFor(int count, int side) => 24 + Math.Max(Narrowest, Columns(count) * (side + Air));
+    protected override double Widest => WidthFor(MostColumns, DockSettings.TraySizes[^1]);
 
     protected override void Refresh()
     {
@@ -443,17 +530,20 @@ public sealed class TrayPanel : BarPanel
         if (Stays || _shown is not null && _shown.SequenceEqual(apps.Select(a => a.Path))) return;
         if (apps.Count == 0) { Close(); return; }
         _shown = apps.Select(a => a.Path).ToList();
+        (_smaller.IsEnabled, _larger.IsEnabled) = (_side > DockSettings.TraySizes[0], _side < DockSettings.TraySizes[^1]);
+        _grid.Columns = Columns(apps.Count);
         _grid.Children.Clear();
         foreach (var app in apps) _grid.Children.Add(Icon(app));
+        if (IsVisible) Resize(WidthFor(apps.Count, _side));
     }
 
     private Button Icon(TrayApp app)
     {
-        var lazy = LazyIcon.ForTray(app, (int)Math.Round(IconSide * _scale));
-        var side = Math.Round(IconSide * _scale) / _scale;
+        var lazy = LazyIcon.ForTray(app, (int)Math.Round(_side * _scale));
+        var side = Math.Round(_side * _scale) / _scale;
         var image = new Image { Width = side, Height = side, Source = lazy.Image, UseLayoutRounding = true };
         if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => image.Source = lazy.Image;
-        var button = new Button { Content = image, Classes = { "flat" }, Width = Cell, Height = Cell, MinWidth = 0, Padding = new(0), CornerRadius = new(8), HorizontalContentAlignment = HorizontalAlignment.Center };
+        var button = new Button { Content = image, Classes = { "flat" }, Width = _side + Air, Height = _side + Air, MinWidth = 0, Padding = new(0), CornerRadius = new(8), HorizontalContentAlignment = HorizontalAlignment.Center };
         Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
         ToolTip.SetTip(button, app.Name);
         button.Click += (_, _) => _ = PressAsync(app, false);
@@ -494,16 +584,57 @@ public sealed class TrayPanel : BarPanel
 
 public sealed class BluetoothPanel : BarPanel
 {
-    private readonly TextBlock _devices = Text("Buscando…");
+    private readonly StackPanel _list = new() { Spacing = 4 };
+    private readonly TextBlock _message = Text("Buscando…", "muted");
+    private IReadOnlyList<BluetoothDevice>? _shown;
+    private (ulong Address, bool Connects, DateTime Until)? _waiting;
+    private bool _reading;
 
-    public BluetoothPanel() : base("Bluetooth", 280, TimeSpan.FromSeconds(4)) =>
-        Body.Children.AddRange([Row(Text("Bluetooth", "h2"), Text("Encendido", "muted")), _devices,
-            Text("Algunos ratones y teclados no salen en esta lista aunque funcionen.", "muted"), SettingsLink("Ajustes de Bluetooth", "ms-settings:bluetooth")]);
+    public BluetoothPanel() : base("Bluetooth", 300, TimeSpan.FromSeconds(1)) =>
+        Body.Children.AddRange([Row(Text("Bluetooth", "h2"), Text("Encendido", "muted")), _list, _message, SettingsLink("Ajustes de Bluetooth", "ms-settings:bluetooth")]);
 
     protected override async void Refresh()
     {
-        var names = await Task.Run(Bluetooth.Connected);
-        _devices.Text = names.Count == 0 ? "No hay nada conectado." : string.Join("\n", names);
+        if (_reading) return;
+        _reading = true;
+        var devices = await Task.Run(Bluetooth.Devices);
+        _reading = false;
+        if (_waiting is { } asked)
+        {
+            if (devices.Any(d => d.Address == asked.Address && d.IsConnected == asked.Connects)) (_waiting, _message.Text, _shown) = (null, "", null);
+            else if (DateTime.UtcNow > asked.Until) (_waiting, _message.Text, _shown) = (null, asked.Connects ? "No contesta. Comprueba que está encendido y cerca." : "Sigue conectado. Prueba en los ajustes.", null);
+        }
+        else if (devices.Count == 0) _message.Text = "No hay nada conectado.";
+        else if (_shown is null || _shown.Count == 0) { if (_message.Text is "Buscando…" or "No hay nada conectado.") _message.Text = ""; }
+        _message.IsVisible = _message.Text?.Length > 0;
+        if (_shown is not null && devices.SequenceEqual(_shown)) return;
+        _shown = devices;
+        _list.Children.Clear();
+        foreach (var device in devices) _list.Children.Add(Item(device));
+        _list.IsVisible = devices.Count > 0;
+    }
+
+    private Border Item(BluetoothDevice device)
+    {
+        var name = Text(device.Name);
+        (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+        ToolTip.SetTip(name, device.Name);
+        var busy = _waiting?.Address == device.Address;
+        var state = Text(busy ? device.IsConnected ? "Desconectando…" : "Conectando…" : device.IsConnected ? "Conectado" : "Sin conectar", "muted");
+        var button = new Button { Content = device.IsConnected ? "Desconectar" : "Conectar", MinWidth = 0, MinHeight = 0, Height = 28, Padding = new(10, 0), FontSize = 12, IsEnabled = _waiting is null };
+        Avalonia.Automation.AutomationProperties.SetName(button, $"{button.Content} {device.Name}");
+        button.Click += (_, _) => Switch(device);
+        var card = new Border { CornerRadius = new(CardCorner), Padding = new(12, 8, 8, 8), Child = Row(new StackPanel { Children = { name, state } }, button) };
+        card.Bind(Border.BackgroundProperty, card.GetResourceObservable("Pressable"));
+        return card;
+    }
+
+    private void Switch(BluetoothDevice device)
+    {
+        _waiting = (device.Address, !device.IsConnected, DateTime.UtcNow.AddSeconds(12));
+        (_shown, _message.Text) = (null, "");
+        Refresh();
+        _ = Task.Run(() => device.IsConnected ? BluetoothLink.Disconnect(device) : BluetoothLink.Connect(device));
     }
 }
 

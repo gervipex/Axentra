@@ -124,7 +124,8 @@ public sealed class TopBarWindow : Window
         var charge = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } };
         _charge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
         _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { charge, _battery } }, "Batería", () => new BatteryPanel());
-        _trayButton = Button(new BarGlyph(BarDrawing.More), TrayPanel.PanelName, () => TogglePanel(_trayButton!, TrayPanel.PanelName, () => new TrayPanel(() => Hidden, _screen.Scale * (_atBottom ? BarPanel.SizeFor(_settings.BarTall) : 1)), isCentered: true));
+        _trayButton = Button(new BarGlyph(BarDrawing.More), TrayPanel.PanelName, () => TogglePanel(_trayButton!, TrayPanel.PanelName, () => new TrayPanel(() => Hidden, _screen.Scale * (_atBottom ? BarPanel.SizeFor(_settings.BarTall) : 1),
+            DockSettings.Load(Services.DockFile).TraySide, side => DockSettings.Change(Services.DockFile, s => s.TrayIcon = side)), isCentered: true));
         _news.Bind(Avalonia.Controls.Shapes.Shape.FillProperty, this.GetResourceObservable("Accent"));
         _bellButton = Button(new Panel { Children = { new BarGlyph(BarDrawing.Bell), _news } }, NoticesPanel.PanelName, ShowNotices);
         _languageButton = PanelButton(_language, "Idioma del teclado", () => new LanguagePanel(OpenWindows.Foreground));
@@ -409,12 +410,13 @@ public sealed class TopBarWindow : Window
         {
             var entries = await Task.Run(read); // el programa puede tardar en contestar
             if (turn != _asked || entries is null || !IsVisible) return;
-            _panel?.Close();
+            var old = _panel;
             var menu = new TitleMenu(name, entries, _screen.Area.Height / _screen.Scale - BarHeight - 60);
             _panel = menu;
             menu.Closed += (_, _) => { if (_panel == menu) _panel = null; };
             var right = _atBottom ? button.PointToScreen(new(button.Bounds.Width, 0)).X : button.PointToScreen(default).X + (int)Math.Round(menu.CardWidth * _screen.Scale);
-            menu.ShowUnder(right, PanelEdge, Bounds(_screen), _screen.Scale, _atBottom ? _settings.BarTall : null, isQuiet: true);
+            menu.ShowUnder(right, PanelEdge, Bounds(_screen), _screen.Scale, _atBottom ? _settings.BarTall : null, isQuiet: true, isSwap: old is TitleMenu);
+            if (old is TitleMenu) old.CloseNow(); else old?.Close();
         }
         catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al abrir el menú {name}: {e.Message}"); }
     }

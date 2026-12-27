@@ -20,7 +20,7 @@ public sealed class ControlTile : Button
     public ControlTile(string icon, string name, bool opensSettings, bool compact = false)
     {
         Classes.Add("flat");
-        CornerRadius = new(14);
+        CornerRadius = new(BarPanel.ItemCorner);
         HorizontalAlignment = HorizontalAlignment.Stretch;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         Avalonia.Automation.AutomationProperties.SetName(this, name);
@@ -98,7 +98,7 @@ public sealed class OutputList : StackPanel
             Grid.SetColumn(arrow, 2);
             var button = new Button
             {
-                Classes = { "flat" }, Height = 32, Padding = new(8, 0), CornerRadius = new(10), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Classes = { "flat" }, Height = 32, Padding = new(8, 0), CornerRadius = new(BarPanel.ItemCorner), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Content = new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 10, Children = { mark, name, arrow } },
             };
             Avalonia.Automation.AutomationProperties.SetName(button, output.Name);
@@ -214,7 +214,7 @@ public sealed class ControlPanel : BarPanel
 
     private static Border Card(Control content)
     {
-        var card = new Border { CornerRadius = new(18), Padding = new(6), Child = content };
+        var card = new Border { CornerRadius = new(BarPanel.CardCorner), Padding = new(6), Child = content };
         card.Bind(Border.BackgroundProperty, card.GetResourceObservable("Pressable"));
         return card;
     }

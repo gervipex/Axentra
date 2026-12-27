@@ -50,7 +50,7 @@ public sealed class NoticeToast : Window
         Width = Wide * size + 2 * Shadow;
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
         Position = new PixelPoint(screen.Area.Left, screen.Area.Top); // así nace con la escala de su pantalla
-        var glass = new LiquidGlass { Radius = 20 * size, Strength = 0.5, Adapts = true };
+        var glass = new LiquidGlass { Radius = BarPanel.Corner * size, Strength = 0.5, Adapts = true };
         glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("Card"));
         glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
         var (card, ago) = NoticeCard.Make(notice, screen.Scale * size, () => { open?.Invoke(); Leave(false); }, () => { Leave(true); if (notice.Id != Notice.Own) _ = Task.Run(() => NoticeBoard.Remove([notice])); });
@@ -61,7 +61,7 @@ public sealed class NoticeToast : Window
         {
             Margin = new(Shadow, 6, Shadow, Shadow), Children =
             {
-                new Border { CornerRadius = new(20 * size), BoxShadow = BoxShadows.Parse("0 4 12 0 #40000000") }, glass,
+                new Border { CornerRadius = new(BarPanel.Corner * size), BoxShadow = BoxShadows.Parse("0 4 12 0 #40000000") }, glass,
                 new LayoutTransformControl { LayoutTransform = new ScaleTransform(size, size), Child = card },
             },
         };

@@ -20,12 +20,12 @@ public sealed class MusicCard : Border
 
     public MusicCard()
     {
-        (CornerRadius, Padding, IsVisible) = (new(18), new(12), false);
+        (CornerRadius, Padding, IsVisible) = (new(BarPanel.CardCorner), new(12), false);
         this.Bind(BackgroundProperty, this.GetResourceObservable("Pressable"));
         foreach (var text in new[] { _title, _artist }) (text.TextWrapping, text.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         _artist.FontSize = 12;
         (_note.Width, _note.Height, _note.HorizontalAlignment, _note.VerticalAlignment) = (20, 20, HorizontalAlignment.Center, VerticalAlignment.Center);
-        var picture = new Border { Width = Side, Height = Side, CornerRadius = new(10), ClipToBounds = true, Child = new Panel { Children = { _note, _cover } } };
+        var picture = new Border { Width = Side, Height = Side, CornerRadius = new(BarPanel.ItemCorner), ClipToBounds = true, Child = new Panel { Children = { _note, _cover } } };
         picture.Bind(BackgroundProperty, picture.GetResourceObservable("Groove"));
         (_back, _toggle, _next) = (Round(BarPanel.Line(Icons.ForAction("anterior")), "Canción anterior", Music.Previous), Round(_play, "Pausa", Music.Toggle), Round(BarPanel.Line(Icons.ForAction("siguiente")), "Canción siguiente", Music.Next));
         var texts = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { _title, _artist } };

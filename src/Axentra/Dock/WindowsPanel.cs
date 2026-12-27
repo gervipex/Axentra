@@ -12,8 +12,8 @@ namespace Axentra.Dock;
 /// <summary>Las ventanas abiertas de un programa, para elegir cuál se pone delante: con una foto de cada una en la barra, y solo sus nombres en el dock.</summary>
 public sealed class WindowsPanel : BarPanel
 {
-    private const double TileWidth = 176, PictureHeight = 104, Gap = 8;
-    private const double ListWidth = 300, RowHeight = 34;
+    private const double TileWidth = 150, PictureHeight = 79, Gap = 2, Side = 7;
+    private const double ListWidth = 300, RowHeight = 34, ShortRow = 28;
     private const int MostColumns = 4, MostPictures = 12;
     private readonly bool _isList;
     private readonly nint _front = OpenWindows.Foreground;
@@ -28,13 +28,13 @@ public sealed class WindowsPanel : BarPanel
     {
         (_icon, _scale, _isList) = (icon, scale, isList);
         _grid = new() { ColumnSpacing = Gap, RowSpacing = isList ? 2 : Gap };
-        if (isList) Body.Margin = new(10);
+        (Body.Margin, Body.Spacing) = (new(isList ? 10 : Side), isList ? 10 : 2);
         Body.Children.Add(new ScrollViewer { MaxHeight = 460, Content = _grid });
         var text = Text("Abrir otra ventana");
-        (text.FontSize, text.VerticalAlignment) = (13, VerticalAlignment.Center);
+        (text.FontSize, text.VerticalAlignment) = (isList ? 13 : 12, VerticalAlignment.Center);
         var plus = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M5,0 V10 M0,5 H10"), StrokeThickness = 1.6, VerticalAlignment = VerticalAlignment.Center };
         plus.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, plus.GetResourceObservable("Ink"));
-        var another = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { plus, text } }, Padding = new(10, 0), CornerRadius = new(9), Height = RowHeight, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center };
+        var another = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { plus, text } }, Padding = new(10, 0), CornerRadius = new(ItemCorner), Height = isList ? RowHeight : ShortRow, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center };
         another.Classes.Add("flat");
         Avalonia.Automation.AutomationProperties.SetName(another, "Abrir otra ventana");
         another.Click += (_, _) => { openAnother(); Close(); };
@@ -43,7 +43,7 @@ public sealed class WindowsPanel : BarPanel
 
     public static string TitleFor(DockIcon icon) => $"Ventanas de {icon.Title}";
 
-    private static double WidthFor(int count) => Math.Min(count, MostColumns) is var columns ? 36 + columns * TileWidth + (columns - 1) * Gap : 0;
+    private static double WidthFor(int count) => Math.Min(count, MostColumns) is var columns ? 2 * Side + columns * TileWidth + (columns - 1) * Gap : 0;
 
     // Una que se cierra o cambia de nombre se nota al momento.
     protected override void Refresh()
@@ -61,19 +61,19 @@ public sealed class WindowsPanel : BarPanel
     {
         var name = Text(window.Title);
         (name.TextWrapping, name.TextTrimming, name.FontSize) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, 12);
-        var content = new StackPanel { Spacing = 6, Children = { name } };
+        var content = new StackPanel { Spacing = 5, Children = { name } };
         if (hasPicture)
         {
             var photo = new Image { Stretch = Stretch.Uniform };
             RenderOptions.SetBitmapInterpolationMode(photo, BitmapInterpolationMode.HighQuality);
             // Las minimizadas no se dejan fotografiar: sale el icono.
-            var icon = new Image { Source = _icon.Image, Width = 40, Height = 40 };
-            content.Children.Add(new Border { Height = PictureHeight, CornerRadius = new(8), ClipToBounds = true, Background = new SolidColorBrush(Colors.Gray, 0.18), Child = new Panel { Children = { icon, photo } } });
+            var icon = new Image { Source = _icon.Image, Width = 32, Height = 32 };
+            content.Children.Add(new Border { Height = PictureHeight, CornerRadius = new(6), ClipToBounds = true, Background = new SolidColorBrush(Colors.Gray, 0.18), Child = new Panel { Children = { icon, photo } } });
             _ = ShowAsync(window.Handle, photo, icon);
         }
         name.Margin = new(2, 0, 26, 0);
-        var open = new Button { Content = content, Padding = new(8), CornerRadius = new(12), Height = double.NaN };
-        return WithClose(window, open, new() { Margin = new(0, 4, 6, 0), VerticalAlignment = VerticalAlignment.Top });
+        var open = new Button { Content = content, Padding = new(5, 6, 5, 5), CornerRadius = new(ItemCorner), Height = double.NaN, MinHeight = 0 };
+        return WithClose(window, open, new() { Margin = new(0, 2, 3, 0), VerticalAlignment = VerticalAlignment.Top });
     }
 
     // Como el menú del dock de un Mac: una línea por ventana, y la marca en la que está delante.
@@ -83,7 +83,7 @@ public sealed class WindowsPanel : BarPanel
         (name.TextWrapping, name.TextTrimming, name.FontSize, name.VerticalAlignment, name.Margin) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, 13, VerticalAlignment.Center, new(24, 0, 28, 0));
         var mark = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0,4 L3.5,7.5 L10,0"), StrokeThickness = 1.6, IsVisible = window.Handle == _front, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new(4, 0, 0, 0) };
         mark.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, mark.GetResourceObservable("Ink"));
-        var open = new Button { Content = new Panel { Children = { mark, name } }, Padding = new(6, 0), CornerRadius = new(9), Height = RowHeight, MinHeight = 0, VerticalContentAlignment = VerticalAlignment.Stretch };
+        var open = new Button { Content = new Panel { Children = { mark, name } }, Padding = new(6, 0), CornerRadius = new(ItemCorner), Height = RowHeight, MinHeight = 0, VerticalContentAlignment = VerticalAlignment.Stretch };
         return WithClose(window, open, new() { Margin = new(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
     }
 
@@ -92,7 +92,9 @@ public sealed class WindowsPanel : BarPanel
         open.Classes.Add("flat");
         (open.HorizontalAlignment, open.HorizontalContentAlignment) = (HorizontalAlignment.Stretch, HorizontalAlignment.Stretch);
         Avalonia.Automation.AutomationProperties.SetName(open, window.Title);
+        // Solo si alguien se queda parado: al pasar de largo taparía la de al lado.
         ToolTip.SetTip(open, window.Title);
+        ToolTip.SetShowDelay(open, 1200);
         open.Click += (_, _) => { OpenWindows.Activate(window.Handle); Close(); };
         MakeCross(close, $"Cerrar {window.Title}", "Cerrar esta ventana");
         close.Click += (_, _) => OpenWindows.Close(window.Handle);

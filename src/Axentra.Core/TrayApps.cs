@@ -137,37 +137,44 @@ public static class Bluetooth
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(nint handle);
 
     /// <summary>Tiene Bluetooth y está encendido.</summary>
-    public static bool IsOn
-    {
-        get
-        {
-            try
-            {
-                var search = new RadioSearch { Size = 4 };
-                var find = BluetoothFindFirstRadio(ref search, out var radio);
-                if (find == 0) return false;
-                CloseHandle(radio);
-                BluetoothFindRadioClose(find);
-                return true;
-            }
-            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { return false; }
-        }
-    }
+    public static bool IsOn => WithRadio(_ => true);
 
-    public static IReadOnlyList<string> Connected()
+    internal static bool WithRadio(Func<nint, bool> work)
     {
-        var names = new List<string>();
         try
         {
-            var search = new DeviceSearch { Size = (uint)Marshal.SizeOf<DeviceSearch>(), Connected = 1 };
+            var search = new RadioSearch { Size = 4 };
+            var find = BluetoothFindFirstRadio(ref search, out var radio);
+            if (find == 0) return false;
+            try { return work(radio); }
+            finally { CloseHandle(radio); BluetoothFindRadioClose(find); }
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { return false; }
+    }
+
+    public static IReadOnlyList<string> Connected() => Find(onlyConnected: true).Select(d => d.Name).ToList();
+
+    /// <summary>Los conectados y, detrás, los de sonido que se pueden conectar desde aquí.</summary>
+    public static IReadOnlyList<BluetoothDevice> Devices() => List(Find(onlyConnected: false), BluetoothLink.WithSound());
+
+    public static IReadOnlyList<BluetoothDevice> List(IEnumerable<BluetoothDevice> found, IReadOnlyList<string> withSound) =>
+        found.Select(d => d with { CanConnect = withSound.Any(s => s.Contains(BluetoothLink.TextOf(d.Address), StringComparison.Ordinal)) })
+            .Where(d => d.IsConnected || d.CanConnect).OrderByDescending(d => d.IsConnected).ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    private static List<BluetoothDevice> Find(bool onlyConnected)
+    {
+        var devices = new List<BluetoothDevice>();
+        try
+        {
+            var search = new DeviceSearch { Size = (uint)Marshal.SizeOf<DeviceSearch>(), Connected = 1, Remembered = onlyConnected ? 0 : 1, Authenticated = onlyConnected ? 0 : 1 };
             var device = new Device { Size = (uint)Marshal.SizeOf<Device>() };
             var find = BluetoothFindFirstDevice(ref search, ref device);
-            if (find == 0) return names;
-            do { if (device.Name.Length > 0) names.Add(device.Name); } while (BluetoothFindNextDevice(find, ref device));
+            if (find == 0) return devices;
+            do { if (device.Name.Length > 0) devices.Add(new(device.Address, device.Name, device.Connected != 0, false)); } while (BluetoothFindNextDevice(find, ref device));
             BluetoothFindDeviceClose(find);
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
-        return names;
+        return devices;
     }
 
     // La antena solo se enciende y se apaga con una función de Windows que .NET no trae: se llama desde PowerShell.

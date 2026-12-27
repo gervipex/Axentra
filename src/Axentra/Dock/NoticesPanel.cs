@@ -163,7 +163,7 @@ public static class NoticeCard
         var open = new Button
         {
             Content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 10, Children = { picture, words } },
-            Padding = new(10, 9), CornerRadius = new(12), Height = double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = new(10, 9), CornerRadius = new(BarPanel.CardCorner), Height = double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
         Avalonia.Automation.AutomationProperties.SetName(open, $"{notice.AppName}: {notice.Title}");
         open.Click += (_, _) =>

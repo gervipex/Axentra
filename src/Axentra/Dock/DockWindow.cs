@@ -689,12 +689,14 @@ public sealed class DockWindow : Window
     private void ShowAbove(BarPanel panel, DockIcon icon, bool isQuiet = false)
     {
         const int roomy = 42; // con el dock sale a tamaño completo
-        // El icono ampliado sobresale del dock: el panel sale por encima de él.
-        var tall = _settings.IsBar ? TakenHeight : Math.Max(TakenHeight, _amount > 0.5 ? _size * _zoom + Inset + Edge + 4 : 0);
-        var top = ScreenArea.Bottom - (int)Math.Round(tall * _screen.Scale);
+        var top = _settings.IsBar ? ScreenArea.Bottom - (int)Math.Round(TakenHeight * _screen.Scale) : PanelTop;
         panel.ShowUnder(ScreenArea.Left + (int)Math.Round(icon.Middle * _screen.Scale), top, new(ScreenArea.Left, ScreenArea.Top, ScreenArea.Width, ScreenArea.Height), _screen.Scale,
             _settings.IsBar ? _settings.BarTall : roomy, isCentered: true, isQuiet);
     }
+
+    // El icono ampliado sobresale del dock: el panel sale por encima de él, y baja hasta el dock cuando se encoge.
+    // La sombra del panel ya deja aire debajo.
+    private int PanelTop => ScreenArea.Bottom - (int)Math.Round((Math.Max(TakenHeight, _size * (1 + (_zoom - 1) * _amount) + Inset + Edge) - 6) * _screen.Scale);
 
     private void Launch(DockIcon icon)
     {
@@ -880,6 +882,7 @@ public sealed class DockWindow : Window
             Canvas.SetLeft(_hover, middle + nearAt.Center - _hover.Width / 2);
             Canvas.SetTop(_hover, Height - (BarHeight + _hover.Height) / 2);
         }
+        if (!_settings.IsBar) _windows?.Follow(PanelTop);
         _isNamed = near is not null && _windows is null && !_menuOpen; // las ventanas salen en el mismo sitio
         if (_isNamed)
         {

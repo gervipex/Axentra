@@ -46,6 +46,10 @@ public sealed class DockSettings
     public bool WindowsKey { get; set; } = true;
     public const int SmallestIcon = 20, LargestIcon = 96;
     public int IconSize { get; set; } = 48;
+    /// <summary>Lados que pueden tener los iconos de Programas activos.</summary>
+    public static readonly int[] TraySizes = [20, 24, 32, 40, 48];
+    public int TrayIcon { get; set; } = 24;
+    [System.Text.Json.Serialization.JsonIgnore] public int TraySide => TraySizes.MinBy(s => Math.Abs(s - TrayIcon));
     public const int SmallestBar = 28, NormalBar = 36, LargestBar = 56;
     /// <summary>Alto de la barra de cristal.</summary>
     public int BarSize { get; set; } = NormalBar;
