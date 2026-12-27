@@ -89,6 +89,9 @@ public partial class KeyboardViewModel : PageViewModel
     private readonly HashSet<int> _held = [], _blocked = []; // del hilo del teclado
     private KeySettings _settings = new();
     private KeyHook? _hook;
+    private DispatcherTimer? _watch;
+    private string _mark = "";
+    private IReadOnlyList<string> _keyboards = [];
 
     public IReadOnlyList<KeyItem> Keys { get; }
     public IReadOnlyList<TweakItem> Items { get; }
@@ -263,16 +266,38 @@ public partial class KeyboardViewModel : PageViewModel
         if (_byKey.GetValueOrDefault(key) is { } cap) cap.IsDown = on;
     }
 
-    private async Task ReadDevices()
+    private async Task ReadDevices(bool tell = false)
     {
-        var (computer, keyboards) = (_computer, await Task.Run(ConnectedKeyboards.External));
+        var (computer, before) = (_computer, _keyboards);
+        (_mark, _keyboards) = await Task.Run(() => (ConnectedKeyboards.Mark(), ConnectedKeyboards.External()));
         var parts = new List<string> { $"{(computer.IsLaptop ? "Portátil" : "PC de escritorio")} {computer.Brand}".Trim() };
-        if (keyboards.Count > 0) parts.Add("conectado: " + string.Join(", ", keyboards));
+        if (_keyboards.Count > 0) parts.Add("conectado: " + string.Join(", ", ConnectedKeyboards.Grouped(_keyboards)));
+        else if (!computer.IsLaptop) parts.Add("sin teclado conectado");
         DeviceText = string.Join("  ·  ", parts);
+        if (tell && ConnectedKeyboards.Change(before, _keyboards) is { Length: > 0 } change) Status = change;
+    }
+
+    private void Watch()
+    {
+        _watch?.Stop();
+        _watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _watch.Tick += async (sender, _) =>
+        {
+            if (!IsSeen || sender is not DispatcherTimer timer || ConnectedKeyboards.Mark() == _mark) return;
+            timer.Stop();
+            // Recién enchufado, Windows todavía no sabe cómo se llama.
+            await Task.Delay(700);
+            if (timer != _watch) return;
+            await ReadDevices(tell: true);
+            if (timer == _watch) timer.Start();
+        };
+        _watch.Start();
     }
 
     public override void Hide()
     {
+        _watch?.Stop();
+        _watch = null;
         StopListening();
         Selected = null;
     }
@@ -283,6 +308,7 @@ public partial class KeyboardViewModel : PageViewModel
         LoadKeys();
         Listen();
         await ReadDevices();
+        Watch();
         await Task.WhenAll(Items.Select(i => i.RefreshAsync()));
     }
 

@@ -131,11 +131,34 @@ public static class ConnectedKeyboards
     private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint mode, uint flags, nint template);
     [DllImport("hid.dll")] private static extern bool HidD_GetProductString(Microsoft.Win32.SafeHandles.SafeFileHandle device, byte[] text, int size);
 
-    /// <summary>Nombres de los teclados externos. Un receptor inalámbrico puede ser también el del ratón: Windows no los distingue.</summary>
+    /// <summary>Nombres de los teclados externos, uno por teclado. Un receptor inalámbrico puede ser también el del ratón: Windows no los distingue.</summary>
     public static IReadOnlyList<string> External()
     {
-        var paths = Paths().Where(IsExternal).ToList();
-        return paths.DistinctBy(Identity).Select(p => Product(p) is { Length: > 0 } name ? name : "Teclado externo").Distinct().ToList();
+        return Paths().Where(IsExternal).DistinctBy(Identity).Select(p => Product(p) is { Length: > 0 } name ? name : "Teclado externo").ToList();
+    }
+
+    /// <summary>Dos teclados iguales salen como uno solo con su número.</summary>
+    public static IReadOnlyList<string> Grouped(IEnumerable<string> names) =>
+        names.GroupBy(n => n).Select(g => g.Count() > 1 ? $"{g.Key} ({g.Count()})" : g.Key).ToList();
+
+    /// <summary>Cambia al conectar o quitar un teclado. No abre ninguno, así que se puede mirar a menudo.</summary>
+    public static string Mark() => string.Join('|', Paths().Where(IsExternal).Order(StringComparer.Ordinal));
+
+    /// <summary>Lo que se le cuenta a la persona; vacío si no ha cambiado nada.</summary>
+    public static string Change(IReadOnlyList<string> before, IReadOnlyList<string> now)
+    {
+        var (added, gone) = (Extra(now, before), Extra(before, now));
+        var told = new List<string>();
+        if (gone.Count > 0) told.Add($"Teclado desconectado: {string.Join(", ", gone)}");
+        if (added.Count > 0) told.Add($"Teclado conectado: {string.Join(", ", added)}");
+        return string.Join(". ", told);
+
+        static List<string> Extra(IReadOnlyList<string> from, IReadOnlyList<string> other)
+        {
+            var left = from.ToList();
+            foreach (var name in other) left.Remove(name);
+            return left;
+        }
     }
 
     private static IEnumerable<string> Paths()

@@ -77,6 +77,18 @@ public class KeyTests : TempFolder
     }
 
     [Fact]
+    public void Plugging_and_unplugging_a_keyboard_is_told()
+    {
+        Assert.Equal(["A (2)", "B"], ConnectedKeyboards.Grouped(["A", "B", "A"]));
+        Assert.Equal("Teclado conectado: B", ConnectedKeyboards.Change(["A"], ["A", "B"]));
+        Assert.Equal("Teclado desconectado: A. Teclado conectado: B", ConnectedKeyboards.Change(["A"], ["B"]));
+        Assert.Equal("Teclado desconectado: A", ConnectedKeyboards.Change(["A"], []));
+        Assert.Equal("Teclado desconectado: A", ConnectedKeyboards.Change(["A", "A"], ["A"]));
+        Assert.Equal("", ConnectedKeyboards.Change(["A"], ["A"]));
+        if (OperatingSystem.IsWindows()) Assert.Equal(ConnectedKeyboards.Mark(), ConnectedKeyboards.Mark());
+    }
+
+    [Fact]
     public void Settings_survive_saving()
     {
         var file = Path.Combine(Root, "teclado.json");
