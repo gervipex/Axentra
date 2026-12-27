@@ -628,12 +628,12 @@ jobs:
             $folder = "$env:RUNNER_TEMP\arrastrar"; New-Item -ItemType Directory -Force $folder | Out-Null; Set-Content "$folder\tirar.txt" 'prueba'; Copy-Item "$fake/mentira.exe" "$folder\suelta.exe"
             [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Process explorer $folder; Start-Sleep 6
             $shell = New-Object -ComObject Shell.Application; $window = @($shell.Windows() | Where-Object { $_.LocationURL -like '*arrastrar*' })[0]; if (-not $window) { throw 'No se abre la carpeta de la prueba' }
-            $window.Left = 60; $window.Top = 60; $window.Width = 700; $window.Height = 420; Start-Sleep 2
+            $window.Left = 60; $window.Top = 60; $window.Width = 700; $window.Height = 420; $window.Document.CurrentViewMode = 1; Start-Sleep 2 # en iconos, para agarrar el archivo y no el hueco de su fila
             $bin = $shell.NameSpace(10); $before = $bin.Items().Count; $right = $x + [int](Dock-Size).Split('x')[0] / 2 - 61; $y = $area.Height - 55
             function Drag-File($like, $to) {
               $item = [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)) | Where-Object { $_.Current.Name -like $like } | Select-Object -First 1
               if (-not $item) { throw "No se ve $like en el Explorador" }
-              $r = $item.Current.BoundingRectangle; $a = [int]($r.X + [Math]::Min(60, $r.Width / 2)); $b = [int]($r.Y + $r.Height / 2)
+              $r = $item.Current.BoundingRectangle; $a = [int]($r.X + $r.Width / 2); $b = [int]($r.Y + $r.Height / 3)
               [W.Api]::SetCursorPos($a, $b) | Out-Null; Start-Sleep -Milliseconds 400; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 200
               foreach ($i in 1..25) { [W.Api]::SetCursorPos($a + ($to - $a) * $i / 25, $b + ($y - $b) * $i / 25) | Out-Null; Start-Sleep -Milliseconds 40 }
               foreach ($i in 1..6) { [W.Api]::SetCursorPos($to + $i % 2, $y) | Out-Null; Start-Sleep -Milliseconds 150 }
