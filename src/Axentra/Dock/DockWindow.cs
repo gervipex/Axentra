@@ -96,6 +96,8 @@ public sealed class DockIcon : Canvas
 
     private Border? _count;
     private int _counted;
+    /// <summary>Cuándo se han visto sus notificaciones por última vez al usarlo.</summary>
+    public DateTime Noticed { get; set; }
 
     /// <summary>Notificaciones sin ver: un número rojo en la esquina.</summary>
     public int Count
@@ -551,6 +553,13 @@ public sealed class DockWindow : Window
         if (changed) Arrange();
     }
 
+    // Lo suyo ya se ha visto.
+    private static void Notice(DockIcon icon)
+    {
+        (icon.Noticed, icon.Count) = (DateTime.UtcNow, 0);
+        _ = Task.Run(() => NoticeBoard.MarkOpened(icon.Key));
+    }
+
     private void ShowCounts(IReadOnlyDictionary<string, int> counts)
     {
         var shows = _settings.IsBar && _settings.BarCounts;
@@ -563,8 +572,9 @@ public sealed class DockWindow : Window
             if (count > 0 && icon.Windows.Any(w => w.Handle == front))
             {
                 count = 0;
-                _ = Task.Run(() => NoticeBoard.MarkOpened(icon.Key));
+                Notice(icon);
             }
+            else if (DateTime.UtcNow - icon.Noticed < TimeSpan.FromSeconds(3)) count = 0; // la cuenta se lee cada segundo: puede ser la de antes
             changed |= icon.Count != count;
             icon.Count = count;
         }
@@ -997,6 +1007,8 @@ public sealed class DockWindow : Window
         // Un doble clic no la abre dos veces.
         if (icon.Windows.Count == 0 && DateTime.UtcNow - icon.Opening < TimeSpan.FromSeconds(1.5)) return;
         if (icon.Windows.Count == 0) { icon.Opening = DateTime.UtcNow; icon.ShowDot(); }
+        // Su ventana puede ser de otro programa, como la de Terminal: al abrirlo desde aquí también cuenta.
+        if (icon.Count > 0) Notice(icon);
         if (Motion.IsEnabled) { icon.BounceStart = Stopwatch.GetTimestamp(); Animate(); }
         var path = Openable(icon);
         _ = Task.Run(() =>
