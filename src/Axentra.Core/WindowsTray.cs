@@ -126,35 +126,28 @@ public static class WindowsTray
             Taskbar.Veil(window, true);
             GetCursorPos(out var mouse);
             // Windows la recoloca mientras sale: se vuelve a poner hasta que el icono se queda debajo del ratón.
-            var still = 0;
+            // La primera vez desde que se abrió el Explorador tarda más en dejarla quieta y en que el icono responda.
+            const int longest = 400, between = 40, firstTime = 500, otherTimes = 20;
+            var quiet = _used == window ? otherTimes : firstTime;
+            long? since = null;
             bool IsUnder()
             {
-                if (area() is not { } at || OpenWindows.AreaOf(window) is not { } box || at.Left < box.Left || at.Right > box.Right || at.Width <= 0) return false;
+                if (area() is not { } at || OpenWindows.AreaOf(window) is not { } box || at.Left < box.Left || at.Right > box.Right || at.Width <= 0) { since = null; return false; }
                 var (x, y) = (mouse.X - (at.Left + at.Width / 2), mouse.Y - (at.Top + at.Height / 2));
-                if (Math.Abs(x) <= 2 && Math.Abs(y) <= 2) return ++still >= 2;
-                still = 0;
+                if (Math.Abs(x) <= 2 && Math.Abs(y) <= 2) return Environment.TickCount64 - (since ??= Environment.TickCount64) >= quiet;
+                since = null;
                 SetWindowPos(window, topmost, box.Left + x, box.Top + y, 0, 0, noSize | noActivate | showNow);
                 return false;
             }
-            if (!Wait(IsUnder, 1200) || GetAncestor(WindowFromPoint(mouse), 2) != window)
+            bool IsReached() => IsUnder() && GetAncestor(WindowFromPoint(mouse), 2) == window;
+            Wait(() => !clicks.IsHeld, longest);
+            // Lo último antes de pulsar es mirar que sigue ahí: si se ha movido, el clic se perdería.
+            if (!Wait(IsReached, 1200 + 2 * quiet))
             {
                 Problem = $"el icono no queda debajo del ratón: {area() is not null}, {OpenWindows.AreaOf(window)?.Left},{OpenWindows.AreaOf(window)?.Top}, ratón {mouse.X},{mouse.Y}";
                 return false;
             }
-            const int longest = 400, between = 40, firstTime = 500;
-            // La primera vez desde que se abrió el Explorador, el icono ya está en su sitio pero puede que todavía no responda: se cierra, se abre otra vez y se le da un momento.
-            if (_used != window)
-            {
-                Invoke(arrow.Element);
-                Wait(() => !IsOpen, 500);
-                if (!IsOpen) Invoke(arrow.Element);
-                Taskbar.Veil(window, true);
-                still = 0;
-                if (!Wait(() => IsOpen && IsUnder(), 1500)) { Problem = "los iconos ocultos no salen la segunda vez"; return false; }
-                Thread.Sleep(firstTime);
-            }
             _used = window;
-            Wait(() => !clicks.IsHeld, longest);
             Click(isRight, moves: true);
             // El segundo de un doble clic pudo darse antes de que saliera la ventana, o a la vez que este: se da ahora.
             // Si todavía no ha llegado, caerá él solo en el icono de Windows.
