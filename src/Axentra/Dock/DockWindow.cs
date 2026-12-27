@@ -200,7 +200,7 @@ public sealed class DockWindow : Window
         PointerEntered += (_, e) => Point(e.GetPosition(this));
         PointerExited += (_, _) => { if (!_menuOpen) Leave(); };
         // Los clics se atienden aquí y no en cada icono: así también valen en el hueco que lo rodea y en el borde de la pantalla.
-        PointerPressed += (_, e) => PressDown(IconAt(e.GetPosition(this)), e.GetCurrentPoint(this).Properties.IsLeftButtonPressed, e.GetPosition(this).X);
+        PointerPressed += (_, e) => PressDown(IconAt(e.GetPosition(this)), e.GetCurrentPoint(this).Properties.IsLeftButtonPressed, e.GetPosition(this));
         DragDrop.SetAllowDrop(this, !isBar);
         AddHandler(DragDrop.DragEnterEvent, (_, e) => _incoming = [.. (e.DataTransfer.TryGetFiles() ?? []).Select(f => f.TryGetLocalPath()).OfType<string>()]);
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = Receive(e.GetPosition(this)));
@@ -224,6 +224,8 @@ public sealed class DockWindow : Window
         Arrange();
     }
 
+    private double _tall;
+
     /// <summary>Alto de la ventana: el dock, el icono ampliado y su nombre. Va a saltos y no se encoge, para que no parpadee al mover una opción.</summary>
     private void FitHeight()
     {
@@ -231,8 +233,8 @@ public sealed class DockWindow : Window
         var icon = _settings.ShownIcon;
         var needed = Math.Max(icon * _zoom, icon + jump) + LabelSpace + 2 * (LargestInset + _settings.ShownAir) + Edge;
         var tall = Math.Max(least, Math.Ceiling(needed / step) * step);
-        if (Height >= tall) return;
-        Height = tall;
+        if (_tall >= tall) return;
+        Height = _tall = tall;
         _clipped = default;
         Position = new PixelPoint(ScreenArea.Left, ScreenArea.Bottom - (int)Math.Round(tall * _screen.Scale));
     }
@@ -593,7 +595,8 @@ public sealed class DockWindow : Window
     }
 
     private DockIcon? _dragged;
-    private double _dragFrom, _dragAt;
+    private Point _dragFrom;
+    private double _dragAt;
     private bool _isDragging, _isOut;
     private double _dragUp;
 
@@ -604,7 +607,7 @@ public sealed class DockWindow : Window
         if (_dragged is not { } icon || !isLeft) return false;
         if (!_isDragging)
         {
-            if (Math.Abs(position.X - _dragFrom) < enough) return false;
+            if (Math.Abs(position.X - _dragFrom.X) < enough && (_settings.IsBar || _dragFrom.Y - position.Y < enough)) return false;
             _isDragging = true;
             (_pressed, _last, _goal) = (null, default, 0);
             CloseWindows();
@@ -736,7 +739,18 @@ public sealed class DockWindow : Window
         icon.Slip = icon.Middle - Middle - RestCenter(_icons.IndexOf(icon)); // y desde ahí llega a su sitio
         if (isOut || !icon.IsPinned)
         {
-            if (isOut) Unpin(icon);
+            if (isOut)
+            {
+                Unpin(icon);
+                if (icon.Windows.Count == 0)
+                {
+                    // Se va desde donde se suelta; los demás cierran el hueco.
+                    var (before, width) = (Row().OfType<DockIcon>().ToDictionary(i => i, i => i.Middle), _back.Width);
+                    _icons.Remove(icon);
+                    _canvas.Children.Remove(icon);
+                    if (Motion.IsEnabled) MakeRoom(before, width);
+                }
+            }
             else if (PinSpot(icon.Middle) is >= 0 and var spot) PinAt(Openable(icon), spot);
             Run();
             return true;
@@ -752,10 +766,10 @@ public sealed class DockWindow : Window
         return true;
     }
 
-    private void PressDown(DockIcon? icon, bool isLeft, double x)
+    private void PressDown(DockIcon? icon, bool isLeft, Point at)
     {
         _pressed = icon;
-        (_dragged, _dragFrom) = (isLeft && icon is { Custom: null } && (!_settings.IsBar || icon.IsPinned && _icons.Count(i => i.IsPinned) > 1) ? icon : null, x);
+        (_dragged, _dragFrom) = (isLeft && icon is { Custom: null } && (!_settings.IsBar || icon.IsPinned && _icons.Count(i => i.IsPinned) > 1) ? icon : null, at);
         if (icon is null || !isLeft) return;
         if (_settings.IsBar && Motion.IsEnabled) { icon.BounceStart = Stopwatch.GetTimestamp(); Animate(); }
     }
