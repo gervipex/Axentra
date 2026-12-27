@@ -12,16 +12,17 @@ namespace Axentra.Dock;
 /// </summary>
 public sealed class TitleMenu : BarPanel
 {
-    private const double RowHeight = 28, Tallest = 560;
+    private const double RowHeight = 28;
     private readonly StackPanel _rows = new() { Spacing = 0 };
     private readonly ScrollViewer _scroll;
 
     public static string TitleFor(string name) => $"Menú {name}";
 
-    public TitleMenu(string name, IReadOnlyList<MenuEntry> entries) : base(TitleFor(name), WidthFor(entries), TimeSpan.FromMinutes(1))
+    /// <param name="tallest">Lo que cabe en la pantalla; si hay más, se desplaza.</param>
+    public TitleMenu(string name, IReadOnlyList<MenuEntry> entries, double tallest) : base(TitleFor(name), WidthFor(entries), TimeSpan.FromMinutes(1))
     {
         Body.Margin = new(6);
-        Body.Children.Add(_scroll = new ScrollViewer { MaxHeight = Tallest, Content = _rows });
+        Body.Children.Add(_scroll = new ScrollViewer { MaxHeight = tallest, Content = _rows });
         Fill(entries, null, null);
         Opened += (_, _) =>
         {

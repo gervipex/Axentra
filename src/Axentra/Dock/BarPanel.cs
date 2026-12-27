@@ -104,7 +104,7 @@ public abstract class BarPanel : Window
         var margin = (int)Math.Round(Shadow * scale);
         Position = new PixelPoint(Math.Clamp(isCentered ? right - width / 2 : right - width + margin, screen.X, Math.Max(screen.X, screen.Right - width)), top);
         // Se mira lo que hay debajo justo antes de taparlo.
-        const double tallest = 620;
+        const double tallest = 720;
         var tall = (int)Math.Min(tallest * scale, above ? top - screen.Y : screen.Bottom - top);
         if (above) Position = Position.WithY(top - tall);
         _glass.Behind = Backdrop.Capture(new PixelRect(Position, new PixelSize(width, tall)));

@@ -401,7 +401,7 @@ public sealed class TopBarWindow : Window
             var entries = await Task.Run(read); // el programa puede tardar en contestar
             if (turn != _asked || entries is null || !IsVisible) return;
             _panel?.Close();
-            var menu = new TitleMenu(name, entries);
+            var menu = new TitleMenu(name, entries, _screen.Area.Height / _screen.Scale - BarHeight - 60);
             _panel = menu;
             menu.Closed += (_, _) => { if (_panel == menu) _panel = null; };
             var right = _atBottom ? button.PointToScreen(new(button.Bounds.Width, 0)).X : button.PointToScreen(default).X + (int)Math.Round(menu.CardWidth * _screen.Scale);

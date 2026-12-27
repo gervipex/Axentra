@@ -249,8 +249,8 @@ jobs:
           $first = if ('File' -in $names) { 'File' } else { 'Archivo' }; Click-Name 'Barra de Axentra' $first; Capture 'menu-abierto'
           if ([W.Api]::Front() -ne $seven.Id) { throw 'El menú le quita el foco al programa' }
           $rows = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, "Menú $first")).FindAll('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))
-          Write-Host "MEDIDA dentro de ${first}: $(@($rows | ForEach-Object { $_.Current.Name }) -join ' | ')"; $exit = @($rows | Where-Object { $_.Current.Name -match '^(Exit|Salir)$' })[0].Current.Name
-          Click-Name "Menú $first" $exit; if (-not $seven.WaitForExit(5000)) { throw 'La orden del menú no llega al programa' }
+          Write-Host "MEDIDA dentro de ${first}: $(@($rows | ForEach-Object { $_.Current.Name }) -join ' | ')"; $exit = @($rows | Where-Object { $_.Current.Name -match '^(Exit|Salir)$' })[0]
+          $exit.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); if (-not $seven.WaitForExit(5000)) { throw 'La orden del menú no llega al programa' }
           Set-Content "$env:RUNNER_TEMP/texto.html" '<body><textarea autofocus style="width:90%;height:300px">copiado desde la barra</textarea><script>document.querySelector("textarea").select()</script>'
           Set-Clipboard 'nada'; Start-Process chrome -ArgumentList '--no-first-run', '--no-default-browser-check', '--start-maximized', "$env:RUNNER_TEMP/texto.html"; Start-Sleep 12
           $chrome = (Get-Process chrome | Where-Object { $_.MainWindowHandle -ne 0 })[0]; Capture 'chrome-maximizado'; $r = [System.Windows.Automation.AutomationElement]::FromHandle($chrome.MainWindowHandle).Current.BoundingRectangle; $names = Bar-Names

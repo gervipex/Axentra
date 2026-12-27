@@ -167,9 +167,11 @@ public partial class ApplicationsViewModel : PageViewModel
 
     private async Task RemoveProgram(InstalledProgram program)
     {
+        // Se pregunta una sola vez, al principio; lo que se quite de más sigue en la papelera.
+        var also = new DialogItem("Quitar también las carpetas que deje, con sus ajustes") { IsSelected = true };
         if (!await Dialogs.Current.AskAsync($"¿Desinstalar {program.Name}?",
-                "Se abrirá el desinstalador del propio programa. Al terminar, Axentra buscará las carpetas que queden.",
-                "Desinstalar", danger: true)) return;
+                "Se abrirá el desinstalador del propio programa. Lo que deje irá a la papelera, por si quieres recuperar algo, como partidas guardadas.",
+                "Desinstalar", danger: true, items: [also])) return;
         await RunAsync($"Esperando al desinstalador de {program.Name}…", async () =>
         {
             var command = ProgramService.ParseCommand(program.UninstallCommand);
@@ -195,28 +197,22 @@ public partial class ApplicationsViewModel : PageViewModel
             }
             Services.Log.Write($"Programa desinstalado: {program.Name}");
             Status = $"{program.Name} se ha desinstalado.";
-            await OfferLeftovers(program);
+            if (also.IsSelected) await RemoveLeftovers(program);
         });
     }
 
-    private async Task OfferLeftovers(InstalledProgram program)
+    private async Task RemoveLeftovers(InstalledProgram program)
     {
         var folders = await Task.Run(() => LeftoverFinder.ForThisPc().Find(program, _programs));
         if (folders.Count == 0) { Status = $"{program.Name} se ha desinstalado y no ha dejado carpetas."; return; }
-        var items = folders.Select(f => new DialogItem(f)).ToList();
-        if (!await Dialogs.Current.AskAsync("Han quedado carpetas",
-                $"Parecen de {program.Name}. Pueden contener ajustes o partidas guardadas: marca solo las que quieras enviar a la papelera.",
-                "Enviar a la papelera", items: items)) return;
-        var chosen = items.Where(i => i.IsSelected).Select(i => i.Text).ToList();
-        if (chosen.Count == 0) return;
         var moved = 0;
-        foreach (var folder in chosen)
+        foreach (var folder in folders)
             if (await Task.Run(() => RecycleBin.MoveFolder(folder)))
             {
                 moved++;
                 Services.Log.Write($"Carpeta enviada a la papelera: {folder}");
             }
-        Status = moved == chosen.Count ? $"{Format.Count(moved, "carpeta enviada", "carpetas enviadas")} a la papelera."
-            : $"{moved} de {chosen.Count} carpetas enviadas a la papelera. El resto está en uso o necesita permisos.";
+        Status = moved == folders.Count ? $"{program.Name} se ha desinstalado. {Format.Count(moved, "carpeta suya está", "carpetas suyas están")} en la papelera."
+            : $"{program.Name} se ha desinstalado. {moved} de {folders.Count} carpetas están en la papelera; el resto está en uso o necesita permisos.";
     }
 }
