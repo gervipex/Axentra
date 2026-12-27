@@ -142,8 +142,17 @@ public static class WindowsTray
                 return false;
             }
             const int longest = 400, between = 40, firstTime = 500;
-            // La primera vez desde que se abrió el Explorador, el icono ya está en su sitio pero todavía no responde.
-            if (_used != window) Thread.Sleep(firstTime);
+            // La primera vez desde que se abrió el Explorador, el icono ya está en su sitio pero puede que todavía no responda: se cierra, se abre otra vez y se le da un momento.
+            if (_used != window)
+            {
+                Invoke(arrow.Element);
+                Wait(() => !IsOpen, 500);
+                if (!IsOpen) Invoke(arrow.Element);
+                Taskbar.Veil(window, true);
+                still = 0;
+                if (!Wait(() => IsOpen && IsUnder(), 1500)) { Problem = "los iconos ocultos no salen la segunda vez"; return false; }
+                Thread.Sleep(firstTime);
+            }
             _used = window;
             Wait(() => !clicks.IsHeld, longest);
             Click(isRight, moves: true);
