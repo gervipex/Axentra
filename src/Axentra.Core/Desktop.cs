@@ -546,6 +546,8 @@ public static class OpenWindows
     }
 
     public static bool IsMinimized(nint window) => IsIconic(window);
+    [DllImport("user32.dll")] private static extern bool IsWindow(nint window);
+    public static bool IsThere(nint window) => IsWindow(window);
     public static void Close(nint window) => PostMessageW(window, 0x10, 0, 0);
 
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);

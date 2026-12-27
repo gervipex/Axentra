@@ -424,6 +424,8 @@ public sealed class DockHost(Action shutdown)
             var known = _windows;
             var (windows, state) = await Task.Run(() => (known ?? OpenWindows.List().Where(w => w.ProcessId != Environment.ProcessId).ToList(), _barReader.Read(foreground)));
             _windows = windows;
+            foreach (var window in windows) _firstSeen.TryAdd(window.Handle, Environment.TickCount64);
+            if (_firstSeen.Count > 200) foreach (var gone in _firstSeen.Keys.Where(w => !OpenWindows.IsThere(w)).ToList()) _firstSeen.Remove(gone);
             if (_running is null) return;
             if (DateTime.UtcNow - _pinsChecked > TimeSpan.FromSeconds(5)) await CheckPinsAsync();
             foreach (var surface in _surfaces)
@@ -510,6 +512,20 @@ public sealed class DockHost(Action shutdown)
             .ToDictionary(m => m.Old, m => m.New, StringComparer.OrdinalIgnoreCase);
     }
 
+    private readonly Dictionary<nint, long> _firstSeen = [];
+    private const int LoadTime = 1500;
+
+    private bool HasLoaded(nint window)
+    {
+        if (!_firstSeen.TryGetValue(window, out var seen))
+        {
+            foreach (var gone in _firstSeen.Keys.Where(w => !OpenWindows.IsThere(w)).ToList()) _firstSeen.Remove(gone);
+            _firstSeen[window] = seen = Environment.TickCount64;
+            DispatcherTimer.RunOnce(OnFront, TimeSpan.FromMilliseconds(LoadTime + 20));
+        }
+        return Environment.TickCount64 - seen >= LoadTime;
+    }
+
     private void Uncover(Surface surface, nint foreground)
     {
         var area = surface.Screen.Area;
@@ -522,7 +538,8 @@ public sealed class DockHost(Action shutdown)
         if (OpenWindows.ProcessOf(foreground) != Environment.ProcessId && IsFull(foreground)) surface.Maximized = foreground;
         else if (surface.Maximized != 0 && !IsFull(surface.Maximized)) surface.Maximized = 0;
         surface.Dock.IsLow = surface.Maximized != 0;
-        surface.Bar?.IsAway = surface.Maximized != 0 && _hidesForWindows;
+        // Al apartarse la barra, Windows agranda la ventana maximizada. En una que se está abriendo eso la vacía un instante: se espera a que haya cargado.
+        surface.Bar?.IsAway = surface.Maximized != 0 && _hidesForWindows && (surface.Bar.IsAway || HasLoaded(surface.Maximized));
         if (surface.Cover != 0 == (before != 0)) return;
         if (surface.Bar is not null) surface.Bar.IsVisible = surface.Cover == 0;
         surface.Dock.SetVisible(surface.Cover == 0);

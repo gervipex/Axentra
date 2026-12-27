@@ -504,10 +504,18 @@ public sealed class DockWindow : Window
     {
         var isSame = icon is not null && icon == _pressed;
         _pressed = null;
+        // Mientras sale la lista de ventanas, Windows puede perder que se ha vuelto a pulsar y avisar solo de que se suelta.
+        var isLeft = button == MouseButton.Left && isSame || button == MouseButton.None;
+        if (isLeft && icon?.Path is not null && icon == _last.Icon && at - _last.At <= DoubleClick)
+        {
+            var hidden = _last.Hidden;
+            _last = default;
+            OpenAnother(icon, hidden);
+            return;
+        }
         if (!isSame) return;
         // Con Mayús o con el botón central se abre otra ventana, como en la barra de Windows.
         if (icon!.Path is not null && (button == MouseButton.Middle || button == MouseButton.Left && isShifted)) Launch(icon);
-        else if (button == MouseButton.Left && icon.Path is not null && icon == _last.Icon && at - _last.At <= DoubleClick) { var hidden = _last.Hidden; _last = default; OpenAnother(icon, hidden); }
         else if (button == MouseButton.Left)
         {
             _last = icon.Windows.Count > 0 ? (icon, at, icon.Windows.Count == 1 && icon.Windows[0].Handle == OpenWindows.Foreground ? icon.Windows[0].Handle : 0) : default;
