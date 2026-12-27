@@ -1,3 +1,4 @@
+using Axentra.Controls;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
@@ -121,14 +122,14 @@ public sealed class DockWindow : Window
     private readonly LiquidGlass _back = new() { FollowsWallpaper = true, SeesThrough = true, Strength = 0.2 };
     private readonly Border _line = new() { Width = Separator };
     private readonly Border _label = new() { CornerRadius = new(14), Padding = new(14, 5), BorderThickness = new(1), IsVisible = false, IsHitTestVisible = false };
-    private readonly TextBlock _labelText = new();
+    private readonly FineText _labelText = new();
     private readonly List<DockIcon> _icons = [];
     private readonly DockIcon _launchpad, _trash, _search;
     private readonly Border _hover = new() { CornerRadius = new(6), Height = 30, IsVisible = false, IsHitTestVisible = false };
     private double _zoom, _size;
-    private readonly TranslateTransform _drop = new();
-    private double _pointer, _aim, _amount, _goal, _low;
-    private bool _isLow, _isCalled;
+    private double _pointer, _aim, _amount, _goal;
+    private bool _isLow, _isCalled, _isDown, _isSliding;
+    private int _slides;
     private bool _animating, _menuOpen;
     private DockIcon? _pressed;
     private (int, int, int, int, int) _clipped;
@@ -164,7 +165,6 @@ public sealed class DockWindow : Window
         _labelText.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("Ink"));
         _label.Child = _labelText;
         _canvas.Children.AddRange([_back, _line, _label]);
-        _canvas.RenderTransform = _drop;
         Content = _canvas;
 
         var isBar = settings.IsBar;
@@ -251,7 +251,21 @@ public sealed class DockWindow : Window
     }
 
     private bool _isAway;
-    private double LowGoal => _isAway || _isLow && !_isCalled && !_menuOpen ? 1 : 0;
+
+    // Lo mueve el hilo que dibuja; aquí solo se sabe si va o viene.
+    private async void Slide()
+    {
+        var isDown = _isAway || _isLow && !_isCalled && !_menuOpen;
+        if (isDown == _isDown || _handle == 0) return;
+        (_isDown, _isSliding) = (isDown, true);
+        var turn = ++_slides;
+        Glide.Move(_canvas, isDown ? TakenHeight : 0, isDown);
+        await Task.Delay(Glide.TimeFor(isDown) + TimeSpan.FromMilliseconds(isDown ? 40 : 0));
+        if (turn != _slides) return;
+        _isSliding = false;
+        Arrange();
+    }
+
 
     private void ReadLook()
     {
@@ -275,6 +289,7 @@ public sealed class DockWindow : Window
         if (!Motion.IsEnabled) _size = settings.ShownIcon;
         if (resized) ReserveSpace();
         if (settings.IsBar && _handle != 0) FitColors();
+        if (_isDown) Glide.Move(_canvas, TakenHeight, true);
         Arrange();
         Animate();
     }
@@ -332,7 +347,7 @@ public sealed class DockWindow : Window
     {
         get
         {
-            if (_handle == 0 || !IsVisible || _low != 0 || _back.Width is not > 0) return false;
+            if (_handle == 0 || !IsVisible || _isDown || _isSliding || _back.Width is not > 0) return false;
             var (middle, half, tall) = (ScreenArea.Left + (int)(Middle * _screen.Scale), (int)(_back.Width / 2 * _screen.Scale), (int)(TakenHeight * _screen.Scale));
             return OpenWindows.IsUnderTaskbar(new() { Left = middle - half, Right = middle + half, Top = ScreenArea.Bottom - tall, Bottom = ScreenArea.Bottom });
         }
@@ -462,7 +477,7 @@ public sealed class DockWindow : Window
     /// <summary>El icono que se resalta con el ratón ahí, que es el que recibe el clic.</summary>
     private DockIcon? IconAt(Point position)
     {
-        if (_isAway || _low > 0.5 || !IsOver(position)) return null;
+        if (_isAway || _isDown || !IsOver(position)) return null;
         DockIcon[] shown = _settings.IsBar ? [_launchpad, _search, .. _icons] : [_launchpad, .. _icons, _trash];
         return shown.Where(i => Math.Abs(position.X - i.Middle) <= (i.Shown + Gap) / 2 + 0.5).MinBy(i => Math.Abs(position.X - i.Middle));
     }
@@ -492,8 +507,24 @@ public sealed class DockWindow : Window
         if (!isSame) return;
         // Con Mayús o con el botón central se abre otra ventana, como en la barra de Windows.
         if (icon!.Path is not null && (button == MouseButton.Middle || button == MouseButton.Left && isShifted)) Launch(icon);
-        else if (button == MouseButton.Left) Press(icon!);
+        else if (button == MouseButton.Left && icon.Path is not null && icon == _last.Icon && Environment.TickCount64 - _last.At <= DoubleClick) { var hidden = _last.Hidden; _last = default; OpenAnother(icon, hidden); }
+        else if (button == MouseButton.Left)
+        {
+            _last = icon.Windows.Count > 0 ? (icon, Environment.TickCount64, icon.Windows.Count == 1 && icon.Windows[0].Handle == OpenWindows.Foreground ? icon.Windows[0].Handle : 0) : default;
+            Press(icon);
+        }
         else if (button == MouseButton.Right) OpenMenu(icon!);
+    }
+
+    private const int DoubleClick = 500;
+    private (DockIcon? Icon, long At, nint Hidden) _last;
+
+    // Doble clic en un programa abierto: otra ventana. El primer clic ya ha escondido la que había o ha sacado la lista: se deshace.
+    private void OpenAnother(DockIcon icon, nint hidden)
+    {
+        _windows?.Close();
+        if (hidden != 0) OpenWindows.Activate(hidden);
+        Launch(icon);
     }
 
     private void Press(DockIcon icon)
@@ -609,6 +640,7 @@ public sealed class DockWindow : Window
 
     private void Animate()
     {
+        Slide();
         if (_animating) return;
         _animating = true;
         _frame = null;
@@ -627,10 +659,8 @@ public sealed class DockWindow : Window
         if (Math.Abs(_goal - _amount) < 0.004) _amount = _goal;
         _size += (_settings.ShownIcon - _size) * (1 - Math.Exp(-seconds * 12));
         if (Math.Abs(_settings.ShownIcon - _size) < 0.1) _size = _settings.ShownIcon;
-        _low += (LowGoal - _low) * (Motion.IsEnabled ? 1 - Math.Exp(-seconds * 14) : 1);
-        if (Math.Abs(LowGoal - _low) < 0.004) _low = LowGoal;
         Arrange();
-        _animating = _low != LowGoal || _amount != _goal || _goal == 1 && _pointer != _aim || _size != _settings.ShownIcon || _icons.Any(i => i.BounceStart != 0);
+        _animating = _amount != _goal || _goal == 1 && _pointer != _aim || _size != _settings.ShownIcon || _icons.Any(i => i.BounceStart != 0);
         if (_animating) RequestAnimationFrame(Step);
     }
 
@@ -684,9 +714,8 @@ public sealed class DockWindow : Window
             Canvas.SetLeft(_label, middle + nearAt.Center - _label.DesiredSize.Width / 2);
             Canvas.SetTop(_label, bottom - nearAt.Size - 40);
         }
-        _drop.Y = _low * TakenHeight;
         // Abajo del todo solo queda una tira para notar que llega el ratón.
-        if (_low == 1)
+        if (_isDown && !_isSliding)
         {
             const int strip = 2;
             var (width, height) = ((int)Math.Round(Width * _screen.Scale), (int)Math.Round(Height * _screen.Scale));

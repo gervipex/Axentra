@@ -1,3 +1,4 @@
+using Axentra.Controls;
 using System.Globalization;
 using System.Text.Json;
 using Avalonia.Controls;
@@ -119,7 +120,7 @@ public sealed class WeatherPanel : BarPanel
         {
             var name = day.Date == DateOnly.FromDateTime(DateTime.Now) ? "Hoy" : CultureInfo.CurrentCulture.TextInfo.ToTitleCase(day.Date.ToString("dddd", CultureInfo.CurrentCulture));
             var icon = Line(Icons.ForSky(day.Sky, true));
-            var degrees = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { icon, new TextBlock { Text = $"{day.Lowest}° / {day.Highest}°", Width = 76, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center } } };
+            var degrees = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { icon, new FineText { Text = $"{day.Lowest}° / {day.Highest}°", Width = 76, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center } } };
             _days.Children.Add(Row(Text(name), degrees));
         }
     }

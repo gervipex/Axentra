@@ -3,7 +3,30 @@ using System.Runtime.InteropServices;
 namespace Axentra.Core;
 
 /// <param name="Pixels">BGRA con alfa premultiplicado.</param>
-public sealed record IconImage(int Size, byte[] Pixels);
+public sealed record IconImage(int Size, byte[] Pixels)
+{
+    /// <summary>Reducido a ese tamaño: cada píxel es la media de los que cubre, y así los bordes salen suaves.</summary>
+    public IconImage Shrink(int size)
+    {
+        if (size >= Size || size < 1) return this;
+        var pixels = new byte[size * size * 4];
+        var step = (double)Size / size;
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                var (sum, all) = (new double[4], 0.0);
+                for (var v = (int)(y * step); v < Math.Min(Size, (y + 1) * step); v++)
+                    for (var u = (int)(x * step); u < Math.Min(Size, (x + 1) * step); u++)
+                    {
+                        var part = (Math.Min(v + 1, (y + 1) * step) - Math.Max(v, y * step)) * (Math.Min(u + 1, (x + 1) * step) - Math.Max(u, x * step));
+                        all += part;
+                        for (var i = 0; i < 4; i++) sum[i] += part * Pixels[(v * Size + u) * 4 + i];
+                    }
+                for (var i = 0; i < 4; i++) pixels[(y * size + x) * 4 + i] = (byte)Math.Round(sum[i] / all);
+            }
+        return new(size, pixels);
+    }
+}
 
 public static class IconReader
 {

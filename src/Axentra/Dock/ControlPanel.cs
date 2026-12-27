@@ -1,3 +1,4 @@
+using Axentra.Controls;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -13,7 +14,7 @@ public sealed class ControlTile : Button
 {
     private readonly Border _circle;
     private readonly Avalonia.Controls.Shapes.Path _icon;
-    private readonly TextBlock _detail = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = false };
+    private readonly FineText _detail = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = false };
 
     /// <param name="compact">Texto debajo del círculo en vez de al lado.</param>
     public ControlTile(string icon, string name, bool opensSettings, bool compact = false)
@@ -26,7 +27,7 @@ public sealed class ControlTile : Button
         _icon = new() { Data = Geometry.Parse(icon), Width = 20, Height = 20, StrokeThickness = 1.5, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round };
         _circle = new Border { Width = 34, Height = 34, CornerRadius = new(17), Child = _icon };
         _detail.Classes.Add("muted");
-        var title = new TextBlock { Text = name, FontWeight = compact ? FontWeight.Normal : FontWeight.SemiBold, FontSize = compact ? 11.5 : 13, TextWrapping = TextWrapping.Wrap };
+        var title = new FineText { Text = name, FontWeight = compact ? FontWeight.Normal : FontWeight.SemiBold, FontSize = compact ? 11.5 : 13, TextWrapping = TextWrapping.Wrap };
         if (compact)
         {
             title.TextAlignment = TextAlignment.Center;
@@ -88,7 +89,7 @@ public sealed class OutputList : StackPanel
         Children.Clear();
         foreach (var output in _shown.Where(o => _isOpen || o.IsCurrent || !_shown.Any(s => s.IsCurrent)))
         {
-            var name = new TextBlock { Text = output.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, FontWeight = output.IsCurrent ? FontWeight.SemiBold : FontWeight.Normal };
+            var name = new FineText { Text = output.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, FontWeight = output.IsCurrent ? FontWeight.SemiBold : FontWeight.Normal };
             var mark = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,5 L4.5,8.5 L11,1"), Width = 12, Height = 10, StrokeThickness = 1.8, VerticalAlignment = VerticalAlignment.Center, Opacity = output.IsCurrent ? 1 : 0 };
             mark.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, mark.GetResourceObservable("Accent"));
             Grid.SetColumn(name, 1);

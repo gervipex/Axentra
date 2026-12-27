@@ -23,7 +23,7 @@ public sealed class BarReader
 {
     private BarState _last = new(true, false, null, null, false, null, [], false);
     private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
-    private DateTime _read, _trayRead;
+    private DateTime _read, _trayRead, _noticesRead;
     private bool _hasWifi = true;
 
     public BarState Read(nint foreground)
@@ -31,14 +31,15 @@ public sealed class BarReader
         var owner = OpenWindows.ProcessOf(foreground);
         if (owner != Environment.ProcessId) _last = _last with { Language = InputLanguages.All().Count > 1 ? InputLanguages.Current(foreground) : null };
         var now = DateTime.UtcNow;
+        // Una notificación tiene que salir casi al llegar.
+        if (now - _noticesRead > TimeSpan.FromSeconds(1)) { _noticesRead = now; NoticeBoard.Read(); _last = _last with { HasNews = NoticeBoard.HasNew }; }
         if (now - _read > TimeSpan.FromSeconds(3))
         {
             _read = now;
-            NoticeBoard.Read();
             using (var wifi = Wifi.Open()) _hasWifi = wifi is not null;
             _last = _last with
             {
-                HasNews = NoticeBoard.HasNew, HasNetwork = NetworkInterface.GetIsNetworkAvailable(), ShowsCable = !_hasWifi || Wifi.HasCable, Battery = Desktop.Battery(), Bluetooth = Core.Bluetooth.IsOn,
+                HasNetwork = NetworkInterface.GetIsNetworkAvailable(), ShowsCable = !_hasWifi || Wifi.HasCable, Battery = Desktop.Battery(), Bluetooth = Core.Bluetooth.IsOn,
                 Volume = Core.Volume.Read() is { } volume ? (volume.Percent, volume.Muted) : null,
             };
         }
@@ -63,12 +64,12 @@ public sealed class TopBarWindow : Window
     private readonly Avalonia.Controls.Shapes.Ellipse _news = new() { Width = 6, Height = 6, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 1, 0, 0) };
     private readonly StackPanel _right;
     private readonly Panel _row, _root;
-    private readonly TextBlock _degrees = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly FineText _degrees = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Avalonia.Controls.Shapes.Path _sky;
     private readonly Weather _weather;
-    private readonly TextBlock _battery = new() { FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center }, _clock = new() { FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center };
+    private readonly FineText _battery = new() { VerticalAlignment = VerticalAlignment.Center }, _clock = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly BarGlyph _network = new(BarDrawing.Wifi), _volume = new(BarDrawing.Loud);
-    private readonly TextBlock _language = new() { FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    private readonly FineText _language = new() { FontSize = 12, FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _promoted = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
     private readonly Button _trayButton, _languageButton, _bluetoothButton;
     private IReadOnlyList<TrayApp> _tray = [];
@@ -78,7 +79,6 @@ public sealed class TopBarWindow : Window
     private BarPanel? _panel;
     private (string? Title, DateTime At) _closed;
     private nint _handle;
-    private readonly TranslateTransform _lift = new();
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly Button _power;
     private bool _isAway, _isCalled;
@@ -116,7 +116,7 @@ public sealed class TopBarWindow : Window
         var charge = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } };
         _charge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
         _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { charge, _battery } }, "Batería", () => new BatteryPanel());
-        _trayButton = Button(new BarGlyph(BarDrawing.More), TrayPanel.PanelName, () => TogglePanel(_trayButton!, TrayPanel.PanelName, () => new TrayPanel(() => Hidden, _screen.Scale), isCentered: true));
+        _trayButton = Button(new BarGlyph(BarDrawing.More), TrayPanel.PanelName, () => TogglePanel(_trayButton!, TrayPanel.PanelName, () => new TrayPanel(() => Hidden, _screen.Scale * (_atBottom ? BarPanel.SizeFor(_settings.BarTall) : 1)), isCentered: true));
         _news.Bind(Avalonia.Controls.Shapes.Shape.FillProperty, this.GetResourceObservable("Accent"));
         _bellButton = Button(new Panel { Children = { new BarGlyph(BarDrawing.Bell), _news } }, NoticesPanel.PanelName, ShowNotices);
         _languageButton = PanelButton(_language, "Idioma del teclado", () => new LanguagePanel(OpenWindows.Foreground));
@@ -146,11 +146,10 @@ public sealed class TopBarWindow : Window
             },
         };
         // Windows no deja que la ventana sea más baja de unos 39 píxeles: lo que sobra se recorta al abrirla.
-        if (Motion.IsEnabled) _lift.Transitions = [new DoubleTransition { Property = TranslateTransform.YProperty, Duration = TimeSpan.FromMilliseconds(SlideTime), Easing = new CubicEaseOut() }];
         (_glass, _skyButton, _right) = (glass, sky, right);
         _row = new Panel { Margin = new(8, 0), Children = { sky, right } };
         _scaled = new LayoutTransformControl { Child = _row };
-        Content = _root = new Panel { VerticalAlignment = VerticalAlignment.Top, RenderTransform = _lift, Children = { glass, _scaled } };
+        Content = _root = new Panel { VerticalAlignment = VerticalAlignment.Top, Children = { glass, _scaled } };
         Arrange();
         // Los botones son más bajos que la barra: el clic en su borde, o en el de la pantalla, también es para ellos.
         PointerPressed += (_, e) => _missed = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed ? ButtonAt(e.GetPosition(this)) : null;
@@ -272,12 +271,19 @@ public sealed class TopBarWindow : Window
         panel.ShowUnder(corner.X, PanelEdge, Bounds(_screen), _screen.Scale, _atBottom ? _settings.BarTall : null, isCentered);
     }
 
+    /// <summary>Enseña una notificación recién llegada, salvo que su panel ya esté abierto.</summary>
+    public void ShowToast(Notice notice)
+    {
+        if (_panel is not NoticesPanel) NoticeToast.Show(notice, _screen, _atBottom ? _settings.BarTall : null, PanelEdge);
+    }
+
     private IReadOnlyList<TrayApp> Hidden => _tray.Where(a => !a.IsPromoted).ToList();
 
     // Si este Windows no deja leer las notificaciones, sale su propio centro.
     private void ShowNotices()
     {
-        if (NoticeBoard.Now is not null) { TogglePanel(_bellButton, NoticesPanel.PanelName, () => new NoticesPanel(_screen.Scale)); return; }
+        NoticeToast.CloseAll();
+        if (NoticeBoard.Now is not null) { TogglePanel(_bellButton, NoticesPanel.PanelName, () => new NoticesPanel(_screen.Scale * (_atBottom ? BarPanel.SizeFor(_settings.BarTall) : 1))); return; }
         const byte windows = 0x5B;
         _panel?.Close();
         var key = (byte)(OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) ? 'N' : 'A');
@@ -338,7 +344,6 @@ public sealed class TopBarWindow : Window
         FitColors();
     }
 
-    private const int SlideTime = 200;
     private int Tall => (int)Math.Round(BarHeight * _screen.Scale);
     private void ReserveSpace() => Taskbar.Reserve(_handle, _atBottom ? Taskbar.Bottom : Taskbar.Top, Taken);
     private ScreenRect Taken => _atBottom ? _screen.Area with { Top = _screen.Area.Bottom - Tall } : _screen.Area with { Bottom = _screen.Area.Top + Tall };
@@ -369,9 +374,9 @@ public sealed class TopBarWindow : Window
     {
         var isOut = _isAway && !_isCalled;
         if (!isOut) ShowArea(true);
-        _lift.Y = isOut ? -BarHeight - 1 : 0;
+        Glide.Move(_root, isOut ? -BarHeight - 1 : 0, isOut);
         if (!isOut) { OpenWindows.Raise(_handle); return; }
-        if (Motion.IsEnabled) await Task.Delay(SlideTime + 40);
+        await Task.Delay(Glide.TimeFor(true) + TimeSpan.FromMilliseconds(40));
         if (_isAway && !_isCalled && IsVisible) ShowArea(false);
     }
 
@@ -454,7 +459,7 @@ public sealed class TopBarWindow : Window
         _promoted.Children.Clear();
         foreach (var app in shown)
         {
-            var picture = TrayPanel.Picture(app, 15);
+            var picture = TrayPanel.Picture(app, 16, _screen.Scale * (_atBottom ? BarHeight / DockSettings.NormalBar : 1));
             if (picture.Source is Avalonia.Media.Imaging.Bitmap color) picture.Source = BarGlyph.WithoutColor(color);
             var button = Button(picture, app.Name, () => TrayPanel.Open(app));
             button.Padding = new(6, 2);

@@ -59,6 +59,9 @@ public abstract class BarPanel : Window
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
     }
 
+    /// <summary>Cuánto se reduce un panel para ir con el tamaño de la barra de cristal.</summary>
+    public static double SizeFor(int bar) => Math.Clamp(0.86 * bar / DockSettings.NormalBar, 0.8, 1);
+
     /// <summary>No se cierra al perder el foco.</summary>
     protected bool Stays { get; set; }
 
@@ -74,7 +77,7 @@ public abstract class BarPanel : Window
         var above = bar is not null;
         if (bar is { } tallness)
         {
-            var size = Math.Clamp(0.86 * tallness / DockSettings.NormalBar, 0.8, 1);
+            var size = SizeFor(tallness);
             _scaled.LayoutTransform = new ScaleTransform(size, size);
             CrispText.SetScale(Body, size * scale);
             Width = (Width - 2 * Shadow) * size + 2 * Shadow;
@@ -114,9 +117,9 @@ public abstract class BarPanel : Window
         base.OnClosed(e);
     }
 
-    protected static TextBlock Text(string text, params string[] classes)
+    internal static TextBlock Text(string text, params string[] classes)
     {
-        var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        var block = new FineText { Text = text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         block.Classes.AddRange(classes);
         return block;
     }
@@ -133,14 +136,14 @@ public abstract class BarPanel : Window
         return button;
     }
 
-    protected static Grid Row(Control left, Control right)
+    internal static Grid Row(Control left, Control right)
     {
         Grid.SetColumn(right, 1);
         return new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 10, Children = { left, right } };
     }
 
     /// <summary>Convierte un botón en la cruz pequeña de una esquina.</summary>
-    protected static void MakeCross(Button button, string name, string tip)
+    internal static void MakeCross(Button button, string name, string tip)
     {
         var cross = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0,0 L8,8 M8,0 L0,8"), StrokeThickness = 1.4 };
         cross.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, cross.GetResourceObservable("Ink"));
@@ -328,7 +331,7 @@ public sealed class WifiPanel : BarPanel
         const string arcs = "M7.5,13.3 C9,12.2 11,12.2 12.5,13.3 M10,16 V16.3";
         var signal = Line(network.Signal > 66 ? "M2.5,7.5 C7,3.5 13,3.5 17.5,7.5 M5,10.5 C8,8 12,8 15,10.5 " + arcs : network.Signal > 33 ? "M5,10.5 C8,8 12,8 15,10.5 " + arcs : arcs);
         var detail = network.IsConnected ? "Conectada. Pulsa para desconectar." : network.IsKnown ? "Guardada" : network.Security == WifiSecurity.Open ? "Abierta, sin clave" : "Con clave";
-        var name = new TextBlock { Text = network.Name, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = network.IsConnected ? FontWeight.SemiBold : FontWeight.Normal };
+        var name = new FineText { Text = network.Name, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = network.IsConnected ? FontWeight.SemiBold : FontWeight.Normal };
         var texts = new StackPanel { Children = { name, Text(detail, "muted") } };
         Grid.SetColumn(texts, 1);
         var button = new Button
@@ -397,7 +400,7 @@ public sealed class WifiPanel : BarPanel
 /// <summary>Programas abiertos que en Windows están junto al reloj.</summary>
 public sealed class TrayPanel : BarPanel
 {
-    private const double IconSide = 20, Cell = 38;
+    private const double IconSide = 24, Cell = 42;
     private const int MostColumns = 5;
     public const string PanelName = "Programas activos";
     private readonly Avalonia.Controls.Primitives.UniformGrid _grid = new();
@@ -409,7 +412,7 @@ public sealed class TrayPanel : BarPanel
     private readonly ClickCounter _clicks = new();
 
     /// <param name="read">Los que hay ahora: mientras está abierto, salen y se van con sus programas.</param>
-    /// <param name="scale">La de la pantalla: los iconos se piden con sus píxeles justos para que salgan nítidos.</param>
+    /// <param name="scale">Píxeles de la pantalla por cada unidad del panel: los iconos se piden con sus píxeles justos para que salgan nítidos.</param>
     public TrayPanel(Func<IReadOnlyList<TrayApp>> read, double scale) : base(PanelName, 24 + Math.Clamp(read().Count, 1, MostColumns) * Cell, TimeSpan.FromSeconds(1))
     {
         (_read, _scale, IsWatched) = (read, scale, true);
@@ -432,7 +435,8 @@ public sealed class TrayPanel : BarPanel
     private Button Icon(TrayApp app)
     {
         var lazy = LazyIcon.ForTray(app, (int)Math.Round(IconSide * _scale));
-        var image = new Image { Width = IconSide, Height = IconSide, Source = lazy.Image, UseLayoutRounding = true };
+        var side = Math.Round(IconSide * _scale) / _scale;
+        var image = new Image { Width = side, Height = side, Source = lazy.Image, UseLayoutRounding = true };
         if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => image.Source = lazy.Image;
         var button = new Button { Content = image, Classes = { "flat" }, Width = Cell, Height = Cell, MinWidth = 0, Padding = new(0), CornerRadius = new(8), HorizontalContentAlignment = HorizontalAlignment.Center };
         Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
@@ -454,14 +458,15 @@ public sealed class TrayPanel : BarPanel
     }
 
     /// <summary>Para la barra: suelto y pequeño, sin base.</summary>
-    public static Image Picture(TrayApp app, double size)
+    public static Image Picture(TrayApp app, double size, double scale)
     {
-        var image = new Image { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        var pixels = (int)Math.Round(size * scale);
+        var image = new Image { Width = pixels / scale, Height = pixels / scale, VerticalAlignment = VerticalAlignment.Center, UseLayoutRounding = true };
         RenderOptions.SetBitmapInterpolationMode(image, Avalonia.Media.Imaging.BitmapInterpolationMode.MediumQuality);
-        if (IconReader.HasOwn(app.Path)) image.Source = LazyIcon.Convert(IconReader.LargeForPath(app.Path, huge: false));
+        if (IconReader.HasOwn(app.Path)) image.Source = LazyIcon.Convert(IconReader.LargeForPath(app.Path)?.Shrink(pixels));
         try { if (image.Source is null && app.Icon is { Length: > 0 } png) image.Source = new Avalonia.Media.Imaging.Bitmap(new MemoryStream(png)); }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
-        image.Source ??= LazyIcon.Convert(IconReader.ForPath(app.Path));
+        image.Source ??= LazyIcon.Convert(IconReader.ForPath(app.Path)?.Shrink(pixels));
         return image;
     }
 

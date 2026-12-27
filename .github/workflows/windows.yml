@@ -306,13 +306,19 @@ jobs:
               $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
               [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
               if ($what -eq 'cuenta') { "$(@([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($app) | ForEach-Object { $_ }).Count)"; return }
-              $n = 0
-              foreach ($text in 'Enlace', 'Cita', 'Mensaje') {
+              $n = if ($what -eq 'una') { 3 } else { 0 }
+              foreach ($text in $(if ($what -eq 'una') { 'Aviso' } else { 'Enlace', 'Cita', 'Mensaje' })) {
                 $n++; $xml = [Windows.Data.Xml.Dom.XmlDocument]::new(); $xml.LoadXml("<toast launch=`"ms-settings:about`" activationType=`"protocol`"><visual><binding template=`"ToastGeneric`"><text>$text de prueba</text><text>Esto es lo que dice.</text></binding></visual></toast>")
                 $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); $toast.Tag = "n$n"; $toast.Group = 'prueba'; [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show($toast); Start-Sleep -Milliseconds 400
               }
           '@
             powershell -NoProfile -ExecutionPolicy Bypass -File avisos.ps1 pon; Start-Sleep 6; Capture "avisos-$style-campana"; Write-Host "MEDIDA avisos en Windows: $(powershell -NoProfile -ExecutionPolicy Bypass -File avisos.ps1 cuenta)"
+            # Al llegar, cada una sale un momento junto a la hora, la enseñe Windows o Axentra, y se va sola.
+            Start-Sleep 6; if ([W.Api]::FindWindowW([NullString]::Value, 'Notificación de Axentra') -ne 0) { throw "Con $style los avisos no se van solos" }
+            powershell -NoProfile -ExecutionPolicy Bypass -File avisos.ps1 una; $clock = [Diagnostics.Stopwatch]::StartNew(); while ([W.Api]::FindWindowW([NullString]::Value, 'Notificación de Axentra') -eq 0 -and $clock.ElapsedMilliseconds -lt 6000) { Start-Sleep -Milliseconds 50 }
+            $came = [W.Api]::FindWindowW([NullString]::Value, 'Notificación de Axentra') -ne 0; Start-Sleep -Milliseconds 700; Capture "avisos-$style-llega"; Write-Host "MEDIDA aviso al llegar con ${style}: $came a los $($clock.ElapsedMilliseconds) ms"; if (-not $came) { throw "Con $style no sale el aviso al llegar" }
+            $r = [System.Windows.Automation.AutomationElement]::FromHandle([W.Api]::FindWindowW([NullString]::Value, 'Notificación de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Quitar Aviso de prueba')).Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 2
+            $left = powershell -NoProfile -ExecutionPolicy Bypass -File avisos.ps1 cuenta; if ($left -ne '3') { throw "Con $style la cruz del aviso no lo quita: $left" }
             $panel = Open-Panel 'Notificaciones'; Start-Sleep 2; Capture "avisos-$style"; $shown = @(Get-Buttons $panel | ForEach-Object { $_.Current.Name }); Write-Host "MEDIDA avisos con ${style}: $($shown -join ' / ')"
             if (@($shown -like '*: *de prueba').Count -ne 3) { throw "Con $style no salen las notificaciones" }
             $r = (Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'Quitar Mensaje de prueba' }).Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 2; Capture "avisos-$style-quitada"
@@ -494,14 +500,14 @@ jobs:
             $front = [System.Windows.Automation.AutomationElement]::FromHandle([W.Api]::GetForegroundWindow()).Current.Name; if ($front -ne $wanted) { throw "Con $style delante está $front y no $wanted" }
             Get-Process mentira -ErrorAction SilentlyContinue | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
           }
-          # Otra ventana de un programa que ya está abierto: se abre y queda delante, con el menú y con el botón central, como en Windows.
+          # Otra ventana de un programa que ya está abierto: se abre y queda delante, con doble clic, con el menú y con el botón central.
           function Get-Chrome { @([System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Chrome_WidgetWin_1')) | ForEach-Object { $_.Current.NativeWindowHandle }) }
           function Test-Another($style, $left, $top) {
             $pins = Get-Content "$data/dock.json" | ConvertFrom-Json; $before = $pins.Pinned; $pins.Pinned = @('C:\Windows\explorer.exe', 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Google Chrome.lnk'); $pins | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"
             Start-Process chrome -ArgumentList '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', '--window-position=100,80', '--window-size=700,450', 'about:blank'; Start-Sleep 8; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2
-            foreach ($way in 'menu', 'central') {
-              $old = Get-Chrome; $down, $up = if ($way -eq 'menu') { 8, 16 } else { 0x20, 0x40 }
-              [W.Api]::SetCursorPos($x - [int](Dock-Size).Split('x')[0] / 2 + $left, $top) | Out-Null; Start-Sleep 1; [W.Api]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
+            foreach ($way in 'doble', 'menu', 'central') {
+              $old = Get-Chrome; $down, $up = switch ($way) { 'menu' { 8, 16 } 'doble' { 2, 4 } default { 0x20, 0x40 } }
+              [W.Api]::SetCursorPos($x - [int](Dock-Size).Split('x')[0] / 2 + $left, $top) | Out-Null; Start-Sleep 1; foreach ($click in 1..$(if ($way -eq 'doble') { 2 } else { 1 })) { [W.Api]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 90 }
               if ($way -eq 'menu') {
                 Start-Sleep 1; Capture "otra-$style-menu"
                 $item = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Subtree', [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Abrir otra ventana'), [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $dock.Id)))

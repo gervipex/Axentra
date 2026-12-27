@@ -284,20 +284,45 @@ public static class OpenWindows
         private readonly Heard _heard; // Windows no la guarda: sin esto se perdería
         private readonly nint[] _hooks;
 
-        /// <param name="changed">Recibe true si ha salido o se ha ido una ventana, y false si puede esperar.</param>
-        public ListWatch(Action<bool> changed)
+        [DllImport("user32.dll")] private static extern bool IsZoomed(nint window);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out int process);
+        private readonly Heard _resized;
+        private nint _sizeHook, _followed;
+        private bool _wasMaximized;
+
+        // Todo lo que se mueve en el PC, hasta el ratón, da este mismo aviso: solo se escucha a la ventana que se está usando.
+        private void Follow(nint window)
         {
+            const uint moved = 0x800B;
+            if (window == _followed) return;
+            if (_sizeHook != 0) UnhookWinEvent(_sizeHook);
+            (_followed, _sizeHook, _wasMaximized) = (window, 0, IsZoomed(window));
+            if (GetWindowThreadProcessId(window, out var process) is not 0 and var thread && process != Environment.ProcessId) _sizeHook = SetWinEventHook(moved, moved, 0, _resized, process, thread, 0);
+        }
+
+        /// <param name="changed">Recibe true si ha salido o se ha ido una ventana, y false si puede esperar.</param>
+        /// <param name="front">Se usa otra ventana, o la que se usa se ha maximizado o ha dejado de estarlo.</param>
+        public ListWatch(Action<bool> changed, Action front)
+        {
+            const uint foreground = 3;
+            _resized = (_, _, window, part, child, _, _) =>
+            {
+                if (window != _followed || part != 0 || child != 0 || IsZoomed(window) == _wasMaximized) return;
+                _wasMaximized = !_wasMaximized;
+                front();
+            };
             const uint minimizeStart = 0x16, minimizeEnd = 0x17, destroyed = 0x8001, hidden = 0x8003, renamed = 0x800C, cloaked = 0x8017, uncloaked = 0x8018, parent = 1;
             _heard = (_, what, window, part, child, _, _) =>
             {
+                if (what == foreground) { Follow(window); front(); return; }
                 // Los mismos avisos llegan por cada botón y cada texto: solo cuentan las ventanas sueltas. De una cerrada ya no se puede saber.
                 if (window == 0 || part != 0 || child != 0 || what != destroyed && GetAncestor(window, parent) != GetDesktopWindow()) return;
                 changed(what is not (renamed or destroyed));
             };
-            _hooks = [.. new[] { (minimizeStart, minimizeEnd), (destroyed, hidden), (renamed, renamed), (cloaked, uncloaked) }.Select(r => SetWinEventHook(r.Item1, r.Item2, 0, _heard, 0, 0, 0))];
+            _hooks = [.. new[] { (foreground, foreground), (minimizeStart, minimizeEnd), (destroyed, hidden), (renamed, renamed), (cloaked, uncloaked) }.Select(r => SetWinEventHook(r.Item1, r.Item2, 0, _heard, 0, 0, 0))];
         }
 
-        public void Dispose() { foreach (var hook in _hooks) UnhookWinEvent(hook); }
+        public void Dispose() { foreach (var hook in _hooks.Append(_sizeHook)) UnhookWinEvent(hook); }
     }
 
     [DllImport("user32.dll")] private static extern nint GetDesktopWindow();

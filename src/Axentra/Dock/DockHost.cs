@@ -54,7 +54,8 @@ public sealed class DockHost(Action shutdown)
         await ReloadAsync(atLogin);
         _timer.Tick += (_, _) => Update();
         _timer.Start();
-        _watch = new(OnWindows);
+        _watch = new(OnWindows, OnFront);
+        NoticeBoard.Arrived += OnNotices;
         Update();
         await LaunchpadModel.PreloadAsync();
         DispatcherTimer.RunOnce(FreeMemory, TimeSpan.FromSeconds(8)); // lo que ha hecho falta solo para arrancar
@@ -446,9 +447,38 @@ public sealed class DockHost(Action shutdown)
     private void OnWindows(bool isNow)
     {
         _windowsChanged = true;
+        if (isNow) OnFront();
         if (!isNow || _isSoon) return;
         _isSoon = true;
         DispatcherTimer.RunOnce(() => { _isSoon = false; if (_running is not null && _windowsChanged) Update(); }, TimeSpan.FromMilliseconds(120));
+    }
+
+    // Windows tarda un instante en sacar la suya. Si la saca, o hay un juego o un vídeo delante, la de Axentra sobra.
+    private async void OnNotices(IReadOnlyList<Notice> arrived)
+    {
+        await Task.Delay(500);
+        var isShown = await Task.Run(Notices.IsWindowsShowing);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (isShown || _running is null || _surfaces.FirstOrDefault(s => s.Screen.IsPrimary) is not { Bar: { } bar, Cover: 0 } || !DockSettings.Load(Services.DockFile).ShowsNotices) return;
+            foreach (var notice in arrived.TakeLast(3)) bar.ShowToast(notice);
+        });
+    }
+
+    private bool _isFrontSoon;
+
+    // El dock y la barra se apartan a la vez que sale la ventana, sin esperar a leer lo demás.
+    private void OnFront()
+    {
+        if (_isFrontSoon) return;
+        _isFrontSoon = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _isFrontSoon = false;
+            if (_running is null) return;
+            var foreground = OpenWindows.Foreground;
+            foreach (var surface in _surfaces) Uncover(surface, foreground);
+        });
     }
 
     private DateTime _pinsChecked;

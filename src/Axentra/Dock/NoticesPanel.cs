@@ -20,6 +20,17 @@ public static class NoticeBoard
     public static IReadOnlyList<Notice>? Now { get; private set; } = [];
     public static bool HasNew => Now is { Count: > 0 } now && _notes is { } notes && now[0].At.ToUniversalTime() > notes.Seen;
 
+    /// <summary>Las que han llegado desde la última vez, la más vieja primero. Las de antes de abrir Axentra no cuentan.</summary>
+    public static event Action<IReadOnlyList<Notice>>? Arrived;
+    private static HashSet<long>? _known;
+
+    private static void Tell(IReadOnlyList<Notice> all)
+    {
+        var fresh = _known is null ? [] : all.Where(n => !_known.Contains(n.Id) && DateTime.Now - n.At < TimeSpan.FromMinutes(1) && Notices.MayShow(n.App)).Reverse().ToList();
+        _known = all.Select(n => n.Id).ToHashSet();
+        if (fresh.Count > 0) Arrived?.Invoke(fresh);
+    }
+
     public static void Read()
     {
         lock (Turn)
@@ -29,6 +40,7 @@ public static class NoticeBoard
             var all = Notices.Read();
             _stamp = stamp;
             if (all is null) { Now = null; return; }
+            Tell(all);
             _notes ??= SharedFile.Load<NoticeNotes>(Services.NoticesFile);
             var ids = all.Select(n => n.Id).ToHashSet();
             // Lo que había antes de estrenar esto no cuenta como nuevo, y de lo que Windows ya no tiene no hace falta acordarse.
@@ -65,12 +77,11 @@ public static class NoticeBoard
 public sealed class NoticesPanel : BarPanel
 {
     public const string PanelName = "Notificaciones";
-    private const double PictureSide = 26;
     private readonly StackPanel _list = new() { Spacing = 8 };
     private readonly TextBlock _none = Text("No tienes notificaciones.", "muted");
     private readonly Button _clear = new() { Content = "Vaciar", MinWidth = 0, MinHeight = 0, Height = 28, Padding = new(12, 0) };
     private readonly Dictionary<long, (Control Card, TextBlock Ago)> _cards = [];
-    private readonly Dictionary<string, LazyIcon> _pictures = [];
+    private readonly ToggleSwitch _arrive = new();
     private readonly double _scale;
     private bool _isReading;
 
@@ -79,7 +90,10 @@ public sealed class NoticesPanel : BarPanel
         _scale = scale;
         Avalonia.Automation.AutomationProperties.SetName(_clear, "Vaciar las notificaciones");
         _clear.Click += (_, _) => Drop(NoticeBoard.Now ?? []);
-        Body.Children.AddRange([Row(Text(PanelName, "h2"), _clear), _none, new ScrollViewer { MaxHeight = 400, Content = _list }, SettingsLink("Ajustes de notificaciones", "ms-settings:notifications")]);
+        Body.Children.AddRange([Row(Text(PanelName, "h2"), _clear), _none, new ScrollViewer { MaxHeight = 400, Content = _list }, Row(Text("Mostrarlas al llegar"), _arrive), SettingsLink("Ajustes de notificaciones", "ms-settings:notifications")]);
+        Avalonia.Automation.AutomationProperties.SetName(_arrive, "Mostrarlas al llegar");
+        _arrive.IsChecked = DockSettings.Load(Services.DockFile).ShowsNotices;
+        _arrive.IsCheckedChanged += (_, _) => { var on = _arrive.IsChecked == true; _ = Task.Run(() => DockSettings.Change(Services.DockFile, s => s.ShowsNotices = on)); };
         _ = Task.Run(NoticeBoard.MarkSeen);
     }
 
@@ -113,54 +127,9 @@ public sealed class NoticesPanel : BarPanel
 
     private (Control, TextBlock) Card(Notice notice)
     {
-        var (app, ago) = (Text(notice.AppName, "muted"), Text("", "muted"));
-        (app.FontSize, ago.FontSize, app.TextWrapping, app.TextTrimming) = (12, 12, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
-        ago.Margin = new(0, 0, 26, 0);
-        var words = new StackPanel { Spacing = 2, Children = { Row(app, ago) } };
-        words.Children.Add(Cut(Text(notice.Title, "strong"), 2));
-        if (notice.Text.Length > 0) words.Children.Add(Cut(Text(notice.Text), 4));
-        var picture = Picture(notice.App);
-        Grid.SetColumn(words, 1);
-        var open = new Button
-        {
-            Content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 10, Children = { picture, words } },
-            Padding = new(10, 9), CornerRadius = new(12), Height = double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-        };
-        Avalonia.Automation.AutomationProperties.SetName(open, $"{notice.AppName}: {notice.Title}");
-        open.Click += (_, _) =>
-        {
-            Close();
-            _ = Task.Run(() =>
-            {
-                try { Notices.Open(notice); }
-                catch (Exception e) when (e is IOException or Win32Exception or InvalidOperationException) { Services.Log.Write($"Error al abrir una notificación de {notice.AppName}: {e.Message}"); }
-                NoticeBoard.Remove([notice]);
-            });
-        };
-        var close = new Button { Margin = new(0, 5, 6, 0), VerticalAlignment = VerticalAlignment.Top };
-        MakeCross(close, $"Quitar {notice.Title}", "Quitar");
-        close.Click += (_, _) => Drop([notice]);
-        var card = new Panel { Children = { open, close } };
+        var (card, ago) = NoticeCard.Make(notice, _scale, Close, () => Drop([notice]));
         if (Motion.IsEnabled) card.Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(120) }];
         return (card, ago);
-    }
-
-    private static TextBlock Cut(TextBlock text, int lines)
-    {
-        (text.MaxLines, text.TextTrimming) = (lines, TextTrimming.CharacterEllipsis);
-        return text;
-    }
-
-    private Control Picture(string app)
-    {
-        var image = new Image { Width = PictureSide, Height = PictureSide };
-        RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
-        var stand = new BarGlyph(BarDrawing.Bell) { HorizontalAlignment = HorizontalAlignment.Center };
-        if (!_pictures.TryGetValue(app, out var lazy)) _pictures[app] = lazy = LazyIcon.ForNotice(app, (int)Math.Round(PictureSide * _scale));
-        void Put() => (image.Source, stand.IsVisible) = (lazy.Image, lazy.IsMissing);
-        Put();
-        lazy.PropertyChanged += (_, _) => Put();
-        return new Panel { Width = PictureSide, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 2, 0, 0), Children = { stand, image } };
     }
 
     // Se apagan al momento, y mientras tanto se quitan de Windows.
@@ -170,5 +139,65 @@ public sealed class NoticesPanel : BarPanel
         var removing = Task.Run(() => NoticeBoard.Remove(gone));
         await Task.WhenAll(removing, Task.Delay(Motion.IsEnabled ? 120 : 0));
         Show(NoticeBoard.Now ?? []);
+    }
+}
+
+/// <summary>Una notificación, igual en el panel y al llegar.</summary>
+public static class NoticeCard
+{
+    private const double PictureSide = 28;
+    private static readonly Dictionary<(string, int), LazyIcon> Pictures = [];
+
+    /// <param name="opened">Se ha pulsado: se abre lo suyo.</param>
+    /// <param name="dropped">Se ha pulsado la cruz.</param>
+    public static (Panel Card, TextBlock Ago) Make(Notice notice, double scale, Action opened, Action dropped)
+    {
+        var (app, ago) = (BarPanel.Text(notice.AppName, "muted"), BarPanel.Text("", "muted"));
+        (app.FontSize, ago.FontSize, app.TextWrapping, app.TextTrimming) = (12, 12, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+        ago.Margin = new(0, 0, 26, 0);
+        var words = new StackPanel { Spacing = 2, Children = { BarPanel.Row(app, ago) } };
+        words.Children.Add(Cut(BarPanel.Text(notice.Title, "strong"), 2));
+        if (notice.Text.Length > 0) words.Children.Add(Cut(BarPanel.Text(notice.Text), 4));
+        var picture = Picture(notice.App, scale);
+        Grid.SetColumn(words, 1);
+        var open = new Button
+        {
+            Content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 10, Children = { picture, words } },
+            Padding = new(10, 9), CornerRadius = new(12), Height = double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(open, $"{notice.AppName}: {notice.Title}");
+        open.Click += (_, _) =>
+        {
+            opened();
+            _ = Task.Run(() =>
+            {
+                try { Notices.Open(notice); }
+                catch (Exception e) when (e is IOException or Win32Exception or InvalidOperationException) { Services.Log.Write($"Error al abrir una notificación de {notice.AppName}: {e.Message}"); }
+                NoticeBoard.Remove([notice]);
+            });
+        };
+        var close = new Button { Margin = new(0, 5, 6, 0), VerticalAlignment = VerticalAlignment.Top };
+        BarPanel.MakeCross(close, $"Quitar {notice.Title}", "Quitar");
+        close.Click += (_, _) => dropped();
+        return (new Panel { Children = { open, close } }, ago);
+    }
+
+    private static TextBlock Cut(TextBlock text, int lines)
+    {
+        (text.MaxLines, text.TextTrimming) = (lines, TextTrimming.CharacterEllipsis);
+        return text;
+    }
+
+    private static Control Picture(string app, double scale)
+    {
+        var pixels = (int)Math.Round(PictureSide * scale);
+        var image = new Image { Width = pixels / scale, Height = pixels / scale };
+        RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
+        var stand = new BarGlyph(BarDrawing.Bell) { HorizontalAlignment = HorizontalAlignment.Center };
+        if (!Pictures.TryGetValue((app, pixels), out var lazy)) Pictures[(app, pixels)] = lazy = LazyIcon.ForNotice(app, pixels);
+        void Put() => (image.Source, stand.IsVisible) = (lazy.Image, lazy.IsMissing);
+        Put();
+        if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => Put();
+        return new Panel { Width = PictureSide, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 2, 0, 0), Children = { stand, image } };
     }
 }

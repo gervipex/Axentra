@@ -98,6 +98,29 @@ public static class Notices
         catch (XmlException) { return null; }
     }
 
+    /// <summary>La persona no ha apagado los avisos de ese programa en Windows.</summary>
+    public static bool MayShow(string app) => new WindowsRegistryStore().Get(Hive.User, $@"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\{app}", "ShowBanner") is not 0;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindowExW(nint parent, nint after, string type, string? title);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, int what, out int value, int size);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out int process);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window, out ScreenRect area);
+
+    /// <summary>Windows está enseñando la suya: dos iguales estorbarían.</summary>
+    public static bool IsWindowsShowing()
+    {
+        const int cloaked = 14;
+        for (nint window = 0; (window = FindWindowExW(0, window, "Windows.UI.Core.CoreWindow", null)) != 0;)
+        {
+            if (!IsWindowVisible(window) || DwmGetWindowAttribute(window, cloaked, out var hidden, 4) != 0 || hidden != 0 || !GetWindowRect(window, out var area) || area.Height is < 40 or > 700 || area.Width > 700) continue;
+            GetWindowThreadProcessId(window, out var process);
+            try { using var owner = Process.GetProcessById(process); if (owner.ProcessName.Equals("ShellExperienceHost", StringComparison.OrdinalIgnoreCase)) return true; }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
+        }
+        return false;
+    }
+
     private static readonly Dictionary<string, string> Names = [];
 
     private static string NameOf(string app)

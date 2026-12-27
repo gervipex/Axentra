@@ -34,6 +34,8 @@ public sealed class DockSettings
     [System.Text.Json.Serialization.JsonIgnore] public double BarStrength => 1 - Math.Clamp(BarClear, 0, 100) / 100.0;
     /// <summary>Las apps a la izquierda, en vez de en el centro.</summary>
     public bool BarAtLeft { get; set; }
+    /// <summary>Las notificaciones salen un momento en pantalla al llegar.</summary>
+    public bool ShowsNotices { get; set; } = true;
     /// <summary>La hora de 0 a 23, en vez de a. m. y p. m.</summary>
     public bool Hours24 { get; set; }
     /// <summary>El tamaño que toca; el del dock no se pierde al usar la barra.</summary>

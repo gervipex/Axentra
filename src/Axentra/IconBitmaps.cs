@@ -141,8 +141,10 @@ public partial class LazyIcon : ObservableObject
             IconImage? icon = null;
             try
             {
-                icon = PackageFamily.Of(app.Path) is { } family && Dock.DockWindow.StoreNames.Keys.FirstOrDefault(p => PackageFamily.Of(p) == family) is { } store ? IconReader.ForShellItem(store, size)
-                    : !app.Path.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase) && IconReader.HasOwn(app.Path) ? IconReader.ForShellItem(app.Path, size) : null;
+                icon = PackageFamily.Of(app.Path) is { } family && Dock.DockWindow.StoreNames.Keys.FirstOrDefault(p => PackageFamily.Of(p) == family) is { } store ? IconReader.ForShellItem(store, 4 * size)
+                    : !app.Path.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase) && IconReader.HasOwn(app.Path) ? IconReader.LargeForPath(app.Path) : null;
+                // Los dibujos pequeños que traen muchos programas tienen los bordes a dientes: se parte del grande.
+                icon = icon?.Shrink(size);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             Dispatcher.UIThread.Post(() => lazy.Image = Read(() => Convert(icon) ?? (app.Icon is { Length: > 0 } png ? new Bitmap(new MemoryStream(png)) : null)) ?? Dock.Artwork.Letter(app.Name));
