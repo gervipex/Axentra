@@ -710,6 +710,8 @@ public sealed class DockWindow : Window
         });
     }
 
+    private GlassMenu? _menu;
+
     private void OpenMenu(DockIcon icon)
     {
         if (icon.Path is null) return;
@@ -723,7 +725,14 @@ public sealed class DockWindow : Window
         if (File.Exists(file)) menu.Add(Icons.Folder, "Abrir su carpeta", () => Shell.ShowInExplorer(file));
         if (icon.Windows.Count > 0 && Core.Monitor.All() is { Count: > 1 } screens) menu.Add(Icons.OtherScreen, "Pasar a la otra pantalla", () => MoveToOther((icon.Windows.FirstOrDefault(w => w.Handle == front) ?? icon.Windows[0]).Handle, screens));
         if (icon.Windows.Count > 0) menu.Add(Icons.Close, icon.Windows.Count == 1 ? "Cerrar" : "Cerrar todas las ventanas", () => { foreach (var w in icon.Windows) OpenWindows.Close(w.Handle); }, isLast: true);
-        menu.Closed += (_, _) => { _menuOpen = false; Leave(); };
+        _menu?.Close();
+        _menu = menu;
+        menu.Closed += (_, _) =>
+        {
+            if (_menu != menu) return;
+            (_menu, _menuOpen) = (null, false);
+            Leave();
+        };
         _menuOpen = true;
         (_label.IsVisible, _named) = (false, 0); // saldría debajo del menú
         ShowAbove(menu, icon);

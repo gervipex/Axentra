@@ -114,7 +114,7 @@ public sealed class WeatherPanel : BarPanel
         _message.Text = _weather.HasFailed ? "No se ha podido leer. Se vuelve a intentar en unos minutos." : "Leyendo el tiempo…";
         if (now is null) return;
         _degrees.Text = $"{now.Degrees}°";
-        _detail.Text = $"{WeatherService.NameOf(now.Sky)}. Sensación de {now.FeelsLike}°, humedad {now.Humidity} %.";
+        _detail.Text = $"{WeatherService.NameOf(now.Sky)}. Sensación de {now.FeelsLike}°, humedad {now.Humidity}\u00a0%.";
         _days.Children.Clear();
         foreach (var day in now.Days)
         {

@@ -132,19 +132,6 @@ public sealed class ProcessService
         return tree;
     }
 
-    /// <summary>
-    /// El programa entero al que pertenece: muchos, como los navegadores, se reparten en varios procesos iguales, y cerrar uno suelto no lo cierra.
-    /// El primero es el que ha abierto a los demás.
-    /// </summary>
-    public static IReadOnlyList<ProcessSample> App(ProcessSample sample, IReadOnlyList<ProcessSample> all)
-    {
-        if (sample.Path is not { } path) return [sample];
-        bool IsSame(ProcessSample p) => path.Equals(p.Path, StringComparison.OrdinalIgnoreCase) && !p.IsProtected;
-        var top = sample;
-        while (all.FirstOrDefault(p => p.Id == top.ParentId && p.Created <= top.Created && p.Id != top.Id && IsSame(p)) is { } parent) top = parent;
-        return Tree(top, all).Where(IsSame).ToList();
-    }
-
     /// <summary>Los finaliza y espera a que se vayan. Devuelve los que siguen ahí, y si es porque Windows no ha dado permiso.</summary>
     public static (IReadOnlyList<ProcessSample> Left, bool IsDenied) End(IReadOnlyList<ProcessSample> targets)
     {

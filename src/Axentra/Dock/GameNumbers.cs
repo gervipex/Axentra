@@ -87,7 +87,7 @@ public sealed class GameNumbers : Control
                 break;
             default:
                 Row(context, 0, "FPS", fps, "", data.Frames is { } now ? now.Milliseconds.ToString("0.0", Spanish) : null, "ms");
-                if (data.Missing is { } why) Text(context, why, 11, 77, 17, Soft, bold: false);
+                if (data.Missing is { } why) Text(context, why, 11, 82, 17, Soft, bold: false);
                 Row(context, 1, "GPU", graphics, "%", data.Degrees?.ToString(), "°C");
                 Row(context, 2, "CPU", $"{data.Processor}", "%", null, "");
                 Row(context, 3, "RAM", data.MemoryGb.ToString("0.0", Spanish), "GB", null, "");
