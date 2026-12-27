@@ -601,6 +601,16 @@ public static class OpenWindows
         ShowWindowAsync(window, isLarge ? maximize : restore);
     }
 
+    /// <summary>Maximizada, ocupa justo lo que dejan libre las barras. A las que no tienen barra de título, Windows no las ajusta cuando ese sitio cambia.</summary>
+    public static void FillFree(nint window)
+    {
+        const uint noOrder = 4, noActivate = 0x10;
+        if (!IsMaximized(window) || !GetWindowRect(window, out var now) || Monitor.All().FirstOrDefault(m => m.Holds(now)) is not { } screen) return;
+        var free = screen.Work;
+        if (now.Equals(free)) return;
+        SetWindowPos(window, 0, free.Left, free.Top, free.Width, free.Height, noOrder | noActivate);
+    }
+
     /// <summary>La pone en media pantalla, dentro de lo que dejan libre las barras.</summary>
     public static void PlaceInHalf(nint window, bool isLeft)
     {

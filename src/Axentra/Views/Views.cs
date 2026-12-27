@@ -46,6 +46,13 @@ public partial class MainWindow : Window
         Classes.Set("motion", Motion.IsEnabled);
         Opened += (_, _) => FitToScreen();
         Opened += (_, _) => { if (TryGetPlatformHandle() is { } handle) { Core.OpenWindows.ObeyDock(handle.Handle); Backdrop.Own = handle.Handle; } };
+        Win32Properties.AddWndProcHookCallback(this, (nint window, uint message, nint w, nint l, ref bool handled) =>
+        {
+            const uint settingChanged = 0x1A;
+            const nint freeArea = 0x2F;
+            if (message == settingChanged && w == freeArea) Avalonia.Threading.Dispatcher.UIThread.Post(() => Core.OpenWindows.FillFree(window));
+            return 0;
+        });
         // El cristal enseña el trozo de fondo que tiene detrás: al mover la ventana cambia.
         FitBack();
         SeeBehind();
