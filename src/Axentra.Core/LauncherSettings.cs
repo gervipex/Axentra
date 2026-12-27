@@ -10,6 +10,8 @@ public sealed class LauncherSettings
     public int IconSize { get; set; } = 84;
     /// <summary>La cuadrícula ya es la de estilo Mac; las guardadas antes de la 0.7.3 se pasan una vez.</summary>
     public bool HasMacGrid { get; set; }
+    /// <summary>Ya sale por nombre. Hasta la 0.8.16 salía por uso, y las apps cambiaban de sitio al abrirlas.</summary>
+    public bool IsByName { get; set; }
     public bool ShowNames { get; set; } = true;
     /// <summary>De 0, casi transparente, a 100, opaco.</summary>
     public int Darkness { get; set; } = 45;
@@ -62,6 +64,13 @@ public sealed class LauncherSettings
         if (this is not { Columns: 8, Rows: 5, IconSize: 60, Darkness: 70 }) return;
         var normal = new LauncherSettings();
         (Columns, IconSize, Darkness) = (normal.Columns, normal.IconSize, normal.Darkness);
+    }
+
+    /// <summary>Olvida una vez el orden de antes, que se guardaba partiendo del de uso.</summary>
+    public void UseNames()
+    {
+        if (IsByName) return;
+        (IsByName, Order, UsedOrder) = (true, [], []);
     }
 
     /// <summary>El orden nuevo de lo que se ve, sin olvidar el sitio de lo que ahora no se ve.</summary>

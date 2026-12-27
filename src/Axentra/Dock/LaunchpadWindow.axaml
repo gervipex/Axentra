@@ -28,7 +28,7 @@
                 <c:FineText Text="Oscuridad del fondo"/>
                 <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Darkness}" AutomationProperties.Name="Oscuridad del fondo"/>
                 <DockPanel><ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding ShowNames}" AutomationProperties.Name="Mostrar los nombres"/><c:FineText VerticalAlignment="Center" Text="Mostrar los nombres"/></DockPanel>
-                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ResetOrderCommand}" Content="{Binding SortText}"/>
+                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ResetOrderCommand}" Content="Ordenar por nombre"/>
                 <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding HasHidden}" Command="{Binding ShowHiddenCommand}" Content="{Binding HiddenText}"/>
                 <c:FineText Classes="muted" TextWrapping="Wrap" Text="Ctrl + Esc abre el menú Inicio de Windows."/>
               </StackPanel>

@@ -22,6 +22,7 @@ public partial class MainViewModel : ObservableObject
     private readonly HomeViewModel _home;
     public IReadOnlyList<NavGroup> Groups { get; }
     public UpdateViewModel Update => UpdateViewModel.Current;
+    private readonly ApplicationsViewModel _applications = new();
     public Dialogs Dialogs => Dialogs.Current;
 
     [ObservableProperty] public partial PageViewModel? CurrentPage { get; set; }
@@ -41,7 +42,7 @@ public partial class MainViewModel : ObservableObject
             [
                 new("limpieza", "Limpieza", Icons.Trash, _cleaning),
                 new("privacidad", "Privacidad", Icons.Shield, new PrivacyViewModel()),
-                new("aplicaciones", "Aplicaciones", Icons.List, new ApplicationsViewModel()),
+                new("aplicaciones", "Aplicaciones", Icons.List, _applications),
                 new("arranque", "Arranque", Icons.Power, new StartupViewModel()),
             ]),
             new("Personalización",
@@ -90,8 +91,12 @@ public partial class MainViewModel : ObservableObject
         _cleaning.ScanCommand.Execute(null);
     }
 
+    /// <summary>Delante de la app que se quiere quitar, al pedirlo desde el lanzador. Aquí solo se pregunta.</summary>
+    public const string Uninstall = "desinstalar:";
+
     private void Go(string key)
     {
+        if (key.StartsWith(Uninstall, StringComparison.Ordinal)) (_applications.Wanted, key) = (key[Uninstall.Length..], "aplicaciones");
         var item = Groups.SelectMany(g => g.Items).FirstOrDefault(i => i.Key == key) ?? Groups[0].Items[0];
         NavigateCommand.Execute(item);
     }

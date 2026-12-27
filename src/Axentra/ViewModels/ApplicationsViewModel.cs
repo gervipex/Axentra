@@ -90,7 +90,28 @@ public partial class ApplicationsViewModel : PageViewModel
     partial void OnSortChanged(string value) => Rebuild();
     [RelayCommand] private void SortBy(string value) => Sort = value;
 
-    public override Task ShowAsync() => Refresh();
+    /// <summary>Lo que se ha pedido desinstalar desde el lanzador; se pregunta al enseñar la lista.</summary>
+    public string? Wanted { get; set; }
+
+    public override async Task ShowAsync()
+    {
+        await Refresh();
+        if (Wanted is not { } path) return;
+        Wanted = null;
+        if (PackageFamily.Of(path) is { } family)
+        {
+            await ShowTab("apps");
+            if (_apps?.FirstOrDefault(a => a.FullName.Split('_') is var parts && $"{parts[0]}_{parts[^1]}".Equals(family, StringComparison.OrdinalIgnoreCase)) is { } app) await RemoveApp(app);
+            else Status = "Windows no deja quitar esa app.";
+            return;
+        }
+        await ShowTab("programas");
+        if (OwnerOf(path, _programs) is { } program) await RemoveProgram(program);
+        else Status = "No se ha encontrado el desinstalador. Búscalo en la lista.";
+    }
+
+    public static InstalledProgram? OwnerOf(string path, IReadOnlyList<InstalledProgram> programs) =>
+        ProgramService.Owner(System.IO.Path.GetFileNameWithoutExtension(path), path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? ShellLink.Read(path) : new(path, Core.Apps.TargetOf(path), "", null), programs);
 
     [RelayCommand]
     private async Task ShowTab(string tab)

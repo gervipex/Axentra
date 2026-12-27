@@ -28,6 +28,36 @@ public sealed class DockLookTests
     }
 
     [Fact]
+    public void Launcher_forgets_the_order_by_use_only_once()
+    {
+        var settings = new LauncherSettings { Order = ["b"], UsedOrder = ["c"] };
+        settings.UseNames();
+        Assert.Empty(settings.Order.Concat(settings.UsedOrder));
+        settings.UsedOrder = ["a"]; // puesto a mano después
+        settings.UseNames();
+        Assert.Equal(["a"], settings.UsedOrder);
+    }
+
+    [Fact]
+    public void Launcher_offers_to_uninstall_only_the_program_behind_the_link()
+    {
+        static InstalledProgram Program(string name, string location = "", string uninstall = "MsiExec.exe", string icon = "", string key = "x") => new(name, "", "", null, null, uninstall, location, Hive.Machine, key, icon);
+        InstalledProgram chrome = Program("Google Chrome", @"C:\Program Files\Google\Chrome\Application"), page = Program("Correo", uninstall: @"""C:\Program Files\Google\Chrome\Application\chrome.exe"" --uninstall-app-id=abc"),
+            zip = Program("7-Zip 24.08 (x64)", @"C:\Program Files\7-Zip\"), game = Program("Carreras", key: @"Uninstall\Steam App 77"), old = Program("Editor viejo", uninstall: @"""C:\Viejo\Editor\unins000.exe"""),
+            icon = Program("Dibujo 5", icon: @"C:\Dibujo\d.exe,0");
+        InstalledProgram[] all = [chrome, page, zip, game, old, icon];
+        InstalledProgram? Owner(string name, string target, string arguments = "") => ProgramService.Owner(name, new("", target, arguments, null), all);
+        Assert.Equal(chrome, Owner("Chrome", @"C:\Program Files\Google\Chrome\Application\chrome.exe"));
+        Assert.Equal(page, Owner("Correo web", @"C:\Program Files\Google\Chrome\Application\chrome_proxy.exe", "--profile-directory=Default --app-id=abc"));
+        Assert.Null(Owner("Mapas", @"C:\Program Files\Google\Chrome\Application\chrome_proxy.exe", "--app-id=zzz")); // nunca el navegador
+        Assert.Equal(zip, Owner("7-Zip File Manager", @"C:\Program Files\7-Zip\7zFM.exe"));
+        Assert.Equal(game, Owner("Otro nombre", "steam://rungameid/77"));
+        Assert.Equal(old, Owner("Editor", @"C:\Viejo\Editor\editor.exe"));
+        Assert.Equal(icon, Owner("Dibujo", @"C:\Dibujo\d.exe"));
+        Assert.Null(Owner("Suelto", @"D:\cosas\suelto.exe"));
+    }
+
+    [Fact]
     public void Recent_documents_are_only_those_the_program_opens()
     {
         (string, string)[] files = [("a.docx", @"C:\a.docx"), ("b.png", @"C:\b.png"), ("c.DOCX", @"C:\c.DOCX"), ("d.docx", @"C:\d.docx")];

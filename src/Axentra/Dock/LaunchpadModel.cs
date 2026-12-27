@@ -41,7 +41,6 @@ public partial class LaunchpadModel : ObservableObject
     [ObservableProperty] public partial bool IsEmpty { get; set; }
     /// <summary>No salen todas; al buscar, sí.</summary>
     private bool IsPartial => _settings.Mode != LauncherSettings.Everything;
-    public string SortText => IsPartial ? "Ordenar por uso" : "Ordenar por nombre";
     [ObservableProperty] public partial int Page { get; set; }
     [ObservableProperty] public partial int Columns { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IconSide), nameof(IconCorner))] public partial int Rows { get; set; }
@@ -61,6 +60,7 @@ public partial class LaunchpadModel : ObservableObject
     public LaunchpadModel()
     {
         if (!_settings.HasMacGrid) Save(s => s.UseMacGrid());
+        if (!_settings.IsByName) Save(s => s.UseNames());
         (Columns, Rows, IconSize, ShowNames, Darkness) = (Math.Clamp(_settings.Columns, 4, 12), Math.Clamp(_settings.Rows, 3, 8), Math.Clamp(_settings.IconSize, 40, 112), _settings.ShowNames, _settings.Darkness);
         _loaded = true;
         Filter();
@@ -120,7 +120,7 @@ public partial class LaunchpadModel : ObservableObject
         // Al buscar se encuentra todo, con las que se usan delante. Las ayudas y demás van detrás.
         var isUsed = IsPartial && !IsSearching;
         var place = _used.Select((item, i) => (item, i)).ToDictionary(p => p.item, p => p.i);
-        var items = isUsed ? _used.Where(apps.ContainsKey) : _all.Select(a => a.Item).OrderBy(_extras.Contains).ThenBy(i => IsSearching ? place.GetValueOrDefault(i, int.MaxValue) : 0);
+        var items = isUsed ? _used.Where(apps.ContainsKey).OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase) : _all.Select(a => a.Item).OrderBy(_extras.Contains).ThenBy(i => IsSearching ? place.GetValueOrDefault(i, int.MaxValue) : 0);
         var sorted = LauncherSettings.Sort(items, isUsed ? _settings.UsedOrder : IsSearching ? [] : _settings.Order).Select(i => apps[i]);
         _found = sorted.Where(a => !hidden.Contains(a.Item.Path) && WindowsNames.Matches(a.Item, Search.Trim())).ToList();
         var count = _all.Count(a => hidden.Contains(a.Item.Path));

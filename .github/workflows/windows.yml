@@ -75,6 +75,17 @@ jobs:
           foreach ($i in 1..40) { Start-Sleep 1; if (-not (Find-Name 'Tienes activas todas las recomendadas.') -and (Find-Name 'Desactivar recomendadas').Current.IsEnabled) { break } }
           if ((Advertising) -eq 0) { throw 'No se han desactivado las recomendadas' }
           Stop-Process $p; $p.WaitForExit()
+          # Lo que se manda desinstalar desde el lanzador se pregunta antes, con el programa que es.
+          $link = Get-ChildItem 'C:/ProgramData/Microsoft/Windows/Start Menu/Programs' -Recurse -Filter '7-Zip File Manager.lnk' | Select-Object -First 1
+          if ($link) {
+            $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page',"`"desinstalar:$($link.FullName)`"" -PassThru; Start-Sleep 9; $p.Refresh()
+            $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+            $asked = $root.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like '*Desinstalar 7-Zip*' } | Select-Object -First 1
+            $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/desinstalar-lanzador.png")
+            Write-Host "MEDIDA desinstalar desde el lanzador: $($asked.Current.Name)"; if (-not $asked) { throw 'No pregunta por el programa del lanzador' }
+            Press-Name 'Cancelar'; if (-not (Test-Path 'C:/Program Files/7-Zip/7zFM.exe')) { throw 'Al cancelar se ha desinstalado' }
+            Stop-Process $p; $p.WaitForExit()
+          } else { Write-Host 'MEDIDA desinstalar desde el lanzador: 7-Zip no tiene acceso directo' }
           # La ventana se mueve desde cualquier zona libre, y un botón sigue siendo un botón.
           Add-Type -Namespace W -Name Move -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);'
           $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','ajustes' -PassThru; Start-Sleep 9; $p.Refresh()

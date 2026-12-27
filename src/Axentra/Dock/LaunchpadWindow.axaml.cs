@@ -1,3 +1,5 @@
+using Axentra.ViewModels;
+using System.Diagnostics;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Animation;
@@ -15,6 +17,7 @@ namespace Axentra.Dock;
 public partial class LaunchpadWindow : Window
 {
     private const double DragDistance = 16, EdgeWidth = 70;
+    private const int HoldTime = 400; // milésimas
     private readonly LaunchpadModel _model = new();
     private readonly DispatcherTimer _turn = new() { Interval = TimeSpan.FromMilliseconds(650) };
     private readonly bool _canPin;
@@ -156,7 +159,7 @@ public partial class LaunchpadWindow : Window
         {
             // Mientras se busca no se ven todas y ordenar no tendría sentido.
             // Un clic rápido en el panel táctil mueve algo el puntero: para ordenar hay que mantener pulsado.
-            if (_model.IsSearching || Point.Distance(at, _start) < DragDistance || Environment.TickCount64 - _pressedAt < 220) return;
+            if (_model.IsSearching || Point.Distance(at, _start) < DragDistance || Environment.TickCount64 - _pressedAt < HoldTime) return;
             _dragging = _pressed.IsMoving = Ghost.IsVisible = true;
             Ghost.Source = _pressed.Icon.Image;
             Ghost.Width = Ghost.Height = _model.IconSide * 1.1;
@@ -190,8 +193,11 @@ public partial class LaunchpadWindow : Window
         _model.SaveOrder();
     }
 
-    private void OpenMenu(LaunchpadApp app, Control over)
+    private static bool CanUninstall(LaunchItem item) => PackageFamily.Of(item.Path) is not null || ApplicationsViewModel.OwnerOf(item.Path, Services.Programs.List()) is not null;
+
+    private async void OpenMenu(LaunchpadApp app, Control over)
     {
+        var canUninstall = !Core.Apps.IsSystem(app.Item) && await Task.Run(() => CanUninstall(app.Item));
         var menu = new ContextMenu();
         void Add(string icon, string text, Action action)
         {
@@ -205,7 +211,19 @@ public partial class LaunchpadWindow : Window
         if (!fromStore && _canPin) Add(Icons.Pin, "Añadir al dock", () => DockWindow.AddPin(app.Item.Path));
         Add(Icons.Undo, "Mover al principio", () => _model.MoveFirst(app));
         Add(Icons.Close, "Quitar del lanzador", () => _model.Hide(app));
+        if (canUninstall)
+        {
+            menu.Items.Add(new Separator());
+            Add(Icons.Trash, "Desinstalar…", () => Uninstall(app));
+        }
         menu.Open(over);
+    }
+
+    // Lo hace la página de Aplicaciones, que antes pregunta y después recoge lo que deje.
+    private void Uninstall(LaunchpadApp app)
+    {
+        Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["--page", MainViewModel.Uninstall + app.Item.Path]) { UseShellExecute = false })?.Dispose();
+        Leave();
     }
 
     private static MenuFlyout PowerMenu()

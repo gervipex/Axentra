@@ -35,6 +35,28 @@ public sealed partial class ProgramService(IRegistryStore registry)
 
     public bool IsInstalled(InstalledProgram program) => registry.KeyExists(program.Hive, program.KeyPath);
 
+    /// <summary>El programa instalado al que pertenece un acceso directo, o null si no se sabe: antes que ofrecer otro, no se ofrece ninguno.</summary>
+    public static InstalledProgram? Owner(string name, LinkInfo link, IReadOnlyList<InstalledProgram> programs)
+    {
+        const string webApp = "--app-id=", steam = "steam://rungameid/";
+        InstalledProgram? Named() => programs.FirstOrDefault(p => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase));
+        // Una página instalada como app se abre con el navegador, y no es el navegador lo que se quiere quitar.
+        if (link.Arguments.IndexOf(webApp, StringComparison.OrdinalIgnoreCase) is >= 0 and var at)
+        {
+            var id = link.Arguments[(at + webApp.Length)..].Split(' ', '"')[0];
+            return id.Length == 0 ? null : programs.FirstOrDefault(p => p.UninstallCommand.Contains(id, StringComparison.OrdinalIgnoreCase));
+        }
+        if (link.Target.StartsWith(steam, StringComparison.OrdinalIgnoreCase)) return programs.FirstOrDefault(p => p.KeyPath.EndsWith($@"\Steam App {link.Target[steam.Length..].Trim('/')}", StringComparison.OrdinalIgnoreCase)) ?? Named();
+        if (Named() is { } same) return same;
+        if (!link.Target.Contains('\\')) return null;
+        bool Holds(string folder) => folder.Trim('"', ' ').TrimEnd('\\') is { Length: > 3 } clean && link.Target.StartsWith(clean + @"\", StringComparison.OrdinalIgnoreCase);
+        // El icono de su ficha suele ser el propio programa.
+        if (programs.FirstOrDefault(p => p.Icon.Trim('"').StartsWith(link.Target, StringComparison.OrdinalIgnoreCase)) is { } drawn) return drawn;
+        if (programs.Where(p => Holds(p.InstallLocation)).MaxBy(p => p.InstallLocation.Length) is { } placed) return placed;
+        // O su desinstalador está en su misma carpeta.
+        return programs.FirstOrDefault(p => ParseCommand(p.UninstallCommand, _ => false).File is var file && file.LastIndexOf('\\') is > 3 and var end && Holds(file[..end]) && !file.Contains(@"\Windows\", StringComparison.OrdinalIgnoreCase) && !file.Contains(@"\Package Cache\", StringComparison.OrdinalIgnoreCase));
+    }
+
     public static DateOnly? ParseDate(string text) =>
         DateOnly.TryParseExact(text, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
