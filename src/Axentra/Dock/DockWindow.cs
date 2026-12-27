@@ -121,8 +121,9 @@ public sealed class DockWindow : Window
     private readonly Canvas _canvas = new();
     private readonly LiquidGlass _back = new() { FollowsWallpaper = true, SeesThrough = true, Strength = 0.2 };
     private readonly Border _line = new() { Width = Separator };
-    private readonly Border _label = new() { CornerRadius = new(14), Padding = new(14, 5), BorderThickness = new(1), IsVisible = false, IsHitTestVisible = false };
-    private readonly FineText _labelText = new();
+    private readonly Border _label = new() { CornerRadius = new(14), Padding = new(0, 5), BorderThickness = new(1), ClipToBounds = true, IsVisible = false, IsHitTestVisible = false };
+    private readonly FineText _labelText = new() { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = LongestName - 30 };
+    private const double LongestName = 340;
     private readonly List<DockIcon> _icons = [];
     private readonly DockIcon _launchpad, _trash, _search;
     private readonly Border _hover = new() { CornerRadius = new(6), Height = 30, IsVisible = false, IsHitTestVisible = false };
@@ -130,6 +131,9 @@ public sealed class DockWindow : Window
     private double _pointer, _aim, _amount, _goal;
     private bool _isLow, _isCalled, _isDown, _isSliding;
     private int _slides;
+    // El nombre del icono: si toca que esté, cuánto se ve, y dónde está y dónde tiene que quedar.
+    private bool _isNamed;
+    private double _named, _nameAt, _nameGoal, _wide, _wideGoal;
     private bool _animating, _menuOpen;
     private DockIcon? _pressed;
     private (int, int, int, int, int) _clipped;
@@ -555,6 +559,7 @@ public sealed class DockWindow : Window
         if (_windows?.Title == panel.Title || _closed.Title == panel.Title && DateTime.UtcNow - _closed.At < TimeSpan.FromMilliseconds(400)) { _windows?.Close(); return; }
         _windows?.Close();
         _windows = panel;
+        (_label.IsVisible, _named) = (false, 0); // el panel sale en el mismo sitio
         panel.Closed += (_, _) =>
         {
             _closed = (panel.Title, DateTime.UtcNow);
@@ -597,7 +602,7 @@ public sealed class DockWindow : Window
         if (icon.Windows.Count > 0) Add(icon.Windows.Count == 1 ? "Cerrar" : "Cerrar todas las ventanas", () => { foreach (var w in icon.Windows) OpenWindows.Close(w.Handle); });
         menu.Closed += (_, _) => { _menuOpen = false; Leave(); };
         _menuOpen = true;
-        _label.IsVisible = false; // saldría debajo del menú
+        (_label.IsVisible, _named) = (false, 0); // saldría debajo del menú
         menu.Open(icon);
         MenuGuard.Watch(menu.Close);
     }
@@ -649,6 +654,11 @@ public sealed class DockWindow : Window
     private void Animate()
     {
         Slide();
+        Run();
+    }
+
+    private void Run()
+    {
         if (_animating) return;
         _animating = true;
         _frame = null;
@@ -667,8 +677,13 @@ public sealed class DockWindow : Window
         if (Math.Abs(_goal - _amount) < 0.004) _amount = _goal;
         _size += (_settings.ShownIcon - _size) * (1 - Math.Exp(-seconds * 12));
         if (Math.Abs(_settings.ShownIcon - _size) < 0.1) _size = _settings.ShownIcon;
+        const double fade = 0.12;
+        _named = Math.Clamp(_named + (_isNamed ? seconds : -seconds) / fade, 0, 1);
+        var near = 1 - Math.Exp(-seconds * 24);
+        (_nameAt, _wide) = (_nameAt + (_nameGoal - _nameAt) * near, _wide + (_wideGoal - _wide) * near);
+        if (Math.Abs(_nameGoal - _nameAt) < 0.2 && Math.Abs(_wideGoal - _wide) < 0.4) (_nameAt, _wide) = (_nameGoal, _wideGoal);
         Arrange();
-        _animating = _amount != _goal || _goal == 1 && _pointer != _aim || _size != _settings.ShownIcon || _icons.Any(i => i.BounceStart != 0);
+        _animating = _named != (_isNamed ? 1 : 0) || _isNamed && (_nameAt != _nameGoal || _wide != _wideGoal) || _amount != _goal || _goal == 1 && _pointer != _aim || _size != _settings.ShownIcon || _icons.Any(i => i.BounceStart != 0);
         if (_animating) RequestAnimationFrame(Step);
     }
 
@@ -713,15 +728,24 @@ public sealed class DockWindow : Window
             Canvas.SetLeft(_hover, middle + nearAt.Center - _hover.Width / 2);
             Canvas.SetTop(_hover, Height - (BarHeight + _hover.Height) / 2);
         }
-        _label.IsVisible = near is not null && _windows is null && !_menuOpen; // las ventanas salen en el mismo sitio
-        if (near is not null)
+        _isNamed = near is not null && _windows is null && !_menuOpen; // las ventanas salen en el mismo sitio
+        if (_isNamed)
         {
-            _labelText.Text = near.Windows.Count > 1 ? $"{near.Title}, {near.Windows.Count} ventanas" : near.Title;
-            _label.InvalidateMeasure(); // si no, mide todavía el nombre anterior y la etiqueta da un salto
-            _label.Measure(Size.Infinity);
-            Canvas.SetLeft(_label, middle + nearAt.Center - _label.DesiredSize.Width / 2);
-            Canvas.SetTop(_label, bottom - nearAt.Size - 40);
+            _labelText.Text = near!.Windows.Count > 1 ? $"{near.Title}, {near.Windows.Count} ventanas" : near.Title;
+            _labelText.InvalidateMeasure(); // si no, mide todavía el nombre anterior
+            _labelText.Measure(Size.Infinity);
+            (_nameGoal, _wideGoal) = (middle + nearAt.Center, Math.Ceiling(_labelText.DesiredSize.Width) + 30);
+            if (_named == 0 || !Motion.IsEnabled) (_nameAt, _wide) = (_nameGoal, _wideGoal);
         }
+        if (!Motion.IsEnabled) _named = _isNamed ? 1 : 0;
+        if (_named != (_isNamed ? 1 : 0)) Run();
+        _label.IsVisible = _named > 0;
+        (_label.Opacity, _label.Width) = (_named, _wide);
+        var nameLeft = Math.Clamp(_nameAt - _wide / 2, 4, Math.Max(4, Width - _wide - 4));
+        Canvas.SetLeft(_label, _nameAt == _nameGoal ? Math.Round(nameLeft * _screen.Scale) / _screen.Scale : nameLeft);
+        // Siempre a la misma altura, la del icono más grande: así no sube y baja al pasar de uno a otro.
+        var nameTop = Math.Round((bottom - _size * _zoom - 40) * _screen.Scale) / _screen.Scale;
+        Canvas.SetTop(_label, nameTop + (1 - _named) * 5);
         // Abajo del todo solo queda una tira para notar que llega el ratón.
         if (_isDown && !_isSliding)
         {
@@ -736,14 +760,13 @@ public sealed class DockWindow : Window
         var scale = _screen.Scale;
         int Pixels(double value) => (int)Math.Round(value * scale);
         // Cambiar la zona en cada fotograma parpadea: en movimiento es siempre la del dock más ancho posible.
-        var widest = rest.Sum(p => p.Size) + Gap * rest.Length + 2 * Inset + (_zoom - 1) * _size * (2 + Math.Sqrt(Math.PI) * Reach / (_size + Gap)) + 160;
+        var widest = rest.Sum(p => p.Size) + Gap * rest.Length + 2 * Inset + (_zoom - 1) * _size * (2 + Math.Sqrt(Math.PI) * Reach / (_size + Gap)) + LongestName;
         // En la barra nada se agranda: lo de al lado son otros botones, y solo hace falta más sitio para el nombre.
         var isStill = idle || _settings.IsBar && !resizing;
         var side = isStill ? total / 2 + 1 : resizing ? Width : widest / 2;
         var zone = new ScreenRect { Left = Pixels(Math.Max(0, middle - side)), Right = Pixels(Math.Min(Width, middle + side)), Top = isStill ? Pixels(Height - Edge - BarHeight - 1) : 0, Bottom = Pixels(Height) };
-        if (!isStill || !_label.IsVisible) { Clip(zone); return; }
-        var (left, top, box) = (Canvas.GetLeft(_label), Canvas.GetTop(_label), _label.DesiredSize);
-        Clip(zone, new() { Left = Pixels(left) - 1, Top = Pixels(top) - 1, Right = Pixels(left + box.Width) + 1, Bottom = Pixels(top + box.Height) + 1 });
+        // Con un nombre a la vista el sitio es siempre el mismo, de lado a lado de los iconos: recortarlo a la medida de cada nombre lo cortaba a medio dibujar.
+        Clip(zone, isStill && (_isNamed || _named > 0) ? new ScreenRect { Left = Pixels(Math.Max(0, middle - side - LongestName / 2)), Right = Pixels(Math.Min(Width, middle + side + LongestName / 2)), Top = Pixels(nameTop) - 2, Bottom = zone.Top } : null);
     }
 
     private void Clip(ScreenRect row, ScreenRect? label = null)
