@@ -102,6 +102,9 @@ jobs:
             $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','ajustes' -PassThru; Start-Sleep 9; $p.Refresh(); $red = Get-Seen "$way-rojo"
             $sheet.BackColor = 'Blue'; $blue = Get-Seen "$way-azul"; $sheet.Hide(); $free = Get-Seen "$way-fondo"
             $seen = [Math]::Abs($red.R - $blue.R) + [Math]::Abs($red.B - $blue.B); Write-Host "MEDIDA cristal ${way}: cambia $seen; $(Get-Content "$env:LOCALAPPDATA/Axentra/registro.txt" -Tail 2)"
+            $all = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $all.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState('Maximized'); $null = Get-Seen "$way-maximizada"
+            $box = $all.Current.BoundingRectangle; $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; Write-Host "MEDIDA maximizada: $box en $work"
+            if ([Math]::Abs($box.Bottom - $work.Bottom) -gt 12 -or [Math]::Abs($box.Right - $work.Right) -gt 12 -or [Math]::Abs($box.Y - $work.Y) -gt 12) { throw 'Maximizada no ocupa la zona libre' }
             # En las máquinas sin gráfica Windows no desenfoca: la ventana tiene que darse cuenta y enseñar la copia, no quedarse gris.
             $can = $way -eq 'real' -and -not (Select-String -Path "$env:LOCALAPPDATA/Axentra/registro.txt" -Pattern 'no desenfoca' -Quiet)
             Stop-Process $p; $p.WaitForExit(); if (($seen -gt 40) -ne $can) { throw "Con el cristal $way la ventana no enseña lo que debe" }

@@ -2,7 +2,8 @@
         xmlns:a="using:Axentra" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.MainWindow" x:DataType="vm:MainViewModel"
         Title="Axentra" Icon="/Assets/axentra.ico" Width="1240" Height="860" MinWidth="940" MinHeight="600"
         WindowStartupLocation="CenterScreen" ExtendClientAreaToDecorationsHint="True"
-        WindowDrawnDecorations.TitleBarDecorations="None" Foreground="{DynamicResource Ink}">
+        WindowDecorations="BorderOnly" WindowDrawnDecorations.TitleBarDecorations="None" Foreground="{DynamicResource Ink}">
+  <!-- Sin barra de título de Windows ni debajo: a través del cristal se vería. -->
   <Panel>
    <a:LiquidGlass x:Name="Backing" Radius="0" Rim="0" Strength="0.58" Adapts="True" FollowsWallpaper="True" IsMisty="True" SeesThrough="True" RealStrength="0.5" Plain="{DynamicResource Bg}"/>
    <!-- Maximizada, Windows saca los bordes de la ventana de la pantalla: aquí se compensa. -->
