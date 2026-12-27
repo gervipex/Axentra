@@ -554,6 +554,7 @@ public sealed class DockWindow : Window
     private void ShowCounts(IReadOnlyDictionary<string, int> counts)
     {
         var shows = _settings.IsBar && _settings.BarCounts;
+        var changed = false;
         var front = shows && counts.Count > 0 ? OpenWindows.Foreground : 0;
         foreach (var icon in _icons)
         {
@@ -564,8 +565,10 @@ public sealed class DockWindow : Window
                 count = 0;
                 _ = Task.Run(() => NoticeBoard.MarkOpened(icon.Key));
             }
+            changed |= icon.Count != count;
             icon.Count = count;
         }
+        if (changed) Arrange();
     }
 
     // Lo que falta por ensanchar o encoger el cristal.
@@ -1302,7 +1305,8 @@ public sealed class DockWindow : Window
         // En la barra nada se agranda: lo de al lado son otros botones, y solo hace falta más sitio para el nombre.
         var isStill = idle || _settings.IsBar && !resizing;
         var side = isStill ? total / 2 + 1 + ShadowReach : resizing ? Width : widest / 2;
-        var zone = new ScreenRect { Left = Pixels(Math.Max(0, middle - side)), Right = Pixels(Math.Min(Width, middle + side)), Top = isStill ? Pixels(Height - Edge - BarHeight - 1 - ShadowReach) : 0, Bottom = Pixels(Height) };
+        const double overhang = 14; // el número de avisos del último icono sobresale
+        var zone = new ScreenRect { Left = Pixels(Math.Max(0, middle - side)), Right = Pixels(Math.Min(Width, middle + side + (isStill && _icons.Count > 0 && _icons[^1].Count > 0 ? overhang : 0))), Top = isStill ? Pixels(Height - Edge - BarHeight - 1 - ShadowReach) : 0, Bottom = Pixels(Height) };
         // Con un nombre a la vista el sitio es siempre el mismo, de lado a lado de los iconos: recortarlo a la medida de cada nombre lo cortaba a medio dibujar.
         Clip(zone, isStill && (_isNamed || _named > 0) ? new ScreenRect { Left = Pixels(Math.Max(0, middle - side - LongestName / 2)), Right = Pixels(Math.Min(Width, middle + side + LongestName / 2)), Top = Pixels(nameTop) - 2, Bottom = zone.Top } : null);
     }
