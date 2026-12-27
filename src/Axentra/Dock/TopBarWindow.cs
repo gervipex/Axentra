@@ -125,7 +125,7 @@ public sealed class TopBarWindow : Window
         _charge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
         _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { charge, _battery } }, "Batería", () => new BatteryPanel());
         _trayButton = Button(new BarGlyph(BarDrawing.More), TrayPanel.PanelName, () => TogglePanel(_trayButton!, TrayPanel.PanelName, () => new TrayPanel(() => Hidden, _screen.Scale * (_atBottom ? BarPanel.SizeFor(_settings.BarTall) : 1),
-            DockSettings.Load(Services.DockFile).TraySide, side => DockSettings.Change(Services.DockFile, s => s.TrayIcon = side)), isCentered: true));
+            DockSettings.Load(Services.DockFile).TraySide), isCentered: true));
         _news.Bind(Avalonia.Controls.Shapes.Shape.FillProperty, this.GetResourceObservable("Accent"));
         _bellButton = Button(new Panel { Children = { new BarGlyph(BarDrawing.Bell), _news } }, NoticesPanel.PanelName, ShowNotices);
         _languageButton = PanelButton(_language, "Idioma del teclado", () => new LanguagePanel(OpenWindows.Foreground));

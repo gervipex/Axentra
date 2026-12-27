@@ -98,6 +98,8 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty] public partial int BarSize { get; set; }
     [ObservableProperty] public partial int BarClear { get; set; }
     [ObservableProperty] public partial bool BarAtLeft { get; set; }
+    /// <summary>Lado de los iconos del panel «Programas activos».</summary>
+    [ObservableProperty] public partial int TraySize { get; set; } = DockSettings.SmallestTray;
     [ObservableProperty] public partial bool Hours24 { get; set; }
     [ObservableProperty] public partial bool HasOldWallpaper { get; set; }
     [ObservableProperty] public partial IReadOnlyList<SceneItem> Scenes { get; set; } = [];
@@ -125,7 +127,7 @@ public partial class AppearanceViewModel : PageViewModel
         (BarSize, BarClear, BarAtLeft, Hours24) = (settings.BarTall, settings.BarClear, settings.BarAtLeft, settings.Hours24);
         (OpensWithWindows, MacIcons, WindowsKey, AllScreens) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey, settings.AllScreens);
         LoadDock(settings);
-        BarHides = settings.BarHides;
+        (BarHides, TraySize) = (settings.BarHides, settings.TraySide);
         (TopSize, TopClear, TopColor, TopSpace, Logo) = (settings.TopTall, settings.TopClear, settings.TopColor, settings.TopSpace, settings.ShownLogo);
         Indicators = [.. DockSettings.Indicators.Select(name => new Indicator(name, !settings.HiddenIndicators.Contains(name), ShowIndicator))];
         OnPropertyChanged(nameof(Indicators));
@@ -224,6 +226,7 @@ public partial class AppearanceViewModel : PageViewModel
     });
 
     partial void OnTopSizeChanged(int value) => Apply(s => s.TopSize = value);
+    partial void OnTraySizeChanged(int value) => Apply(s => s.TrayIcon = value);
     partial void OnTopClearChanged(int value) => Apply(s => s.TopClear = value);
 
     [RelayCommand]

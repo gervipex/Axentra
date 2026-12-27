@@ -480,49 +480,34 @@ public sealed class WifiPanel : BarPanel
 /// <summary>Programas abiertos que en Windows están junto al reloj.</summary>
 public sealed class TrayPanel : BarPanel
 {
-    private const double Air = 18, Narrowest = 196;
+    private const double Air = 18, Narrowest = 132;
     private const int MostColumns = 5;
     public const string PanelName = "Programas activos";
     private readonly Avalonia.Controls.Primitives.UniformGrid _grid = new();
-    private readonly Button _smaller = new(), _larger = new();
     /// <summary>Está abierto: la lista se lee más a menudo.</summary>
     public static bool IsWatched { get; private set; }
     private readonly Func<IReadOnlyList<TrayApp>> _read;
     private readonly double _scale;
-    private int _side;
+    private readonly int _side;
     private List<string>? _shown;
     private readonly ClickCounter _clicks = new();
 
     /// <param name="read">Los que hay ahora: mientras está abierto, salen y se van con sus programas.</param>
     /// <param name="scale">Píxeles de la pantalla por cada unidad del panel: los iconos se piden con sus píxeles justos para que salgan nítidos.</param>
     /// <param name="side">Lado de los iconos.</param>
-    /// <param name="resized">Guarda el tamaño nuevo.</param>
-    public TrayPanel(Func<IReadOnlyList<TrayApp>> read, double scale, int side, Action<int> resized) : base(PanelName, WidthFor(read().Count, side), TimeSpan.FromSeconds(1))
+    public TrayPanel(Func<IReadOnlyList<TrayApp>> read, double scale, int side) : base(PanelName, WidthFor(read().Count, side), TimeSpan.FromSeconds(1))
     {
         (_read, _scale, _side, IsWatched) = (read, scale, side, true);
         Closed += (_, _) => { IsWatched = false; _clicks.Dispose(); };
         Body.Margin = new(12);
         var title = Text(PanelName);
         (title.FontSize, title.FontWeight, title.Margin, title.TextWrapping) = (13, FontWeight.SemiBold, new(6, 0, 0, 0), TextWrapping.NoWrap);
-        MakeSign(_smaller, "M0,4 H8", "Iconos más pequeños");
-        MakeSign(_larger, "M0,4 H8 M4,0 V8", "Iconos más grandes");
-        _smaller.Click += (_, _) => Step(-1);
-        _larger.Click += (_, _) => Step(1);
-        Body.Children.AddRange([Row(title, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { _smaller, _larger } }), _grid]);
-
-        void Step(int by)
-        {
-            var sizes = DockSettings.TraySizes;
-            _side = sizes[Math.Clamp(Array.IndexOf(sizes, _side) + by, 0, sizes.Length - 1)];
-            _shown = null;
-            Refresh();
-            resized(_side);
-        }
+        Body.Children.AddRange([title, _grid]);
     }
 
     private static int Columns(int count) => Math.Clamp(count, 1, MostColumns);
     private static double WidthFor(int count, int side) => 24 + Math.Max(Narrowest, Columns(count) * (side + Air));
-    protected override double Widest => WidthFor(MostColumns, DockSettings.TraySizes[^1]);
+    protected override double Widest => WidthFor(MostColumns, DockSettings.LargestTray);
 
     protected override void Refresh()
     {
@@ -530,7 +515,6 @@ public sealed class TrayPanel : BarPanel
         if (Stays || _shown is not null && _shown.SequenceEqual(apps.Select(a => a.Path))) return;
         if (apps.Count == 0) { Close(); return; }
         _shown = apps.Select(a => a.Path).ToList();
-        (_smaller.IsEnabled, _larger.IsEnabled) = (_side > DockSettings.TraySizes[0], _side < DockSettings.TraySizes[^1]);
         _grid.Columns = Columns(apps.Count);
         _grid.Children.Clear();
         foreach (var app in apps) _grid.Children.Add(Icon(app));
