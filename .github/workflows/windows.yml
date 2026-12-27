@@ -286,7 +286,7 @@ jobs:
               if (($isAbove -and $at.Bottom -gt $area.Height - 10) -or (-not $isAbove -and $at.Y -gt 60)) { throw "Con $style los iconos ocultos no salen junto a la barra" }
               $r = (Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'escondida' } | Select-Object -First 1).Current.BoundingRectangle; if (-not $r.Width) { throw "Con $style no sale el icono del programa escondido" }
               [W.Api]::SetCursorPos($r.X + $r.Width / 2, $r.Y + $r.Height / 2) | Out-Null; Start-Sleep -Milliseconds 300; $clock = [Diagnostics.Stopwatch]::StartNew()
-              $press = if ($way -eq 'derecho') { 8, 16 } else { 2, 4 }; $times = if ($way -eq 'doble') { 2 } else { 1 }
+              $press = if ($way -eq 'derecho') { 8, 16 } else { 2, 4 }; $times = if ($way -like 'doble*') { 2 } else { 1 }
               for ($n = 0; $n -lt $times; $n++) { [W.Api]::mouse_event($press[0], 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [W.Api]::mouse_event($press[1], 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
               Capture "ocultos-$style-$way-1"; Capture "ocultos-$style-$way-2"
               $isDone = { switch ($way) { default { [W.Api]::IsWindowVisible($hiddenWindow) } 'derecho' { [W.Api]::IsWindowVisible([W.Api]::FindWindowW('#32768', [NullString]::Value)) } } }
@@ -505,9 +505,9 @@ jobs:
           function Test-Another($style, $left, $top) {
             $pins = Get-Content "$data/dock.json" | ConvertFrom-Json; $before = $pins.Pinned; $pins.Pinned = @('C:\Windows\explorer.exe', 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Google Chrome.lnk'); $pins | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"
             Start-Process chrome -ArgumentList '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', '--window-position=100,80', '--window-size=700,450', 'about:blank'; Start-Sleep 8; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2
-            foreach ($way in 'doble', 'menu', 'central') {
-              $old = Get-Chrome; $down, $up = switch ($way) { 'menu' { 8, 16 } 'doble' { 2, 4 } default { 0x20, 0x40 } }
-              [W.Api]::SetCursorPos($x - [int](Dock-Size).Split('x')[0] / 2 + $left, $top) | Out-Null; Start-Sleep 1; foreach ($click in 1..$(if ($way -eq 'doble') { 2 } else { 1 })) { [W.Api]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 90 }
+            foreach ($way in 'doble', 'menu', 'central', 'doble con varias') {
+              $old = Get-Chrome; $down, $up = switch -Wildcard ($way) { 'menu' { 8, 16 } 'doble*' { 2, 4 } default { 0x20, 0x40 } }
+              [W.Api]::SetCursorPos($x - [int](Dock-Size).Split('x')[0] / 2 + $left, $top) | Out-Null; Start-Sleep 1; foreach ($click in 1..$(if ($way -like 'doble*') { 2 } else { 1 })) { [W.Api]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 90 }
               if ($way -eq 'menu') {
                 Start-Sleep 1; Capture "otra-$style-menu"
                 $item = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Subtree', [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Abrir otra ventana'), [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $dock.Id)))
@@ -515,7 +515,7 @@ jobs:
                 $r = $item.Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2)
               }
               $clock = [Diagnostics.Stopwatch]::StartNew(); do { Start-Sleep -Milliseconds 100; $new = @(Get-Chrome | Where-Object { $_ -notin $old }) } while (-not ($new -and [W.Api]::GetForegroundWindow() -in $new) -and $clock.ElapsedMilliseconds -lt 9000)
-              Capture "otra-$style-$way-hecho"; Write-Host "MEDIDA otra ventana con $style, ${way}: había $($old.Count), nuevas $($new.Count), delante $([W.Api]::GetForegroundWindow()) de [$new], $($clock.ElapsedMilliseconds) ms"
+              Capture "otra-$style-$($way -replace ' ', '-')-hecho"; Write-Host "MEDIDA otra ventana con $style, ${way}: había $($old.Count), nuevas $($new.Count), delante $([W.Api]::GetForegroundWindow()) de [$new], $($clock.ElapsedMilliseconds) ms"
               if ($new.Count -ne 1 -or [W.Api]::GetForegroundWindow() -notin $new) { $lost = "Con $style, $way no abre otra ventana delante"; Write-Host "MEDIDA $lost" }
               [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2
             }
