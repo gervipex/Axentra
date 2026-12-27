@@ -263,7 +263,29 @@ public sealed class TrayTests
         Assert.Equal(["Servicio"], TrayApps.List(registry, new HashSet<string> { @"C:\N\a.exe", @"C:\N\c.exe" }, p => p.EndsWith("c.exe") ? "Panel" : "Servicio", a => !a.Path.EndsWith("c.exe")).Select(a => a.Name));
         // Uno oculto sigue oculto cuando se actualiza y cambia de carpeta.
         Assert.Equal(TrayApps.IdOf(@"C:\N\chat\app-1.0.9\Chat.exe"), TrayApps.IdOf(@"C:\N\chat\app-1.10.23\chat.exe"));
+        Assert.Equal(TrayApps.IdOf(@"C:\W\nv_dispi.inf_amd64_0a1bc2d3\NVDisplay.Container.exe"), TrayApps.IdOf(@"C:\W\nv_dispi.inf_amd64_ff93ab01\NVDisplay.Container.exe"));
         Assert.NotEqual(TrayApps.IdOf(@"C:\N\a.exe"), TrayApps.IdOf(@"C:\N\b.exe"));
+    }
+
+    [Fact]
+    public void Nvidia_shows_with_its_own_name() => Assert.Equal("NVIDIA", TrayApps.NameOf(@"C:\W\nv_dispi.inf_amd64_0a1bc2d3\Display.NvContainer\NVDisplay.Container.exe"));
+
+    [Fact]
+    public void Device_paths_get_their_letter()
+    {
+        (string, string)[] drives = [("C:", @"\Device\HarddiskVolume1"), ("D:", @"\Device\HarddiskVolume12")];
+        Assert.Equal(@"D:\N\a.exe", NativeInfo.WithLetter(@"\Device\HarddiskVolume12\N\a.exe", drives));
+        Assert.Null(NativeInfo.WithLetter(@"\Device\HarddiskVolume3\N\a.exe", drives));
+    }
+
+    [Fact]
+    public void System_processes_show_their_file_without_opening_them()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Solo en Windows.");
+        Assert.Equal(Environment.ProcessPath, NativeInfo.ImageOf(Environment.ProcessId), ignoreCase: true);
+        // Es del sistema: sin permiso de administrador no se puede abrir.
+        using var service = System.Diagnostics.Process.GetProcessesByName("winlogon")[0];
+        Assert.EndsWith(@"\System32\winlogon.exe", NativeInfo.ImageOf(service.Id), StringComparison.OrdinalIgnoreCase);
     }
 }
 

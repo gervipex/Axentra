@@ -49,10 +49,53 @@ public static class RecycleBin
     }
 }
 
-internal static class NativeInfo
+public static class NativeInfo
 {
     [DllImport("ntdll.dll")]
     private static extern int NtQuerySystemInformation(int kind, nint buffer, int size, out int needed);
+
+    /// <summary>Archivo de un proceso sin abrirlo: así Windows también da el de los que son del sistema. Null si ya no está.</summary>
+    public static string? ImageOf(int id)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        const int processImage = 88, header = 24, size = 32000;
+        var buffer = Marshal.AllocHGlobal(header + size);
+        try
+        {
+            // El número del proceso y un texto: lo que ocupa, lo que cabe y dónde está.
+            Marshal.WriteInt64(buffer, id);
+            Marshal.WriteInt16(buffer, 8, 0);
+            Marshal.WriteInt16(buffer, 10, size);
+            Marshal.WriteIntPtr(buffer, 16, buffer + header);
+            if (NtQuerySystemInformation(processImage, buffer, header, out _) != 0) return null;
+            var path = Marshal.PtrToStringUni(Marshal.ReadIntPtr(buffer, 16), (ushort)Marshal.ReadInt16(buffer, 8) / 2);
+            return WithLetter(path, Drives.Value);
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
+    /// <summary>De «\Device\HarddiskVolume3\carpeta\app.exe» a «C:\carpeta\app.exe». Null si no está en un disco con letra.</summary>
+    public static string? WithLetter(string path, IEnumerable<(string Letter, string Device)> drives) =>
+        drives.Where(d => path.StartsWith(d.Device + @"\", StringComparison.OrdinalIgnoreCase)).Select(d => d.Letter + path[d.Device.Length..]).FirstOrDefault();
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern nint CreateFileW(string path, uint access, uint share, nint security, uint how, uint flags, nint template);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern uint GetFinalPathNameByHandleW(nint file, [Out] char[] path, int size, uint flags);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(nint handle);
+
+    // Los discos fijos no cambian mientras está abierto.
+    private static readonly Lazy<(string Letter, string Device)[]> Drives = new(() => DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed).Select(d => (d.Name[..2], DeviceOf(d.Name))).Where(d => d.Item2.Length > 0).ToArray());
+
+    // QueryDosDevice sería más directo, pero sin permiso de administrador puede no contestar.
+    private static string DeviceOf(string root)
+    {
+        const uint shareAll = 7, existing = 3, folder = 0x02000000, asDevice = 2;
+        var handle = CreateFileW(root, 0, shareAll, 0, existing, folder, 0);
+        if (handle == -1) return "";
+        var path = new char[1024];
+        var length = (int)GetFinalPathNameByHandleW(handle, path, path.Length, asDevice);
+        CloseHandle(handle);
+        return length < path.Length ? new string(path, 0, length).TrimEnd('\\') : "";
+    }
 
     /// <summary>Lee una tabla del sistema; el tamaño cambia entre llamadas, así que se reintenta con más sitio.</summary>
     public static void Read(int kind, Action<nint, int> use, int firstSize = 1 << 19)

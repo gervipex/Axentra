@@ -13,7 +13,8 @@ public sealed record TrayApp(string Path, string Name, byte[]? Icon, bool IsProm
 /// <summary>Programas abiertos que tienen icono junto al reloj. Windows 11 guarda la lista; en Windows 10 no se puede saber.</summary>
 public static partial class TrayApps
 {
-    [GeneratedRegex(@"\d+(\.\d+)*")] private static partial Regex Version();
+    // Los controladores llevan además una clave de letras y números: «nv_dispi.inf_amd64_0a1b…».
+    [GeneratedRegex(@"(?<=_(amd64|arm64|x86)_)[0-9a-f]+|\d+(\.\d+)*", RegexOptions.IgnoreCase)] private static partial Regex Version();
 
     /// <summary>Con qué se recuerda un programa oculto. Muchos cambian de carpeta en cada versión: los números no cuentan.</summary>
     public static string IdOf(string path) => PackageFamily.Of(path) ?? Version().Replace(path, "#").ToLowerInvariant();
@@ -75,8 +76,12 @@ public static partial class TrayApps
     // Los procesos de cada programa.
     private static ILookup<string, int> Running() => ProcessService.Paths().ToLookup(p => p.Path, p => p.Id, StringComparer.OrdinalIgnoreCase);
 
+    // El icono de NVIDIA lo pone un servicio suyo, que se llama «NVIDIA Container» y no enseña nada si se abre.
+    private static bool IsNvidia(string path) => path.EndsWith(@"\NVDisplay.Container.exe", StringComparison.OrdinalIgnoreCase) || path.EndsWith(@"\nvcontainer.exe", StringComparison.OrdinalIgnoreCase);
+
     public static string NameOf(string path)
     {
+        if (IsNvidia(path)) return "NVIDIA";
         var name = File.Exists(path) ? FileVersionInfo.GetVersionInfo(path).FileDescription : null;
         return string.IsNullOrWhiteSpace(name) ? System.IO.Path.GetFileNameWithoutExtension(path) : WindowsNames.Translate(name, path);
     }
@@ -103,6 +108,11 @@ public static partial class TrayApps
         bool IsSame(string path) => IdOf(path) == id;
         OpenWindow? Find() => OpenWindows.List().FirstOrDefault(w => IsSame(w.Path));
         if (Find() is { } open) { OpenWindows.Activate(open.Handle); return; }
+        if (IsNvidia(app.Path))
+        {
+            if (Launcher.StartMenu().Concat(StoreApps.List()).FirstOrDefault(i => i.Name.StartsWith("NVIDIA", StringComparison.OrdinalIgnoreCase)) is { } panel) Launcher.Open(panel);
+            return;
+        }
         // El acceso del menú Inicio lleva las opciones con las que se abre; el archivo suelto, no.
         var shortcut = store is null ? Launcher.StartMenu().FirstOrDefault(i => i.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && Apps.TargetOf(i.Path).Equals(app.Path, StringComparison.OrdinalIgnoreCase) && !Apps.IsExtra(i)) : null;
         Launcher.Open(store ?? shortcut ?? new(app.Name, app.Path));

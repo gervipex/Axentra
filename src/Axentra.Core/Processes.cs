@@ -112,7 +112,7 @@ public sealed class ProcessService
     {
         const uint queryLimited = 0x1000;
         var handle = OpenProcess(queryLimited, false, id);
-        if (handle == 0) return null;
+        if (handle == 0) return NativeInfo.ImageOf(id);
         try
         {
             var name = new StringBuilder(1024);
