@@ -1,4 +1,5 @@
 using System.IO.Enumeration;
+using System.Runtime.InteropServices;
 
 namespace Axentra.Core;
 
@@ -23,6 +24,8 @@ public sealed class DiskUse
     private const int Most = 40;
     // Un archivo que solo está en la nube tiene tamaño y aquí no ocupa nada.
     private const FileAttributes InCloud = FileAttributes.Offline | (FileAttributes)0x400000 | (FileAttributes)0x40000;
+    // Comprimido por Windows o con huecos: ocupa menos de lo que mide.
+    private const FileAttributes Shrunk = FileAttributes.Compressed | FileAttributes.SparseFile;
     private static readonly EnumerationOptions Everything = new() { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint, BufferSize = 1 << 16 };
 
     // Un disco rápido contesta a varias preguntas a la vez.
@@ -80,6 +83,7 @@ public sealed class DiskUse
     private long Enter(string folder, string place, SpaceKind? within, Action<long> told, int depth)
     {
         const int deepest = 120;
+        const long worth = 1 << 20; // por debajo no compensa preguntar
         if (_stop.IsCancellationRequested || depth > deepest) return 0;
         long own = 0;
         var inside = new List<string>();
@@ -89,7 +93,7 @@ public sealed class DiskUse
             var entries = new FileSystemEnumerable<(string? Folder, long Bytes)>(folder, (ref FileSystemEntry e) =>
             {
                 if (e.IsDirectory) return (e.FileName.ToString(), 0);
-                var bytes = (e.Attributes & InCloud) != 0 ? 0 : e.Length;
+                var bytes = (e.Attributes & InCloud) != 0 ? 0 : (e.Attributes & Shrunk) != 0 && e.Length >= worth ? OnDisk(e.ToFullPath(), e.Length) : e.Length;
                 if (bytes == 0) return (null, 0);
                 var kind = within ?? KindOf(e.FileName);
                 Interlocked.Add(ref _kinds[(int)kind], bytes);
@@ -135,6 +139,16 @@ public sealed class DiskUse
         }
         foreach (var other in others) other.Join();
         return own;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern uint GetCompressedFileSizeW(string file, out uint high);
+
+    private static long OnDisk(string file, long length)
+    {
+        if (!OperatingSystem.IsWindows()) return length;
+        const uint failed = uint.MaxValue;
+        var low = GetCompressedFileSizeW(file, out var high);
+        return low == failed && Marshal.GetLastPInvokeError() != 0 ? length : (long)high << 32 | low;
     }
 
     private void Keep(BigThing thing)

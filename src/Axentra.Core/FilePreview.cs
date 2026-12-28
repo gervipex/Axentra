@@ -219,7 +219,7 @@ public static unsafe class FilePreview
         }
     }
 
-    private static readonly Guid PdfStatics = new("433a0b5f-c007-4788-90f2-08143d922599"), PageOptions = new("3c98056f-b7cf-4c29-9a04-52d90267f425"), RandomStream = new("905a0fe1-bc53-11df-8c49-001e4fc686da");
+    private static readonly Guid PdfStatics = new("433a0b5f-c007-4788-90f2-08143d922599"), PageOptions = new("3c98056f-b7cf-4c29-9a04-52d90267f425"), RandomStream = new("905a0fe1-bc53-11df-8c49-001e4fc686da"), PlainStream = new("0000000c-0000-0000-c000-000000000046");
     private const int LoadFromStream = 8, GetPage = 6, PageCount = 7, RenderWithOptions = 7, SetWidth = 9;
 
     [DllImport("combase.dll")] private static extern int RoGetActivationFactory(nint type, in Guid wanted, out nint factory);
@@ -227,8 +227,7 @@ public static unsafe class FilePreview
     [DllImport("combase.dll", CharSet = CharSet.Unicode)] private static extern int WindowsCreateString(string text, int length, out nint made);
     [DllImport("combase.dll")] private static extern int WindowsDeleteString(nint text);
     [DllImport("shcore.dll", CharSet = CharSet.Unicode)] private static extern int CreateRandomAccessStreamOnFile(string file, uint access, in Guid wanted, out nint stream);
-    [DllImport("shcore.dll")] private static extern int CreateRandomAccessStreamOverStream(nint from, uint options, in Guid wanted, out nint stream);
-    [DllImport("shlwapi.dll")] private static extern nint SHCreateMemStream(nint start, uint size);
+    [DllImport("shcore.dll")] private static extern int CreateStreamOverRandomAccessStream(nint from, in Guid wanted, out nint stream);
 
     /// <summary>Las primeras páginas de un PDF, con lo que trae Windows para leerlos. Va entregando cada una como imagen PNG.</summary>
     /// <param name="fail">En qué paso no se ha podido, para el registro.</param>
@@ -236,7 +235,7 @@ public static unsafe class FilePreview
     public static int Pages(string path, int width, int most, Action<byte[]> give, CancellationToken stop, Action<string>? fail = null)
     {
         const int longest = 8000;
-        const string document = "Windows.Data.Pdf.PdfDocument", options = "Windows.Data.Pdf.PdfPageRenderOptions";
+        const string document = "Windows.Data.Pdf.PdfDocument", options = "Windows.Data.Pdf.PdfPageRenderOptions", room = "Windows.Storage.Streams.InMemoryRandomAccessStream";
         nint factory = 0, file = 0, pdf = 0, plain = 0, wide = 0;
         try
         {
@@ -256,19 +255,23 @@ public static unsafe class FilePreview
             ((delegate* unmanaged[Stdcall]<nint, uint, int>)Slot(wide, SetWidth))(wide, (uint)width);
             for (var i = 0; i < Math.Min(count, most) && !stop.IsCancellationRequested; i++)
             {
-                nint page = 0, memory = 0, into = 0, drawing = 0;
+                nint page = 0, memory = 0, into = 0, drawing = 0, read = 0;
                 try
                 {
                     if (((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)Slot(pdf, GetPage))(pdf, (uint)i, &page) < 0) break;
-                    memory = SHCreateMemStream(0, 0);
-                    if (memory == 0 || CreateRandomAccessStreamOverStream(memory, 0, in RandomStream, out into) < 0) break;
+                    // Se lee por el mismo sitio en el que se dibuja: lo que se escribe puede tardar en llegar a otro que haya debajo.
+                    if (WindowsCreateString(room, room.Length, out var kept) < 0) break;
+                    failed = RoActivateInstance(kept, out memory);
+                    WindowsDeleteString(kept);
+                    if (failed < 0 || Marshal.QueryInterface(memory, in RandomStream, out into) < 0) { fail?.Invoke($"sitio {failed:x}"); break; }
                     if (((delegate* unmanaged[Stdcall]<nint, nint, nint, nint*, int>)Slot(page, RenderWithOptions))(page, into, wide, &drawing) < 0 || !Wait(drawing, longest)) { fail?.Invoke($"dibujar la {i + 1}, {drawing != 0}"); break; }
-                    var stream = (IStream)Marshal.GetObjectForIUnknown(memory);
+                    if (CreateStreamOverRandomAccessStream(into, in PlainStream, out read) < 0) break;
+                    var stream = (IStream)Marshal.GetObjectForIUnknown(read);
                     stream.Seek(0, 0, 0);
                     if (ReadAll(stream, 64 << 20) is not { } png) { fail?.Invoke($"la {i + 1} sale vacía"); break; }
                     give(png);
                 }
-                finally { Free(drawing); Free(into); Free(memory); Free(page); }
+                finally { Free(read); Free(drawing); Free(into); Free(memory); Free(page); }
             }
             return count;
         }
