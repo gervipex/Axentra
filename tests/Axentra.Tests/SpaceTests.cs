@@ -6,6 +6,25 @@ namespace Axentra.Tests;
 public sealed class SpaceTests
 {
     [Fact]
+    public void Only_real_disks_are_shown()
+    {
+        Assert.True(LocalDisks.IsCloudName("Google Drive"));
+        Assert.False(LocalDisks.IsCloudName("Juegos"));
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Solo en Windows");
+        // Una letra inventada, que también dice ser un disco fijo.
+        void Subst(params string[] what) => System.Diagnostics.Process.Start("subst", what).WaitForExit();
+        Subst("X:", Path.GetTempPath().TrimEnd('\\'));
+        try
+        {
+            Assert.Contains(DriveInfo.GetDrives(), d => d.Name == @"X:\" && d.DriveType == DriveType.Fixed);
+            var disks = LocalDisks.All().Select(d => d.Name).ToList();
+            Assert.Contains(@"C:\", disks);
+            Assert.DoesNotContain(@"X:\", disks);
+        }
+        finally { Subst("X:", "/d"); }
+    }
+
+    [Fact]
     public void Each_place_and_file_counts_as_what_it_is()
     {
         Assert.True(DiskUse.HoldsGames(@"\Program Files (x86)\Steam\steamapps\common"));

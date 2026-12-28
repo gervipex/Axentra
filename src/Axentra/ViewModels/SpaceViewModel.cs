@@ -66,7 +66,7 @@ public partial class SpaceViewModel(Action<string> go) : PageViewModel
 
     public override async Task ShowAsync()
     {
-        var drives = await Task.Run(() => DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true, TotalSize: > 0 }).ToList());
+        var drives = await Task.Run(LocalDisks.All);
         if (!Drives.Select(d => d.Root).SequenceEqual(drives.Select(d => d.RootDirectory.FullName)))
         {
             Drives.Clear();

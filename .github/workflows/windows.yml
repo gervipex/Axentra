@@ -189,12 +189,13 @@ jobs:
           } else { Write-Host 'MEDIDA desinstalar desde el lanzador: 7-Zip no tiene acceso directo' }
           # Qué llena el disco: se reparte entero, lo más grande sale en la lista y no se toca nada.
           $video = "$env:USERPROFILE\Videos\prueba grande.mp4"; New-Item -ItemType Directory -Force "$env:USERPROFILE\Videos" | Out-Null; $made = [System.IO.File]::Create($video); $made.SetLength(700MB); $made.Close()
-          $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','espacio' -PassThru; Start-Sleep 9; $p.Refresh()
+          subst X: $env:RUNNER_TEMP; $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','espacio' -PassThru; Start-Sleep 9; $p.Refresh()
           $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $clock = [Diagnostics.Stopwatch]::StartNew(); Press-Name 'Mirar qué lo llena'
           while (-not (Find-Name 'Mirar otra vez') -and $clock.Elapsed.TotalSeconds -lt 600) { Start-Sleep 2 }; Start-Sleep 2 # el disco de estos equipos es muy lento
           $words = @($root.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }); $p.Refresh(); Write-Host "MEDIDA procesador del disco: $([int]$p.TotalProcessorTime.TotalSeconds) s"
           $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/espacio.png")
           Write-Host "MEDIDA espacio en disco: $([int]$clock.Elapsed.TotalSeconds) s, memoria $([int]($p.PrivateMemorySize64 / 1MB)) MB, $($words -join ' / ')"
+          subst X: /d; if ($words -contains 'Disco X:' -or $words -notcontains 'Disco D:') { throw 'Salen discos que no son del PC, o falta uno que sí' }
           Stop-Process $p; $p.WaitForExit(); Remove-Item $video
           if ($words -notcontains 'Windows y sistema' -or $words -notcontains 'prueba grande.mp4') { throw 'No se ve qué llena el disco' }
           # La ventana se mueve desde cualquier zona libre, y un botón sigue siendo un botón.
