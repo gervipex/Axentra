@@ -265,10 +265,13 @@ public sealed class SlowKeeper(string file)
         if (events.Count > 0) SharedFile.Change<SlowLog>(file, l => { foreach (var (slow, id) in events) l.Put(Named(slow, id)); });
     }
 
-    private static SlowEvent Named(SlowEvent slow, int id)
+    private readonly Dictionary<string, (string Path, string Name)> _names = new(StringComparer.OrdinalIgnoreCase);
+
+    private SlowEvent Named(SlowEvent slow, int id)
     {
         if (SlowNames.NameOf(slow.File) is { } known) return slow with { Name = known };
-        var path = ProcessService.PathOf(id);
-        return slow with { Path = path, Name = ProcessService.TitleOf(slow.File, path) };
+        // Al acabar puede haberse cerrado ya, y entonces Windows no dice cuál era.
+        if (ProcessService.PathOf(id) is { } path) _names[slow.File] = (path, ProcessService.TitleOf(slow.File, path));
+        return _names.TryGetValue(slow.File, out var found) ? slow with { Path = found.Path, Name = found.Name } : slow;
     }
 }
