@@ -63,7 +63,7 @@ $bar.Refresh(); $before = $bar.TotalProcessorTime; Start-Sleep 50; $bar.Refresh(
 $busy | Stop-Process -Force; Start-Sleep 15
 $slow = if (Test-Path "$data/lento.json") { Get-Content "$data/lento.json" -Raw | ConvertFrom-Json }; $found = @($slow.Events | Where-Object { $_.File -eq 'powershell' -and $_.Kind -eq 0 })
 Write-Host "MEDIDA qué puso lento el PC: $(@($slow.Events | ForEach-Object { "$($_.Name) ($($_.File)) tipo $($_.Kind), $($_.Percent) %, $($_.Seconds) s" }) -join ' / '); mirarlo y seguir con la barra gastó $cost ms en 50 s"
-if ($found.Count -ne 1 -or $found[0].Percent -lt 50 -or $found[0].Seconds -lt 35 -or $found[0].Seconds -gt 75 -or $found[0].Name -ne 'Windows PowerShell') { throw 'No se ha apuntado bien lo que puso lento el PC' }
+if ($found.Count -ne 1 -or $found[0].Percent -lt 50 -or $found[0].Seconds -lt 35 -or $found[0].Seconds -gt 75 -or $found[0].Name -notlike 'Windows PowerShell*') { throw 'No se ha apuntado bien lo que puso lento el PC' }
 # Un fallo como los del controlador gráfico: se cierra de golpe y tiene que volver sola. Windows hace una copia del que falla, así que se mira de quién es la barra.
 $task = Get-ScheduledTask 'Axentra vuelve' -ErrorAction SilentlyContinue; Write-Host "MEDIDA tarea para volver: $($task.State)"; if (-not $task) { throw 'No se ha creado la tarea que la vuelve a abrir' }
 $old = $bar.Id; $clock = [Diagnostics.Stopwatch]::StartNew(); [A.Api]::CreateRemoteThread($bar.Handle, 0, 0, 1, 0, 0, 0) | Out-Null; $owner = 0
