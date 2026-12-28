@@ -674,11 +674,12 @@ jobs:
           if ($same -lt 90) { throw 'La barra no deja ver el fondo del otro programa' }
           Stop-Process $wall; Start-Sleep 5
           # Con una ventana debajo, la barra de arriba y el dock toman su color, y al quitarla vuelven al fondo.
-          function Get-Tones { [W.Api]::SetCursorPos(20, 300) | Out-Null; Start-Sleep 1; Capture 'mac-color'; $shot = [System.Drawing.Bitmap]::new("$PWD/capturas/mac-color.png"); $c = $shot.GetPixel([int]($area.Width * 0.45), 14); $best = 0; foreach ($px in [int]($area.Width * 0.3)..[int]($area.Width * 0.7)) { $d = $shot.GetPixel($px, $area.Height - 14); $best = [Math]::Max($best, [int]$d.G - $d.R) }; $shot.Dispose(); ([int]$c.G - $c.R), $best }
+          function Get-Tones { [W.Api]::SetCursorPos(20, 300) | Out-Null; Start-Sleep 1; Capture 'mac-color'; $shot = [System.Drawing.Bitmap]::new("$PWD/capturas/mac-color.png"); $c = $shot.GetPixel([int]($area.Width * 0.45), 14); $row = foreach ($px in [int]($area.Width * 0.42)..[int]($area.Width * 0.58)) { $d = $shot.GetPixel($px, $area.Height - 14); [int]$d.G - $d.R }; $d = $shot.GetPixel([int]($area.Width * 0.5), $area.Height - 14); Write-Host "Dock, en medio: $($d.R),$($d.G),$($d.B)"; $shot.Dispose(); ([int]$c.G - $c.R), @($row | Sort-Object)[[int]($row.Count / 2)] }
           $alone = Get-Tones
           $over = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.BackColor = 'ForestGreen'; `$f.StartPosition = 'Manual'; `$f.FormBorderStyle = 'None'; `$f.SetBounds(100, 0, $($area.Width - 200), $($area.Height - 4)); [Windows.Forms.Application]::Run(`$f)"; Start-Sleep 8; $with = Get-Tones; Stop-Process $over -Force; Start-Sleep 4; $after = Get-Tones
           Write-Host "MEDIDA cristal del Mac con una ventana verde, barra y dock: sola $alone, con ella $with, al quitarla $after"
           if ($with[0] - $alone[0] -lt 25) { throw 'La barra de arriba no toma el color de la ventana' }; if ([Math]::Abs($after[0] - $alone[0]) -gt 15) { throw 'La barra de arriba no vuelve al fondo' }
+          if ($with[1] - $alone[1] -lt 12) { throw 'El dock no toma el color de la ventana' }; if ([Math]::Abs($after[1] - $alone[1]) -gt 15) { throw 'El dock no vuelve al fondo' }
           # El dock empieza con lo que hay anclado en la barra de Windows.
           Write-Host "Apps del dock: $((Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).Pinned -join ' | ')"
           # El modo oscuro del Centro de control cambia de verdad Windows, y vuelve.
