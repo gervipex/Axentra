@@ -69,7 +69,7 @@ public partial class SlowViewModel(Action<string> see, Action<string> report) : 
         var day = IsYesterday ? now.Date.AddDays(-1) : now.Date;
         var first = IsWeek ? now.Date.AddDays(1 - SlowLog.Days) : day;
         var events = log.Events.Where(e => e.At >= first && e.At < day.AddDays(1)).OrderByDescending(e => e.At).ToList();
-        Picture = IsWeek ? WeekOf(log, first, events) : DayOf(log, day, events, now, hours24);
+        Picture = IsWeek ? WeekOf(log, first, events, hours24) : DayOf(log, day, events, now, hours24);
         Heading = IsWeek ? "Tu PC esta semana" : IsYesterday ? "Tu PC ayer" : "Tu PC hoy";
         Items.Clear();
         foreach (var slow in events) Items.Add(new(slow, IsWeek && slow.At.Date != now.Date ? $"{Name(slow.At)}, {Format.Time(slow.At, hours24)}" : Format.Time(slow.At, hours24)));
@@ -98,13 +98,13 @@ public partial class SlowViewModel(Action<string> see, Action<string> report) : 
         return new(values[(from * hour)..(to * hour)], [.. events.Select(e => new SlowMark(((e.At - day).TotalHours - from) / hours, e.Kind))], ticks, at => Format.Time(day.AddHours(from + at * hours), hours24));
     }
 
-    private static SlowPicture WeekOf(SlowLog log, DateTime first, List<SlowEvent> events)
+    private static SlowPicture WeekOf(SlowLog log, DateTime first, List<SlowEvent> events, bool hours24)
     {
         const int together = 12; // una hora
         var values = Enumerable.Range(0, SlowLog.Days).SelectMany(d => log.Day(first.AddDays(d)).Chunk(together).Select(c => c.Max())).ToList();
         return new(values, [.. events.Select(e => new SlowMark((e.At - first).TotalDays / SlowLog.Days, e.Kind))],
             [.. Enumerable.Range(0, SlowLog.Days).Select(d => ((d + 0.5) / SlowLog.Days, Name(first.AddDays(d))))],
-            at => $"{Name(first.AddDays(at * SlowLog.Days))}, {first.AddDays(at * SlowLog.Days):HH}:00");
+            at => { var hour = first.AddHours(Math.Floor(at * SlowLog.Days * 24)); return $"{Name(hour)}, {Format.Time(hour, hours24)}"; });
     }
 
     [RelayCommand]
@@ -114,6 +114,6 @@ public partial class SlowViewModel(Action<string> see, Action<string> report) : 
         var running = Process.GetProcessesByName(item.Event.File);
         foreach (var process in running) process.Dispose();
         if (running.Length == 0) report($"{item.Name} ya está cerrado.");
-        else see(item.Name);
+        else see(item.Event.File); // el nombre de la ventana puede ir en otro idioma; el del archivo no cambia
     }
 }
