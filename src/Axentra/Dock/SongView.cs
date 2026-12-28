@@ -14,7 +14,28 @@ public sealed class SongView(double side, Action<MusicNow?> write, Action<Bitmap
 
     private static bool IsSame(MusicNow? a, MusicNow? b) => a?.Title == b?.Title && a?.Artist == b?.Artist && a?.App == b?.App;
 
-    public async void Show(MusicNow? now)
+    private int _waiting;
+
+    /// <summary>Lo que se ve cambia en el momento de pulsar; el programa puede tardar en decirlo. Si al final no lo ha hecho, vuelve como estaba.</summary>
+    /// <param name="answer">Lo que dice el programa después.</param>
+    public async Task PressAsync(Action act, Func<MusicNow, MusicNow> guess, Func<MusicNow?> answer)
+    {
+        if (_shown is { } now) Set(guess(now));
+        _waiting++;
+        try { await Task.Run(() => MusicFeed.Ask(act)); }
+        finally { _waiting--; }
+        Show(answer());
+    }
+
+    public static MusicNow Turned(MusicNow now) => now with { IsPlaying = !now.IsPlaying };
+    public static MusicNow Same(MusicNow now) => now;
+
+    public void Show(MusicNow? now)
+    {
+        if (_waiting == 0) Set(now);
+    }
+
+    private async void Set(MusicNow? now)
     {
         if (now == _shown) return;
         var isOther = !IsSame(now, _shown);

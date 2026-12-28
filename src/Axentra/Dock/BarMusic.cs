@@ -30,9 +30,9 @@ public sealed class BarMusic : StackPanel
         var picture = new Border { Width = Side, Height = Side, CornerRadius = new(6), ClipToBounds = true, Child = new Panel { Children = { note, _cover } } };
         picture.Bind(Border.BackgroundProperty, picture.GetResourceObservable("Groove"));
         _texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(7, 0, 4, 0), Children = { _title, _artist } };
-        _back = Make(new BarGlyph(BarDrawing.Previous) { Width = 14, Height = 14 }, "Canción anterior", Music.Previous);
-        _toggle = Make(_toggleGlyph, "Pausa", Music.Toggle);
-        _next = Make(new BarGlyph(BarDrawing.Next) { Width = 14, Height = 14 }, "Canción siguiente", Music.Next);
+        _back = Make(new BarGlyph(BarDrawing.Previous) { Width = 14, Height = 14 }, "Canción anterior", Music.Previous, SongView.Same);
+        _toggle = Make(_toggleGlyph, "Pausa", Music.Toggle, SongView.Turned);
+        _next = Make(new BarGlyph(BarDrawing.Next) { Width = 14, Height = 14 }, "Canción siguiente", Music.Next, SongView.Same);
         Children.AddRange([picture, _texts, _back, _toggle, _next]);
     }
 
@@ -48,15 +48,11 @@ public sealed class BarMusic : StackPanel
         _texts.IsVisible = _hasRoom;
     }
 
-    private Button Make(Control icon, string name, Action act)
+    private Button Make(Control icon, string name, Action act, Func<MusicNow, MusicNow> guess)
     {
         var button = new Button { Classes = { "flat" }, Content = icon, Width = 24, Height = 24, MinWidth = 0, MinHeight = 0, Padding = new(0), CornerRadius = new(7), HorizontalContentAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         Label(button, name);
-        button.Click += async (_, _) =>
-        {
-            await Task.Run(() => MusicFeed.Ask(act));
-            if (IsVisible) Show(MusicFeed.ForBar);
-        };
+        button.Click += async (_, _) => await _song.PressAsync(act, guess, () => MusicFeed.ForBar);
         return button;
     }
 

@@ -910,7 +910,9 @@ jobs:
           Start-Process chrome -ArgumentList '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', "$env:RUNNER_TEMP/musica.html"; Start-Sleep 12
           # En la barra, junto al tiempo, con sus botones.
           Capture 'musica-barra'; $r = if ($next = Get-BarButton 'Pausa') { $next.Current.BoundingRectangle }; Write-Host "MEDIDA música en la barra: pausa en $r"; if (-not $r.Width) { throw 'La música no sale en la barra' }
-          Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 3; $stopped = [bool](Get-BarButton 'Reproducir'); if ($stopped) { Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 3 }; $again = [bool](Get-BarButton 'Pausa')
+          Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); $clock = [Diagnostics.Stopwatch]::StartNew(); while (-not (Get-BarButton 'Reproducir') -and $clock.ElapsedMilliseconds -lt 3000) { Start-Sleep -Milliseconds 20 }
+          Write-Host "MEDIDA música en la barra: el icono cambia a los $($clock.ElapsedMilliseconds) ms"; if ($clock.ElapsedMilliseconds -gt 1000) { throw 'El icono de la pausa tarda en cambiar' }
+          Start-Sleep 3; $stopped = [bool](Get-BarButton 'Reproducir'); if ($stopped) { Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 3 }; $again = [bool](Get-BarButton 'Pausa')
           Write-Host "MEDIDA música en la barra: se para $stopped, sigue $again"; if (-not ($stopped -and $again)) { throw 'La pausa de la barra no funciona' }
           $panel = Open-Panel 'Centro de control'; Start-Sleep 3; Capture 'musica'
           $song = $panel.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($names, 'Canción de prueba')); $pause = Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'Pausa' }

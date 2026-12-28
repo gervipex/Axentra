@@ -36,7 +36,7 @@ public static class MusicFeed
 
     public static void Ask(Action act, Func<MusicNow?> read, Action<int> pause)
     {
-        const int step = 120, longest = 25;
+        const int step = 60, longest = 50;
         MusicNow? before;
         int turn;
         lock (Gate) (before, turn, _isChanging) = (Latest, ++_asked, true);

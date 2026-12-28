@@ -28,7 +28,7 @@ public sealed class MusicCard : Border
         (_note.Width, _note.Height, _note.HorizontalAlignment, _note.VerticalAlignment) = (20, 20, HorizontalAlignment.Center, VerticalAlignment.Center);
         var picture = new Border { Width = Side, Height = Side, CornerRadius = new(BarPanel.ItemCorner), ClipToBounds = true, Child = new Panel { Children = { _note, _cover } } };
         picture.Bind(BackgroundProperty, picture.GetResourceObservable("Groove"));
-        (_back, _toggle, _next) = (Round(BarPanel.Line(Icons.ForAction("anterior")), "Canción anterior", Music.Previous), Round(_play, "Pausa", Music.Toggle), Round(BarPanel.Line(Icons.ForAction("siguiente")), "Canción siguiente", Music.Next));
+        (_back, _toggle, _next) = (Round(BarPanel.Line(Icons.ForAction("anterior")), "Canción anterior", Music.Previous, SongView.Same), Round(_play, "Pausa", Music.Toggle, SongView.Turned), Round(BarPanel.Line(Icons.ForAction("siguiente")), "Canción siguiente", Music.Next, SongView.Same));
         var texts = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { _title, _artist } };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _back, _toggle, _next } };
         Grid.SetColumn(texts, 1);
@@ -36,17 +36,13 @@ public sealed class MusicCard : Border
         Child = new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 10, Children = { picture, texts, buttons } };
     }
 
-    private Button Round(Avalonia.Controls.Shapes.Path icon, string name, Action act)
+    private Button Round(Avalonia.Controls.Shapes.Path icon, string name, Action act, Func<MusicNow, MusicNow> guess)
     {
         (icon.Width, icon.Height) = (20, 20);
         var button = new Button { Classes = { "flat" }, Content = icon, Width = 34, Height = 34, MinWidth = 0, MinHeight = 0, Padding = new(0), CornerRadius = new(17), HorizontalContentAlignment = HorizontalAlignment.Center };
         Avalonia.Automation.AutomationProperties.SetName(button, name);
         ToolTip.SetTip(button, name);
-        button.Click += async (_, _) =>
-        {
-            await Task.Run(() => MusicFeed.Ask(act));
-            _song.Show(MusicFeed.Latest);
-        };
+        button.Click += async (_, _) => await _song.PressAsync(act, guess, () => MusicFeed.Latest);
         return button;
     }
 
