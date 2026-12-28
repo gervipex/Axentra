@@ -45,21 +45,34 @@ internal static class TaskScheduler
 public static class LogonTask
 {
     public static bool Set(string name, string program, string arguments) => TaskScheduler.Register(name, Describe(program, arguments, $@"{Environment.UserDomainName}\{Environment.UserName}"));
+    /// <summary>Lo abre cuando Windows apunta que ese programa se ha cerrado de golpe. Así no hace falta tener nada abierto vigilándolo.</summary>
+    public static bool SetAfterCrash(string name, string program, string arguments) => TaskScheduler.Register(name, DescribeAfterCrash(program, arguments, $@"{Environment.UserDomainName}\{Environment.UserName}"));
     public static void Remove(string name) => TaskScheduler.Delete(name);
     public static bool Exists(string name) => TaskScheduler.IsEnabled(name) is not null;
 
     // Sin límite de tiempo, también con batería y con prioridad normal: las tareas nacen con menos y saldría más tarde.
-    public static string Describe(string program, string arguments, string user)
+    public static string Describe(string program, string arguments, string user) =>
+        Describe(program, arguments, user, "Abre el dock, el lanzador y las teclas de Axentra al entrar en Windows.", $"<LogonTrigger><UserId>{Safe(user)}</UserId></LogonTrigger>");
+
+    public static string DescribeAfterCrash(string program, string arguments, string user)
     {
-        static string Safe(string text) => System.Security.SecurityElement.Escape(text);
+        // El aviso 1000 es el de «dejó de funcionar»; su primer dato es el nombre del archivo.
+        var query = $"<QueryList><Query Id='0' Path='Application'><Select Path='Application'>*[System[Provider[@Name='Application Error'] and EventID=1000]] and *[EventData[Data='{program[(program.LastIndexOf('\\') + 1)..]}']]</Select></Query></QueryList>";
+        return Describe(program, arguments, user, "Vuelve a abrir la barra de Axentra si se cierra por un fallo.", $"<EventTrigger><Subscription>{Safe(query)}</Subscription></EventTrigger>", instances: "Parallel"); // el que falla puede seguir ahí un momento
+    }
+
+    private static string Safe(string text) => System.Security.SecurityElement.Escape(text);
+
+    private static string Describe(string program, string arguments, string user, string about, string trigger, string instances = "IgnoreNew")
+    {
         return $"""
             <?xml version="1.0"?>
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-              <RegistrationInfo><Author>Axentra</Author><Description>Abre el dock, el lanzador y las teclas de Axentra al entrar en Windows.</Description></RegistrationInfo>
-              <Triggers><LogonTrigger><UserId>{Safe(user)}</UserId></LogonTrigger></Triggers>
+              <RegistrationInfo><Author>Axentra</Author><Description>{Safe(about)}</Description></RegistrationInfo>
+              <Triggers>{trigger}</Triggers>
               <Principals><Principal id="Author"><UserId>{Safe(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
               <Settings>
-                <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+                <MultipleInstancesPolicy>{instances}</MultipleInstancesPolicy>
                 <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
                 <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
                 <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>

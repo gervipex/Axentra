@@ -58,9 +58,11 @@ $errors = @(Get-Content $log -ErrorAction SilentlyContinue | Where-Object { $_ -
 if ($errors) { throw 'La barra ha apuntado errores' }
 if ($last.MB - $first.MB -gt 25 -or $last.Abiertos - $first.Abiertos -gt 200 -or $last.Dibujos - $first.Dibujos -gt 60 -or $last.Ventanas - $first.Ventanas -gt 40 -or $last.Hilos - $first.Hilos -gt 15) { throw 'La barra engorda con el uso' }
 # Un fallo como los del controlador gráfico: se cierra de golpe y tiene que volver sola. Windows hace una copia del que falla, así que se mira de quién es la barra.
+$task = Get-ScheduledTask 'Axentra vuelve' -ErrorAction SilentlyContinue; Write-Host "MEDIDA tarea para volver: $($task.State)"; if (-not $task) { throw 'No se ha creado la tarea que la vuelve a abrir' }
 $old = $bar.Id; $clock = [Diagnostics.Stopwatch]::StartNew(); [A.Api]::CreateRemoteThread($bar.Handle, 0, 0, 1, 0, 0, 0) | Out-Null; $owner = 0
 while ($clock.ElapsedMilliseconds -lt 90000) { $window = [A.Api]::FindWindowW([NullString]::Value, 'Barra de Axentra'); $owner = 0; if ($window -ne [IntPtr]::Zero) { [A.Api]::GetWindowThreadProcessId($window, [ref]$owner) | Out-Null }; if ($owner -and $owner -ne $old) { break }; Start-Sleep -Milliseconds 250 }
 Write-Host "MEDIDA tras tumbarla: se cierra $($bar.HasExited), vuelve $($owner -and $owner -ne $old) a los $($clock.ElapsedMilliseconds) ms; $((Get-CimInstance Win32_Process -Filter "Name like 'Axentra%' or Name like 'Wer%'" | ForEach-Object { $_.CommandLine }) -join ' | ')"
+Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2 } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "AVISO $($_.ProviderName) $($_.Id): $(($_.Properties | Select-Object -First 2 | ForEach-Object Value) -join ', ')" }
 if (-not $owner -or $owner -eq $old) { throw 'La barra no vuelve después de un fallo' }
 Start-Sleep 5; Test-Bar 'al volver'
 [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Salir').Set() | Out-Null; Start-Sleep 4; Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force

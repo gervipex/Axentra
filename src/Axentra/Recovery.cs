@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Axentra.Core;
 using Axentra.Dock;
 
@@ -10,17 +9,21 @@ public static class Recovery
 {
     /// <summary>Con el número del proceso que se está cerrando: el nuevo espera a que se haya ido.</summary>
     public const string Argument = "--tras";
+    /// <summary>La abre Windows porque ha visto que se cerraba de golpe.</summary>
+    public const string AfterCrash = "--vuelve";
+    private const string TaskName = "Axentra vuelve";
     private static readonly TimeSpan Enough = TimeSpan.FromMinutes(1);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern int RegisterApplicationRestart(string arguments, uint flags);
+    private static string LastFile => Path.Combine(Services.DataFolder, "vuelta.txt");
 
     public static void Start()
     {
-        const uint notAfterUpdate = 4, notAfterReboot = 8;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => OnCrash(e.ExceptionObject);
-        // De los fallos que .NET no ve, como los del controlador gráfico, se encarga Windows.
-        if (OperatingSystem.IsWindows()) RegisterApplicationRestart(DockControl.Again, notAfterUpdate | notAfterReboot);
+        // De los fallos que .NET no ve, como los del controlador gráfico, avisa Windows.
+        _ = Quiet.RunAsync(() => LogonTask.SetAfterCrash(TaskName, Environment.ProcessPath!, $"{DockControl.Again} {AfterCrash}"));
     }
+
+    /// <summary>Se cierra a propósito: no tiene que volver.</summary>
+    public static void Forget() => LogonTask.Remove(TaskName);
 
     private static void OnCrash(object error)
     {
@@ -39,7 +42,27 @@ public static class Recovery
         catch (Exception e) { Services.Log.Write($"No se ha podido volver a abrir la barra: {e.Message}"); }
     }
 
-    public static void WaitForLast(string[] arguments)
+    /// <summary>Al volver después de un fallo espera a que se vaya la de antes. False si no hay que abrirla.</summary>
+    public static bool MayOpen(string[] arguments)
+    {
+        WaitForLast(arguments);
+        if (!arguments.Contains(AfterCrash)) return true;
+        const int seconds = 60;
+        for (var i = 0; i < seconds * 4 && DockControl.IsRunning; i++) Thread.Sleep(250);
+        if (DockControl.IsRunning || !DockControl.IsNeeded) return false; // lo que ha fallado era la ventana, o ya no se quiere
+        try
+        {
+            var isAgain = File.Exists(LastFile) && DateTime.UtcNow - File.GetLastWriteTimeUtc(LastFile) < 2 * Enough;
+            File.WriteAllText(LastFile, "");
+            Services.Log.Write(isAgain ? "La barra se ha vuelto a cerrar de golpe: se deja la de Windows" : "La barra se había cerrado de golpe: se vuelve a abrir");
+            if (!isAgain) return true;
+            DockControl.RestoreTaskbar();
+            return false;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    private static void WaitForLast(string[] arguments)
     {
         var index = Array.IndexOf(arguments, Argument);
         if (index < 0 || index + 1 >= arguments.Length || !int.TryParse(arguments[index + 1], out var id)) return;

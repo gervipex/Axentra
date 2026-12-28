@@ -134,6 +134,16 @@ public sealed class LiveWallpaperTests
 public sealed class StartTests
 {
     [Fact]
+    public void After_a_crash_the_task_listens_for_that_program_only()
+    {
+        var task = System.Xml.Linq.XDocument.Parse(LogonTask.DescribeAfterCrash(@"C:\Mis cosas & más\Axentra.exe", "--dock --vuelve", @"PC\Ana"));
+        System.Xml.Linq.XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+        var query = System.Xml.Linq.XDocument.Parse(task.Descendants(ns + "Subscription").Single().Value);
+        Assert.Contains("Data='Axentra.exe'", query.Descendants("Select").Single().Value);
+        Assert.Empty(task.Descendants(ns + "LogonTrigger"));
+    }
+
+    [Fact]
     public void Logon_task_is_valid_and_opens_for_one_user_only()
     {
         var task = System.Xml.Linq.XDocument.Parse(LogonTask.Describe(@"C:\Mis cosas & más\Axentra.exe", "--dock --inicio", @"PC\Ana"));

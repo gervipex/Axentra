@@ -114,6 +114,7 @@ public static class DockControl
     /// <summary>Lo cierra y deja la barra de Windows como estaba, aunque el dock se hubiera cerrado mal.</summary>
     public static async Task StopAsync()
     {
+        Recovery.Forget();
         if (EventWaitHandle.TryOpenExisting(QuitName, out var quit))
             using (quit) quit.Set();
         for (var i = 0; i < 50 && IsRunning; i++) await Task.Delay(100);

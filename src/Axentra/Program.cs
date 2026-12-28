@@ -12,10 +12,8 @@ internal static class Program
         if (CultureInfo.CurrentCulture.TwoLetterISOLanguageName != "es")
             CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("es-ES");
 
-        Recovery.WaitForLast(args);
+        if (!Recovery.MayOpen(args)) return;
         var app = AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
-        // Lo que guarda la tarjeta gráfica entre un dibujo y otro: a la barra, que es pequeña, le sobra con mucho menos.
-        if (args.Contains(Dock.DockControl.Argument)) app = app.With(new SkiaOptions { MaxGpuResourceSizeBytes = 12 << 20 });
         // Para equipos cuyo controlador gráfico deja la ventana en negro.
         if (args.Contains("--software"))
             app = app.With(new Win32PlatformOptions
