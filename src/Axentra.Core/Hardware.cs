@@ -5,6 +5,9 @@ namespace Axentra.Core;
 /// <summary>Piezas del PC. Un texto vacío significa que Windows no lo ha dicho.</summary>
 public sealed record HardwareInfo(string Processor, int Cores, int Threads, double BaseGhz, string Memory, string Graphics, string Storage, string Board, string Windows)
 {
+    /// <summary>Tipo SMBIOS y velocidad de cada módulo de memoria.</summary>
+    public IReadOnlyList<(int Type, int Speed)> Modules { get; init; } = [];
+
     internal sealed record Module(long Capacity, int Type, int Speed);
     internal sealed record Disk(string? Name, string? Media, string? Bus, long Size);
     internal sealed record Raw(int Cores, List<Module>? Memory, List<string?>? Graphics, List<Disk>? Disks);
@@ -88,6 +91,7 @@ public sealed record HardwareInfo(string Processor, int Cores, int Threads, doub
         });
         return this with
         {
+            Modules = [.. modules.Select(m => (m.Type, m.Speed))],
             Cores = raw.Cores, Memory = string.Join("  ·  ", memory), Storage = string.Join("\n", disks),
             Graphics = string.Join(" + ", (raw.Graphics ?? []).Where(g => !string.IsNullOrWhiteSpace(g))),
         };

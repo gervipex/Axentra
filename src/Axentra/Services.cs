@@ -27,6 +27,8 @@ public static class Services
     public static string NoticesFile { get; } = Path.Combine(DataFolder, "avisos.json");
     public static string OldFramesFile { get; } = Path.Combine(DataFolder, "juegos.json");
     public static string CleanFile { get; } = Path.Combine(DataFolder, "limpieza.json");
+    public static string CalmFile { get; } = Path.Combine(DataFolder, "calma.json");
+    public static string DelayedFile { get; } = Path.Combine(DataFolder, "turnos.json");
     public static string WidgetFile { get; } = Path.Combine(DataFolder, "fecha.json");
     /// <summary>La copia de la letra Anurati de este PC, si la tiene.</summary>
     public static string LogoFile { get; } = Path.Combine(DataFolder, "logo-barra");

@@ -51,10 +51,11 @@ public sealed class DockHost(Action shutdown)
         var quit = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.QuitName);
         ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => Dispatcher.UIThread.Post(Quit), null, Timeout.Infinite, true);
         // Al apagar el PC también se devuelve la barra de Windows.
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => DockControl.LeaveTaskbar();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { _calm.Dispose(); DockControl.LeaveTaskbar(); };
 
         var reload = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.ReloadName);
         ThreadPool.RegisterWaitForSingleObject(reload, (_, _) => Dispatcher.UIThread.Post(() => _ = ReloadAsync()), null, Timeout.Infinite, false);
+        if (atLogin) _ = OpenWaitingAsync();
         await ReloadAsync(atLogin);
         _timer.Tick += (_, _) => Update();
         _timer.Start();
@@ -361,6 +362,7 @@ public sealed class DockHost(Action shutdown)
     {
         foreach (var surface in _surfaces) surface.Close();
         _surfaces.Clear();
+        NotePlaying();
     }
 
     private static List<string> FirstPins()
@@ -425,13 +427,71 @@ public sealed class DockHost(Action shutdown)
         return Backdrop.CheckAsync(new(0, 0, width, height), seesThrough: true);
     }
 
+    /// <summary>Hay un juego delante en alguna pantalla.</summary>
+    public static bool IsPlaying { get; private set; }
+    private DateTime _quietUntil;
+
+    // Mientras se juega solo se mira si el juego sigue ahí. Lo de la otra pantalla se pone al día cada bastante más, o si se abre algo en ella.
+    private bool KeepQuiet()
+    {
+        var foreground = OpenWindows.Foreground;
+        foreach (var surface in _surfaces) Uncover(surface, foreground);
+        NotePlaying();
+        if (!IsPlaying || _windowsChanged || DateTime.UtcNow >= _quietUntil)
+        {
+            _quietUntil = DateTime.UtcNow + QuietTime;
+            return false;
+        }
+        return true;
+    }
+
+    private static readonly TimeSpan QuietTime = TimeSpan.FromSeconds(15), UsualTime = TimeSpan.FromMilliseconds(600), PlayingTime = TimeSpan.FromSeconds(2);
+
+    private void NotePlaying()
+    {
+        var isPlaying = _surfaces.Any(s => s.IsGame && s.Cover != 0);
+        if (isPlaying == IsPlaying) return;
+        IsPlaying = isPlaying;
+        _timer.Interval = isPlaying ? PlayingTime : UsualTime;
+        if (isPlaying) FreeMemory();
+        // Un rato después de salir, por si solo se estaba cambiando de partida.
+        else DispatcherTimer.RunOnce(() => { if (!IsPlaying) _ = Task.Run(AutoClean.Settle); }, TimeSpan.FromMinutes(1));
+    }
+
+    private readonly CalmKeeper _calm = new(() => SharedFile.Load<CalmSettings>(Services.CalmFile));
+    private DateTime _calmed;
+    private bool _calming;
+
+    private async void Calm(IReadOnlyList<OpenWindow> windows)
+    {
+        if (_calming || IsPlaying || DateTime.UtcNow - _calmed < TimeSpan.FromSeconds(5)) return;
+        (_calming, _calmed) = (true, DateTime.UtcNow);
+        try { await Task.Run(() => _calm.Check(windows)); }
+        catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al calmar programas: {e.Message}"); }
+        finally { _calming = false; }
+    }
+
+    // Lo que se ha dejado para más tarde al encender el PC, de uno en uno y nunca en mitad de un juego.
+    private static async Task OpenWaitingAsync()
+    {
+        await Task.Delay(DelayedStart.Wait);
+        foreach (var entry in SharedFile.Load<DelayedStart>(Services.DelayedFile).Due(await Task.Run(Services.Startup.List)))
+        {
+            while (IsPlaying) await Task.Delay(DelayedStart.Gap);
+            var isOpen = await Task.Run(() => DelayedStart.Open(entry));
+            Services.Log.Write(isOpen ? $"Abierto con espera: {entry.Name}" : $"No se ha podido abrir con espera: {entry.Name}");
+            await Task.Delay(DelayedStart.Gap);
+        }
+    }
+
     private async void Update()
     {
-        if (DateTime.UtcNow - _wallpaperRead > TimeSpan.FromSeconds(3))
+        if (!IsPlaying && DateTime.UtcNow - _wallpaperRead > TimeSpan.FromSeconds(3))
         {
             _wallpaperRead = DateTime.UtcNow;
             _ = ReadWallpaperAsync();
         }
+        if (IsPlaying && _surfaces.Count > 0 && KeepQuiet()) return;
         ReadKeys();
         WatchTaskbar();
         HideTaskbar();
@@ -445,6 +505,7 @@ public sealed class DockHost(Action shutdown)
             Uncover(surface, foreground);
             Uncover(surface);
         }
+        NotePlaying();
         if (_surfaces.All(s => s.Cover != 0 && s.Bar?.IsShown != true) || _reading) return;
         _reading = true;
         try
@@ -458,6 +519,7 @@ public sealed class DockHost(Action shutdown)
             foreach (var window in windows) _firstSeen.TryAdd(window.Handle, Environment.TickCount64);
             if (_firstSeen.Count > 200) foreach (var gone in _firstSeen.Keys.Where(w => !OpenWindows.IsThere(w)).ToList()) _firstSeen.Remove(gone);
             if (_running is null) return;
+            Calm(windows);
             if (DateTime.UtcNow - _pinsChecked > TimeSpan.FromSeconds(5)) await CheckPinsAsync();
             foreach (var surface in _surfaces)
             {
@@ -549,6 +611,8 @@ public sealed class DockHost(Action shutdown)
             if (_running is null) return;
             var foreground = OpenWindows.Foreground;
             foreach (var surface in _surfaces) Uncover(surface, foreground);
+            NotePlaying();
+            if (!IsPlaying) _ = Task.Run(() => _calm.Front(foreground));
             _ = NameAppAsync();
         });
     }
@@ -700,6 +764,7 @@ public sealed class DockHost(Action shutdown)
         CloseSurfaces();
         Remember(null);
         DockControl.RestoreTaskbar();
+        _calm.Dispose();
         _running.ReleaseMutex();
         _running.Dispose();
         _running = null;

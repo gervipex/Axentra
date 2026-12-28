@@ -8,6 +8,8 @@ public sealed class CleanPlan
     public string Every { get; set; } = Never;
     public DateTime? Last { get; set; }
     public long Freed { get; set; }
+    /// <summary>Le tocaba en mitad de un juego: se hace al terminar.</summary>
+    public bool IsOwed { get; set; }
 
     /// <summary>Solo lo recomendado que se puede borrar sin permisos. La papelera no: puede haber algo que se quiera recuperar.</summary>
     public static IReadOnlyList<CleanTarget> Targets { get; } = [.. CleanCatalog.All.Where(t => t is { SelectedByDefault: true, NeedsAdmin: false, IsRecycleBin: false, Service: null })];

@@ -11,9 +11,10 @@ public partial class StartupItem : ObservableObject
     private readonly Action<string> _report;
     private bool _loading;
 
-    public StartupItem(StartupEntry entry, Action<string> report)
+    /// <param name="waits">Lo abre Axentra un poco después de encender.</param>
+    public StartupItem(StartupEntry entry, bool waits, Action<string> report)
     {
-        (Entry, _report) = (entry, report);
+        (Entry, _report, Waits) = (entry, report, waits);
         File = FindFile(entry);
         var (description, company) = ReadVersion(File);
         // Los intérpretes se describen a sí mismos, no a lo que abren.
@@ -22,7 +23,7 @@ public partial class StartupItem : ObservableObject
         Detail = string.Join("  ·  ", new[] { company, entry.NeedsAdmin ? "Todos los usuarios" : "Solo para ti" }.Where(t => t.Length > 0));
         Advice = Need switch { StartupNeed.Essential => $"Hace falta: {Reason}.", StartupNeed.Keep => $"Conviene: {Reason}.", StartupNeed.Optional => $"Se puede apagar: {Reason}.", _ => "" };
         Icon = new(() => File.Length > 0 && !File.StartsWith(@"\\") && System.IO.File.Exists(File) ? IconReader.ForPath(File) : null);
-        Load(entry.Enabled);
+        Load(entry.Enabled || waits);
     }
 
     public StartupEntry Entry { get; }
@@ -51,8 +52,37 @@ public partial class StartupItem : ObservableObject
         return (WindowsNames.Translate(info.FileDescription?.Trim() ?? "", file), info.CompanyName?.Trim() ?? "");
     }
     public string Command => Entry.Command;
+    /// <summary>Se abre un par de minutos después de encender, cuando el escritorio ya responde.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(WaitTip), nameof(WaitText))] public partial bool Waits { get; private set; }
+    public string WaitText => Waits ? "A los 2 min" : "Que espere";
+    public string WaitTip => Waits ? "Espera 2 minutos al encender. Pulsa para que se abra enseguida." : "Se abre enseguida. Pulsa para que espere 2 minutos.";
+    // Lo que protege el PC o hace funcionar una pieza tiene que estar desde el principio.
+    public bool CanWait => IsOn && Need != StartupNeed.Essential && !Entry.Command.Contains("Axentra", StringComparison.OrdinalIgnoreCase);
+
+    public void ToggleWait()
+    {
+        if (ShowAdminTag)
+        {
+            _ = Permissions.OfferAsync($"Hacer esperar a «{Name}», que se abre para todos los usuarios,");
+            return;
+        }
+        if (!Waits && !Dock.DockControl.OpensAtLogin)
+        {
+            _report("Para esto Axentra tiene que abrirse con Windows: activa la barra o el dock en Apariencia.");
+            return;
+        }
+        try
+        {
+            DelayedStart.Set(Services.DelayedFile, Services.Startup, Entry, !Waits);
+            Waits = !Waits;
+            Services.Log.Write($"Arranque {(Waits ? "con espera" : "sin espera")}: {Name}");
+            _report(Waits ? $"{Name} se abrirá a los 2 minutos de encender." : $"{Name} se abrirá enseguida al encender.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { _report($"No se ha podido cambiar {Name}: {e.Message}"); }
+    }
+
     public bool ShowAdminTag => Entry.NeedsAdmin && !Shell.IsAdmin;
-    [ObservableProperty] public partial bool IsOn { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanWait))] public partial bool IsOn { get; set; }
 
     private void Load(bool value)
     {
@@ -72,6 +102,8 @@ public partial class StartupItem : ObservableObject
         }
         try
         {
+            if (Waits) DelayedStart.Forget(Services.DelayedFile, Entry);
+            Waits = false;
             Services.Startup.SetEnabled(Entry, value);
             Services.Log.Write($"Arranque {(value ? "activado" : "desactivado")}: {Name}");
             _report(value ? $"{Name} se abrirá con Windows." : $"{Name} ya no se abrirá con Windows.");
@@ -108,6 +140,7 @@ public partial class StartupViewModel : PageViewModel
         if (!Path.Exists(item.File)) { Status = $"No se encuentra el archivo de {item.Name}. Puede que ya esté desinstalado."; return; }
         Shell.ShowInExplorer(item.File);
     }
+    [RelayCommand] private void Wait(StartupItem item) => item.ToggleWait();
     [ObservableProperty] public partial bool IsEmpty { get; set; }
 
     [RelayCommand] private Task TurnAllOn() => TurnAsync(true);
@@ -158,8 +191,9 @@ public partial class StartupViewModel : PageViewModel
     {
         var entries = await Task.Run(Services.Startup.List);
         LoginTook = await Task.Run(() => SharedFile.Load<LoginTime>(Services.LoginFile)) is { Total: > 0 } time ? time.Describe() : "";
+        var delayed = await Task.Run(() => SharedFile.Load<DelayedStart>(Services.DelayedFile));
         Items.Clear();
-        foreach (var entry in entries) Items.Add(new(entry, Report));
+        foreach (var entry in entries) Items.Add(new(entry, !entry.Enabled && delayed.Has(entry), Report));
         IsEmpty = Items.Count == 0;
         UpdateCount();
     });

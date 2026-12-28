@@ -20,6 +20,14 @@ public static class AutoClean
         return true;
     }
 
+    /// <summary>Hace ahora la que se quedó esperando a que acabara un juego.</summary>
+    public static void Settle()
+    {
+        if (Plan is not { IsOwed: true } plan) return;
+        SharedFile.Change<CleanPlan>(Services.CleanFile, p => p.IsOwed = false);
+        if (plan.Every != CleanPlan.Never) System.Diagnostics.Process.Start(Environment.ProcessPath!, Argument)?.Dispose();
+    }
+
     /// <summary>Quita la tarea al desinstalar. Lo elegido se queda guardado.</summary>
     public static void Remove() => LogonTask.Remove(TaskName);
 
@@ -27,9 +35,16 @@ public static class AutoClean
     {
         try
         {
+            // En mitad de un juego no se usa el disco: la barra o el dock la abren otra vez al acabar.
+            if (DockControl.IsRunning && Games.IsGame(OpenWindows.Foreground))
+            {
+                SharedFile.Change<CleanPlan>(Services.CleanFile, p => p.IsOwed = true);
+                quit();
+                return;
+            }
             var result = await Task.Run(() => CleanPlan.Run((target, one) =>
                 Services.Log.Write($"Limpieza automática de {target.Title}: {Format.Bytes(one.Bytes)}, {Format.Count(one.Files, "archivo", "archivos")}, {one.Skipped} en uso")));
-            SharedFile.Change<CleanPlan>(Services.CleanFile, p => (p.Last, p.Freed) = (DateTime.Now, result.Bytes));
+            SharedFile.Change<CleanPlan>(Services.CleanFile, p => (p.Last, p.Freed, p.IsOwed) = (DateTime.Now, result.Bytes, false));
             const long little = 10 << 20; // por tan poco no se molesta
             if (result.Bytes >= little && await TellAsync(result.Bytes)) return;
         }

@@ -61,6 +61,47 @@
           </ItemsControl>
         </StackPanel>
       </Border>
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+          <StackPanel Spacing="3"><TextBlock Classes="h2" Text="Revisión del PC"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Busca cosas mal puestas que frenan el equipo. Solo mira: no cambia nada."/></StackPanel>
+          <Button Grid.Column="1" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}" Command="{Binding CheckPcCommand}">Revisar</Button>
+        </Grid>
+        <Border Classes="list" IsVisible="{Binding HasFindings}"><ItemsControl ItemsSource="{Binding Findings}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:FindingItem">
+              <Border Classes="row">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                  <StackPanel Spacing="3"><TextBlock Classes="strong" Text="{Binding Title}"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Detail}"/></StackPanel>
+                  <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center" IsVisible="{Binding IsFine}"><TextBlock Text="Bien"/></Border>
+                  <Border Grid.Column="1" Classes="tag" Margin="0" VerticalAlignment="Center" IsVisible="{Binding NeedsLook}"><TextBlock Text="Mira esto"/></Border>
+                  <Button Grid.Column="1" Classes="primary" VerticalAlignment="Center" IsVisible="{Binding HasAction}" Content="{Binding Action}"
+                          Command="{Binding $parent[UserControl].((vm:PerformanceViewModel)DataContext).FixFindingCommand}" CommandParameter="{Binding}"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl></Border>
+      </StackPanel>
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+          <StackPanel Spacing="3"><TextBlock Classes="h2" Text="Calmar lo que no estás usando"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Lo que lleva medio minuto sin verse gasta menos, y al volver a él recupera toda su fuerza. No toca los juegos, sus tiendas ni lo que esté sonando."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" IsChecked="{Binding Calm.IsOn}" AutomationProperties.Name="Calmar lo que no estás usando"/>
+        </Grid>
+        <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Calm.Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Text="{Binding Calm.Note}"/>
+        <Border Classes="list" IsVisible="{Binding Calm.Items.Count}"><ItemsControl ItemsSource="{Binding Calm.Items}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:CalmItem">
+              <Border Classes="row">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                  <Border Classes="icon"><Image Width="26" Height="26" Source="{Binding Icon.Image}"/></Border>
+                  <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="{Binding Name}"/><TextBlock Classes="muted" Text="{Binding State}"/></StackPanel>
+                  <ToggleSwitch Grid.Column="2" IsChecked="{Binding Allows}" ToolTip.Tip="Apágalo para que este programa vaya siempre normal" AutomationProperties.Name="{Binding Name, StringFormat='Calmar {0}'}"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl></Border>
+      </StackPanel>
       <StackPanel Spacing="10" IsVisible="{Binding HasPlans}">
         <TextBlock Classes="h2" Text="Plan de energía"/>
         <TextBlock Classes="muted" Text="Un plan de alto rendimiento gasta más batería. Pulsa otra vez el plan activo para volver al equilibrado."/>

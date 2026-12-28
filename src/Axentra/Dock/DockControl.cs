@@ -84,8 +84,13 @@ public static class DockControl
     private static void RemoveLogin()
     {
         LogonTask.Remove(RunName);
+        // Sin Axentra al encender, nadie abriría los que esperan su turno.
+        foreach (var left in DelayedStart.GiveBack(Services.DelayedFile, Services.Startup)) Services.Log.Write($"No se ha podido devolver a Windows el arranque de {left.Name}");
         Services.Registry.Delete(Hive.User, RunKey, RunName);
     }
+
+    /// <summary>Axentra se abre al encender el PC, aunque sea sin ventana.</summary>
+    public static bool OpensAtLogin => LogonTask.Exists(RunName) || Services.Registry.Get(Hive.User, RunKey, RunName) is not null;
 
     public static bool IsRunning
     {

@@ -45,6 +45,37 @@ public partial class PerformanceViewModel : PageViewModel
     private NetworkMeter _network = new();
     private bool _sampling;
     private SystemMonitor? _monitor;
+    private int _ticks;
+    public CalmViewModel Calm { get; } = new();
+    public ObservableCollection<FindingItem> Findings { get; } = [];
+    [ObservableProperty] public partial bool HasFindings { get; set; }
+
+    /// <summary>Mira si hay algo mal puesto. No cambia nada.</summary>
+    [RelayCommand]
+    private Task CheckPc() => RunAsync("Revisando el PC…", async () =>
+    {
+        var isLaptop = Desktop.Battery() is not null;
+        var hardware = HardwareInfo.ReadAsync(Services.Registry); // de nuevo: puede haber cambiado desde la última vez
+        PowerPlan? plan = null;
+        try { plan = (await PowerPlans.ListAsync()).FirstOrDefault(p => p.Active); }
+        catch (Exception e) when (e is InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception) { Services.Log.Write($"No se ha podido leer el plan de energía: {e.Message}"); }
+        var screens = await Task.Run(() => PcCheck.Screens());
+        var system = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!);
+        PcFinding?[] found = [.. PcCheck.Screens(screens), PcCheck.Memory((await hardware).Modules, isLaptop), PcCheck.Disk(system.AvailableFreeSpace, system.TotalSize), PcCheck.Power(plan, isLaptop), PcCheck.Uptime(TimeSpan.FromMilliseconds(Environment.TickCount64))];
+        Findings.Clear();
+        foreach (var finding in found.OfType<PcFinding>().OrderBy(f => f.IsFine)) Findings.Add(new(finding));
+        HasFindings = true;
+        var wrong = Findings.Count(f => !f.IsFine);
+        Services.Log.Write($"Revisión del PC: {string.Join("; ", Findings.Select(f => $"{f.Title} {(f.IsFine ? "bien" : f.Detail)}"))}");
+        Status = wrong == 0 ? "Todo está bien puesto." : $"{Format.Count(wrong, "cosa", "cosas")} por mirar.";
+    });
+
+    [RelayCommand]
+    private async Task FixFinding(FindingItem item)
+    {
+        if (item.Finding.Page is { } page) Desktop.OpenSettings(page);
+        else if (item.Finding.Help is { } help) await Dialogs.Current.ShowAsync(item.Title, help);
+    }
 
     [ObservableProperty] public partial IReadOnlyList<double> CpuValues { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<double> MemoryValues { get; set; } = [];
@@ -76,7 +107,13 @@ public partial class PerformanceViewModel : PageViewModel
     public PerformanceViewModel()
     {
         Items = TweakCatalog.Performance.Select(t => new TweakItem(t, s => Status = s)).ToList();
-        _timer.Tick += async (_, _) => { if (IsSeen) await Update(); };
+        _timer.Tick += async (_, _) =>
+        {
+            if (!IsSeen) return;
+            const int calmEvery = 3;
+            if (++_ticks % calmEvery == 0) _ = Calm.ReadAsync();
+            await Update();
+        };
     }
 
     public override async Task ShowAsync()
@@ -89,6 +126,7 @@ public partial class PerformanceViewModel : PageViewModel
         _timer.Start();
         await Update();
         _ = LoadHardware();
+        _ = Calm.ReadAsync();
         await Task.WhenAll(Items.Select(i => i.RefreshAsync()));
         await RunAsync("", LoadPlans);
     }

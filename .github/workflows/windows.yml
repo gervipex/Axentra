@@ -89,6 +89,29 @@ jobs:
             $open | Stop-Process -Force; Start-Sleep 1
             if (Select-String -Path $log -Pattern 'Error inesperado' -Quiet -ErrorAction SilentlyContinue) { Get-Content $log -Tail 30; throw "Sin permiso, $what da un error" }
           }
+      - name: Calmar lo que no se usa y encendido por turnos
+        shell: pwsh
+        run: |
+          $data = "$env:LOCALAPPDATA/Axentra"; $exe = (Resolve-Path dist/Axentra/Axentra.exe).Path; $proof = "$env:PUBLIC\turno.txt"
+          Add-Type -Namespace V -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);'
+          Set-Content "$data/dock.json" (@{ Enabled = $true; Style = 'barra'; AtLogin = $true } | ConvertTo-Json)
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; New-Item $approved -Force | Out-Null
+          Set-ItemProperty $run Turno "`"$env:windir\System32\cmd.exe`" /c echo hola > $proof"; Set-ItemProperty $approved Turno ([byte[]](3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) -Type Binary
+          Set-Content "$data/turnos.json" (@{ Waiting = @('UserRun|Turno') } | ConvertTo-Json)
+          $clock = [Diagnostics.Stopwatch]::StartNew(); runas /trustlevel:0x20000 "`"$exe`" --dock --inicio" | Out-Null
+          $folder = "$env:PUBLIC\calma"; New-Item -ItemType Directory $folder | Out-Null; Copy-Item 'C:/Program Files/7-Zip/*' $folder -Recurse; Rename-Item "$folder/7zFM.exe" tranquilo.exe
+          Start-Sleep 12; runas /trustlevel:0x20000 "`"$folder\tranquilo.exe`"" | Out-Null; Start-Sleep 5; $app = Get-Process tranquilo; $window = $app.MainWindowHandle
+          Start-Sleep 38; $app.Refresh(); $seen = "$($app.PriorityClass)"; [V.Api]::ShowWindow($window, 6) | Out-Null
+          Start-Sleep 45; $app.Refresh(); $hidden = "$($app.PriorityClass)"; [V.Api]::ShowWindow($window, 9) | Out-Null; [V.Api]::SetForegroundWindow($window) | Out-Null
+          Start-Sleep 7; $app.Refresh(); $back = "$($app.PriorityClass)"; Write-Host "MEDIDA calma: a la vista $seen, minimizado $hidden, de vuelta $back"
+          if ("$seen $hidden $back" -ne 'Normal BelowNormal Normal') { Get-Content "$data/registro.txt" -Tail 20; throw 'Un programa que no se ve no se calma, o no vuelve a su fuerza' }
+          [V.Api]::ShowWindow($window, 6) | Out-Null; $early = Test-Path $proof
+          while (-not (Test-Path $proof) -and $clock.Elapsed.TotalSeconds -lt 170) { Start-Sleep 1 }
+          Write-Host "MEDIDA turnos: abierto a los $([int]$clock.Elapsed.TotalSeconds) s"; if ($early -or -not (Test-Path $proof)) { Get-Content "$data/registro.txt" -Tail 20; throw 'El programa que espera no se abre a su hora' }
+          # Al salir Axentra, lo que estaba en calma se queda normal.
+          Start-Sleep 25; $app.Refresh(); $again = "$($app.PriorityClass)"; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Salir').Set() | Out-Null; Start-Sleep 5; $app.Refresh(); Write-Host "MEDIDA calma: otra vez $again, al salir $($app.PriorityClass)"
+          if ($again -ne 'BelowNormal' -or "$($app.PriorityClass)" -ne 'Normal') { throw 'Al salir Axentra deja programas en calma' }
+          $app | Stop-Process -Force
   ventana:
     needs: build
     runs-on: windows-latest

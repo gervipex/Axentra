@@ -42,6 +42,13 @@ public sealed class Weather
     {
         if (City is not { } city) return;
         _timer.Stop();
+        // Con un juego delante no se usa la conexión: se pregunta al rato.
+        if (Now is not null && DockHost.IsPlaying)
+        {
+            _timer.Interval = AfterFailure;
+            _timer.Start();
+            return;
+        }
         try
         {
             var now = await _service.ReadAsync(city, RegionInfo.CurrentRegion.TwoLetterISORegionName == "US");
