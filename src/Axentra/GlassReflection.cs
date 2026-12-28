@@ -11,8 +11,6 @@ namespace Axentra;
 /// </summary>
 public static class GlassReflection
 {
-    private const int Smaller = 4;
-    private const float Blur = 5f;
     private const int Steps = 5, StepTime = 33;
 
     private sealed record Seen(byte[] Pixels, SKImageInfo Size, Backdrop Picture, bool IsDark);
@@ -38,7 +36,8 @@ public static class GlassReflection
         try
         {
             var zone = new PixelRect(screen.X, atTop ? screen.Y : screen.Bottom - tall, screen.Width, tall);
-            var (isClear, now) = await Task.Run(() => Read(zone, atTop, gap));
+            var kind = Backdrop.Kind;
+            var (isClear, now) = await Task.Run(() => Read(zone, atTop, gap, kind.Smaller));
             if (isClear) { Forget(screen, atTop); return; }
             if (now is not { } fresh) return;
             var before = _seen.GetValueOrDefault(place);
@@ -55,7 +54,7 @@ public static class GlassReflection
             void Show(byte[] pixels)
             {
                 using var sharp = SKImage.FromPixelCopy(fresh.Size, pixels);
-                var picture = new Backdrop(Backdrop.Soften(sharp, Blur), zone);
+                var picture = new Backdrop(Backdrop.Soften(sharp, kind.Blur), zone);
                 _seen[place] = new(pixels, fresh.Size, picture, Reflection.IsDark(picture.Light, _seen.GetValueOrDefault(place)?.IsDark));
                 Changed?.Invoke();
             }
@@ -69,7 +68,7 @@ public static class GlassReflection
         if (_seen.Remove((screen, atTop))) Changed?.Invoke();
     }
 
-    private static (bool IsClear, (byte[] Pixels, SKImageInfo Size)? Seen) Read(PixelRect zone, bool atTop, int gap)
+    private static (bool IsClear, (byte[] Pixels, SKImageInfo Size)? Seen) Read(PixelRect zone, bool atTop, int gap, int smaller)
     {
         const int near = 4;
         // El borde del cristal por el que asoma la ventana, hacia fuera.
@@ -77,7 +76,7 @@ public static class GlassReflection
         var (windows, own) = LiveWallpaper.Over(Beside(gap, gap + 2 * near));
         if (own > 0) return (false, null); // algo de Axentra tapa la franja: se queda como estaba
         if (windows == 0) return (true, null);
-        var size = new SKImageInfo(Math.Max(1, zone.Width / Smaller), Math.Max(1, zone.Height / Smaller), SKColorType.Bgra8888, SKAlphaType.Opaque);
+        var size = new SKImageInfo(Math.Max(1, zone.Width / smaller), Math.Max(1, zone.Height / smaller), SKColorType.Bgra8888, SKAlphaType.Opaque);
         if (ScreenPicture.Read(Beside(gap, gap + zone.Height), size.Width, size.Height) is not { } pixels) return (false, null);
         return (false, (Reflection.Flip(pixels, size.Width * 4), size));
     }

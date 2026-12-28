@@ -836,6 +836,11 @@ jobs:
             Write-Host "MEDIDA cristal con una ventana ${color}: sola $alone, con ella $glass, al quitarla $after; procesador $used ms en 10 s"; if ($used -gt 800) { throw 'Mirar encima de la barra gasta demasiado' }
             $main, $other = if ($color -eq 'DarkRed') { $glass[0], $glass[1] } else { $glass[1], $glass[0] }; if ($main - $other -lt 25) { throw 'El cristal de la barra no toma el color de la ventana' }; if ($away -gt 30) { throw 'El cristal de la barra no vuelve al fondo al quitar la ventana' }
           }
+          # Cada estilo de cristal se pone al momento: el ahumado oscurece, el escarchado aclara y al volver queda como estaba.
+          $light = @{}; foreach ($style in 'liquido', 'transparente', 'ahumado', 'escarchado', 'esmerilado') { Set-Option BarGlass $style; $g = Get-Glass; $light[$style] = ($g | Measure-Object -Sum).Sum; Write-Host "MEDIDA estilo ${style}: $g"; Copy-Item capturas/barra-color.png "capturas/estilo-$style.png" }
+          if ($dock.HasExited) { throw 'La barra se cierra al cambiar de cristal' }
+          if ($light['escarchado'] - $light['ahumado'] -lt 150) { throw 'Los estilos de cristal no se distinguen' }
+          if ([Math]::Abs($light['esmerilado'] - ($alone | Measure-Object -Sum).Sum) -gt 40) { throw 'El cristal de siempre no vuelve como estaba' }
           Start-Process "$fake/mentira.exe" -WindowStyle Maximized; Start-Sleep 4; $full = (Get-Process mentira)[0]
           Test-Place 'con una maximizada' $false $true
           Click-Spot ($area.Width - 3) ($area.Height - 20); Start-Sleep 2; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; $down = [W.Api]::At($x, 300) -ne $full.Id; Test-Place 'con el escritorio' $false $true

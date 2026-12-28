@@ -90,7 +90,10 @@ public sealed class DockSettings
     [System.Text.Json.Serialization.JsonIgnore] public int BarTall => Math.Clamp(BarSize, SmallestBar, LargestBar);
     /// <summary>De 0, opaca, a 100, sin nada de color.</summary>
     public int BarClear { get; set; } = 78;
-    [System.Text.Json.Serialization.JsonIgnore] public double BarStrength => 1 - Math.Clamp(BarClear, 0, 100) / 100.0;
+    /// <summary>El cristal de la barra completa: uno de <see cref="GlassKind.All"/>.</summary>
+    public string? BarGlass { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public GlassKind BarKind => GlassKind.Of(BarGlass);
+    [System.Text.Json.Serialization.JsonIgnore] public double BarStrength => BarKind.Strength(1 - Math.Clamp(BarClear, 0, 100) / 100.0);
     /// <summary>Las apps a la izquierda, en vez de en el centro.</summary>
     public bool BarAtLeft { get; set; }
     /// <summary>Lo que suena, junto al tiempo.</summary>

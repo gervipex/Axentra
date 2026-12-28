@@ -321,6 +321,11 @@ public sealed class DockWindow : Window
             RequestedThemeVariant = _settings.DockColor == DockSettings.Light ? Avalonia.Styling.ThemeVariant.Light : Avalonia.Styling.ThemeVariant.Dark;
             return;
         }
+        if (_settings.IsBar && _settings.BarKind.IsDark is { } isDark)
+        {
+            RequestedThemeVariant = isDark ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
+            return;
+        }
         var tall = (int)Math.Round(BarHeight * _screen.Scale);
         var width = (ScreenArea.Right - ScreenArea.Left) / 2;
         RequestedThemeVariant = Backdrop.VariantFor(new(ScreenArea.Left + width / 2, ScreenArea.Bottom - tall, width, tall), new(ScreenArea.Left, ScreenArea.Top, ScreenArea.Width, ScreenArea.Height));

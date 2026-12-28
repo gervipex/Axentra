@@ -30,6 +30,21 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
 
     private static bool _checking;
 
+    private static GlassKind _kind = GlassKind.All[0];
+    /// <summary>El cristal de la barra: cada uno desenfoca a su manera, así que al cambiarlo se vuelve a leer el fondo.</summary>
+    public static GlassKind Kind
+    {
+        get => _kind;
+        set
+        {
+            if (value == _kind) return;
+            (_kind, _read, _frosts) = (value, null, []);
+        }
+    }
+
+    /// <summary>El fondo con el desenfoque de la barra, si no es el de todos los cristales.</summary>
+    public static Backdrop? Fine { get; private set; }
+
     private static async Task CheckLiveAsync()
     {
         if (_checking) return;
@@ -78,8 +93,8 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
 
     private static Backdrop? Take(nint window, PixelRect screen, out string how)
     {
-        const int smaller = 4, bar = 64, strip = 60;
-        const float blur = 5f;
+        const int bar = 64, strip = 60;
+        var (smaller, blur) = (Kind.Smaller, Kind.Blur);
         using var shot = HasDetail(Shot(window, screen));
         how = "la barra usa su foto";
         if (shot is not null) return Place(shot, "2", screen, smaller, blur);
@@ -111,17 +126,17 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
         var now = (path, File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default, style, screen, live);
         if (now == _read) return;
         _read = now;
-        var empty = false;
+        var (empty, kind) = (false, Kind);
         try
         {
-            (Wallpaper, Mist) = await Task.Run(() =>
+            (Wallpaper, Mist, Fine) = await Task.Run(() =>
             {
                 // Muchos fondos animados entregan su foto en negro: entonces sirve lo que se ve en la pantalla, y si no, la imagen de Windows.
                 var shot = live == 0 ? null : HasDetail(Shot(live, screen)) ?? HasDetail(Seen(screen));
                 empty = live != 0 && shot is null;
                 using var picture = shot ?? (File.Exists(path) ? SKImage.FromEncodedData(path) : null);
                 var fit = shot is not null ? "2" : style; // la foto ya viene colocada
-                return (Place(picture, fit, screen, 3, 3f), Place(picture, fit, screen, 8, 9f));
+                return (Place(picture, fit, screen, 3, 3f), Place(picture, fit, screen, 8, 9f), kind.Blur == GlassKind.All[0].Blur ? null : Place(picture, fit, screen, kind.Smaller, kind.Blur));
             });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Services.Log.Write($"Error al leer el fondo de escritorio: {e.Message}"); return; }
@@ -295,7 +310,10 @@ public sealed class LiquidGlass : Control
     public static readonly StyledProperty<IBrush?> PlainProperty = AvaloniaProperty.Register<LiquidGlass, IBrush?>(nameof(Plain));
     public static readonly StyledProperty<Backdrop?> BehindProperty = AvaloniaProperty.Register<LiquidGlass, Backdrop?>(nameof(Behind));
 
-    static LiquidGlass() => AffectsRender<LiquidGlass>(RadiusProperty, RimProperty, StrengthProperty, TintProperty, PlainProperty, BehindProperty);
+    public static readonly StyledProperty<GlassLook> LookProperty = AvaloniaProperty.Register<LiquidGlass, GlassLook>(nameof(Look));
+    public static readonly StyledProperty<SKImage?> SampleProperty = AvaloniaProperty.Register<LiquidGlass, SKImage?>(nameof(Sample));
+
+    static LiquidGlass() => AffectsRender<LiquidGlass>(RadiusProperty, RimProperty, StrengthProperty, TintProperty, PlainProperty, BehindProperty, LookProperty, SampleProperty);
 
     public double Radius { get => GetValue(RadiusProperty); set => SetValue(RadiusProperty, value); }
     /// <summary>Brillo y curva del borde; 0 para superficies que llegan al filo de la pantalla.</summary>
@@ -322,6 +340,10 @@ public sealed class LiquidGlass : Control
     public bool IsStrip { get; set; }
     /// <summary>Con una ventana que llega hasta él toma sus colores, en vez de los del escritorio.</summary>
     public bool Reflects { get; set; }
+    /// <summary>El cristal de una franja.</summary>
+    public GlassLook Look { get => GetValue(LookProperty); set => SetValue(LookProperty, value); }
+    /// <summary>Para las muestras: lo que hay detrás, del tamaño de este cristal, esté donde esté en la pantalla.</summary>
+    public SKImage? Sample { get => GetValue(SampleProperty); set => SetValue(SampleProperty, value); }
     /// <summary>Usa la versión muy desenfocada del fondo.</summary>
     public bool IsMisty { get; set; }
     /// <summary>Acerca lo de detrás al color del tema, para que siempre se lea.</summary>
@@ -354,6 +376,14 @@ public sealed class LiquidGlass : Control
         var area = new Rect(Bounds.Size);
         if (area.Width < 1 || area.Height < 1) return;
         var top = TopLevel.GetTopLevel(this);
+        if (Sample is { } sample)
+        {
+            if (top is null || Lens.Effect is null) return;
+            var at = this.PointToScreen(default);
+            var there = new Backdrop(sample, new(at, PixelSize.FromSize(area.Size, top.RenderScaling)));
+            context.Custom(new Lens(area, at, top.RenderScaling, there, (float)Radius, (float)Rim, (float)Strength, Tint, false, MostFor(false), IsStrip, Look));
+            return;
+        }
         var isReal = SeesThrough && top?.ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur;
         if ((isReal ? Lens.Empty : Behind) is not { } behind || !Glass.IsLiquid || top is null || Lens.Effect is null)
         {
@@ -366,24 +396,27 @@ public sealed class LiquidGlass : Control
         var (isOpen, strength) = (isReal, isReal ? RealTinted : Strength);
         if (!isReal && FollowsWallpaper && (top as WindowBase)?.Screens.ScreenFromWindow((WindowBase)top) is { } screen)
         {
-            behind = behind.On(screen.Bounds);
+            behind = (IsStrip && Backdrop.Fine is { } fine ? fine : behind).On(screen.Bounds);
             isOpen = SeesThrough && Backdrop.IsLiveOn(screen.Bounds);
             if (Reflects && GlassReflection.On(screen.Bounds, origin.Y < screen.Bounds.Center.Y) is { } beside) (behind, isOpen, isReflected) = (beside, false, true);
             else if (isOpen && IsStrip && Backdrop.FrostOn(screen.Bounds) is { } photo) (behind, isOpen) = (photo, false);
         }
         // Nada de lo de detrás llega a acercarse al color de las letras, aunque sea mitad claro y mitad oscuro.
         // La barra puede tener media ventana blanca y medio fondo oscuro, y las letras son de un solo color.
-        var most = isReflected ? Tint.R < 128 ? 0.45f : 0.35f : !Adapts ? 0 : Tint.R < 128 ? 0.30f : 0.22f;
-        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, isReal ? RealBase : Tint, isOpen, most, IsStrip));
+        var most = isReflected || IsStrip && Look == GlassLook.Clear ? MostFor(isReflected) : !Adapts ? 0 : Tint.R < 128 ? 0.30f : 0.22f;
+        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, isReal ? RealBase : Tint, isOpen, most, IsStrip, Look));
     }
 
-    private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint, bool IsOpen, float Most, bool IsStrip) : ICustomDrawOperation
+    // Cuánto se puede alejar lo de detrás del color del tema: con poco desenfoque hay que atarlo más, o las letras se pierden.
+    private float MostFor(bool isReflected) => isReflected ? Tint.R < 128 ? 0.45f : 0.35f : IsStrip && Look == GlassLook.Clear ? 0.85f : 0;
+
+    private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint, bool IsOpen, float Most, bool IsStrip, GlassLook Look) : ICustomDrawOperation
     {
         // d es la distancia al borde (negativa dentro) y n la dirección hacia fuera.
         private const string Code = """
             uniform shader behind;
             uniform float2 size;
-            uniform float radius, rim, strength, pixel, dark, open, most, strip;
+            uniform float radius, rim, strength, pixel, dark, open, most, strip, look;
             uniform float3 tint;
 
             float edge(float2 p) {
@@ -398,12 +431,20 @@ public sealed class LiquidGlass : Control
                 if (alpha <= 0.0) return half4(0.0);
                 float2 n = float2(edge(c + float2(0.5, 0.0)) - edge(c - float2(0.5, 0.0)), edge(c + float2(0.0, 0.5)) - edge(c - float2(0.0, 0.5)));
                 n = strip > 0.5 ? float2(0.0, -1.0) : n / max(length(n), 0.001);
-                float band = min(22.0, min(size.x, size.y) * 0.45);
+                float band = min(22.0, min(size.x, size.y) * (look > 0.5 && look < 1.5 ? 0.55 : 0.45));
                 float t = clamp(1.0 + d / band, 0.0, 1.0) * step(0.001, rim);
                 float3 color = behind.eval(p).rgb;
                 if (t > 0.0) {
-                    float2 bend = -n * (1.0 - sqrt(1.0 - t * t * 0.98)) * band * 1.7;
+                    float2 bend = -n * (1.0 - sqrt(1.0 - t * t * 0.98)) * band * (look > 0.5 && look < 1.5 ? 2.9 : 1.7);
                     color = float3(behind.eval(p + bend * 1.12).r, behind.eval(p + bend).g, behind.eval(p + bend * 0.88).b);
+                }
+                if (strip > 0.5 && look > 0.5 && look < 1.5) {
+                    // Un vidrio grueso: junto a cada canto lo de detrás se parte y se corre de lado, y los colores se separan.
+                    float up = pow(clamp(1.0 - p.y / 11.0, 0.0, 1.0), 1.5);
+                    float low = pow(clamp(1.0 - (size.y - p.y) / 7.0, 0.0, 1.0), 1.5);
+                    float2 slide = float2(46.0 * up - 30.0 * low, 0.0);
+                    color = float3(behind.eval(p + slide * 1.22).r, behind.eval(p + slide).g, behind.eval(p + slide * 0.78).b);
+                    color *= mix(1.0, 0.84, smoothstep(0.0, 9.0, p.y) * smoothstep(0.0, 6.0, size.y - p.y));
                 }
                 float grey = dot(color, float3(0.3, 0.59, 0.11));
                 color = clamp(mix(float3(grey), color, 1.3), 0.0, 1.0);
@@ -421,7 +462,26 @@ public sealed class LiquidGlass : Control
                 if (strip > 0.5) {
                     // El filo de luz, y un velo blanco que se va perdiendo hacia abajo.
                     shine = line * mix(0.75, 0.58, dark);
-                    glow += mix(mix(0.30, 0.17, dark), mix(0.10, 0.05, dark), smoothstep(0.0, 1.0, p.y / size.y));
+                    float down = p.y / size.y;
+                    float veil = mix(mix(0.30, 0.17, dark), mix(0.10, 0.05, dark), smoothstep(0.0, 1.0, down));
+                    if (look > 0.5 && look < 1.5) {
+                        // Líquido: dos reflejos largos arriba, un filo que cambia de color y luz que vuelve desde abajo.
+                        float across = p.x / size.x;
+                        float gleam = exp(-pow((across - 0.15) * 7.0, 2.0)) + 0.8 * exp(-pow((across - 0.78) * 6.0, 2.0));
+                        veil = 0.02 + (0.10 + gleam * 0.34) * exp(-down * 4.5) + 0.20 * smoothstep(0.84, 1.0, down);
+                        shine = line * 0.62;
+                        color = mix(color, 0.62 + 0.38 * cos(6.2832 * (across * 2.0 + float3(0.0, 0.33, 0.67))), line * 0.8);
+                    } else if (look > 1.5 && look < 2.5) {
+                        veil *= 0.45;
+                        shine = line * 0.62;
+                    } else if (look > 2.5 && look < 3.5) {
+                        veil *= 0.30;
+                        shine = line * 0.26;
+                    } else if (look > 3.5) {
+                        veil = mix(0.34, 0.14, down);
+                        shine = line * 0.95;
+                    }
+                    glow += veil;
                 }
                 float shade = pow(t, 4.0) * 0.10 * max(-light, 0.0);
                 if (open > 0.5) {
@@ -473,7 +533,7 @@ public sealed class LiquidGlass : Control
             using var uniforms = new SKRuntimeEffectUniforms(Effect!)
             {
                 ["size"] = new[] { width, height }, ["radius"] = Math.Min(Radius, Math.Min(width, height) / 2), ["rim"] = Rim, ["strength"] = Strength,
-                ["pixel"] = (float)Scale, ["dark"] = Tint.R < 128 ? 1f : 0f, ["open"] = IsOpen ? 1f : 0f, ["most"] = Most, ["strip"] = IsStrip ? 1f : 0f, ["tint"] = new[] { Tint.R / 255f, Tint.G / 255f, Tint.B / 255f },
+                ["pixel"] = (float)Scale, ["dark"] = Tint.R < 128 ? 1f : 0f, ["open"] = IsOpen ? 1f : 0f, ["most"] = Most, ["strip"] = IsStrip ? 1f : 0f, ["look"] = (float)Look, ["tint"] = new[] { Tint.R / 255f, Tint.G / 255f, Tint.B / 255f },
             };
             using var children = new SKRuntimeEffectChildren(Effect!) { ["behind"] = behind };
             using var shader = Effect!.ToShader(uniforms, children);

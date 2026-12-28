@@ -261,7 +261,7 @@ public sealed class TopBarWindow : Window
             return;
         }
         FollowTheme();
-        _glass.Strength = _settings.BarStrength;
+        (_glass.Strength, _glass.Look) = (_settings.BarStrength, _settings.BarKind.Look);
         // Con las apps a la izquierda, el tiempo pasa con lo demás.
         foreach (var part in new Control[] { _skyButton, _music }) { _lead.Children.Remove(part); _right.Children.Remove(part); }
         if (_settings.BarAtLeft) _right.Children.InsertRange(0, [_music, _skyButton]); else _lead.Children.AddRange([_skyButton, _music]);
@@ -641,7 +641,7 @@ public sealed class TopBarWindow : Window
     }
 
     private void FitColors() =>
-        RequestedThemeVariant = HasOwnColor ? _settings.TopColor == DockSettings.Light ? ThemeVariant.Light : ThemeVariant.Dark : Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), _screen.Scale)), Bounds(_screen));
+        RequestedThemeVariant = _atBottom && _settings.BarKind.IsDark is { } isDark ? isDark ? ThemeVariant.Dark : ThemeVariant.Light : HasOwnColor ? _settings.TopColor == DockSettings.Light ? ThemeVariant.Light : ThemeVariant.Dark : Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), _screen.Scale)), Bounds(_screen));
 
     /// <summary>El cristal refleja la ventana que llega hasta la barra.</summary>
     public void LookBeside()

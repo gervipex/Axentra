@@ -15,7 +15,6 @@ public sealed class StyleDrawing : Control
 
     public IImage? Scene { get => GetValue(SceneProperty); set => SetValue(SceneProperty, value); }
     public bool IsBar { get => GetValue(IsBarProperty); set => SetValue(IsBarProperty, value); }
-    /// <summary>La barra, separada del borde.</summary>
 
     private static readonly IImmutableBrush Clear = new ImmutableSolidColorBrush(0x70FFFFFF), Ink = new ImmutableSolidColorBrush(0xF0FFFFFF), Paper = new ImmutableSolidColorBrush(0xF2F7F9FC), Lines = new ImmutableSolidColorBrush(0xFFD3DAE3), Shade = new ImmutableSolidColorBrush(0x30000000);
     private static readonly ImmutablePen Rim = new(new ImmutableSolidColorBrush(0x90FFFFFF), 0.8);
