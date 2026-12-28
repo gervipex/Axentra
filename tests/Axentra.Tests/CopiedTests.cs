@@ -74,4 +74,14 @@ public class CopiedTests
         Assert.Equal((30, false, true), (apps[1].Percent, apps[1].Muted, apps[1].IsSounding));
         Assert.Equal((50, true), (apps[0].Percent, apps[0].Muted));
     }
+
+    [Fact]
+    public void Se_sabe_quien_ha_abierto_un_programa()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Solo en Windows");
+        using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c pause") { RedirectStandardInput = true, UseShellExecute = false })!;
+        try { Assert.Equal(Environment.ProcessId, ProcessService.ParentOf(child.Id)); }
+        finally { child.Kill(); }
+        Assert.Equal(0, ProcessService.ParentOf(int.MaxValue - 3));
+    }
 }

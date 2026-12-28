@@ -53,7 +53,7 @@ public sealed class AppVolumeRow : Grid
 {
     private const double Side = 20;
     private readonly string _path, _name;
-    private readonly Slider _level = new() { Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 0, 9) }; // su raya va más baja que el centro
+    private readonly Slider _level = new() { Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center, RenderTransform = new TranslateTransform(0, -4.5) }; // su raya va más baja que el centro
     private readonly FineText _percent = new() { TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _mute;
     private readonly Control _picture;
