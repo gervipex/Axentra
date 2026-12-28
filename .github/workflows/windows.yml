@@ -808,6 +808,14 @@ jobs:
             if ($top -ne $floats -or $middle -ne $isThere -or $icon -ne $isThere) { throw "La barra no está en su sitio $when" }
           }
           Test-Place 'pegada' $false $true; Set-Option BarIsLifted $true; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1; Test-Place 'aunque flotara antes' $false $true
+          # Con un fondo animado lleva una foto desenfocada de él: sus círculos, que quedan detrás, no se distinguen.
+          $wall = Start-Process pwsh -ArgumentList '-NoProfile','-WindowStyle','Hidden','-STA','-File','fondo.ps1' -PassThru
+          foreach ($try in 1..8) {
+            Start-Sleep 6; Capture 'barra-fondo-animado'; $shot = [System.Drawing.Bitmap]::new("$PWD/capturas/barra-fondo-animado.png"); $jump = 0; $warm = 0; $line = @()
+            foreach ($px in [int]($area.Width * 0.2)..[int]($area.Width * 0.34)) { $c = $shot.GetPixel($px, $area.Height - 26); $d = $shot.GetPixel($px + 2, $area.Height - 26); $jump = [Math]::Max($jump, [Math]::Abs($c.R - $d.R) + [Math]::Abs($c.G - $d.G) + [Math]::Abs($c.B - $d.B)); if ($c.R -gt $c.B + 50) { $warm++ }; if ($px % 20 -eq 0) { $line += "$($c.R),$($c.G),$($c.B)" } }
+            $shot.Dispose(); Write-Host "MEDIDA barra con fondo animado: salto $jump, con su color $warm de $([int]($area.Width * 0.14)); $($line -join ' ')"; if ($jump -lt 30 -and $warm -gt $area.Width * 0.13) { break }
+          }
+          Stop-Process $wall; if ($jump -ge 30 -or $warm -le $area.Width * 0.13) { throw 'La barra no desenfoca el fondo animado' }; Start-Sleep 5
           Start-Process "$fake/mentira.exe" -WindowStyle Maximized; Start-Sleep 4; $full = (Get-Process mentira)[0]
           Test-Place 'con una maximizada' $false $true
           Click-Spot ($area.Width - 3) ($area.Height - 20); Start-Sleep 2; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; $down = [W.Api]::At($x, 300) -ne $full.Id; Test-Place 'con el escritorio' $false $true
