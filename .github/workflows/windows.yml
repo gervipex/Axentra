@@ -95,7 +95,7 @@ jobs:
           $data = "$env:LOCALAPPDATA/Axentra"; $exe = (Resolve-Path dist/Axentra/Axentra.exe).Path; $proof = "$env:PUBLIC\turno.txt"
           Add-Type -Namespace V -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);'
           Set-Content "$data/dock.json" (@{ Enabled = $true; Style = 'barra'; AtLogin = $true } | ConvertTo-Json)
-          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; New-Item $approved -Force | Out-Null
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; foreach ($key in $run, $approved) { if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null } }
           Set-ItemProperty $run Turno "`"$env:windir\System32\cmd.exe`" /c echo hola > $proof"; Set-ItemProperty $approved Turno ([byte[]](3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) -Type Binary
           Set-Content "$data/turnos.json" (@{ Waiting = @('UserRun|Turno') } | ConvertTo-Json)
           $clock = [Diagnostics.Stopwatch]::StartNew(); runas /trustlevel:0x20000 "`"$exe`" --dock --inicio" | Out-Null
