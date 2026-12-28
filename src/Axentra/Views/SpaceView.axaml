@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:a="using:Axentra" xmlns:c="using:Axentra.Controls" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.SpaceView" x:DataType="vm:SpaceViewModel">
+  <ScrollViewer Classes="page" Padding="0,0,14,34">
+    <StackPanel Spacing="14">
+      <Border Classes="choices" IsVisible="{Binding HasDrives}" HorizontalAlignment="Left"><ItemsControl ItemsSource="{Binding Drives}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate><DataTemplate DataType="vm:SpaceDrive">
+          <Button Classes="choice" Classes.active="{Binding IsActive}" Command="{Binding $parent[UserControl].((vm:SpaceViewModel)DataContext).ChooseCommand}" CommandParameter="{Binding}" Content="{Binding Name}"/>
+        </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl></Border>
+      <Border Classes="card hero">
+        <StackPanel Spacing="16">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+            <StackPanel VerticalAlignment="Center" Spacing="4"><TextBlock Classes="title" TextWrapping="Wrap" Text="{Binding Headline}"/><TextBlock Classes="muted" Text="{Binding Detail}"/></StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" Classes.primary="{Binding !HasReport}" Command="{Binding LookCommand}" Content="{Binding ActionText}"/>
+          </Grid>
+          <c:SplitBar Height="16" Parts="{Binding Bar}" AutomationProperties.Name="{Binding Headline}"/>
+          <ItemsControl ItemsSource="{Binding Parts}" IsVisible="{Binding Parts.Count}" Margin="0,0,-24,-10">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate DataType="vm:SpacePart">
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,24,10">
+                <c:Dot Width="10" Height="10" VerticalAlignment="Center" Key="{Binding Color}"/>
+                <TextBlock VerticalAlignment="Center" Text="{Binding Name}"/><TextBlock Classes="strong" VerticalAlignment="Center" Text="{Binding Size}"/>
+              </StackPanel>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <Border Classes="card" IsVisible="{Binding OldText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+          <Border Classes="icon"><Path Classes="line" Data="{x:Static a:Icons.Download}"/></Border>
+          <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding OldText}"/>
+          <Button Grid.Column="2" VerticalAlignment="Center" Command="{Binding OpenDownloadsCommand}">Abrir Descargas</Button>
+        </Grid>
+      </Border>
+      <TextBlock Classes="group" Margin="0,4,0,-4" IsVisible="{Binding HasReport}" Text="{Binding ListText}"/>
+      <Border Classes="list" IsVisible="{Binding Items.Count}"><ItemsControl ItemsSource="{Binding Items}">
+        <ItemsControl.ItemTemplate><DataTemplate DataType="vm:SpaceItem">
+          <Border Classes="row">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12">
+              <Border Classes="icon"><Path Classes="line" Data="{Binding Icon}"/></Border>
+              <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Thing.Path}" Text="{Binding Name}"/><TextBlock Classes="muted" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Detail}"/></StackPanel>
+              <TextBlock Grid.Column="2" Classes="strong" MinWidth="76" VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Size}"/>
+              <Button Grid.Column="3" Classes="square" VerticalAlignment="Center" ToolTip.Tip="Mostrar en su carpeta" AutomationProperties.Name="Mostrar en su carpeta" Command="{Binding $parent[UserControl].((vm:SpaceViewModel)DataContext).RevealCommand}" CommandParameter="{Binding}"><Path Classes="line" Stroke="{Binding $parent[Button].Foreground}" Data="{x:Static a:Icons.Folder}"/></Button>
+              <Button Grid.Column="4" MinWidth="124" VerticalAlignment="Center" Command="{Binding $parent[UserControl].((vm:SpaceViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}" Content="{Binding RemoveText}"/>
+            </Grid>
+          </Border>
+        </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl></Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

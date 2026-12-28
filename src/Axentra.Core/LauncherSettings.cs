@@ -28,6 +28,10 @@ public sealed class LauncherSettings
     public List<string> Chosen { get; set; } = [];
     /// <summary>Como <see cref="Order"/>, para cuando no se ven todas.</summary>
     public List<string> UsedOrder { get; set; } = [];
+    /// <summary>Al buscar también salen cuentas, archivos y páginas de Configuración.</summary>
+    public bool FindsMore { get; set; } = true;
+    /// <summary>La barra espaciadora enseña el archivo marcado en el Explorador.</summary>
+    public bool ShowsFiles { get; set; } = true;
 
     /// <summary>
     /// Las que se usan, de más a menos, y siempre las elegidas a mano. Con menos de seis, por ejemplo en un PC nuevo, salen todas las que no son extras.

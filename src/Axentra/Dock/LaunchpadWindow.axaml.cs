@@ -6,6 +6,7 @@ using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media.Transformation;
 using Avalonia.Threading;
@@ -49,6 +50,7 @@ public partial class LaunchpadWindow : Window
         Grid.SizeChanged += (_, e) => _model.GridHeight = e.NewSize.Height;
         _model.PropertyChanged += OnModelChanged;
         PowerButton.Flyout = PowerMenu();
+        SumButton.Click += (_, _) => CopySum();
         BackButton.Click += (_, _) => Leave();
         // Antes que el buscador, que tiene el foco y se quedaría con las flechas.
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
@@ -69,6 +71,9 @@ public partial class LaunchpadWindow : Window
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(LaunchpadModel.Darkness)) ShowShade();
+        // Al buscar, las apps ocupan lo suyo y la lista se queda con el resto.
+        if (e.PropertyName == nameof(LaunchpadModel.IsSearching))
+            (Found.RowDefinitions[1].Height, Found.RowDefinitions[2].Height) = _model.IsSearching ? (GridLength.Auto, GridLength.Star) : (GridLength.Star, GridLength.Auto);
         if (e.PropertyName != nameof(LaunchpadModel.Page) || !Motion.IsEnabled) return;
         // La página nueva entra un poco desde el lado.
         var transitions = Grid.Transitions;
@@ -129,6 +134,7 @@ public partial class LaunchpadWindow : Window
     {
         if (_leaving) return;
         _leaving = true;
+        _model.Stop();
         _turn.Stop();
         Shade.Opacity = 0;
         (Sheet.Opacity, Sheet.RenderTransform) = (0, TransformOperations.Parse("scale(1.12)"));
@@ -141,9 +147,49 @@ public partial class LaunchpadWindow : Window
         var turn = e.Key switch { Key.PageDown => 1, Key.PageUp => -1, Key.Right when !_model.IsSearching => 1, Key.Left when !_model.IsSearching => -1, _ => 0 };
         if (turn != 0) _model.Turn(turn);
         else if (e.Key == Key.Escape) Leave();
+        else if (e.Key == Key.Enter && _model.HasSum && e.Source is TextBox) CopySum();
+        else if (e.Key is Key.Down or Key.Up && _model.IsSearching && Step(e.Key == Key.Down ? 1 : -1)) { }
+        else if (e.Key == Key.Enter && _model.Apps.Count == 0 && _model.Finds.Count > 0 && e.Source is TextBox) Use(_model.Finds[0]);
         else if (e.Key == Key.Enter && _model.Apps.Count > 0 && e.Source is TextBox) Open(_model.Apps[0], e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift));
-        else return;
+        else
+        {
+            // Con algo de la lista marcado, seguir escribiendo es seguir buscando.
+            if (e.Source is Button { DataContext: LaunchpadFind } && e.Key is not (Key.Enter or Key.Tab)) SearchBox.Focus();
+            return;
+        }
         e.Handled = true;
+    }
+
+    // De la caja de buscar a la lista de debajo, y vuelta.
+    private bool Step(int by)
+    {
+        var rows = FindsList.GetVisualDescendants().OfType<Button>().ToList();
+        var next = rows.FindIndex(b => b.IsFocused) + by;
+        if (next >= rows.Count || next < -1) return false;
+        if (next < 0) SearchBox.Focus();
+        else rows[next].Focus(NavigationMethod.Directional);
+        return true;
+    }
+
+    private void OnFind(object? sender, RoutedEventArgs e) => Use((LaunchpadFind)((Control)sender!).DataContext!);
+
+    private void Use(LaunchpadFind find)
+    {
+        find.Run();
+        Leave();
+    }
+
+    private async void CopySum()
+    {
+        if (Clipboard is { } clipboard) await clipboard.SetTextAsync(_model.PlainSum);
+        Leave();
+    }
+
+    private static LaunchpadFind? FindAt(object? source)
+    {
+        for (var visual = source as Visual; visual is not null; visual = visual.GetVisualParent())
+            if (visual is Button { DataContext: LaunchpadFind find }) return find;
+        return null;
     }
 
     private static LaunchpadApp? AppAt(object? source)
@@ -157,6 +203,13 @@ public partial class LaunchpadWindow : Window
     private void OnPress(object? sender, PointerPressedEventArgs e)
     {
         (_pressed, _start, _pressedAt) = (AppAt(e.Source), e.GetPosition(this), Environment.TickCount64);
+        if (_pressed is null && FindAt(e.Source) is { File: { } file } && e.GetCurrentPoint(this).Properties.IsRightButtonPressed)
+        {
+            var show = new MenuItem { Header = "Mostrar en su carpeta", Icon = BarPanel.Line(Icons.Folder) };
+            show.Click += (_, _) => { Task.Run(() => Shell.ShowInExplorer(file)); Leave(); };
+            new ContextMenu { Items = { show } }.Open((Control)e.Source!);
+            return;
+        }
         if (_pressed is null) return; // en el vacío no se cierra: solo con Escape, la tecla Windows o su botón
         if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed) { OpenMenu(_pressed, (Control)e.Source!); _pressed = null; return; }
         e.Pointer.Capture(this); // al reordenar, el icono pulsado deja de estar debajo del ratón

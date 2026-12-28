@@ -48,6 +48,18 @@ public static class Services
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // contar no puede estorbar a abrir
     }
 
+    /// <summary>Abre un archivo o una carpeta con su programa. No cuenta como app usada.</summary>
+    public static void OpenFile(string path) => Task.Run(() =>
+    {
+        try
+        {
+            var (front, before) = (OpenWindows.Foreground, OpenWindows.List().Select(w => w.Handle).ToHashSet());
+            Launcher.Open(Launcher.FromPath(path));
+            OpenWindows.RaiseNew(before, front);
+        }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { Log.Write($"Error al abrir un archivo: {e.Message}"); }
+    });
+
     /// <summary>La parte en segundo plano vuelve a leer lo que se ha cambiado desde la ventana.</summary>
     public static void ReloadLook()
     {

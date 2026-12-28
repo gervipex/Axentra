@@ -87,10 +87,33 @@ public partial class LauncherViewModel : PageViewModel
         return true;
     }
 
+    /// <summary>Lo que se añade al lanzador y al Explorador.</summary>
+    [ObservableProperty] public partial bool FindsMore { get; set; } = true;
+    [ObservableProperty] public partial bool ShowsFiles { get; set; } = true;
+    private bool _isLoading;
+
+    partial void OnFindsMoreChanged(bool value) => Keep(s => s.FindsMore = value);
+    partial void OnShowsFilesChanged(bool value) => Keep(s => s.ShowsFiles = value);
+
+    private async void Keep(Action<LauncherSettings> change)
+    {
+        if (_isLoading) return;
+        try
+        {
+            SharedFile.Change(Services.LauncherFile, change);
+            if (DockControl.IsRunning) await DockControl.ApplyAsync();
+            else if (ShowsFiles && !DockControl.IsNeeded) Status = "Para la barra espaciadora tiene que estar puesto el dock, el lanzador, el teclado o un widget.";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = $"No se ha podido guardar: {e.Message}"; }
+    }
+
     private void LoadState()
     {
         var settings = SharedFile.Load<LauncherSettings>(Services.LauncherFile);
         IsOn = DockControl.HasLauncher;
+        _isLoading = true;
+        (FindsMore, ShowsFiles) = (settings.FindsMore, settings.ShowsFiles);
+        _isLoading = false;
         Shows = settings.Mode;
     }
 

@@ -83,8 +83,10 @@ public sealed class DockHost(Action shutdown)
             Accents.Apply(Services.Settings.Accent);
             ReadKeys();
             var settings = DockSettings.Load(Services.DockFile);
-            _router.WindowsKeyOpensLauncher = SharedFile.Load<LauncherSettings>(Services.LauncherFile).Enabled || settings is { Enabled: true, WindowsKey: true };
-            SetHook(_router.Keys.Enabled || _router.WindowsKeyOpensLauncher);
+            var launcher = SharedFile.Load<LauncherSettings>(Services.LauncherFile);
+            _peek.IsOn = launcher.ShowsFiles;
+            _router.WindowsKeyOpensLauncher = launcher.Enabled || settings is { Enabled: true, WindowsKey: true };
+            SetHook(_router.Keys.Enabled || _router.WindowsKeyOpensLauncher || _peek.IsOn);
             WatchStart(_router.WindowsKeyOpensLauncher);
             var widgets = WidgetSettings.Load(Services.WidgetFile);
             _date.Apply(widgets, SkyText);
@@ -386,10 +388,12 @@ public sealed class DockHost(Action shutdown)
     }
 
     private bool _muted;
+    private readonly Peek _peek = new();
 
     // Se ejecuta en el hilo del teclado: decide y deja el trabajo para otro.
     private bool OnKey(int key, bool down, string name)
     {
+        if (_peek.Handle(key, down)) return true;
         var (outcome, action) = _router.Handle(key, down, KeyHook.AnyModifier, KeyHook.CtrlAlt);
         if (key is 0x5B or 0x5C)
         {
@@ -614,6 +618,7 @@ public sealed class DockHost(Action shutdown)
             _isFrontSoon = false;
             if (_running is null) return;
             var foreground = OpenWindows.Foreground;
+            _peek.Front(foreground);
             foreach (var surface in _surfaces) Uncover(surface, foreground);
             NotePlaying();
             if (!IsPlaying) _ = Task.Run(() => _calm.Front(foreground));
@@ -763,6 +768,7 @@ public sealed class DockHost(Action shutdown)
         ListenTaskbar();
         _hook?.Dispose();
         WatchStart(false);
+        _peek.Close();
         _date.Apply(new(), null);
         _cards.Apply(new(), _weather);
         _launchpad?.Close();

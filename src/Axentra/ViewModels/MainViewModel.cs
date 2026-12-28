@@ -41,6 +41,7 @@ public partial class MainViewModel : ObservableObject
             new("Mantenimiento",
             [
                 new("limpieza", "Limpieza", Icons.Trash, _cleaning),
+                new("espacio", "Espacio en disco", Icons.Drive, new SpaceViewModel(Go)),
                 new("privacidad", "Privacidad", Icons.Shield, new PrivacyViewModel()),
                 new("aplicaciones", "Aplicaciones", Icons.List, _applications),
                 new("arranque", "Arranque", Icons.Power, new StartupViewModel()),

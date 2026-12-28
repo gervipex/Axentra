@@ -10,7 +10,7 @@
       <Panel Width="270" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top">
         <Border CornerRadius="9" Background="#24FFFFFF" BorderBrush="#38FFFFFF" BorderThickness="1"/>
         <Path Classes="line" Stroke="#D9FFFFFF" HorizontalAlignment="Left" Margin="8,0,0,0" RenderTransform="scale(0.75)" Data="{x:Static a:Icons.Search}"/>
-        <TextBox x:Name="SearchBox" Classes="glass" MinHeight="0" Padding="34,6,12,6" PlaceholderText="Buscar" AutomationProperties.Name="Buscar apps" Text="{Binding Search}"/>
+        <TextBox x:Name="SearchBox" Classes="glass" MinHeight="0" Padding="34,6,12,6" PlaceholderText="Buscar" AutomationProperties.Name="Buscar" Text="{Binding Search}"/>
       </Panel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,0,0" Spacing="4">
         <Panel>
@@ -28,6 +28,7 @@
                 <c:FineText Text="Oscuridad del fondo"/>
                 <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Darkness}" AutomationProperties.Name="Oscuridad del fondo"/>
                 <DockPanel><ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding ShowNames}" AutomationProperties.Name="Mostrar los nombres"/><c:FineText VerticalAlignment="Center" Text="Mostrar los nombres"/></DockPanel>
+                <DockPanel><ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding FindsMore}" AutomationProperties.Name="Buscar también archivos y ajustes"/><c:FineText VerticalAlignment="Center" TextWrapping="Wrap" Text="Buscar también archivos y ajustes"/></DockPanel>
                 <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ResetOrderCommand}" Content="Ordenar por nombre"/>
                 <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding HasHidden}" Command="{Binding ShowHiddenCommand}" Content="{Binding HiddenText}"/>
                 <c:FineText Classes="muted" TextWrapping="Wrap" Text="Ctrl + Esc abre el menú Inicio de Windows."/>
@@ -40,9 +41,13 @@
         <Button x:Name="BackButton" Classes="app round" AutomationProperties.Name="Cerrar el lanzador" ToolTip.Tip="Cerrar (Esc)"><Path Classes="line" Stroke="White" Data="{x:Static a:Icons.Close}"/></Button>
       </StackPanel>
 
-      <ItemsControl x:Name="Grid" Grid.Row="1" Margin="0,28,0,10" MaxWidth="1480" ItemsSource="{Binding Apps}">
+      <Grid x:Name="Found" Grid.Row="1" RowDefinitions="Auto,*,Auto" Margin="0,28,0,10">
+      <Button x:Name="SumButton" Classes="found" Width="640" Height="64" Margin="0,0,0,14" IsVisible="{Binding HasSum}" AutomationProperties.Name="Copiar el resultado">
+        <DockPanel><c:FineText DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="13" Opacity="0.8" Text="Intro para copiar"/><c:FineText VerticalAlignment="Center" FontSize="26" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="{Binding Sum}"/></DockPanel>
+      </Button>
+      <ItemsControl x:Name="Grid" Grid.Row="1" MaxWidth="1480" Height="{Binding FoundHeight}" ItemsSource="{Binding Apps}">
         <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate><UniformGrid Columns="{Binding Columns}" Rows="{Binding Rows}"/></ItemsPanelTemplate>
+          <ItemsPanelTemplate><UniformGrid Columns="{Binding Columns}" Rows="{Binding ShownRows}"/></ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="d:LaunchpadApp">
@@ -60,7 +65,26 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <c:FineText Grid.Row="1" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="No hay ninguna app con ese nombre."/>
+      <ScrollViewer x:Name="FindsPlace" Grid.Row="2" IsVisible="{Binding Finds.Count}" Margin="0,14,0,0">
+        <ItemsControl x:Name="FindsList" Width="640" HorizontalAlignment="Center" ItemsSource="{Binding Finds}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="d:LaunchpadFind">
+              <Button Classes="found" Height="46" Margin="0,0,0,4" Click="OnFind" AutomationProperties.Name="{Binding Name}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                  <Panel Width="26" Height="26" VerticalAlignment="Center">
+                    <Path Classes="line" Stroke="White" IsVisible="{Binding Drawing, Converter={x:Static ObjectConverters.IsNotNull}}" Data="{Binding Drawing}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Image Source="{Binding Icon.Image, FallbackValue={x:Null}}" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                  </Panel>
+                  <c:FineText Grid.Column="1" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
+                  <c:FineText Grid.Column="2" VerticalAlignment="Center" FontSize="12.5" Opacity="0.8" MaxWidth="240" TextTrimming="CharacterEllipsis" Text="{Binding Kind}"/>
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      </Grid>
+      <c:FineText Grid.Row="1" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="No hay nada con ese nombre."/>
 
       <ItemsControl Grid.Row="2" HorizontalAlignment="Center" ItemsSource="{Binding Dots}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>

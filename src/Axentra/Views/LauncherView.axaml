@@ -32,6 +32,14 @@
           </DockPanel>
         </StackPanel>
       </Border>
+      <Border Classes="list">
+        <StackPanel>
+          <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Buscar también archivos y ajustes"/><TextBlock Classes="muted" Text="Además de apps, el buscador del lanzador hace cuentas y encuentra tus archivos y las páginas de Configuración."/></StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding FindsMore}" AutomationProperties.Name="Buscar también archivos y ajustes"/></Grid></Border>
+          <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Ver un archivo con la barra espaciadora"/><TextBlock Classes="muted" Text="Marca un archivo en el Explorador o en el escritorio y pulsa la barra espaciadora. Otra vez, y se cierra."/></StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowsFiles}" AutomationProperties.Name="Ver un archivo con la barra espaciadora"/></Grid></Border>
+        </StackPanel>
+      </Border>
       <DockPanel>
         <UniformGrid DockPanel.Dock="Right" Rows="1" ColumnSpacing="10">
           <Button Command="{Binding AddFileCommand}">Añadir archivo</Button>

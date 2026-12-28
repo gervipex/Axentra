@@ -54,6 +54,13 @@
           <SolidColorBrush x:Key="Blue" Color="#2A62D0"/>
           <SolidColorBrush x:Key="Rose" Color="#B52A5C"/>
           <SolidColorBrush x:Key="Amber" Color="#9A5B00"/>
+          <SolidColorBrush x:Key="PartGames" Color="#257DE0"/>
+          <SolidColorBrush x:Key="PartPrograms" Color="#F47230"/>
+          <SolidColorBrush x:Key="PartVideos" Color="#00B894"/>
+          <SolidColorBrush x:Key="PartPictures" Color="#F2A600"/>
+          <SolidColorBrush x:Key="PartDocuments" Color="#EE7FAC"/>
+          <SolidColorBrush x:Key="PartOther" Color="#8A93A0"/>
+          <SolidColorBrush x:Key="PartWindows" Color="#5A6472"/>
           <!-- Los que llevan Glass delante sustituyen a los suyos con el estilo cristal encendido. -->
           <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#3D0F1D2B"/>
           <SolidColorBrush x:Key="Rim" Color="#1A0F1D2B"/>
@@ -123,6 +130,13 @@
           <SolidColorBrush x:Key="Blue" Color="#7FA8FA"/>
           <SolidColorBrush x:Key="Rose" Color="#F48BA8"/>
           <SolidColorBrush x:Key="Amber" Color="#F2B658"/>
+          <SolidColorBrush x:Key="PartGames" Color="#338CED"/>
+          <SolidColorBrush x:Key="PartPrograms" Color="#E76624"/>
+          <SolidColorBrush x:Key="PartVideos" Color="#00A888"/>
+          <SolidColorBrush x:Key="PartPictures" Color="#D28E05"/>
+          <SolidColorBrush x:Key="PartDocuments" Color="#E24D8B"/>
+          <SolidColorBrush x:Key="PartOther" Color="#8D97A5"/>
+          <SolidColorBrush x:Key="PartWindows" Color="#5F6A79"/>
           <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#47FFFFFF"/>
           <SolidColorBrush x:Key="Rim" Color="#1FFFFFFF"/>
           <SolidColorBrush x:Key="ButtonRim" Color="#2EFFFFFF"/>
@@ -197,6 +211,7 @@
     <DataTemplate DataType="vm:ApplicationsViewModel"><v:ApplicationsView/></DataTemplate>
     <DataTemplate DataType="vm:StartupViewModel"><v:StartupView/></DataTemplate>
     <DataTemplate DataType="vm:AppearanceViewModel"><v:AppearanceView/></DataTemplate>
+    <DataTemplate DataType="vm:SpaceViewModel"><v:SpaceView/></DataTemplate>
     <DataTemplate DataType="vm:LauncherViewModel"><v:LauncherView/></DataTemplate>
     <DataTemplate DataType="vm:KeyboardViewModel"><v:KeyboardView/></DataTemplate>
     <DataTemplate DataType="vm:DateViewModel"><v:DateView/></DataTemplate>
@@ -282,6 +297,8 @@
     <Style Selector="Border.launch"><Setter Property="Background" Value="Transparent"/><Setter Property="CornerRadius" Value="16"/><Setter Property="Margin" Value="3"/><Setter Property="Cursor" Value="Hand"/></Style>
     <Style Selector="Border.launch:pointerover"><Setter Property="Background" Value="#26FFFFFF"/></Style>
     <Style Selector="Border.launch.moving"><Setter Property="Opacity" Value="0.25"/></Style>
+    <Style Selector="Button.found"><Setter Property="FocusAdorner" Value="{x:Null}"/><Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#24FFFFFF"/><Setter Property="BorderBrush" Value="#2EFFFFFF"/><Setter Property="CornerRadius" Value="11"/><Setter Property="Padding" Value="14,0"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
+    <Style Selector="Button.found:pointerover /template/ Border#Shape, Button.found:focus-visible /template/ Border#Shape"><Setter Property="Background" Value="#4DFFFFFF"/></Style>
     <Style Selector="Ellipse.dot"><Setter Property="Fill" Value="#66FFFFFF"/></Style>
     <Style Selector="Ellipse.dot.active"><Setter Property="Fill" Value="White"/></Style>
     <Style Selector="Button.swatch.on /template/ Border#Shape"><Setter Property="BorderBrush" Value="{DynamicResource Ink}"/><Setter Property="BorderThickness" Value="2"/></Style>

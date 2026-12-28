@@ -32,6 +32,7 @@ public partial class KeyboardView : UserControl
         };
     }
 }
+public partial class SpaceView : UserControl { public SpaceView() => InitializeComponent(); }
 public partial class DateView : UserControl { public DateView() => InitializeComponent(); }
 public partial class SettingsView : UserControl { public SettingsView() => InitializeComponent(); }
 
