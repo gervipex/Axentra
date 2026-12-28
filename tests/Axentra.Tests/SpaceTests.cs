@@ -3,8 +3,37 @@ using Xunit;
 
 namespace Axentra.Tests;
 
-public sealed class SpaceTests
+public sealed class SpaceTests(ITestOutputHelper output)
 {
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, int[] info);
+
+    [Fact]
+    public void Provisional()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Solo en Windows");
+        foreach (var root in new[] { @"C:\Program Files\Microsoft Visual Studio", @"C:\Program Files (x86)\Windows Kits", @"C:\Android", @"C:\ghcup", @"C:\hostedtoolcache", @"C:\ProgramData" })
+        {
+            if (!Directory.Exists(root)) continue;
+            var (length, real, linked, count) = (0L, 0L, 0L, 0);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).Where(f => f.Length >= 1 << 20).Take(1500))
+            {
+                count++;
+                length += file.Length;
+                var on = DiskUse.OnDisk(file.FullName, file.Length);
+                real += on;
+                try
+                {
+                    using var handle = File.OpenHandle(file.FullName, share: FileShare.ReadWrite | FileShare.Delete);
+                    var info = new int[13];
+                    if (GetFileInformationByHandle(handle, info) && info[10] > 1) linked += on - on / info[10];
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+            output.WriteLine($"medida {root}: {count} archivos, miden {length >> 20} MB, ocupan {real >> 20} MB, repetido por enlaces {linked >> 20} MB, {clock.ElapsedMilliseconds} ms");
+        }
+    }
+
     [Fact]
     public void Each_place_and_file_counts_as_what_it_is()
     {
