@@ -11,10 +11,10 @@ public sealed class GlassBarTests
     public void The_bar_goes_from_side_to_side_and_stays_in_sight_until_told_otherwise()
     {
         var bar = new DockSettings { Style = DockSettings.GlassBar };
-        Assert.Equal((0, false), (bar.ShownLift, bar.StepsAside));
-        (bar.BarFloats, bar.BarStepsAside) = (true, true);
-        Assert.Equal((DockSettings.BarLift, true), (bar.ShownLift, bar.StepsAside));
-        Assert.Equal((0, true), (new DockSettings().ShownLift, new DockSettings { BarStepsAside = false }.StepsAside)); // el dock no cambia
+        Assert.False(bar.StepsAside);
+        bar.BarStepsAside = true;
+        Assert.True(bar.StepsAside);
+        Assert.True(new DockSettings { BarStepsAside = false }.StepsAside); // el dock no cambia
     }
 
     [Fact]

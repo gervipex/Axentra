@@ -162,17 +162,19 @@ public sealed class DockWindow : Window
 {
     private const double LargestInset = 12, LabelSpace = 44, Separator = 1;
     private DockSettings _settings;
-    /// <summary>Hueco bajo el dock. En la barra de cristal lo marca ella, que se pega y se despega.</summary>
-    private double Edge => _settings.IsBar ? _lift : _settings.ShownEdge;
-    private double _lift;
-    /// <summary>Lo que está separada del borde la barra de cristal.</summary>
-    public double Lift
+    /// <summary>Hueco bajo el dock. La barra de cristal llega hasta el borde.</summary>
+    private double Edge => _settings.IsBar ? 0 : _settings.ShownEdge;
+
+    private nint _front;
+    /// <summary>La ventana que se está usando: su programa lleva un cristal más claro debajo en la barra.</summary>
+    public nint Front
     {
         set
         {
-            if (value == _lift) return;
-            _lift = value;
-            Arrange();
+            // Al abrir un menú o un panel de Axentra se sigue usando el mismo programa.
+            if (value == _front || OpenWindows.ProcessOf(value) == Environment.ProcessId) return;
+            _front = value;
+            if (_settings.IsBar) Arrange();
         }
     }
 
@@ -190,6 +192,7 @@ public sealed class DockWindow : Window
     private readonly List<DockIcon> _icons = [];
     private readonly DockIcon _launchpad, _downloads, _documents, _trash, _search;
     private readonly Border _hover = new() { CornerRadius = new(6), Height = 30, IsVisible = false, IsHitTestVisible = false };
+    private readonly Border _used = new() { CornerRadius = new(6), IsVisible = false, IsHitTestVisible = false };
     private double _zoom, _size;
     private double _pointer, _aim, _amount, _goal;
     private bool _isLow, _isCalled, _isDown, _isSliding;
@@ -247,7 +250,9 @@ public sealed class DockWindow : Window
         _back.IsVisible = _shade.IsVisible = !isBar; // la barra pone el cristal
         DrawPlaces();
         _hover.Background = new SolidColorBrush(Colors.White, 0.22); // un brillo sobre el cristal, claro con cualquier tema
-        _canvas.Children.Insert(0, _hover);
+        _used.Background = new SolidColorBrush(Colors.White, 0.24);
+        _used.BoxShadow = BoxShadows.Parse("inset 0 1 0 0 #66FFFFFF");
+        _canvas.Children.InsertRange(0, [_used, _hover]);
 
         PointerMoved += (_, e) => { if (!Drag(e.GetPosition(this), e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)) Point(e.GetPosition(this)); };
         PointerCaptureLost += (_, _) => Drop();
@@ -474,14 +479,14 @@ public sealed class DockWindow : Window
         {
             if (!_settings.IsBar) return Width / 2;
             var half = ((_icons.Count + 2) * _size + (_icons.Count + 1) * Gap + 2 * Inset) / 2;
-            return _settings.BarAtLeft ? 6 + _lift + half : Math.Max(_room.Left + half, Math.Min(Width / 2, _room.Right - half));
+            return _settings.BarAtLeft ? 6 + half : Math.Max(_room.Left + half, Math.Min(Width / 2, _room.Right - half));
         }
     }
     private double Reach => Math.Max(50, _size * 1.9);
     private double BarHeight => _size + 2 * Inset;
 
     /// <summary>Alto de pantalla que ocupa en reposo.</summary>
-    public double TakenHeight => _settings.IsBar ? _settings.BarTall + _lift : _settings.ShownIcon + 2 * (InsetFor(_settings.ShownIcon) + _settings.ShownAir) + Edge + Math.Min(Edge, 6);
+    public double TakenHeight => _settings.IsBar ? _settings.BarTall : _settings.ShownIcon + 2 * (InsetFor(_settings.ShownIcon) + _settings.ShownAir) + Edge + Math.Min(Edge, 6);
 
     /// <summary>Los iconos no se esconden detrás de la barra de cristal, que es otra ventana y pasa delante al abrir un panel.</summary>
     public void StayAbove(TopBarWindow bar) => OpenWindows.KeepAbove(_handle, bar.TryGetPlatformHandle()!.Handle);
@@ -691,7 +696,7 @@ public sealed class DockWindow : Window
     private bool IsOver(Point position)
     {
         var (half, tall) = _settings.IsBar ? (_back.Width / 2 + 1, _settings.BarTall) : (_back.Width / 2 + 20, _size * _zoom + 2 * Inset + Edge);
-        return Math.Abs(position.X - Middle) <= half && position.Y >= Height - (_settings.IsBar ? tall + _lift : tall);
+        return Math.Abs(position.X - Middle) <= half && position.Y >= Height - tall;
     }
 
     private DockIcon? _dragged;
@@ -1275,6 +1280,14 @@ public sealed class DockWindow : Window
             (_hover.Width, _hover.Height) = (_size + Gap, _settings.BarTall - 6);
             Canvas.SetLeft(_hover, middle + nearAt.Center - _hover.Width / 2);
             Canvas.SetTop(_hover, Height - Edge - (BarHeight + _hover.Height) / 2);
+        }
+        var used = _settings.IsBar && _front != 0 ? _icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == _front)) : null;
+        _used.IsVisible = used is not null && used != near;
+        if (used is not null)
+        {
+            (_used.Width, _used.Height) = (_size + Gap, _settings.BarTall - 6);
+            Canvas.SetLeft(_used, used.Middle - _used.Width / 2);
+            Canvas.SetTop(_used, Height - Edge - (BarHeight + _used.Height) / 2);
         }
         if (!_settings.IsBar) _windows?.Follow(PanelTop);
         // Al arrastrar, dice qué pasará si se suelta ahí.

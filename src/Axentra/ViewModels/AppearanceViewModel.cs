@@ -98,7 +98,6 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty] public partial int BarSize { get; set; }
     [ObservableProperty] public partial int BarClear { get; set; }
     [ObservableProperty] public partial bool BarAtLeft { get; set; }
-    [ObservableProperty] public partial bool BarFloats { get; set; }
     [ObservableProperty] public partial bool BarMusic { get; set; }
     [ObservableProperty] public partial bool BarCounts { get; set; }
     [ObservableProperty] public partial bool BarWheel { get; set; }
@@ -211,7 +210,6 @@ public partial class AppearanceViewModel : PageViewModel
     partial void OnIconSizeChanged(int value) => Apply(s => s.IconSize = value);
     partial void OnBarSizeChanged(int value) => Apply(s => s.BarSize = value);
     partial void OnBarClearChanged(int value) => Apply(s => s.BarClear = value);
-    partial void OnBarFloatsChanged(bool value) => Apply(s => s.BarFloats = value);
     partial void OnBarMusicChanged(bool value) => Apply(s => s.BarMusic = value);
     partial void OnBarCountsChanged(bool value) => Apply(s => s.BarCounts = value);
     partial void OnBarWheelChanged(bool value) => Apply(s => s.BarWheel = value);
@@ -219,7 +217,7 @@ public partial class AppearanceViewModel : PageViewModel
     partial void OnBarStepsAsideChanged(bool value) => Apply(s => s.BarStepsAside = value);
 
     private void LoadBar(DockSettings from) =>
-        (BarFloats, BarMusic, BarCounts, BarWheel, BarCorner, BarStepsAside) = (from.BarFloats, from.BarMusic, from.BarCounts, from.BarWheel, from.BarCorner, from.BarStepsAside);
+        (BarMusic, BarCounts, BarWheel, BarCorner, BarStepsAside) = (from.BarMusic, from.BarCounts, from.BarWheel, from.BarCorner, from.BarStepsAside);
 
     [RelayCommand]
     private void PlaceApps(string where)

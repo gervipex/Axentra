@@ -193,8 +193,6 @@ public sealed class DockHost(Action shutdown)
     private static void Join(DockWindow dock, TopBarWindow bar)
     {
         dock.StayAbove(bar);
-        dock.Lift = bar.Lift;
-        bar.Lifted += () => dock.Lift = bar.Lift;
         bar.IsHeld = () => dock.IsHeld;
         bar.Called += isCalled =>
         {
@@ -687,12 +685,8 @@ public sealed class DockHost(Action shutdown)
         if (_style == DockSettings.GlassBar)
         {
             frees = _shown.BarStepsAside && surface.Maximized != 0 && (surface.Bar?.IsAway == true || HasLoaded(surface.Maximized));
-            // Se pega abajo con cualquier ventana que llegue hasta ella, no solo con las maximizadas: si no, la taparía.
-            const int unseenEdge = 8;
-            var tall = (int)Math.Round((_shown.BarTall + _shown.ShownLift - unseenEdge) * surface.Screen.Scale);
-            var zone = area with { Top = area.Bottom - tall };
-            if (surface.Bar is not null) surface.Bar.IsStuck = surface.Maximized != 0 || _around.Any(w => OpenWindows.Reaches(w.Handle, zone));
         }
+        surface.Dock.Front = foreground;
         surface.Dock.IsLow = _style == DockSettings.GlassBar ? frees : surface.Maximized != 0;
         if (surface.Cover != before) surface.IsGame = surface.Cover != 0 && Games.IsGame(surface.Cover);
         surface.Bar?.StepAside(frees || _style == DockSettings.Mac && surface.Cover != 0 && _barHides != DockSettings.Never, frees, surface.Maximized != 0 && surface.Cover == 0);

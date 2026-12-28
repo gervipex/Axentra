@@ -63,75 +63,17 @@ public sealed class ControlTile : Button
 
 }
 
-/// <summary>Por dónde sale el sonido. Solo se enseña si se puede elegir.</summary>
-public sealed class OutputList : StackPanel
-{
-    private IReadOnlyList<AudioOutput> _shown = [];
-    private bool _reading, _isOpen;
-
-    public OutputList() => (Spacing, IsVisible) = (2, false);
-
-    public async void Refresh()
-    {
-        if (_reading) return;
-        _reading = true;
-        var outputs = await Task.Run(Volume.Outputs);
-        _reading = false;
-        if (outputs.SequenceEqual(_shown)) return;
-        _shown = outputs;
-        Fill();
-    }
-
-    // Cerrada enseña solo la que suena; al pulsarla salen las demás.
-    private void Fill()
-    {
-        IsVisible = _shown.Count > 1;
-        Children.Clear();
-        foreach (var output in _shown.Where(o => _isOpen || o.IsCurrent || !_shown.Any(s => s.IsCurrent)))
-        {
-            var name = new FineText { Text = output.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, FontWeight = output.IsCurrent ? FontWeight.SemiBold : FontWeight.Normal };
-            var mark = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,5 L4.5,8.5 L11,1"), Width = 12, Height = 10, StrokeThickness = 1.8, VerticalAlignment = VerticalAlignment.Center, Opacity = output.IsCurrent ? 1 : 0 };
-            mark.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, mark.GetResourceObservable("Accent"));
-            Grid.SetColumn(name, 1);
-            var arrow = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(_isOpen ? "M0,4 L4,0 L8,4" : "M0,0 L4,4 L8,0"), StrokeThickness = 1.5, VerticalAlignment = VerticalAlignment.Center, IsVisible = output.IsCurrent };
-            arrow.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, arrow.GetResourceObservable("Muted"));
-            Grid.SetColumn(arrow, 2);
-            var button = new Button
-            {
-                Classes = { "flat" }, Height = 32, Padding = new(8, 0), CornerRadius = new(BarPanel.ItemCorner), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Content = new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 10, Children = { mark, name, arrow } },
-            };
-            Avalonia.Automation.AutomationProperties.SetName(button, output.Name);
-            ToolTip.SetTip(button, output.IsCurrent && !_isOpen ? $"{output.Name}. Pulsa para elegir otra salida." : output.Name);
-            button.Click += async (_, _) =>
-            {
-                _isOpen = !_isOpen;
-                if (output.IsCurrent) { Fill(); return; }
-                // Si Windows no deja cambiarlo desde aquí, se elige en su página.
-                if (!await Task.Run(() => Volume.Use(output))) Desktop.OpenSettings("ms-settings:sound");
-                _shown = [];
-                Refresh();
-            };
-            Children.Add(button);
-        }
-    }
-}
-
-/// <summary>Los ajustes rápidos de Windows, colocados como en el Centro de control del Mac.</summary>
+/// <summary>Los ajustes rápidos de Windows, colocados como en el Centro de control del Mac. El sonido y lo que suena están en su propio panel.</summary>
 public sealed class ControlPanel : BarPanel
 {
     private readonly ControlTile _network = new(Icons.Cable, "Red", true), _bluetooth = new(Icons.Bluetooth, "Bluetooth", false), _plane = new(Icons.Plane, "Modo avión", true);
     private readonly ControlTile _dark = new(Icons.Moon, "Modo oscuro", false), _captions = new(Icons.Captions, "Subtítulos en vivo", false), _quiet = new(Icons.Quiet, "No molestar", true);
-    private readonly Slider _volume = new() { Minimum = 0, Maximum = 100 }, _light = new() { Minimum = 0, Maximum = 100, TickFrequency = 5, IsSnapToTickEnabled = true };
-    private readonly Button _mute;
-    private readonly Avalonia.Controls.Shapes.Path _speaker = Line(Icons.ForAction("subir-volumen"));
-    private readonly TextBlock _percent = Text("", "muted"), _question = Text("");
-    private readonly OutputList _outputs = new();
-    private readonly MusicCard _music = new();
-    private readonly Border _sound, _screen, _confirm;
+    private readonly Slider _light = new() { Minimum = 0, Maximum = 100, TickFrequency = 5, IsSnapToTickEnabled = true };
+    private readonly TextBlock _question = Text("");
+    private readonly Border _screen, _confirm;
     private readonly bool _hasWifi;
     private bool? _hasBluetooth;
-    private bool _reading, _muted, _switching, _busy;
+    private bool _reading, _switching, _busy;
 
     /// <param name="showNetwork">Abre el panel de red de la barra.</param>
     public ControlPanel(Action showNetwork) : base("Centro de control", 344, TimeSpan.FromSeconds(1.5))
@@ -183,20 +125,8 @@ public sealed class ControlPanel : BarPanel
             small.Children.Add(tile);
         }
 
-        Avalonia.Automation.AutomationProperties.SetName(_volume, "Volumen");
         Avalonia.Automation.AutomationProperties.SetName(_light, "Brillo");
-        _mute = new Button { Classes = { "flat" }, Content = _speaker, Width = 34, Height = 34, Padding = new(0), CornerRadius = new(17), HorizontalContentAlignment = HorizontalAlignment.Center };
-        ToolTip.SetTip(_mute, "Silenciar");
-        Avalonia.Automation.AutomationProperties.SetName(_mute, "Silenciar");
-        _mute.Click += (_, _) => { Volume.Mute(!_muted); Refresh(); };
-        _volume.ValueChanged += (_, e) =>
-        {
-            if (_reading) return;
-            Volume.Set((int)e.NewValue);
-            _percent.Text = $"{e.NewValue:0} %";
-        };
         _light.ValueChanged += (_, e) => { if (!_reading) Brightness.Set((int)e.NewValue); };
-        _sound = Card(new StackPanel { Spacing = 2, Margin = new(6, 4), Children = { Row(Text("Sonido", "strong"), _percent), SliderRow(_mute, _volume), _outputs } });
         _screen = Card(new StackPanel { Spacing = 2, Margin = new(6, 4), Children = { Text("Pantalla", "strong"), SliderRow(new Border { Width = 34, Child = Line(Icons.ForAction("subir-brillo")) }, _light) } });
 
         var yes = new Button { Content = "Apagar Bluetooth", HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -208,7 +138,7 @@ public sealed class ControlPanel : BarPanel
         _confirm.IsVisible = false;
 
         Body.Margin = new(12);
-        Body.Children.AddRange([pair, _confirm, _music, _sound, _screen, Card(small), SettingsLink("Todos los ajustes de Windows", "ms-settings:")]);
+        Body.Children.AddRange([pair, _confirm, _screen, Card(small), SettingsLink("Todos los ajustes de Windows", "ms-settings:")]);
         ReadBluetooth();
     }
 
@@ -258,7 +188,6 @@ public sealed class ControlPanel : BarPanel
 
     protected override void Refresh()
     {
-        _music.Refresh();
         var cable = Wifi.HasCable;
         var online = System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable();
         _network.Show(online, cable ? "Por cable" : online ? "Wifi" : "Sin red");
@@ -267,18 +196,9 @@ public sealed class ControlPanel : BarPanel
         var captions = Desktop.LiveCaptions;
         _captions.IsVisible = captions is not null;
         _captions.Show(captions == true);
-        var volume = Volume.Read();
         var light = Brightness.Read();
         _reading = true;
-        (_sound.IsVisible, _screen.IsVisible) = (volume is not null, light is not null);
-        if (volume is { } now)
-        {
-            _muted = now.Muted;
-            if (Math.Abs(_volume.Value - now.Percent) >= 1) _volume.Value = now.Percent;
-            _percent.Text = now.Muted ? "Silenciado" : $"{now.Percent} %";
-            _speaker.Data = Geometry.Parse(Icons.ForAction(now.Muted || now.Percent == 0 ? "silenciar" : now.Percent < 50 ? "bajar-volumen" : "subir-volumen"));
-            _outputs.Refresh();
-        }
+        _screen.IsVisible = light is not null;
         if (light is { } level && Math.Abs(_light.Value - level) > 5) _light.Value = level;
         _reading = false;
     }

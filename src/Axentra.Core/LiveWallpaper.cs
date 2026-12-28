@@ -49,14 +49,24 @@ public static class LiveWallpaper
         return width > 0 && height > 0 && width * height >= 0.9 * screen.Width * screen.Height;
     }
 
+    private const int Points = 24;
+
+    // Los puntos de la franja donde no hay ninguna ventana encima.
+    private static List<int> Free(ScreenRect strip)
+    {
+        const uint root = 2;
+        return [.. Enumerable.Range(0, Points).Where(i => IsDesktop(GetAncestor(WindowFromPoint(new() { X = strip.Left + (int)((i + 0.5) * strip.Width / Points), Y = (strip.Top + strip.Bottom) / 2 }), root)))];
+    }
+
+    /// <summary>El fondo se ve en toda esa franja, sin ventanas encima.</summary>
+    public static bool IsInSight(ScreenRect strip) => Free(strip).Count == Points;
+
     /// <summary>Claridad del fondo que se ve en esa franja, de 0 a 1; null si lo tapan las ventanas.</summary>
     public static double? Light(ScreenRect strip)
     {
-        const int points = 24;
-        const uint root = 2;
-        var free = Enumerable.Range(0, points).Where(i => IsDesktop(GetAncestor(WindowFromPoint(new() { X = strip.Left + (int)((i + 0.5) * strip.Width / points), Y = (strip.Top + strip.Bottom) / 2 }), root))).ToList();
+        var free = Free(strip);
         // Leer la pantalla con un juego delante podría darle un tirón: antes se mira si hay algo que leer.
-        if (free.Count < 4 || ScreenPicture.Read(strip, points, 1) is not { } pixels) return null;
+        if (free.Count < 4 || ScreenPicture.Read(strip, Points, 1) is not { } pixels) return null;
         return free.Average(i => (0.11 * pixels[i * 4] + 0.59 * pixels[i * 4 + 1] + 0.3 * pixels[i * 4 + 2]) / 255);
     }
 }

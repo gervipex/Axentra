@@ -250,8 +250,12 @@ public sealed class VolumePanel : BarPanel
     private readonly MusicCard _music = new();
     private readonly AppVolumeList _apps = new();
 
-    public VolumePanel() : base("Volumen", 350, TimeSpan.FromSeconds(1))
+    private readonly Func<bool>? _songIsInBar;
+
+    /// <param name="songIsInBar">La canción ya está a la vista en la barra: aquí no se repite.</param>
+    public VolumePanel(Func<bool>? songIsInBar = null) : base("Volumen", 350, TimeSpan.FromSeconds(1))
     {
+        _songIsInBar = songIsInBar;
         Body.Children.AddRange([Text("Volumen", "h2"), _level, _none, _outputs, _music, _apps, SettingsLink("Ajustes de sonido", "ms-settings:sound")]);
         _level.Moved += Volume.Set;
         _level.MutePressed += () =>
@@ -265,7 +269,8 @@ public sealed class VolumePanel : BarPanel
     {
         var now = Volume.Read();
         _outputs.Refresh();
-        _music.Refresh();
+        if (_songIsInBar?.Invoke() == true) _music.IsVisible = false;
+        else _music.Refresh();
         _apps.Refresh();
         (_level.IsVisible, _none.IsVisible) = (now is not null, now is null);
         if (now is { } read) _level.Show(read.Percent, read.Muted);

@@ -93,12 +93,6 @@ public sealed class DockSettings
     [System.Text.Json.Serialization.JsonIgnore] public double BarStrength => 1 - Math.Clamp(BarClear, 0, 100) / 100.0;
     /// <summary>Las apps a la izquierda, en vez de en el centro.</summary>
     public bool BarAtLeft { get; set; }
-    /// <summary>La barra de cristal, separada del borde y con las esquinas redondas. Con una ventana que llegue abajo se pega.</summary>
-    /// <remarks>Se guardaba como BarFloats, encendida de fábrica: con otro nombre, todos pasan a la recta.</remarks>
-    [System.Text.Json.Serialization.JsonPropertyName("BarIsLifted")] public bool BarFloats { get; set; }
-    /// <summary>Lo que la barra de cristal se separa del borde.</summary>
-    public const int BarLift = 8;
-    [System.Text.Json.Serialization.JsonIgnore] public int ShownLift => IsBar && BarFloats ? BarLift : 0;
     /// <summary>Lo que suena, junto al tiempo.</summary>
     public bool BarMusic { get; set; } = true;
     /// <summary>Cuántas notificaciones sin ver tiene cada programa, sobre su icono.</summary>

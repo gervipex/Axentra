@@ -22,20 +22,60 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
     /// <summary>El fondo de esa pantalla lo pinta otro programa, casi siempre animado: solo sirve dejar que se vea.</summary>
     public static bool IsLiveOn(PixelRect screen) => _live.ContainsKey(screen);
 
+    // Una foto desenfocada del fondo animado de cada pantalla, para la barra: es el cristal esmerilado de siempre, sin seguir lo que se mueve.
+    // Dejar ver el de verdad no sirve ahí: con una ventana maximizada Windows no repinta esa franja entera, y quedaba media barra con el fondo de antes.
+    private static Dictionary<PixelRect, (Backdrop? Photo, nint Window, DateTime Taken)> _frosts = [];
+    /// <summary>La foto de esa pantalla, si su fondo animado se deja leer.</summary>
+    public static Backdrop? FrostOn(PixelRect screen) => _frosts.GetValueOrDefault(screen).Photo;
+
+    private static bool _checking;
+
     private static async Task CheckLiveAsync()
     {
-        var before = _live;
-        var now = await Task.Run(() => Core.Monitor.All().Select(m => m.Area).Where(a => LiveWallpaper.On(a) != 0).ToDictionary(a => new PixelRect(a.Left, a.Top, a.Width, a.Height), a =>
+        if (_checking) return;
+        _checking = true;
+        try
         {
-            const int top = 60, tall = 24; // debajo de la barra, y a los lados del dock
-            var old = before.GetValueOrDefault(new(a.Left, a.Top, a.Width, a.Height));
+            var (before, frosts) = (_live, _frosts);
+            var (now, photos) = await Task.Run(() => ReadLive(before, frosts));
+            if (now is null && photos is null) return;
+            (_live, _frosts) = (now ?? before, photos ?? frosts);
+            Changed?.Invoke();
+        }
+        finally { _checking = false; }
+    }
+
+    // Null en lo que no ha cambiado.
+    private static (Dictionary<PixelRect, (double? Top, double? Bottom)>?, Dictionary<PixelRect, (Backdrop?, nint, DateTime)>?) ReadLive(Dictionary<PixelRect, (double? Top, double? Bottom)> before, Dictionary<PixelRect, (Backdrop? Photo, nint Window, DateTime Taken)> frosts)
+    {
+        const int top = 60, tall = 24; // debajo de la barra, y a los lados del dock
+        var windows = Core.Monitor.All().Select(m => m.Area).Select(a => (Area: a, Window: LiveWallpaper.On(a))).Where(s => s.Window != 0).ToDictionary(s => new PixelRect(s.Area.Left, s.Area.Top, s.Area.Width, s.Area.Height));
+        var now = windows.ToDictionary(s => s.Key, s =>
+        {
+            var (a, old) = (s.Value.Area, before.GetValueOrDefault(s.Key));
             return (LiveWallpaper.Light(a with { Top = a.Top + top, Bottom = a.Top + top + tall }) ?? old.Top, LiveWallpaper.Light(a with { Top = a.Bottom - 2 * tall, Bottom = a.Bottom - tall }) ?? old.Bottom);
-        }));
+        });
         // Un fondo animado cambia siempre un poco: solo se repinta si cambia de verdad.
         static bool Differs(double? a, double? b) => a is null != b is null || Math.Abs((a ?? 0) - (b ?? 0)) > 0.12;
-        if (now.Count == before.Count && now.All(n => before.TryGetValue(n.Key, out var old) && !Differs(old.Top, n.Value.Item1) && !Differs(old.Bottom, n.Value.Item2))) return;
-        _live = now;
-        Changed?.Invoke();
+        bool HasChanged(PixelRect screen) => !before.TryGetValue(screen, out var old) || Differs(old.Top, now[screen].Item1) || Differs(old.Bottom, now[screen].Item2);
+        var time = DateTime.UtcNow;
+        // Fotografiar una pantalla entera cuesta: al cambiar de programa, y si no muy de vez en cuando.
+        var old = windows.Keys.Where(s => !frosts.TryGetValue(s, out var last) || last.Window != windows[s].Window || time - last.Taken > (last.Photo is null || HasChanged(s) ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(10))).ToList();
+        var isSame = now.Count == before.Count && !now.Keys.Any(HasChanged);
+        if (old.Count == 0 && frosts.Count == windows.Count) return (isSame ? null : now, null);
+        return (now, windows.ToDictionary(s => s.Key, s => old.Contains(s.Key) ? (Photo(s.Value.Window, s.Key) ?? frosts.GetValueOrDefault(s.Key).Photo, s.Value.Window, time) : frosts[s.Key]));
+    }
+
+    private static Backdrop? Photo(nint window, PixelRect screen)
+    {
+        const int smaller = 4, bar = 64, strip = 60;
+        const float blur = 5f;
+        using var shot = HasDetail(Shot(window, screen));
+        if (shot is not null) return Place(shot, "2", screen, smaller, blur);
+        // Muchos entregan su foto en negro: sirve la franja que se ve justo encima de la barra, si no la tapa nada.
+        var above = new PixelRect(screen.X, screen.Bottom - bar - strip, screen.Width, strip);
+        if (!LiveWallpaper.IsInSight(new() { Left = above.X, Top = above.Y, Right = above.Right, Bottom = above.Bottom }) || Capture(above, smaller, blur) is not { } seen) return null;
+        return seen with { Area = new(screen.X, screen.Bottom - bar, screen.Width, bar) };
     }
 
     /// <summary>El fondo de escritorio tal como lo coloca Windows. Null hasta que se lee por primera vez.</summary>
@@ -203,6 +243,7 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
     public static ThemeVariant VariantFor(PixelRect zone, PixelRect screen)
     {
         if (!Glass.IsLiquid || Mist is null) return ThemeVariant.Default;
+        if (zone.Y > screen.Center.Y && FrostOn(screen) is { } photo) return photo.LightAt(zone) < 0.55 ? ThemeVariant.Dark : ThemeVariant.Light;
         var seen = _live.TryGetValue(screen, out var light) ? zone.Y < screen.Center.Y ? light.Top : light.Bottom : null;
         return (seen ?? Mist.On(screen).LightAt(zone)) < 0.55 ? ThemeVariant.Dark : ThemeVariant.Light;
     }
@@ -263,6 +304,8 @@ public sealed class LiquidGlass : Control
     private Color RealBase => Tint.R < 128 ? Tint : Color.FromRgb((byte)(Tint.R * 0.92), (byte)(Tint.G * 0.93), (byte)(Tint.B * 0.95));
     /// <summary>Lo que se vería con todo negro detrás.</summary>
     public Color RealTint { get { byte On(byte c) => (byte)Math.Round(c * (RealTinted + Lens.Veil)); return Color.FromRgb(On(RealBase.R), On(RealBase.G), On(RealBase.B)); } }
+    /// <summary>Una franja de lado a lado: el borde de cristal es solo el de arriba, y la luz le cae de arriba abajo.</summary>
+    public bool IsStrip { get; set; }
     /// <summary>Usa la versión muy desenfocada del fondo.</summary>
     public bool IsMisty { get; set; }
     /// <summary>Acerca lo de detrás al color del tema, para que siempre se lea.</summary>
@@ -306,19 +349,20 @@ public sealed class LiquidGlass : Control
         {
             behind = behind.On(screen.Bounds);
             isOpen = SeesThrough && Backdrop.IsLiveOn(screen.Bounds);
+            if (isOpen && IsStrip && Backdrop.FrostOn(screen.Bounds) is { } photo) (behind, isOpen) = (photo, false);
         }
         // Nada de lo de detrás llega a acercarse al color de las letras, aunque sea mitad claro y mitad oscuro.
         var most = !Adapts ? 0 : Tint.R < 128 ? 0.30f : 0.22f;
-        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, isReal ? RealBase : Tint, isOpen, most));
+        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, isReal ? RealBase : Tint, isOpen, most, IsStrip));
     }
 
-    private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint, bool IsOpen, float Most) : ICustomDrawOperation
+    private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint, bool IsOpen, float Most, bool IsStrip) : ICustomDrawOperation
     {
         // d es la distancia al borde (negativa dentro) y n la dirección hacia fuera.
         private const string Code = """
             uniform shader behind;
             uniform float2 size;
-            uniform float radius, rim, strength, pixel, dark, open, most;
+            uniform float radius, rim, strength, pixel, dark, open, most, strip;
             uniform float3 tint;
 
             float edge(float2 p) {
@@ -328,11 +372,11 @@ public sealed class LiquidGlass : Control
 
             half4 main(float2 p) {
                 float2 c = p - size * 0.5;
-                float d = edge(c);
-                float alpha = clamp(0.5 - d * pixel, 0.0, 1.0);
+                float d = strip > 0.5 ? -p.y : edge(c);
+                float alpha = strip > 0.5 ? 1.0 : clamp(0.5 - d * pixel, 0.0, 1.0);
                 if (alpha <= 0.0) return half4(0.0);
                 float2 n = float2(edge(c + float2(0.5, 0.0)) - edge(c - float2(0.5, 0.0)), edge(c + float2(0.0, 0.5)) - edge(c - float2(0.0, 0.5)));
-                n = n / max(length(n), 0.001);
+                n = strip > 0.5 ? float2(0.0, -1.0) : n / max(length(n), 0.001);
                 float band = min(22.0, min(size.x, size.y) * 0.45);
                 float t = clamp(1.0 + d / band, 0.0, 1.0) * step(0.001, rim);
                 float3 color = behind.eval(p).rgb;
@@ -353,13 +397,17 @@ public sealed class LiquidGlass : Control
                 float line = smoothstep(-1.7, -0.6, d);
                 float shine = line * (0.22 + 0.78 * pow(abs(light), 1.6)) * mix(0.95, 0.6, dark);
                 float glow = pow(t, 3.0) * (0.10 + 0.16 * max(light, 0.0)) * mix(1.0, 0.55, dark);
+                if (strip > 0.5) {
+                    // El filo de luz, y un velo blanco que se va perdiendo hacia abajo.
+                    shine = line * mix(0.75, 0.58, dark);
+                    glow += mix(mix(0.30, 0.17, dark), mix(0.10, 0.05, dark), smoothstep(0.0, 1.0, p.y / size.y));
+                }
                 float shade = pow(t, 4.0) * 0.10 * max(-light, 0.0);
                 if (open > 0.5) {
                     // Sin imagen que doblar: el tinte y los brillos, y lo demás se ve a través.
                     float white = clamp((shine + glow) * rim, 0.0, 1.0);
                     float veil = clamp(strength + 0.10 + pow(t, 3.0) * 0.12, 0.0, 1.0);
-                    float3 through = tint * veil * (1.0 - white) + white;
-                    return half4(half3(through) * alpha, (white + veil * (1.0 - white)) * alpha);
+                    return half4(half3(tint * veil * (1.0 - white) + white) * alpha, (1.0 - (1.0 - veil) * (1.0 - white)) * alpha);
                 }
                 color = color * (1.0 - shade * rim) + (1.0 - color) * clamp((shine + glow) * rim, 0.0, 1.0);
                 color += (1.0 - p.y / size.y) * 0.05 * rim;
@@ -404,7 +452,7 @@ public sealed class LiquidGlass : Control
             using var uniforms = new SKRuntimeEffectUniforms(Effect!)
             {
                 ["size"] = new[] { width, height }, ["radius"] = Math.Min(Radius, Math.Min(width, height) / 2), ["rim"] = Rim, ["strength"] = Strength,
-                ["pixel"] = (float)Scale, ["dark"] = Tint.R < 128 ? 1f : 0f, ["open"] = IsOpen ? 1f : 0f, ["most"] = Most, ["tint"] = new[] { Tint.R / 255f, Tint.G / 255f, Tint.B / 255f },
+                ["pixel"] = (float)Scale, ["dark"] = Tint.R < 128 ? 1f : 0f, ["open"] = IsOpen ? 1f : 0f, ["most"] = Most, ["strip"] = IsStrip ? 1f : 0f, ["tint"] = new[] { Tint.R / 255f, Tint.G / 255f, Tint.B / 255f },
             };
             using var children = new SKRuntimeEffectChildren(Effect!) { ["behind"] = behind };
             using var shader = Effect!.ToShader(uniforms, children);

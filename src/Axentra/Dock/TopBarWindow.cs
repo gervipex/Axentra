@@ -112,7 +112,7 @@ public sealed class TopBarWindow : Window
         Classes.Add("topbar");
         Background = Brushes.Transparent;
         // Tapa del todo lo que hay debajo: las ventanas maximizadas meten ahí unos píxeles y se verían.
-        var glass = new LiquidGlass { FollowsWallpaper = true, SeesThrough = true, Radius = 0, Rim = 0, Strength = 0.22 };
+        var glass = new LiquidGlass { FollowsWallpaper = true, SeesThrough = true, Radius = 0, Rim = atBottom ? 1 : 0, IsStrip = atBottom, Strength = 0.22 };
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
 
         var power = Button(new BarGlyph(atBottom ? BarDrawing.Power : BarDrawing.Axentra), "Equipo", null);
@@ -144,7 +144,7 @@ public sealed class TopBarWindow : Window
         Button controls = null!;
         controls = PanelButton(new BarGlyph(BarDrawing.Controls), "Centro de control", () => new ControlPanel(() => TogglePanel(networkButton.IsVisible ? networkButton : controls, "Red", () => new WifiPanel())));
         _music.Opener.Click += (_, _) => TogglePanel(_music.Opener, SongPanel.PanelName, () => new SongPanel());
-        var volume = PanelButton(_volume, "Volumen", () => new VolumePanel());
+        var volume = PanelButton(_volume, "Volumen", () => new VolumePanel(() => _music.IsEffectivelyVisible));
         var calendar = PanelButton(_clock, "Calendario", () => new CalendarPanel(_settings.Hours24));
         _indicators = new()
         {
@@ -190,7 +190,6 @@ public sealed class TopBarWindow : Window
         (_corner.HorizontalAlignment, _corner.VerticalAlignment, _corner.HorizontalContentAlignment, _corner.VerticalContentAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Stretch, HorizontalAlignment.Left, VerticalAlignment.Stretch);
         _body = new Panel { Children = { glass, _scaled, _corner } };
         Content = _root = new Panel { VerticalAlignment = VerticalAlignment.Top, Children = { _body } };
-        _lift = Float;
         if (atBottom)
         {
             PointerWheelChanged += (_, e) => TurnVolume(e.Delta.Y);
@@ -246,9 +245,7 @@ public sealed class TopBarWindow : Window
     // En la barra de cristal todo crece y mengua con ella.
     private void Arrange()
     {
-        _root.Height = BarHeight + Float;
-        if (!_isMoving) _lift = _isStuck ? 0 : Float;
-        Place();
+        _root.Height = BarHeight;
         foreach (var name in new[] { "El tiempo", "Red", "Volumen", "Centro de control", "Fecha y hora", "Notificaciones" }) Reveal(name, true);
         Reveal("Buscar", !_atBottom); // en la pequeña ya está junto a las apps
         _promoted.IsVisible = !_settings.HiddenIndicators.Contains("Programas activos");
@@ -277,7 +274,7 @@ public sealed class TopBarWindow : Window
     /// <summary>Cambia el tamaño, la transparencia y el sitio de las apps sin cerrarla.</summary>
     public void Apply(DockSettings settings)
     {
-        var resized = (_atBottom ? settings.BarTall : settings.TopTall) != BarHeight || _atBottom && settings.ShownLift != Float;
+        var resized = (_atBottom ? settings.BarTall : settings.TopTall) != BarHeight;
         _settings = settings;
         Arrange();
         ShowTime();
@@ -285,7 +282,7 @@ public sealed class TopBarWindow : Window
         if (_handle == 0) return;
         FitColors();
         if (!resized) return;
-        Height = BarHeight + Float;
+        Height = BarHeight;
         if (_atBottom) Position = new PixelPoint(_screen.Area.Left, _screen.Area.Bottom - Tall);
         if (!_isFree) ReserveSpace();
         if (_isAway) Slide();
@@ -293,69 +290,6 @@ public sealed class TopBarWindow : Window
     }
 
     private const double CornerWidth = 12;
-    private double Float => _atBottom ? _settings.ShownLift : 0;
-    private double _lift;
-    private bool _isStuck, _isMoving;
-    private TimeSpan? _frame;
-
-    /// <summary>Lo que está separada del borde ahora mismo.</summary>
-    public double Lift => _lift;
-    public event Action? Lifted;
-
-    /// <summary>Hay una ventana que llega hasta abajo: se pega al borde y va de lado a lado.</summary>
-    public bool IsStuck
-    {
-        set
-        {
-            if (value == _isStuck) return;
-            _isStuck = value;
-            Settle();
-        }
-    }
-
-    private double Rest => _isStuck ? 0 : Float;
-
-    private void Settle()
-    {
-        if (_isMoving || _lift == Rest) return;
-        if (!Motion.IsEnabled || !IsVisible || _isAway || _handle == 0) { _lift = Rest; Place(); return; }
-        (_isMoving, _frame) = (true, null);
-        ShowArea(true);
-        RequestAnimationFrame(Step);
-    }
-
-    private void Step(TimeSpan now)
-    {
-        if (!_isMoving) return;
-        var seconds = Math.Clamp((now - (_frame ?? now - TimeSpan.FromMilliseconds(16))).TotalSeconds, 0, 0.05);
-        _frame = now;
-        _lift += (Rest - _lift) * (1 - Math.Exp(-seconds * 18));
-        if (Math.Abs(Rest - _lift) < 0.15) (_lift, _isMoving) = (Rest, false);
-        Place();
-        if (_isMoving) RequestAnimationFrame(Step);
-    }
-
-    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
-    {
-        base.OnPropertyChanged(change);
-        // Escondida no hay fotogramas: lo que se movía se quedaría a medias.
-        if (change.Property != IsVisibleProperty || !_isMoving) return;
-        (_isMoving, _lift) = (false, Rest);
-        Place();
-    }
-
-    private void Place()
-    {
-        if (!_atBottom) return;
-        var share = Float == 0 ? 0 : _lift / Float;
-        var round = share * BarHeight * 0.4;
-        _body.Margin = new(_lift, Float - _lift, _lift, _lift);
-        (_glass.Radius, _glass.Rim) = (round, share);
-        _corner.CornerRadius = new(0, round, round, 0);
-        if (!_isMoving && _handle != 0 && (!_isAway || _isCalled)) ShowArea(true);
-        Lifted?.Invoke();
-    }
-
     private double _turned;
     private bool _isTurning;
 
@@ -565,7 +499,7 @@ public sealed class TopBarWindow : Window
 
     /// <summary>Los paneles crecen con la barra, la de abajo o la de arriba.</summary>
     private int PanelBar => _atBottom ? _settings.BarTall : _settings.TopTall * DockSettings.NormalBar / DockSettings.NormalTop;
-    private int PanelEdge => _atBottom ? _screen.Area.Bottom - (int)Math.Round((BarHeight + _lift) * _screen.Scale) : Position.Y + Tall;
+    private int PanelEdge => _atBottom ? _screen.Area.Bottom - (int)Math.Round(BarHeight * _screen.Scale) : Position.Y + Tall;
 
     private void TogglePanel(Button button, string name, Func<BarPanel> create, bool isCentered = false)
     {
@@ -606,7 +540,7 @@ public sealed class TopBarWindow : Window
     {
         base.OnOpened(e);
         var (area, scale) = (Bounds(_screen), _screen.Scale);
-        (Width, Height) = (area.Width / scale, BarHeight + Float);
+        (Width, Height) = (area.Width / scale, BarHeight);
         _handle = TryGetPlatformHandle()!.Handle;
         OpenWindows.MakePanel(_handle);
         ReserveSpace();
@@ -618,7 +552,7 @@ public sealed class TopBarWindow : Window
         FitColors();
     }
 
-    private int Tall => (int)Math.Round((BarHeight + Float) * _screen.Scale);
+    private int Tall => (int)Math.Round(BarHeight * _screen.Scale);
     // Las ventanas maximizadas llegan hasta la barra pegada: al separarse no se mueven.
     private int Kept => (int)Math.Round(BarHeight * _screen.Scale);
     private void ReserveSpace() => Taskbar.Reserve(_handle, _atBottom ? Taskbar.Bottom : Taskbar.Top, Taken);
@@ -632,7 +566,7 @@ public sealed class TopBarWindow : Window
     /// <summary>A la vista, sin contar cuando está escondida arriba.</summary>
     public bool IsShown => IsVisible && (!_isAway || _isCalled);
     // Escondida no ocupa nada: los clics llegan a la ventana maximizada.
-    private void ShowArea(bool all) => OpenWindows.Clip(_handle, all ? new() { Top = _isMoving ? 0 : (int)Math.Round((Float - _lift) * _screen.Scale), Right = _screen.Area.Width, Bottom = Tall } : new ScreenRect());
+    private void ShowArea(bool all) => OpenWindows.Clip(_handle, all ? new() { Right = _screen.Area.Width, Bottom = Tall } : new ScreenRect());
 
     /// <summary>Está escondida y sale al parar el ratón en el borde de arriba.</summary>
     public bool IsAway => _isAway;
@@ -660,7 +594,7 @@ public sealed class TopBarWindow : Window
     {
         var isOut = _isAway && !_isCalled;
         if (!isOut) { ShowTime(); ShowArea(true); }
-        Glide.Move(_root, !isOut ? 0 : _atBottom ? BarHeight + _lift : -BarHeight - 1, isOut);
+        Glide.Move(_root, !isOut ? 0 : _atBottom ? BarHeight : -BarHeight - 1, isOut);
         if (!isOut) OpenWindows.Raise(_handle);
         Called?.Invoke(_isCalled);
         if (!isOut) return;

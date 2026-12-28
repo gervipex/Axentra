@@ -800,17 +800,17 @@ jobs:
           Write-Host "MEDIDA abrir desde la barra: $bar ms, sin la barra $plain ms, copias $copies"
           if ($copies -ne 1) { throw 'El icono de la barra no abre su app, o la abre dos veces' }
           Get-Process mentira -ErrorAction SilentlyContinue | Stop-Process -Force; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 3
-          # Flota separada del borde, se pega abajo con una ventana maximizada, se esconde si se pide, y su punta derecha enseña el escritorio.
+          # Va de lado a lado pegada al borde aunque antes se hubiera puesto a flotar, se esconde si se pide, y su punta derecha enseña el escritorio.
           function Set-Option($name, $value) { $s = Get-Content "$data/dock.json" -Raw | ConvertFrom-Json; $s | Add-Member $name $value -Force; $s | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 4 }
           function Test-Place($when, $floats, $isThere) {
             $top = [W.Api]::At(150, $area.Height - 40) -eq $dock.Id; $middle = [W.Api]::At(150, $area.Height - 20) -eq $dock.Id; $icon = [W.Api]::At($x, $area.Height - 20) -eq $dock.Id
             Write-Host "MEDIDA barra ${when}: flota $top, está $middle, iconos $icon, libre $([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height) de $($area.Height)"; Capture "flotante-$($when -replace ' ', '-')"
             if ($top -ne $floats -or $middle -ne $isThere -or $icon -ne $isThere) { throw "La barra no está en su sitio $when" }
           }
-          Test-Place 'pegada' $false $true; Set-Option BarIsLifted $true; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1; Test-Place 'sola' $true $true
+          Test-Place 'pegada' $false $true; Set-Option BarIsLifted $true; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1; Test-Place 'aunque flotara antes' $false $true
           Start-Process "$fake/mentira.exe" -WindowStyle Maximized; Start-Sleep 4; $full = (Get-Process mentira)[0]
           Test-Place 'con una maximizada' $false $true
-          Click-Spot ($area.Width - 3) ($area.Height - 20); Start-Sleep 2; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; $down = [W.Api]::At($x, 300) -ne $full.Id; Test-Place 'con el escritorio' $true $true
+          Click-Spot ($area.Width - 3) ($area.Height - 20); Start-Sleep 2; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; $down = [W.Api]::At($x, 300) -ne $full.Id; Test-Place 'con el escritorio' $false $true
           Click-Spot ($area.Width - 3) ($area.Height - 20); Start-Sleep 2; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; $back = [W.Api]::At($x, 300) -eq $full.Id
           Write-Host "MEDIDA esquina: baja las ventanas $down, las devuelve $back"; if (-not ($down -and $back)) { throw 'La esquina de la barra no enseña el escritorio o no devuelve las ventanas' }
           Set-Option BarStepsAside $true; Test-Place 'escondida' $false $false
@@ -818,8 +818,7 @@ jobs:
           [W.Api]::SetCursorPos($x, $area.Height - 1) | Out-Null; Start-Sleep 2; Test-Place 'al llegar el ratón' $false $true
           [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; Test-Place 'escondida otra vez' $false $false
           Set-Option BarStepsAside $false; Test-Place 'de vuelta' $false $true
-          Stop-Process $full -Force; Start-Sleep 3; Test-Place 'suelta' $true $true
-          Set-Option BarIsLifted $false; Test-Place 'pegada siempre' $false $true
+          Stop-Process $full -Force; Start-Sleep 3; Test-Place 'suelta' $false $true
           # La rueda sobre la barra cambia el volumen. El PC de las pruebas puede no tener altavoz: entonces no sale nada.
           [W.Api]::SetCursorPos(400, $area.Height - 20) | Out-Null; Start-Sleep -Milliseconds 500; foreach ($n in 1..3) { [W.Api]::mouse_event(0x800, 0, 0, [uint32]([uint32]::MaxValue - 119), [UIntPtr]::Zero); Start-Sleep -Milliseconds 100 }; Start-Sleep -Milliseconds 500
           Capture 'rueda'; $level = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, 'Volumen de Axentra')); Write-Host "MEDIDA rueda: nivel a la vista $([W.Api]::FindWindowW([NullString]::Value, 'Volumen de Axentra') -ne 0)"
@@ -962,7 +961,7 @@ jobs:
             Set-Dock DockHides 'maximizada'; Set-Dock DockColor 'oscuro'; Set-Dock DockShadow 'marcada'; Set-Dock DockRound 40; Set-Dock DockSpace 160; Capture 'dock-a-gusto'
           }
           Test-Windows 'barra' 112 ($area.Height - 18) 32
-          # Lo que suena en otro programa sale en el Centro de control, y se para desde ahí.
+          # Lo que suena en otro programa sale en la barra y en su panel, no en los demás.
           [System.IO.File]::WriteAllText("$env:RUNNER_TEMP/musica.html", @'
           <title>Prueba</title><script>
             const rate = 8000, n = rate * 30, b = new DataView(new ArrayBuffer(44 + n * 2)); const w = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
@@ -986,12 +985,13 @@ jobs:
           if ($canMove) { $range.SetValue($long * 0.7); Start-Sleep 3 }; $is = $range.Current.Value; Write-Host "MEDIDA panel de la canción: dura $long s, iba por $was, se puede mover $canMove, va por $is"
           if ($long -lt 1 -or $canMove -and $is -lt $long * 0.65) { throw 'La canción no se adelanta' }
           [W.Api]::Press(0x1B); Start-Sleep 1
-          $panel = Open-Panel 'Centro de control'; Start-Sleep 3; Capture 'musica'
-          $song = $panel.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($names, 'Canción de prueba')); $pause = Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'Pausa' }
-          if ($pause) { $pause.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3 }
-          $play = [bool](Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'Reproducir' }); Write-Host "MEDIDA música: canción $([bool]$song), pausa $([bool]$pause), se para $play"
-          Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force; [W.Api]::Press(0x1B); Start-Sleep 2
-          if (-not ($song -and $pause -and $play)) { throw 'La música no sale en el Centro de control o no se para desde él' }
+          foreach ($other in 'Volumen','Centro de control') {
+            $panel = Open-Panel $other; Start-Sleep 3; Capture "sin-cancion-$other"
+            $song = [bool]$panel.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($names, 'Canción de prueba'))
+            Write-Host "MEDIDA ${other}: canción $song"; if ($song) { throw "La canción sale otra vez en $other" }
+            [W.Api]::Press(0x1B); Start-Sleep 1
+          }
+          Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
           Test-Another 'barra' 112 ($area.Height - 18)
           # Al cerrar un juego la barra responde, también si Windows pone la suya encima.
           function Test-Bar($when) {
