@@ -7,6 +7,7 @@ Add-Type -Namespace A -Name Api -UsingNamespace System.Text -MemberDefinition @'
   [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string type, string title);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out int id);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, int[] box);
   [DllImport("kernel32.dll")] public static extern IntPtr CreateRemoteThread(IntPtr process, IntPtr safety, IntPtr stack, IntPtr start, IntPtr value, uint flags, IntPtr id);
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct Mode {
@@ -51,15 +52,15 @@ foreach ($round in 1..$rounds) {
   if ($round -eq 25) { Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 10; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 6 }; Test-Bar 'al reiniciarse el Explorador' }
   if ($round % 10 -eq 0) { $use = Read-Use $round; if ($round -eq 20) { $first = $use } }
 }
-Start-Sleep 5; $last = Read-Use 'final'; Test-Bar 'al final'; Write-Host "MEDIDA paneles abiertos $opened, sin encontrar $missed"
+Start-Sleep 25; $last = Read-Use 'en calma'; Test-Bar 'al final'; Write-Host "MEDIDA paneles abiertos $opened, sin encontrar $missed"
 if ($opened -lt $rounds / 2) { throw 'La prueba no ha llegado a abrir los paneles' }
 $errors = @(Get-Content $log -ErrorAction SilentlyContinue | Where-Object { $_ -match 'Error|cerrado por' }); $errors | Select-Object -First 10 | ForEach-Object { Write-Host "REGISTRO $_" }
 if ($errors) { throw 'La barra ha apuntado errores' }
 if ($last.MB - $first.MB -gt 25 -or $last.Abiertos - $first.Abiertos -gt 200 -or $last.Dibujos - $first.Dibujos -gt 60 -or $last.Ventanas - $first.Ventanas -gt 40 -or $last.Hilos - $first.Hilos -gt 15) { throw 'La barra engorda con el uso' }
-# Un fallo como los del controlador gráfico: se cierra de golpe y tiene que volver sola.
-$old = $bar.Id; [A.Api]::CreateRemoteThread($bar.Handle, 0, 0, 1, 0, 0, 0) | Out-Null; $clock = [Diagnostics.Stopwatch]::StartNew(); $new = $null
-while ($clock.ElapsedMilliseconds -lt 60000) { $new = Get-Process Axentra -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old } | Select-Object -First 1; if ($new) { break }; Start-Sleep -Milliseconds 250 }
-Write-Host "MEDIDA tras tumbarla: se cierra $($bar.HasExited), vuelve $([bool]$new) a los $($clock.ElapsedMilliseconds) ms; $(Get-Content $log -Tail 2)"
-if (-not $new) { throw 'La barra no vuelve después de un fallo' }
-Start-Sleep 8; Test-Bar 'al volver'
+# Un fallo como los del controlador gráfico: se cierra de golpe y tiene que volver sola. Windows hace una copia del que falla, así que se mira de quién es la barra.
+$old = $bar.Id; $clock = [Diagnostics.Stopwatch]::StartNew(); [A.Api]::CreateRemoteThread($bar.Handle, 0, 0, 1, 0, 0, 0) | Out-Null; $owner = 0
+while ($clock.ElapsedMilliseconds -lt 90000) { $window = [A.Api]::FindWindowW([NullString]::Value, 'Barra de Axentra'); $owner = 0; if ($window -ne [IntPtr]::Zero) { [A.Api]::GetWindowThreadProcessId($window, [ref]$owner) | Out-Null }; if ($owner -and $owner -ne $old) { break }; Start-Sleep -Milliseconds 250 }
+Write-Host "MEDIDA tras tumbarla: se cierra $($bar.HasExited), vuelve $($owner -and $owner -ne $old) a los $($clock.ElapsedMilliseconds) ms; $((Get-CimInstance Win32_Process -Filter "Name like 'Axentra%' or Name like 'Wer%'" | ForEach-Object { $_.CommandLine }) -join ' | ')"
+if (-not $owner -or $owner -eq $old) { throw 'La barra no vuelve después de un fallo' }
+Start-Sleep 5; Test-Bar 'al volver'
 [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Salir').Set() | Out-Null; Start-Sleep 4; Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force

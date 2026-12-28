@@ -751,7 +751,7 @@ public sealed class DockHost(Action shutdown)
     /// <summary>Devuelve a Windows la memoria que usó el lanzador.</summary>
     private void FreeMemory()
     {
-        if (_launchpad is null) _ = Task.Run(() => GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true));
+        if (_launchpad is null) Rest.Now();
     }
 
     // Con el lanzador desactivado, los botones abren lo de Windows, como su tecla.
@@ -776,7 +776,7 @@ public sealed class DockHost(Action shutdown)
             _launchpad = null;
             foreach (var surface in _surfaces) surface.Dock.IsAway = false;
             // Lo recién abierto cambia el orden: se deja listo ahora para que no se muevan los iconos al volver.
-            DispatcherTimer.RunOnce(async () => { await LaunchpadModel.PreloadAsync(); FreeMemory(); }, TimeSpan.FromSeconds(3));
+            DispatcherTimer.RunOnce(async () => { await LaunchpadModel.PreloadAsync(); FreeMemory(); Rest.Soon(); }, TimeSpan.FromSeconds(3));
         };
         _launchpad.Show();
         _launchpad.Activate();
