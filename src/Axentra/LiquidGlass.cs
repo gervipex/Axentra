@@ -68,13 +68,26 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
 
     private static Backdrop? Photo(nint window, PixelRect screen)
     {
+        var photo = Take(window, screen, out var how);
+        // Una línea por programa y pantalla, no una por foto.
+        if (_told.Add($"{window} {screen} {how}")) Services.Log.Write($"Fondo animado en {screen.Width}x{screen.Height}: {how}");
+        return photo;
+    }
+
+    private static readonly HashSet<string> _told = [];
+
+    private static Backdrop? Take(nint window, PixelRect screen, out string how)
+    {
         const int smaller = 4, bar = 64, strip = 60;
         const float blur = 5f;
         using var shot = HasDetail(Shot(window, screen));
+        how = "la barra usa su foto";
         if (shot is not null) return Place(shot, "2", screen, smaller, blur);
+        how = "no se deja leer; la barra lo enseña sin desenfocar";
         // Muchos entregan su foto en negro: sirve la franja que se ve justo encima de la barra, si no la tapa nada.
         var above = new PixelRect(screen.X, screen.Bottom - bar - strip, screen.Width, strip);
         if (!LiveWallpaper.IsInSight(new() { Left = above.X, Top = above.Y, Right = above.Right, Bottom = above.Bottom }) || Capture(above, smaller, blur) is not { } seen) return null;
+        how = "no se deja leer; la barra usa la franja de encima";
         return seen with { Area = new(screen.X, screen.Bottom - bar, screen.Width, bar) };
     }
 

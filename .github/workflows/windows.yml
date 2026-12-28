@@ -659,6 +659,7 @@ jobs:
             Add-Type -Namespace F -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetShellWindow(); [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr child, IntPtr parent); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
             [F.Api]::SetProcessDPIAware() | Out-Null
             $form = [System.Windows.Forms.Form]::new(); $form.FormBorderStyle = 'None'; $form.ShowInTaskbar = $false; $form.StartPosition = 'Manual'; $form.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            if ($args[0] -eq 'visible') { $form.AllowTransparency = $true; $form.Opacity = 0.999 } # desde Windows 11 24H2 el escritorio solo enseña ventanas así
             $form.Add_Paint({ param($s, $e) $b = [System.Drawing.Drawing2D.LinearGradientBrush]::new($form.ClientRectangle, [System.Drawing.Color]::FromArgb(150, 40, 10), [System.Drawing.Color]::FromArgb(250, 170, 20), 0.0); $e.Graphics.FillRectangle($b, $form.ClientRectangle); for ($i = 0; $i -lt 2000; $i += 90) { $e.Graphics.FillEllipse([System.Drawing.Brushes]::DarkRed, $i, -20, 50, 50); $e.Graphics.FillEllipse([System.Drawing.Brushes]::Gold, $i, $form.Height - 60, 40, 40) } })
             $form.Add_Shown({ [F.Api]::SetParent($form.Handle, [F.Api]::GetShellWindow()) | Out-Null; $form.Location = [System.Drawing.Point]::new(0, 0); $form.BringToFront() })
             [System.Windows.Forms.Application]::Run($form)
@@ -813,13 +814,13 @@ jobs:
           }
           Test-Place 'pegada' $false $true; Set-Option BarIsLifted $true; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1; Test-Place 'aunque flotara antes' $false $true
           # Con un fondo animado lleva una foto desenfocada de él: sus círculos, que quedan detrás, no se distinguen.
-          $wall = Start-Process pwsh -ArgumentList '-NoProfile','-WindowStyle','Hidden','-STA','-File','fondo.ps1' -PassThru
+          $wall = Start-Process pwsh -ArgumentList '-NoProfile','-WindowStyle','Hidden','-STA','-File','fondo.ps1','visible' -PassThru
           foreach ($try in 1..8) {
             Start-Sleep 6; Capture 'barra-fondo-animado'; $shot = [System.Drawing.Bitmap]::new("$PWD/capturas/barra-fondo-animado.png"); $jump = 0; $warm = 0; $line = @()
             foreach ($px in [int]($area.Width * 0.2)..[int]($area.Width * 0.34)) { $c = $shot.GetPixel($px, $area.Height - 26); $d = $shot.GetPixel($px + 2, $area.Height - 26); $jump = [Math]::Max($jump, [Math]::Abs($c.R - $d.R) + [Math]::Abs($c.G - $d.G) + [Math]::Abs($c.B - $d.B)); if ($c.R -gt $c.B + 50) { $warm++ }; if ($px % 20 -eq 0) { $line += "$($c.R),$($c.G),$($c.B)" } }
-            $shot.Dispose(); Write-Host "MEDIDA barra con fondo animado: salto $jump, con su color $warm de $([int]($area.Width * 0.14)); $($line -join ' ')"; if ($jump -lt 30 -and $warm -gt $area.Width * 0.13) { break }
+            $sees = 0; foreach ($i in 1..9) { $c = $shot.GetPixel([int]($area.Width * $i / 10), $area.Height - 100); if ($c.R -gt $c.B + 50) { $sees++ } }; $shot.Dispose(); Write-Host "MEDIDA barra con fondo animado: se ve en $sees de 9, $(Get-Content "$data/registro.txt" | Where-Object { $_ -match 'animado' } | Select-Object -Last 1); salto $jump, con su color $warm de $([int]($area.Width * 0.14)); $($line -join ' ')"; if ($jump -lt 30 -and $warm -gt $area.Width * 0.13) { break }
           }
-          Stop-Process $wall; if ($jump -ge 30 -or $warm -le $area.Width * 0.13) { throw 'La barra no desenfoca el fondo animado' }; Start-Sleep 5
+          Stop-Process $wall; if ($sees -lt 9) { Write-Host 'MEDIDA barra con fondo animado: este Windows no lo enseña, sin comprobar' } elseif ($jump -ge 30 -or $warm -le $area.Width * 0.13) { throw 'La barra no desenfoca el fondo animado' }; Start-Sleep 5
           Start-Process "$fake/mentira.exe" -WindowStyle Maximized; Start-Sleep 4; $full = (Get-Process mentira)[0]
           Test-Place 'con una maximizada' $false $true
           Click-Spot ($area.Width - 3) ($area.Height - 20); Start-Sleep 2; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; $down = [W.Api]::At($x, 300) -ne $full.Id; Test-Place 'con el escritorio' $false $true
