@@ -710,10 +710,33 @@ public sealed class TopBarWindow : Window
         if (_weather.Now is { } shown) Show(_sky, Icons.ForSky(shown.Sky, shown.IsDay));
     }
 
+    private (string, FontFamily)? _shaped;
+
+    // Un uno es más estrecho que un cuatro: se deja sitio para la hora más ancha, y lo de al lado no se mueve cada minuto.
+    private void KeepWidth(string text)
+    {
+        if (_handle == 0) return; // aún no tiene su letra
+        var shape = (new string([.. text.Select(c => char.IsAsciiDigit(c) ? '0' : c)]), _clock.FontFamily);
+        if (shape == _shaped) return;
+        _shaped = shape;
+        _clock.MinWidth = 0;
+        var widest = 0.0;
+        for (var digit = '0'; digit <= '9'; digit++)
+        {
+            _clock.Text = shape.Item1.Replace('0', digit);
+            _clock.Measure(Size.Infinity);
+            widest = Math.Max(widest, _clock.DesiredSize.Width);
+        }
+        _clock.MinWidth = Math.Ceiling(widest);
+    }
+
     private void ShowTime()
     {
         var now = DateTime.Now;
-        _clock.Text = $"{CultureInfo.CurrentCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMM"))}   {Format.Time(now, _settings.Hours24)}";
+        var text = $"{CultureInfo.CurrentCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMM"))}   {Format.Time(now, _settings.Hours24)}";
+        if (text == _clock.Text && _shaped is not null) return;
+        KeepWidth(text);
+        _clock.Text = text;
     }
 
     public void Refresh(BarState state)
