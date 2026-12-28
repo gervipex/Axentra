@@ -912,7 +912,8 @@ jobs:
               Start-Sleep 1; Capture "ver-$name"; $b = $peek.Current.BoundingRectangle; $image = [System.Drawing.Bitmap]::new(1, 1); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2), 0, 0, $image.Size); $c = $image.GetPixel(0, 0)
               Write-Host "MEDIDA ver ${name}: $words, $b, color $($c.R),$($c.G),$($c.B)"; if ($words -notlike "*$name*") { throw "La barra espaciadora no enseña $name" }; $c
             }
-            [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Process explorer "/select,`"$folder\foto.png`""; Start-Sleep 7
+            [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Process explorer "/select,`"$folder\foto.png`""; Start-Sleep 7; Capture 'ver-antes'; $w = [W.Api]::FindWindowW('CabinetWClass', [NullString]::Value); $front = (Get-Process -Id ([W.Api]::Front())).ProcessName
+            $focus = [System.Windows.Automation.AutomationElement]::FocusedElement.Current; Write-Host "MEDIDA antes de ver: delante $front, ventana $w, foco $($focus.ClassName) $($focus.Name)"
             [W.Api]::Press(0x20); $c = Read-Peek 'foto.png'; if ($c.R -lt 200 -or $c.B -gt 80) { throw 'La foto no se ve' }
             [W.Api]::Press(0x28); $c = Read-Peek 'foto2.jpg'; if ($c.R -lt 200 -or $c.B -gt 80) { throw 'La foto JPG no se ve' }
             [W.Api]::Press(0x28); $c = Read-Peek 'hoja.pdf'; if ($c.G -lt 100 -or $c.R -gt 60) { throw 'El PDF no se ve' }
