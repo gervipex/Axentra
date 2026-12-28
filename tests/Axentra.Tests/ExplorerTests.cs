@@ -26,7 +26,9 @@ public sealed class ExplorerTests(ITestOutputHelper output)
     public async Task The_marked_file_is_known()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Solo en Windows");
-        var folder = Directory.CreateTempSubdirectory("axentra-ver").FullName;
+        // En la carpeta temporal no vale: su nombre puede venir acortado (RUNNER~1) y entonces el Explorador no marca nada.
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "axentra-ver");
+        Directory.CreateDirectory(folder);
         var file = Path.Combine(folder, "marcado.txt");
         File.WriteAllText(file, "hola");
         File.WriteAllText(Path.Combine(folder, "otro.txt"), "hola");
@@ -37,12 +39,10 @@ public sealed class ExplorerTests(ITestOutputHelper output)
         {
             await Task.Delay(500, TestContext.Current.CancellationToken);
             window = FindWindowW("CabinetWClass", null);
+            if (window != 0 && i % 6 == 5) Mark("marcado.txt"); // en los equipos de prueba, a veces abre la carpeta sin marcar nada
             if (window != 0) found = await OnShell(() => ExplorerPick.Selected(window));
         }
         await Task.Delay(1500, TestContext.Current.CancellationToken);
-        var notes = new List<string>();
-        await OnShell(() => ExplorerPick.Selected(window, notes.Add));
-        output.WriteLine(string.Join("; ", notes));
         var info = new Focus { Size = Marshal.SizeOf<Focus>() };
         GetGUIThreadInfo(GetWindowThreadProcessId(window, 0), ref info);
         output.WriteLine($"delante {ClassOf(OpenWindows.Foreground)}, ventana {ClassOf(window)}, foco {ClassOf(info.Focused)}, marcado {found}, en la lista {ExplorerPick.IsInList(window)}");
@@ -75,6 +75,16 @@ public sealed class ExplorerTests(ITestOutputHelper output)
         output.WriteLine($"foto {photo}: {thumb?.Width} x {thumb?.Height}");
         Assert.Equal((2, 2), (count, pages.Count));
         if (photo is not null) Assert.True(thumb?.Width >= 400);
+    }
+
+    /// <summary>Marca un archivo como si se hubiera pulsado, en la última ventana del Explorador.</summary>
+    private static void Mark(string name)
+    {
+        const int onlyThisAndFocused = 1 | 4 | 8 | 16;
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
+        var view = shell.Windows().Item(shell.Windows().Count - 1)?.Document;
+        var item = view?.Folder.ParseName(name);
+        if (item is not null) view!.SelectItem(item, onlyThisAndFocused);
     }
 
     private static Task<T> OnShell<T>(Func<T> read)

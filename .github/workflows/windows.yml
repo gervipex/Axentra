@@ -913,7 +913,9 @@ jobs:
               Write-Host "MEDIDA ver ${name}: $words, $b, color $($c.R),$($c.G),$($c.B)"; if ($words -notlike "*$name*") { throw "La barra espaciadora no enseña $name" }; $c
             }
             [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Process explorer "/select,`"$folder\foto.png`""; Start-Sleep 7; Capture 'ver-antes'; $w = [W.Api]::FindWindowW('CabinetWClass', [NullString]::Value); $front = (Get-Process -Id ([W.Api]::Front())).ProcessName
-            $focus = [System.Windows.Automation.AutomationElement]::FocusedElement.Current; Write-Host "MEDIDA antes de ver: delante $front, ventana $w, foco $($focus.ClassName) $($focus.Name)"
+            $shell = New-Object -ComObject Shell.Application; $view = @($shell.Windows() | Where-Object { $_.LocationURL -like '*/ver' })[0].Document; $already = $view.SelectedItems().Count # a veces se abre sin marcar nada
+            $view.SelectItem($view.Folder.ParseName('foto.png'), 29); Start-Sleep 1
+            $focus = [System.Windows.Automation.AutomationElement]::FocusedElement.Current; Write-Host "MEDIDA antes de ver: ya marcados $already, ahora $($view.SelectedItems().Count), delante $front, ventana $w, foco $($focus.ClassName) $($focus.Name)"
             [W.Api]::Press(0x20); $c = Read-Peek 'foto.png'; if ($c.R -lt 200 -or $c.B -gt 80) { throw 'La foto no se ve' }
             [W.Api]::Press(0x28); $c = Read-Peek 'foto2.jpg'; if ($c.R -lt 200 -or $c.B -gt 80) { throw 'La foto JPG no se ve' }
             [W.Api]::Press(0x28); $c = Read-Peek 'hoja.pdf'; if ($c.G -lt 100 -or $c.R -gt 60) { throw 'El PDF no se ve' }

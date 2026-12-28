@@ -46,12 +46,10 @@ public static unsafe class ExplorerPick
     }
 
     /// <summary>El único archivo marcado en esa ventana; null si no hay o hay varios. Pregunta al Explorador: no se llama desde el hilo de la ventana.</summary>
-    public static string? Selected(nint window, Action<string>? note = null)
+    public static string? Selected(nint window)
     {
         const uint anywhere = 1 | 4;
-        var made = CoCreateInstance(in ShellWindows, 0, anywhere, in IShellWindows, out var windows);
-        note?.Invoke($"crear {made:x}");
-        if (made < 0) return null;
+        if (CoCreateInstance(in ShellWindows, 0, anywhere, in IShellWindows, out var windows) < 0) return null;
         try
         {
             if (IsDesktop(ClassOf(window)))
@@ -65,24 +63,20 @@ public static unsafe class ExplorerPick
             }
             // Con pestañas, cada una es una ventana más dentro de la misma: la que se ve es la primera.
             var tab = FindWindowExW(window, 0, "ShellTabWindowClass", null);
-            note?.Invoke($"ventana {window:x}, pestaña {tab:x}, cuántas {Number(windows, Count)}");
             for (var i = 0; i < Number(windows, Count); i++)
             {
                 nint one = 0;
                 var at = new Variant { Type = 3, Number = i };
-                var gave = ((delegate* unmanaged[Stdcall]<nint, Variant, nint*, int>)Slot(windows, Item))(windows, at, &one);
-                note?.Invoke($"la {i}: {gave:x} {one != 0}");
-                if (gave < 0 || one == 0) continue;
+                if (((delegate* unmanaged[Stdcall]<nint, Variant, nint*, int>)Slot(windows, Item))(windows, at, &one) < 0 || one == 0) continue;
                 nint browser = 0;
                 try
                 {
                     browser = BrowserOf(one);
                     var handle = Get(browser, GetWindow);
-                    note?.Invoke($"navegador {browser != 0}, suya {handle:x}");
                     if (handle == 0 || handle != window && handle != tab) continue;
                     var view = browser;
                     browser = 0; // FromView lo suelta
-                    return FromView(view, note);
+                    return FromView(view);
                 }
                 finally { Free(browser); Free(one); }
             }
@@ -102,31 +96,16 @@ public static unsafe class ExplorerPick
         return browser;
     }
 
-    private static string? FromView(nint browser, Action<string>? note = null)
+    private static string? FromView(nint browser)
     {
         const uint selection = 1, filePath = 0x80058000;
         nint view = 0, folder = 0, items = 0, item = 0, name = 0;
         try
         {
             view = Get(browser, ActiveView);
-            var asked = view == 0 ? 0 : Marshal.QueryInterface(view, in IFolderView, out folder);
-            note?.Invoke($"vista {view != 0}, carpeta {asked:x}");
-            if (view == 0 || asked < 0) return null;
-            var (gave, marked, all) = (0, 0, 0);
-            fixed (Guid* wanted = &IShellItemArray) gave = ((delegate* unmanaged[Stdcall]<nint, uint, Guid*, nint*, int>)Slot(folder, SelectedItems))(folder, selection, wanted, &items);
-            if (note is not null)
-            {
-                var a = ((delegate* unmanaged[Stdcall]<nint, uint, int*, int>)Slot(folder, 7))(folder, selection, &marked);
-                var b = ((delegate* unmanaged[Stdcall]<nint, uint, int*, int>)Slot(folder, 7))(folder, 2, &all);
-                note($"lista {gave:x} {items != 0}, señalados {a:x} {marked}, en total {b:x} {all}");
-                nint second = 0, chosen = 0;
-                var q = Marshal.QueryInterface(folder, new Guid("1af3a467-214f-4298-908e-06b03e0b39f9"), out second);
-                var g = second == 0 ? 0 : ((delegate* unmanaged[Stdcall]<nint, int, nint*, int>)Slot(second, 32))(second, 0, &chosen);
-                note($"segunda {q:x}, elegidos {g:x} {chosen != 0}, {Number(chosen, ItemCount)}");
-                Free(chosen); Free(second);
-            }
-            if (gave < 0 || items == 0) return null;
-            note?.Invoke($"marcados {Number(items, ItemCount)}");
+            if (view == 0 || Marshal.QueryInterface(view, in IFolderView, out folder) < 0) return null;
+            fixed (Guid* wanted = &IShellItemArray)
+                if (((delegate* unmanaged[Stdcall]<nint, uint, Guid*, nint*, int>)Slot(folder, SelectedItems))(folder, selection, wanted, &items) < 0 || items == 0) return null;
             if (Number(items, ItemCount) != 1) return null;
             if (((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)Slot(items, ItemAt))(items, 0, &item) < 0) return null;
             return ((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)Slot(item, DisplayName))(item, filePath, &name) < 0 ? null : Marshal.PtrToStringUni(name);
