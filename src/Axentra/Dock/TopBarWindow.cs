@@ -112,7 +112,7 @@ public sealed class TopBarWindow : Window
         Classes.Add("topbar");
         Background = Brushes.Transparent;
         // Tapa del todo lo que hay debajo: las ventanas maximizadas meten ahí unos píxeles y se verían.
-        var glass = new LiquidGlass { FollowsWallpaper = true, SeesThrough = true, Radius = 0, Rim = atBottom ? 1 : 0, IsStrip = atBottom, Strength = 0.22 };
+        var glass = new LiquidGlass { FollowsWallpaper = true, SeesThrough = true, Reflects = true, Radius = 0, Rim = atBottom ? 1 : 0, IsStrip = atBottom, Strength = 0.22 };
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
 
         var power = Button(new BarGlyph(atBottom ? BarDrawing.Power : BarDrawing.Axentra), "Equipo", null);
@@ -547,7 +547,7 @@ public sealed class TopBarWindow : Window
         ShowArea(true);
         Position = new PixelPoint(area.X, _atBottom ? area.Bottom - Tall : area.Y);
         Backdrop.Changed += FitColors;
-        if (_atBottom) GlassAbove.Changed += FitColors;
+        GlassReflection.Changed += FitColors;
         _weather.Changed += ShowWeather;
         ShowWeather();
         FitColors();
@@ -631,8 +631,8 @@ public sealed class TopBarWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         Backdrop.Changed -= FitColors;
-        GlassAbove.Changed -= FitColors;
-        GlassAbove.Forget(Bounds(_screen));
+        GlassReflection.Changed -= FitColors;
+        GlassReflection.Forget(Bounds(_screen), !_atBottom);
         _weather.Changed -= ShowWeather;
         _watch.Stop();
         _panel?.Close();
@@ -644,9 +644,9 @@ public sealed class TopBarWindow : Window
         RequestedThemeVariant = HasOwnColor ? _settings.TopColor == DockSettings.Light ? ThemeVariant.Light : ThemeVariant.Dark : Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), _screen.Scale)), Bounds(_screen));
 
     /// <summary>El cristal refleja la ventana que llega hasta la barra.</summary>
-    public void LookAbove()
+    public void LookBeside()
     {
-        if (_atBottom && IsShown && _panel is null) GlassAbove.Look(Bounds(_screen), Tall);
+        if (IsShown && _panel is null) GlassReflection.Look(Bounds(_screen), !_atBottom, Tall);
     }
 
     private static new PixelRect Bounds(Core.Monitor screen) => new(screen.Area.Left, screen.Area.Top, screen.Area.Width, screen.Area.Height);

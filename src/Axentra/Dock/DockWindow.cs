@@ -182,7 +182,7 @@ public sealed class DockWindow : Window
     public Action<double>? Wheeled { get; set; }
     public Action? WheelPressed { get; set; }
     private readonly Canvas _canvas = new();
-    private readonly LiquidGlass _back = new() { FollowsWallpaper = true, SeesThrough = true, Strength = 0.2 };
+    private readonly LiquidGlass _back = new() { Reflects = true, FollowsWallpaper = true, SeesThrough = true, Strength = 0.2 };
     private readonly Border _shade = new() { IsHitTestVisible = false };
     // Una entre lo fijado y lo que solo está abierto, y otra antes de los accesos rápidos.
     private readonly Border _split = new() { Width = Separator }, _line = new() { Width = Separator };
@@ -279,7 +279,7 @@ public sealed class DockWindow : Window
         OpenWindows.MakePanel(_handle);
         ReserveSpace();
         Backdrop.Changed += FitColors;
-        GlassAbove.Changed += FitColors;
+        GlassReflection.Changed += FitColors;
         FitColors();
         FitLow();
         Arrange();
@@ -446,7 +446,8 @@ public sealed class DockWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         Backdrop.Changed -= FitColors;
-        GlassAbove.Changed -= FitColors;
+        GlassReflection.Changed -= FitColors;
+        if (!_settings.IsBar) GlassReflection.Forget(ScreenBounds, false);
         _windows?.Close();
         Taskbar.Release(_handle);
         base.OnClosing(e);
@@ -494,6 +495,15 @@ public sealed class DockWindow : Window
     public void StayAbove(TopBarWindow bar) => OpenWindows.KeepAbove(_handle, bar.TryGetPlatformHandle()!.Handle);
 
     public void Raise() => OpenWindows.Raise(_handle);
+
+    private PixelRect ScreenBounds => new(ScreenArea.Left, ScreenArea.Top, ScreenArea.Width, ScreenArea.Height);
+
+    /// <summary>El cristal del dock refleja la ventana que llega hasta él; en la barra de cristal lo hace ella.</summary>
+    public void LookBeside()
+    {
+        if (_settings.IsBar || _handle == 0 || !IsVisible || _isDown || _isSliding || _amount != 0) return;
+        GlassReflection.Look(ScreenBounds, false, (int)Math.Round((Edge + BarHeight) * _screen.Scale), (int)Math.Round((ShadowReach + 1) * _screen.Scale));
+    }
 
     /// <summary>La barra de Windows, que no se ve, se queda con sus clics.</summary>
     public bool IsCovered
