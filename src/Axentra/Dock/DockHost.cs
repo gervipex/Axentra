@@ -512,6 +512,7 @@ public sealed class DockHost(Action shutdown)
             Uncover(surface);
         }
         NotePlaying();
+        if (_ticks++ % 2 == 0) LookAbove();
         if (_surfaces.All(s => s.Cover != 0 && s.Bar?.IsShown != true) || _reading) return;
         _reading = true;
         try
@@ -620,8 +621,18 @@ public sealed class DockHost(Action shutdown)
             foreach (var surface in _surfaces) Uncover(surface, foreground);
             NotePlaying();
             if (!IsPlaying) _ = Task.Run(() => _calm.Front(foreground));
+            DispatcherTimer.RunOnce(LookAbove, TimeSpan.FromMilliseconds(250)); // cuando la ventana ya se ha pintado
             _ = NameAppAsync();
         });
+    }
+
+    private int _ticks;
+
+    // Con un juego delante no se lee la pantalla.
+    private void LookAbove()
+    {
+        if (_style != DockSettings.GlassBar || IsPlaying || _running is null) return;
+        foreach (var surface in _surfaces) if (surface.Cover == 0) surface.Bar?.LookAbove();
     }
 
     private DateTime _pinsChecked;

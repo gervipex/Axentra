@@ -51,11 +51,21 @@ public static class LiveWallpaper
 
     private const int Points = 24;
 
-    // Los puntos de la franja donde no hay ninguna ventana encima.
-    private static List<int> Free(ScreenRect strip)
+    private static nint WindowAt(ScreenRect strip, int point)
     {
         const uint root = 2;
-        return [.. Enumerable.Range(0, Points).Where(i => IsDesktop(GetAncestor(WindowFromPoint(new() { X = strip.Left + (int)((i + 0.5) * strip.Width / Points), Y = (strip.Top + strip.Bottom) / 2 }), root)))];
+        return GetAncestor(WindowFromPoint(new() { X = strip.Left + (int)((point + 0.5) * strip.Width / Points), Y = (strip.Top + strip.Bottom) / 2 }), root);
+    }
+
+    // Los puntos de la franja donde no hay ninguna ventana encima.
+    private static List<int> Free(ScreenRect strip) => [.. Enumerable.Range(0, Points).Where(i => IsDesktop(WindowAt(strip, i)))];
+
+    /// <summary>En cuántos puntos de esa franja se ve una ventana de otro programa, y en cuántos una de Axentra.</summary>
+    public static (int Windows, int Own) Over(ScreenRect strip)
+    {
+        var over = Enumerable.Range(0, Points).Select(i => WindowAt(strip, i)).Where(w => w != 0 && !IsDesktop(w)).ToList();
+        var own = over.Count(w => OpenWindows.ProcessOf(w) == Environment.ProcessId);
+        return (over.Count - own, own);
     }
 
     /// <summary>El fondo se ve en toda esa franja, sin ventanas encima.</summary>

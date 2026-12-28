@@ -821,6 +821,15 @@ jobs:
             $sees = 0; foreach ($i in 1..9) { $c = $shot.GetPixel([int]($area.Width * $i / 10), $area.Height - 100); if ($c.R -gt $c.B + 50) { $sees++ } }; $shot.Dispose(); Write-Host "MEDIDA barra con fondo animado: se ve en $sees de 9, $(Get-Content "$data/registro.txt" | Where-Object { $_ -match 'animado' } | Select-Object -Last 1); salto $jump, con su color $warm de $([int]($area.Width * 0.14)); $($line -join ' ')"; if ($jump -lt 30 -and $warm -gt $area.Width * 0.13) { break }
           }
           Stop-Process $wall; if ($sees -lt 9) { Write-Host 'MEDIDA barra con fondo animado: este Windows no lo enseña, sin comprobar' } elseif ($jump -ge 30 -or $warm -le $area.Width * 0.13) { throw 'La barra no desenfoca el fondo animado' }; Start-Sleep 5
+          # Con una ventana hasta abajo el cristal toma sus colores, y al quitarla vuelve al fondo.
+          function Get-Glass { Capture 'barra-color'; $shot = [System.Drawing.Bitmap]::new("$PWD/capturas/barra-color.png"); $sum = 0, 0, 0; foreach ($i in 0..19) { $c = $shot.GetPixel([int]($area.Width * (0.2 + $i * 0.007)), $area.Height - 18); $sum[0] += $c.R / 20; $sum[1] += $c.G / 20; $sum[2] += $c.B / 20 }; $shot.Dispose(); $sum | ForEach-Object { [int]$_ } }
+          $alone = Get-Glass
+          foreach ($color in 'ForestGreen', 'DarkRed') {
+            $over = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.BackColor = '$color'; `$f.WindowState = 'Maximized'; [Windows.Forms.Application]::Run(`$f)"; Start-Sleep 7; $glass = Get-Glass; $dock.Refresh(); $used = $dock.TotalProcessorTime; Start-Sleep 10; $dock.Refresh(); $used = [int]($dock.TotalProcessorTime - $used).TotalMilliseconds
+            Stop-Process $over -Force; Start-Sleep 4; $after = Get-Glass; $away = 0; foreach ($i in 0..2) { $away += [Math]::Abs($after[$i] - $alone[$i]) }
+            Write-Host "MEDIDA cristal con una ventana ${color}: sola $alone, con ella $glass, al quitarla $after; procesador $used ms en 10 s"; if ($used -gt 800) { throw 'Mirar encima de la barra gasta demasiado' }
+            $main, $other = if ($color -eq 'DarkRed') { $glass[0], $glass[1] } else { $glass[1], $glass[0] }; if ($main - $other -lt 25) { throw 'El cristal de la barra no toma el color de la ventana' }; if ($away -gt 30) { throw 'El cristal de la barra no vuelve al fondo al quitar la ventana' }
+          }
           Start-Process "$fake/mentira.exe" -WindowStyle Maximized; Start-Sleep 4; $full = (Get-Process mentira)[0]
           Test-Place 'con una maximizada' $false $true
           Click-Spot ($area.Width - 3) ($area.Height - 20); Start-Sleep 2; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; $down = [W.Api]::At($x, 300) -ne $full.Id; Test-Place 'con el escritorio' $false $true

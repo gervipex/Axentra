@@ -279,6 +279,7 @@ public sealed class DockWindow : Window
         OpenWindows.MakePanel(_handle);
         ReserveSpace();
         Backdrop.Changed += FitColors;
+        GlassAbove.Changed += FitColors;
         FitColors();
         FitLow();
         Arrange();
@@ -445,6 +446,7 @@ public sealed class DockWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         Backdrop.Changed -= FitColors;
+        GlassAbove.Changed -= FitColors;
         _windows?.Close();
         Taskbar.Release(_handle);
         base.OnClosing(e);

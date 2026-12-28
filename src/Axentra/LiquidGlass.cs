@@ -256,6 +256,7 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
     public static ThemeVariant VariantFor(PixelRect zone, PixelRect screen)
     {
         if (!Glass.IsLiquid || Mist is null) return ThemeVariant.Default;
+        if (zone.Y > screen.Center.Y && GlassAbove.IsDarkOn(screen) is { } isDark) return isDark ? ThemeVariant.Dark : ThemeVariant.Light;
         if (zone.Y > screen.Center.Y && FrostOn(screen) is { } photo) return photo.LightAt(zone) < 0.55 ? ThemeVariant.Dark : ThemeVariant.Light;
         var seen = _live.TryGetValue(screen, out var light) ? zone.Y < screen.Center.Y ? light.Top : light.Bottom : null;
         return (seen ?? Mist.On(screen).LightAt(zone)) < 0.55 ? ThemeVariant.Dark : ThemeVariant.Light;
@@ -271,7 +272,7 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
         return new(Soften(sharp, blur), area);
     }
 
-    private static SKImage Soften(SKImage sharp, float blur)
+    internal static SKImage Soften(SKImage sharp, float blur)
     {
         using var surface = SKSurface.Create(new SKImageInfo(sharp.Width, sharp.Height));
         using var filter = SKImageFilter.CreateBlur(blur, blur, SKShaderTileMode.Clamp);
@@ -329,12 +330,14 @@ public sealed class LiquidGlass : Control
         base.OnAttachedToVisualTree(e);
         if (!FollowsWallpaper) return;
         Backdrop.Changed += Follow;
+        if (IsStrip) GlassAbove.Changed += InvalidateVisual;
         Follow();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         Backdrop.Changed -= Follow;
+        GlassAbove.Changed -= InvalidateVisual;
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -357,15 +360,18 @@ public sealed class LiquidGlass : Control
             return;
         }
         var origin = this.PointToScreen(default);
+        var isAbove = false;
         var (isOpen, strength) = (isReal, isReal ? RealTinted : Strength);
         if (!isReal && FollowsWallpaper && (top as WindowBase)?.Screens.ScreenFromWindow((WindowBase)top) is { } screen)
         {
             behind = behind.On(screen.Bounds);
             isOpen = SeesThrough && Backdrop.IsLiveOn(screen.Bounds);
-            if (isOpen && IsStrip && Backdrop.FrostOn(screen.Bounds) is { } photo) (behind, isOpen) = (photo, false);
+            if (IsStrip && GlassAbove.On(screen.Bounds) is { } above) (behind, isOpen, isAbove) = (above, false, true);
+            else if (isOpen && IsStrip && Backdrop.FrostOn(screen.Bounds) is { } photo) (behind, isOpen) = (photo, false);
         }
         // Nada de lo de detrás llega a acercarse al color de las letras, aunque sea mitad claro y mitad oscuro.
-        var most = !Adapts ? 0 : Tint.R < 128 ? 0.30f : 0.22f;
+        // La barra puede tener media ventana blanca y medio fondo oscuro, y las letras son de un solo color.
+        var most = isAbove ? Tint.R < 128 ? 0.45f : 0.35f : !Adapts ? 0 : Tint.R < 128 ? 0.30f : 0.22f;
         context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, isReal ? RealBase : Tint, isOpen, most, IsStrip));
     }
 
