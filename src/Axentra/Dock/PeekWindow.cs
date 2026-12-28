@@ -195,14 +195,22 @@ public sealed class PeekWindow : Window
             size = new(Math.Min(820, MostWide), Math.Min(620, MostTall));
         }
         else if (kind == PreviewKind.Pages) (shown, size) = await PagesAsync(path, reading);
-        else if (kind == PreviewKind.Picture && await PictureAsync(path, side) is { } picture)
+        else if (kind == PreviewKind.Document && await Task.Run(() => OfficePreview.Document(path)) is { } blocks)
+            (shown, size) = (Paper(OfficeView.Document(blocks)), new(Math.Min(760, MostWide), MostTall));
+        else if (kind == PreviewKind.Sheet && await Task.Run(() => OfficePreview.Sheet(path)) is { } sheet)
+        {
+            var whole = OfficeView.SizeOf(sheet);
+            (shown, size) = (Paper(OfficeView.Sheet(sheet)), new(Math.Clamp(whole.Width, 460, Math.Min(1080, MostWide)), Math.Clamp(whole.Height, 200, Math.Min(660, MostTall))));
+        }
+        else if ((kind == PreviewKind.Slides ? await Task.Run(() => OfficePreview.Slide(path) is { } slide ? DecodeBytes(slide) : null) ?? await PictureAsync(path, side) : kind == PreviewKind.Picture ? await PictureAsync(path, side) : null) is { } picture)
         {
             var scale = Math.Min(1, Math.Min(MostWide * _screen.Scale / picture.PixelSize.Width, MostTall * _screen.Scale / picture.PixelSize.Height)) / _screen.Scale;
             size = new(Math.Max(380, picture.PixelSize.Width * scale), Math.Max(120, picture.PixelSize.Height * scale));
             shown = new Image { Source = picture, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly };
         }
         if (reading.IsCancellationRequested || _isLeaving) return;
-        shown ??= Plain(path);
+        shown ??= await PlainAsync(path);
+        if (reading.IsCancellationRequested || _isLeaving) return;
         (_name.Text, _detail.Text) = (System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(path)) is { Length: > 0 } name ? Folders.NameOf(name) : path, detail);
         var old = _place.Child;
         _place.Child = shown;
@@ -268,10 +276,32 @@ public sealed class PeekWindow : Window
     }
 
     // Sin nada que enseñar, el icono que tiene en el Explorador.
-    private static Control Plain(string path)
+    private static async Task<Control> PlainAsync(string path)
     {
-        var icon = new LazyIcon(() => IconReader.LargeForPath(path));
-        return new Image { Width = 96, Height = 96, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, [!Image.SourceProperty] = new Avalonia.Data.Binding(nameof(LazyIcon.Image)) { Source = icon } };
+        // El del Explorador y, si no contesta, el que da por su nombre.
+        var icon = await Peek.OnShellThread(() => IconReader.ForShellItem(path, 256) ?? IconReader.LargeForPath(path));
+        var isDrawn = icon is not null && Enumerable.Range(0, icon.Pixels.Length / 4).Any(i => icon.Pixels[i * 4 + 3] != 0);
+        Control shown = isDrawn ? new Image { Source = LazyIcon.Convert(icon), Width = 112, Height = 112 } : Sheet(System.IO.Path.GetExtension(path).TrimStart('.').ToUpperInvariant());
+        (shown.HorizontalAlignment, shown.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
+        AutomationProperties.SetName(shown, isDrawn ? "Icono del archivo" : "Hoja del archivo");
+        return shown;
+    }
+
+    // Windows no tiene icono para ese tipo: una hoja con su nombre.
+    private static Border Sheet(string kind)
+    {
+        const int most = 6;
+        return new()
+        {
+            Width = 78, Height = 100, CornerRadius = new(10), Background = Brushes.White, BoxShadow = BoxShadows.Parse("0 2 8 0 #33000000"),
+            Child = new TextBlock { Text = kind.Length is > 0 and <= most ? kind : "•••", Foreground = new SolidColorBrush(Color.Parse("#2B7F6B")), FontWeight = FontWeight.Bold, FontSize = 17, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+        };
+    }
+
+    private static Bitmap? DecodeBytes(byte[] bytes)
+    {
+        try { return new Bitmap(new MemoryStream(bytes)); }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return null; }
     }
 
     private static void Free(Control? old)

@@ -93,8 +93,63 @@ public sealed class PreviewTests
 
     [Theory]
     [InlineData("a.PDF", PreviewKind.Pages)]
-    [InlineData("a.txt", PreviewKind.Text)]
+    [InlineData("a.TXT", PreviewKind.Text)]
+    [InlineData("a.docx", PreviewKind.Document)]
+    [InlineData("a.XLSX", PreviewKind.Sheet)]
     [InlineData("a.jpg", PreviewKind.Picture)]
     [InlineData("a.exe", PreviewKind.Plain)]
     public void Each_file_is_shown_its_way(string name, PreviewKind kind) => Assert.Equal(kind, FilePreview.KindOf(name));
+
+    private static string Sample(string name) => Path.Combine(AppContext.BaseDirectory, "muestras", name);
+
+    [Fact]
+    public void A_document_is_read_without_word()
+    {
+        var blocks = OfficePreview.Document(Sample("informe.docx"))!;
+        Assert.Equal(("Informe de ejemplo", 1), (blocks[0].Text, blocks[0].Level));
+        Assert.Equal(2, blocks.Single(b => b.Text == "Detalle").Level);
+        Assert.Contains(blocks.SelectMany(b => b.Parts), p => p is { Text: "en negrita", IsBold: true });
+        Assert.Contains(blocks.SelectMany(b => b.Parts), p => p is { Text: "en cursiva", IsItalic: true, IsBold: false });
+        Assert.Equal(3, blocks.Count(b => b.IsListed));
+        Assert.Equal(["Febrero", "1.350", "Mejor"], blocks.Single(b => b.Table is not null).Table![2]);
+        Assert.Equal("Fin del informe.", blocks[^1].Text);
+    }
+
+    [Fact]
+    public void A_sheet_is_read_without_excel()
+    {
+        var sheet = OfficePreview.Sheet(Sample("gastos.xlsx"))!;
+        string At(int row, int column) => sheet.Cells.Single(c => (c.Row, c.Column) == (row, column)).Text;
+        Assert.Equal(("Gastos", 2, 7, false), (sheet.Name, sheet.Sheets, sheet.Rows, sheet.HasMore));
+        Assert.Equal("Gastos de la casa, de enero a junio", At(0, 0));
+        Assert.Equal(["5/02/2026", "Mercado", "$ 640.501", "30,4 %"], [At(4, 0), At(4, 1), At(4, 2), At(4, 3)]);
+        Assert.True(sheet.Cells.Single(c => c.Text == "Concepto").IsBold);
+        Assert.Equal(14, sheet.Widths[0], 1.0);
+    }
+
+    [Fact]
+    public void A_broken_document_is_not_read()
+    {
+        var file = Path.GetTempFileName();
+        File.WriteAllText(file, "esto no es un documento");
+        Assert.Null(OfficePreview.Document(file));
+        Assert.Null(OfficePreview.Sheet(file));
+        File.WriteAllText(file, "");
+        Assert.Null(OfficePreview.Slide(file));
+        File.Delete(file);
+    }
+
+    [Theory]
+    [InlineData(1234.5, "", "1234,5")]
+    [InlineData(0.1 + 0.2, "General", "0,3")]
+    [InlineData(1234.5, "#,##0.00", "1.234,50")]
+    [InlineData(0.256, "0%", "26 %")]
+    [InlineData(45000, "[$-240A]d/mm/yyyy;@", "15/03/2023")]
+    [InlineData(0.75, "h:mm", "18:00")]
+    [InlineData(3000, "[$$-240A]\\ #,##0", "$ 3.000")]
+    [InlineData(5, "0 \"días\"", "5")]
+    public void Numbers_look_as_in_excel(double number, string format, string shown) => Assert.Equal(shown, OfficePreview.Shown(number, format));
+
+    [Fact]
+    public void Columns_are_counted_from_their_letters() => Assert.Equal([0, 25, 26, 54, -1], new[] { "A1", "Z9", "AA3", "BC12", "" }.Select(OfficePreview.ColumnOf));
 }

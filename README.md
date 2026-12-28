@@ -14,7 +14,7 @@ Aplicación de mantenimiento para Windows 11. Sin cuentas y sin enviar datos.
 | Aplicaciones | Desinstala programas y apps de Windows y busca carpetas sobrantes |
 | Arranque | Elige qué programas se abren con Windows |
 | Apariencia | Dock, barra superior y pantalla de apps al estilo Mac, modo claro u oscuro y fondos |
-| Lanzador | Todas tus apps a pantalla completa con la tecla Windows, con páginas y orden a tu gusto; un buscador que también hace cuentas y encuentra archivos y ajustes de Windows; y tus favoritos. Con la barra espaciadora se ve un archivo del Explorador sin abrirlo |
+| Lanzador | Todas tus apps a pantalla completa con la tecla Windows, con páginas y orden a tu gusto; un buscador que también hace cuentas y encuentra archivos y ajustes de Windows; y tus favoritos. Con la barra espaciadora se ve un archivo del Explorador sin abrirlo: fotos, PDF, texto, Word y Excel |
 | Espacio en disco | Qué llena cada disco y lo que más ocupa. Solo mira cuando se lo pides |
 | Teclado | Elige qué hace cada tecla de F1 a F12, abre apps con otras teclas y quita avisos |
 | Ajustes | Cristal líquido, tema claro u oscuro, actualizaciones, punto de restauración y deshacer cambios |

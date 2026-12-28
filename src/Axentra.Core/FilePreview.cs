@@ -118,7 +118,7 @@ public static unsafe class ExplorerPick
     }
 }
 
-public enum PreviewKind { Picture, Text, Pages, Plain }
+public enum PreviewKind { Picture, Text, Pages, Document, Sheet, Slides, Plain }
 
 /// <summary>Lo que se puede enseñar de un archivo sin abrir su programa.</summary>
 public static unsafe class FilePreview
@@ -129,10 +129,13 @@ public static unsafe class FilePreview
         ".php", ".rb", ".go", ".rs", ".sh", ".bat", ".cmd", ".ps1", ".reg", ".inf", ".m3u", ".tex",
     };
 
-    public static PreviewKind KindOf(string path) => Path.GetExtension(path) switch
+    public static PreviewKind KindOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
         var e when Texts.Contains(e) => PreviewKind.Text,
-        var e when e.Equals(".pdf", StringComparison.OrdinalIgnoreCase) => PreviewKind.Pages,
+        ".pdf" => PreviewKind.Pages,
+        ".docx" or ".docm" or ".dotx" => PreviewKind.Document,
+        ".xlsx" or ".xlsm" or ".xltx" => PreviewKind.Sheet,
+        ".pptx" or ".pptm" or ".ppsx" => PreviewKind.Slides,
         ".lnk" or ".url" or ".exe" or "" => PreviewKind.Plain,
         _ => PreviewKind.Picture, // si Windows sabe hacer una miniatura
     };
