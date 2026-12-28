@@ -70,6 +70,19 @@ public sealed class ExplorerTests(ITestOutputHelper output)
         var pages = new List<int>();
         var count = await Task.Run(() => FilePreview.Pages(file, 400, 5, png => pages.Add(png.Length), default));
         output.WriteLine($"páginas {count}, dibujadas {string.Join(", ", pages)}");
+        // Uno de verdad, hecho por el navegador, si lo hay.
+        const string chrome = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
+        if (File.Exists(chrome))
+        {
+            var (page, real) = (Path.ChangeExtension(file, ".html"), Path.Combine(Path.GetDirectoryName(file)!, "real.pdf"));
+            File.WriteAllText(page, "<body style='margin:0;background:#0a8a3c;height:3000px'>hoja</body>");
+            using (var made = Process.Start(chrome, ["--headless", "--no-pdf-header-footer", $"--print-to-pdf={real}", page])) await made.WaitForExitAsync(TestContext.Current.CancellationToken);
+            var sizes = new List<int>();
+            var all = await Task.Run(() => FilePreview.Pages(real, 716, 5, png => sizes.Add(png.Length), default, output.WriteLine));
+            output.WriteLine($"páginas del navegador {all}, dibujadas {string.Join(", ", sizes)}");
+            Assert.Equal(all, sizes.Count);
+            Assert.NotEqual(0, all);
+        }
         var photo = Directory.EnumerateFiles(@"C:\Windows\Web\Wallpaper", "*.jpg", SearchOption.AllDirectories).FirstOrDefault();
         var thumb = photo is null ? null : await OnShell(() => FilePreview.Thumbnail(photo, 800));
         output.WriteLine($"foto {photo}: {thumb?.Width} x {thumb?.Height}");

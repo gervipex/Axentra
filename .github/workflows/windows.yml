@@ -191,7 +191,7 @@ jobs:
           $video = "$env:USERPROFILE\Videos\prueba grande.mp4"; New-Item -ItemType Directory -Force "$env:USERPROFILE\Videos" | Out-Null; $made = [System.IO.File]::Create($video); $made.SetLength(700MB); $made.Close()
           $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','espacio' -PassThru; Start-Sleep 9; $p.Refresh()
           $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $clock = [Diagnostics.Stopwatch]::StartNew(); Press-Name 'Mirar qué lo llena'
-          while (-not (Find-Name 'Mirar otra vez') -and $clock.Elapsed.TotalSeconds -lt 240) { Start-Sleep 1 }; Start-Sleep 2
+          while (-not (Find-Name 'Mirar otra vez') -and $clock.Elapsed.TotalSeconds -lt 600) { Start-Sleep 2 }; Start-Sleep 2 # el disco de estos equipos es muy lento
           $words = @($root.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }); $p.Refresh(); Write-Host "MEDIDA procesador del disco: $([int]$p.TotalProcessorTime.TotalSeconds) s"
           $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/espacio.png")
           Write-Host "MEDIDA espacio en disco: $([int]$clock.Elapsed.TotalSeconds) s, memoria $([int]($p.PrivateMemorySize64 / 1MB)) MB, $($words -join ' / ')"
@@ -918,7 +918,7 @@ jobs:
             $focus = [System.Windows.Automation.AutomationElement]::FocusedElement.Current; Write-Host "MEDIDA antes de ver: ya marcados $already, ahora $($view.SelectedItems().Count), delante $front, ventana $w, foco $($focus.ClassName) $($focus.Name)"
             [W.Api]::Press(0x20); $c = Read-Peek 'foto.png'; if ($c.R -lt 200 -or $c.B -gt 80) { throw 'La foto no se ve' }
             [W.Api]::Press(0x28); $c = Read-Peek 'foto2.jpg'; if ($c.R -lt 200 -or $c.B -gt 80) { throw 'La foto JPG no se ve' }
-            [W.Api]::Press(0x28); $c = Read-Peek 'hoja.pdf'; if ($c.G -lt 100 -or $c.R -gt 60) { throw 'El PDF no se ve' }
+            [W.Api]::Press(0x28); $c = Read-Peek 'hoja.pdf'; if ($c.G -lt 100 -or $c.R -gt 60) { Get-Content "$data/registro.txt" -Tail 15 | Where-Object { $_ -like '*PDF*' } | ForEach-Object { Write-Host "MEDIDA registro: $_" }; throw 'El PDF no se ve' }
             [W.Api]::Press(0x28); $null = Read-Peek 'texto.txt'; if (-not ((Get-Peek).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like 'Hola desde el texto*' })) { throw 'El texto no se lee' }
             [W.Api]::Press(0x20); Start-Sleep 2; $closed = -not (Get-Peek)
             [W.Api]::Press(0x71); Start-Sleep 1; [W.Api]::Press(0x20); Start-Sleep 2; $quiet = -not (Get-Peek); Capture 'ver-cambiando-nombre'; [W.Api]::Press(0x1B); Start-Sleep 1

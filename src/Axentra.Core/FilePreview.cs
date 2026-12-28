@@ -231,8 +231,9 @@ public static unsafe class FilePreview
     [DllImport("shlwapi.dll")] private static extern nint SHCreateMemStream(nint start, uint size);
 
     /// <summary>Las primeras páginas de un PDF, con lo que trae Windows para leerlos. Va entregando cada una como imagen PNG.</summary>
+    /// <param name="fail">En qué paso no se ha podido, para el registro.</param>
     /// <returns>Cuántas tiene en total; 0 si no se ha podido leer, por ejemplo con contraseña.</returns>
-    public static int Pages(string path, int width, int most, Action<byte[]> give, CancellationToken stop)
+    public static int Pages(string path, int width, int most, Action<byte[]> give, CancellationToken stop, Action<string>? fail = null)
     {
         const int longest = 8000;
         const string document = "Windows.Data.Pdf.PdfDocument", options = "Windows.Data.Pdf.PdfPageRenderOptions";
@@ -242,13 +243,16 @@ public static unsafe class FilePreview
             if (WindowsCreateString(document, document.Length, out var type) < 0) return 0;
             var failed = RoGetActivationFactory(type, in PdfStatics, out factory);
             WindowsDeleteString(type);
-            if (failed < 0 || CreateRandomAccessStreamOnFile(path, 0, in RandomStream, out file) < 0) return 0;
+            if (failed >= 0) failed = CreateRandomAccessStreamOnFile(path, 0, in RandomStream, out file);
+            if (failed < 0) { fail?.Invoke($"abrir {failed:x}"); return 0; }
             pdf = Result(Give(factory, LoadFromStream, file), longest);
             var count = Number(pdf, PageCount);
+            if (count == 0) fail?.Invoke(pdf == 0 ? "no se deja leer" : "sin páginas");
             if (count == 0 || WindowsCreateString(options, options.Length, out var kind) < 0) return 0;
             failed = RoActivateInstance(kind, out plain);
             WindowsDeleteString(kind);
-            if (failed < 0 || Marshal.QueryInterface(plain, in PageOptions, out wide) < 0) return 0;
+            if (failed >= 0) failed = Marshal.QueryInterface(plain, in PageOptions, out wide);
+            if (failed < 0) { fail?.Invoke($"opciones {failed:x}"); return 0; }
             ((delegate* unmanaged[Stdcall]<nint, uint, int>)Slot(wide, SetWidth))(wide, (uint)width);
             for (var i = 0; i < Math.Min(count, most) && !stop.IsCancellationRequested; i++)
             {
@@ -258,17 +262,17 @@ public static unsafe class FilePreview
                     if (((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)Slot(pdf, GetPage))(pdf, (uint)i, &page) < 0) break;
                     memory = SHCreateMemStream(0, 0);
                     if (memory == 0 || CreateRandomAccessStreamOverStream(memory, 0, in RandomStream, out into) < 0) break;
-                    if (((delegate* unmanaged[Stdcall]<nint, nint, nint, nint*, int>)Slot(page, RenderWithOptions))(page, into, wide, &drawing) < 0 || !Wait(drawing, longest)) break;
+                    if (((delegate* unmanaged[Stdcall]<nint, nint, nint, nint*, int>)Slot(page, RenderWithOptions))(page, into, wide, &drawing) < 0 || !Wait(drawing, longest)) { fail?.Invoke($"dibujar la {i + 1}, {drawing != 0}"); break; }
                     var stream = (IStream)Marshal.GetObjectForIUnknown(memory);
                     stream.Seek(0, 0, 0);
-                    if (ReadAll(stream, 64 << 20) is not { } png) break;
+                    if (ReadAll(stream, 64 << 20) is not { } png) { fail?.Invoke($"la {i + 1} sale vacía"); break; }
                     give(png);
                 }
                 finally { Free(drawing); Free(into); Free(memory); Free(page); }
             }
             return count;
         }
-        catch (Exception e) when (e is COMException or DllNotFoundException or EntryPointNotFoundException) { return 0; }
+        catch (Exception e) when (e is COMException or DllNotFoundException or EntryPointNotFoundException) { fail?.Invoke(e.Message); return 0; }
         finally { Free(wide); Free(plain); Free(pdf); Free(file); Free(factory); }
     }
 

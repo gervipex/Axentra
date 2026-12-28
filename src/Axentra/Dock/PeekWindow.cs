@@ -227,7 +227,7 @@ public sealed class PeekWindow : Window
                     pages.Children.Add(new Image { Source = bitmap, Stretch = Stretch.Uniform });
                     first.TrySetResult(true);
                 });
-            }, reading.Token);
+            }, reading.Token, step => Services.Log.Write($"Un PDF no se ha podido enseñar: {step}"));
             Dispatcher.UIThread.Post(() =>
             {
                 first.TrySetResult(false);

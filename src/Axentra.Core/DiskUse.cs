@@ -26,7 +26,7 @@ public sealed class DiskUse
     private static readonly EnumerationOptions Everything = new() { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint, BufferSize = 1 << 16 };
 
     // Un disco rápido contesta a varias preguntas a la vez.
-    private readonly SemaphoreSlim _helpers = new(Math.Clamp(Environment.ProcessorCount / 2, 1, 4));
+    private readonly SemaphoreSlim _helpers = new(Math.Clamp(Environment.ProcessorCount, 2, 6));
     private readonly long[] _kinds = new long[Enum.GetValues<SpaceKind>().Length];
     private readonly PriorityQueue<BigThing, long> _biggest = new();
     private readonly string _downloads;
