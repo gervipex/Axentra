@@ -45,9 +45,9 @@ public abstract class BarPanel : Window
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
         _glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("Card"));
         _glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
-        Body.Margin = new(18);
+        Body.Margin = new(18, 14, 18, 18); // el título ya trae algo de aire encima: así se ve igual por los cuatro lados
         _card = new Panel { Margin = new(Shadow, 6, Shadow, Shadow), Children = { _shade, _glass, _scaled } };
-        _scaled.Child = Body;
+        _scaled.Child = new Border { Child = Body }; // el margen, por dentro: el de lo que se reduce se queda sin reducir y descuadra los lados
         Content = _card;
         if (Motion.IsEnabled)
         {

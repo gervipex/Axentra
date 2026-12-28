@@ -182,7 +182,7 @@ public sealed class TopBarWindow : Window
             _left.Children.AddRange([power, _nameButton, _titles]);
             _row.Children.Add(_left);
         }
-        _scaled = new LayoutTransformControl { Child = _row };
+        _scaled = new LayoutTransformControl { Child = new Border { Child = _row } };
         var edge = new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left };
         edge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Off"));
         _corner = Button(edge, "Ver el escritorio", Taskbar.ToggleDesktop);

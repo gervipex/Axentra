@@ -21,7 +21,7 @@ public sealed class AppVolumeList : StackPanel
         (Spacing, IsVisible) = (4, false);
         var title = new FineText { Text = "Sonando ahora" };
         title.Classes.Add("muted");
-        Children.AddRange([title, new ScrollViewer { MaxHeight = Tallest, Content = _rows }]);
+        Children.AddRange([title, new ScrollViewer { MaxHeight = Tallest, Content = _rows, Margin = new(-(AppVolumeRow.Button - AppVolumeRow.Side) / 2, 0, 0, 0) }]);
     }
 
     public async void Refresh()
@@ -52,7 +52,8 @@ public sealed class AppVolumeList : StackPanel
 
 public sealed class AppVolumeRow : Grid
 {
-    private const double Side = 20;
+    /// <summary>El icono, y el botón que lo lleva dentro.</summary>
+    public const double Side = 20, Button = 30;
     private readonly string _path, _name;
     private readonly Slider _level = new() { Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center, RenderTransform = new TranslateTransform(0, -4.5) }; // su raya va más baja que el centro
     private readonly FineText _percent = new() { TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -74,7 +75,7 @@ public sealed class AppVolumeRow : Grid
         (_path, _name) = (app.Path, app.Name);
         (ColumnDefinitions, ColumnSpacing, Height) = (new("Auto,*,Auto,120,30"), 8, 36);
         _picture = Picture(app.Path);
-        _mute = new Button { Content = _picture, Classes = { "flat" }, Width = 30, Height = 30, MinWidth = 0, MinHeight = 0, Padding = new(0), CornerRadius = new(BarPanel.ItemCorner), HorizontalContentAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _mute = new Button { Content = _picture, Classes = { "flat" }, Width = Button, Height = Button, MinWidth = 0, MinHeight = 0, Padding = new(0), CornerRadius = new(BarPanel.ItemCorner), HorizontalContentAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var name = new FineText { Text = app.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         ToolTip.SetTip(name, app.Name);
         AutomationProperties.SetName(_level, $"Volumen de {app.Name}");

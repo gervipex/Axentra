@@ -30,7 +30,8 @@ public sealed class ControlTile : Button
         var title = new FineText { Text = name, FontWeight = compact ? FontWeight.Normal : FontWeight.SemiBold, FontSize = compact ? 11.5 : 13, TextWrapping = TextWrapping.Wrap };
         if (compact)
         {
-            (title.TextAlignment, title.FontSize) = (TextAlignment.Center, 11);
+            (title.TextAlignment, title.FontSize, title.Margin) = (TextAlignment.Center, 10.5, new(-5, 0));
+            if (name.Count(c => c == ' ') == 1) title.Text = name.Replace(' ', '\n'); // en una línea se quedaría rozando el borde
             (Height, Padding, VerticalContentAlignment) = (78, new(0, 6), VerticalAlignment.Top);
             Content = new StackPanel { Spacing = 6, Children = { _circle, title } };
         }
@@ -116,7 +117,7 @@ public sealed class ControlPanel : BarPanel
         Grid.SetColumn(second, 1);
         pair.Children.AddRange([first, second]);
 
-        var small = new Grid { ColumnDefinitions = new("5*,3*,5*,4*") }; // según lo largo de cada nombre
+        var small = new Grid { ColumnDefinitions = new("*,*,*,*") };
         foreach (var (icon, name, page) in new[] { (Icons.Access, "Accesibilidad", "ms-settings:easeofaccess"), (Icons.Key, "VPN", "ms-settings:network-vpn"), (Icons.Leaf, "Ahorro de energía", "ms-settings:powersleep"), (Icons.Night, "Luz nocturna", "ms-settings:nightlight") })
         {
             var tile = new ControlTile(icon, name, true, compact: true);

@@ -55,10 +55,14 @@ jobs:
           path: |
             dist/Axentra/Axentra.exe
             dist/Instalar-Axentra.exe
+      - shell: pwsh
+        run: Copy-Item tests/muestras/* $env:RUNNER_TEMP
       - uses: actions/upload-artifact@v4
         with:
           name: piezas
           path: |
+            ${{ runner.temp }}/informe.docx
+            ${{ runner.temp }}/gastos.xlsx
             ${{ runner.temp }}/juego.exe
             ${{ runner.temp }}/escondida.exe
           retention-days: 1
@@ -910,7 +914,7 @@ jobs:
           # Los accesos rápidos hacen lo que dicen: un archivo arrastrado del Explorador acaba en la papelera, se vacía al confirmarlo y un programa soltado se queda fijado.
           # La barra espaciadora enseña el archivo marcado en el Explorador, y no estorba al escribir un nombre.
           function Test-Peek {
-            $folder = "$env:RUNNER_TEMP\ver"; New-Item -ItemType Directory -Force $folder | Out-Null; Set-Content "$folder\texto.txt" 'Hola desde el texto'; Set-Content "$folder\raro.zzz" 'x'; Copy-Item tests/muestras/* $folder
+            $folder = "$env:RUNNER_TEMP\ver"; New-Item -ItemType Directory -Force $folder | Out-Null; Set-Content "$folder\texto.txt" 'Hola desde el texto'; Set-Content "$folder\raro.zzz" 'x'; Copy-Item "$env:RUNNER_TEMP/informe.docx", "$env:RUNNER_TEMP/gastos.xlsx" $folder
             $photo = [System.Drawing.Bitmap]::new(900, 600); [System.Drawing.Graphics]::FromImage($photo).Clear([System.Drawing.Color]::FromArgb(240, 120, 20)); $photo.Save("$folder\foto.png"); $photo.Save("$folder\foto2.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg); $photo.Dispose()
             Set-Content "$env:RUNNER_TEMP/hoja.html" '<body style="margin:0;background:#0a8a3c;height:3000px">hoja</body>'
             Start-Process chrome -ArgumentList '--headless', '--no-pdf-header-footer', "--print-to-pdf=$folder\hoja.pdf", "$env:RUNNER_TEMP/hoja.html" -Wait
