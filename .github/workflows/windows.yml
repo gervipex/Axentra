@@ -629,7 +629,9 @@ jobs:
             $over = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.StartPosition = 'Manual'; `$f.SetBounds($($spot[0] - 200), $($spot[1] - 100), 400, 300); [Windows.Forms.Application]::Run(`$f)"; Start-Sleep 5
             $at = [W.Api]::At($spot[0], $spot[1]); Stop-Process $over -Force; if ($at -eq $dock.Id) { throw 'La tarjeta tapa las ventanas' }
             Set-Date @{ Enabled = $false; Pc = @{ Enabled = $true; Locked = $true } }; if ([W.Api]::At($spot[0], $spot[1]) -eq $dock.Id) { throw 'La tarjeta bloqueada no deja pasar los clics' }
-            $seen = 1..5 | ForEach-Object { Start-Sleep 3; Get-Words (Get-Card $names2[0]) } | Select-Object -Unique; Write-Host "MEDIDA tarjeta bloqueada: $(@($seen).Count) lecturas distintas de 5"; if (@($seen).Count -lt 2) { throw 'La tarjeta bloqueada no se pone al día' }
+            $under = [W.Api]::At($spot[0], $spot[1]); Write-Host "MEDIDA debajo de la tarjeta bloqueada: $((Get-Process -Id $under).ProcessName)"
+            $seen = foreach ($i in 1..5) { $load = if ($i % 2) { Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'while ($true) {}' }; Start-Sleep 6; Get-Words (Get-Card $names2[0]); if ($load) { Stop-Process $load -Force } }
+            Capture 'tarjeta-bloqueada'; Write-Host "MEDIDA tarjeta bloqueada: $($seen -join ' / ')"; if (@($seen | Select-Object -Unique).Count -lt 2) { throw 'La tarjeta bloqueada no se pone al día' }
             Set-Date @{ Enabled = $false }; foreach ($title in $names2) { if (Get-Card $title) { throw "No se quita $title" } }
             Remove-Item "$data/fecha.json"; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
           }

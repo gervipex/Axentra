@@ -149,7 +149,7 @@ public sealed class WeatherCard : DeskCardWindow
         _detail.Text = $"{WeatherService.NameOf(now.Sky)}, {weather.City?.Name}";
         foreach (var day in now.Days)
         {
-            var name = day.Date == DateOnly.FromDateTime(DateTime.Now) ? "Hoy" : CultureInfo.CurrentCulture.TextInfo.ToTitleCase(day.Date.ToString("ddd", CultureInfo.CurrentCulture).TrimEnd('.'));
+            var name = day == now.Days[0] ? "Hoy" : CultureInfo.CurrentCulture.TextInfo.ToTitleCase(day.Date.ToString("ddd", CultureInfo.CurrentCulture).TrimEnd('.'));
             var sign = Sign(20);
             sign.Data = Geometry.Parse(Icons.ForSky(day.Sky, true));
             var column = new StackPanel { Spacing = 5, HorizontalAlignment = HorizontalAlignment.Center, Children = { Text(name, 12.5, FontWeight.SemiBold), sign, Text($"{day.Highest}°", 13, FontWeight.SemiBold) } };
