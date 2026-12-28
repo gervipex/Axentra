@@ -19,7 +19,7 @@ public static class CalmRules
     // Mientras no se ven pueden estar grabando, exportando un vídeo o abriendo un juego.
     private static readonly HashSet<string> Busy = new(
         ["obs64", "obs32", "streamlabs", "Adobe Premiere Pro", "AfterFX", "Resolve", "HandBrake", "blender", "ffmpeg", "CapCut", "vmware", "vmware-vmx", "VirtualBoxVM", "vmconnect", "mstsc", "msrdc", "AnyDesk", "TeamViewer", "parsecd",
-         "steam", "steamwebhelper", "EpicGamesLauncher", "EADesktop", "EALauncher", "EABackgroundService", "Battle.net", "RiotClientServices", "Riot Client", "upc", "UbisoftConnect", "GalaxyClient", "XboxPcApp", "Playnite.DesktopApp", "Playnite.FullscreenApp", "Axentra"],
+         "steam", "steamwebhelper", "EpicGamesLauncher", "EADesktop", "EALauncher", "EABackgroundService", "Battle.net", "RiotClientServices", "Riot Client", "upc", "UbisoftConnect", "GalaxyClient", "XboxPcApp", "Minecraft", "HoYoPlay", "itch", "Heroic", "Amazon Games UI", "Amazon Games", "RobloxPlayerBeta", "CurseForge", "ModrinthApp", "PrismLauncher", "Agent", "Playnite.DesktopApp", "Playnite.FullscreenApp", "Axentra"],
         StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Hay programas que no se calman nunca, se usen o no.</summary>
@@ -27,7 +27,8 @@ public static class CalmRules
     {
         var name = path[(path.LastIndexOf('\\') + 1)..];
         if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
-        return !Busy.Contains(name) && !Games.IsInLibrary(path) && !Games.IsGuard(name)
+        // Lo que abra un programa en calma nace también en calma: los que abren juegos se dejan siempre normales.
+        return !Busy.Contains(name) && !name.Contains("launcher", StringComparison.OrdinalIgnoreCase) && !Games.IsInLibrary(path) && !Games.IsGuard(name)
             && (windows.Length == 0 || !path.StartsWith(windows + @"\", StringComparison.OrdinalIgnoreCase))
             && StartupAdvice.For(name, "", path).Need is not (StartupNeed.Essential or StartupNeed.Keep);
     }

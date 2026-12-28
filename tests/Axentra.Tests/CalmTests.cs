@@ -37,6 +37,7 @@ public class CalmTests
     [InlineData(@"C:\Program Files (x86)\Steam\steam.exe", false)]
     [InlineData(@"C:\Program Files\EA\AC\EAAntiCheat.GameService.exe", false)]
     [InlineData(@"C:\Program Files\obs-studio\bin\64bit\obs64.exe", false)]
+    [InlineData(@"C:\Juegos\Rockstar Games\RockstarLauncher.exe", false)]
     [InlineData(@"C:\Windows\explorer.exe", false)]
     [InlineData(@"C:\Program Files\Avast Software\AvastUI.exe", false)]
     [InlineData(@"C:\Axentra\Axentra.exe", false)]
