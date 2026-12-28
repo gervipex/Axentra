@@ -112,8 +112,20 @@ public static unsafe class ExplorerPick
             var asked = view == 0 ? 0 : Marshal.QueryInterface(view, in IFolderView, out folder);
             note?.Invoke($"vista {view != 0}, carpeta {asked:x}");
             if (view == 0 || asked < 0) return null;
-            fixed (Guid* wanted = &IShellItemArray)
-                if (((delegate* unmanaged[Stdcall]<nint, uint, Guid*, nint*, int>)Slot(folder, SelectedItems))(folder, selection, wanted, &items) < 0 || items == 0) return null;
+            var (gave, marked, all) = (0, 0, 0);
+            fixed (Guid* wanted = &IShellItemArray) gave = ((delegate* unmanaged[Stdcall]<nint, uint, Guid*, nint*, int>)Slot(folder, SelectedItems))(folder, selection, wanted, &items);
+            if (note is not null)
+            {
+                var a = ((delegate* unmanaged[Stdcall]<nint, uint, int*, int>)Slot(folder, 7))(folder, selection, &marked);
+                var b = ((delegate* unmanaged[Stdcall]<nint, uint, int*, int>)Slot(folder, 7))(folder, 2, &all);
+                note($"lista {gave:x} {items != 0}, señalados {a:x} {marked}, en total {b:x} {all}");
+                nint second = 0, chosen = 0;
+                var q = Marshal.QueryInterface(folder, new Guid("1af3a467-214f-4298-908e-06b03e0b39f9"), out second);
+                var g = second == 0 ? 0 : ((delegate* unmanaged[Stdcall]<nint, int, nint*, int>)Slot(second, 32))(second, 0, &chosen);
+                note($"segunda {q:x}, elegidos {g:x} {chosen != 0}, {Number(chosen, ItemCount)}");
+                Free(chosen); Free(second);
+            }
+            if (gave < 0 || items == 0) return null;
             note?.Invoke($"marcados {Number(items, ItemCount)}");
             if (Number(items, ItemCount) != 1) return null;
             if (((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)Slot(items, ItemAt))(items, 0, &item) < 0) return null;
