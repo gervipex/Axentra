@@ -102,11 +102,13 @@ public static class DockControl
         }
     }
 
+    /// <summary>Con lo que se abre, y se vuelve a abrir.</summary>
+    public static string Again => Environment.GetCommandLineArgs().Contains("--software") ? $"{Argument} --software" : Argument;
+
     public static void Start()
     {
         if (IsRunning) return;
-        var arguments = Environment.GetCommandLineArgs().Contains("--software") ? $"{Argument} --software" : Argument;
-        Process.Start(new ProcessStartInfo(Environment.ProcessPath!, arguments) { UseShellExecute = false })?.Dispose();
+        Process.Start(new ProcessStartInfo(Environment.ProcessPath!, Again) { UseShellExecute = false })?.Dispose();
     }
 
     /// <summary>Lo cierra y deja la barra de Windows como estaba, aunque el dock se hubiera cerrado mal.</summary>

@@ -27,10 +27,17 @@ public partial class LazyIcon : ObservableObject
     private static BlockingCollection<Action> StartReader()
     {
         var pending = new BlockingCollection<Action>();
-        var thread = new Thread(() => { foreach (var read in pending.GetConsumingEnumerable()) read(); }) { IsBackground = true, Name = "Iconos" };
+        var thread = new Thread(() => { foreach (var read in pending.GetConsumingEnumerable()) Try(read); }) { IsBackground = true, Name = "Iconos" };
         if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA); // lo exige el explorador de Windows
         thread.Start();
         return pending;
+    }
+
+    // Un icono estropeado no puede cerrar el programa.
+    private static void Try(Action read)
+    {
+        try { read(); }
+        catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al leer un icono: {e.Message}"); }
     }
 
     /// <summary>Icono grande reducido, para que una pantalla llena de ellos no ocupe mucha memoria.</summary>

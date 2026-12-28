@@ -1134,10 +1134,23 @@ jobs:
             }
           }
           Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
+  aguante:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Axentra
+          path: dist
+      - name: Muchas vueltas seguidas, otra resolución, el Explorador que se reinicia y un fallo a propósito
+        shell: pwsh
+        run: ./tests/aguante.ps1 -exe dist/Axentra/Axentra.exe
   # Cada versión nueva que llega a main y pasa las pruebas se publica sola. Para volver a hacerlo a mano, borra "github.ref == 'refs/heads/main' ||".
   publicar:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [build, ventana, dock, medir, sin-permiso]
+    needs: [build, ventana, dock, medir, sin-permiso, aguante]
     runs-on: ubuntu-latest
     concurrency: publicar
     permissions:

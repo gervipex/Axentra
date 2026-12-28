@@ -38,7 +38,8 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
         set
         {
             if (value == _kind) return;
-            (_kind, _read, _frosts) = (value, null, []);
+            // Las fotos de antes siguen a la vista hasta que estén las nuevas.
+            (_kind, _read, _frosts) = (value, null, _frosts.ToDictionary(f => f.Key, f => (f.Value.Photo, (nint)0, default(DateTime))));
         }
     }
 
@@ -49,15 +50,19 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
     {
         if (_checking) return;
         _checking = true;
+        var isOld = false;
         try
         {
-            var (before, frosts) = (_live, _frosts);
+            var (before, frosts, kind) = (_live, _frosts, Kind);
             var (now, photos) = await Task.Run(() => ReadLive(before, frosts));
+            isOld = kind != Kind; // se ha cambiado de cristal mientras tanto: esas fotos son del de antes
+            if (isOld) (photos, frosts) = (null, _frosts);
             if (now is null && photos is null) return;
             (_live, _frosts) = (now ?? before, photos ?? frosts);
             Changed?.Invoke();
         }
         finally { _checking = false; }
+        if (isOld) await CheckLiveAsync();
     }
 
     // Null en lo que no ha cambiado.
@@ -129,7 +134,7 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
         var (empty, kind) = (false, Kind);
         try
         {
-            (Wallpaper, Mist, Fine) = await Task.Run(() =>
+            var read = await Task.Run(() =>
             {
                 // Muchos fondos animados entregan su foto en negro: entonces sirve lo que se ve en la pantalla, y si no, la imagen de Windows.
                 var shot = live == 0 ? null : HasDetail(Shot(live, screen)) ?? HasDetail(Seen(screen));
@@ -138,6 +143,8 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
                 var fit = shot is not null ? "2" : style; // la foto ya viene colocada
                 return (Place(picture, fit, screen, 3, 3f), Place(picture, fit, screen, 8, 9f), kind.Blur == GlassKind.All[0].Blur ? null : Place(picture, fit, screen, kind.Smaller, kind.Blur));
             });
+            if (kind != Kind) { _read = null; return; } // se ha cambiado de cristal mientras tanto
+            (Wallpaper, Mist, Fine) = read;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Services.Log.Write($"Error al leer el fondo de escritorio: {e.Message}"); return; }
         // Al encender el PC el fondo animado puede no haber pintado nada todavía: se vuelve a mirar unas veces.
@@ -210,9 +217,10 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
     // Una foto del fondo animado, para lo que va muy desenfocado. Una sola ventana puede llenar varias pantallas.
     private static SKImage? Shot(nint window, PixelRect screen)
     {
-        if (ScreenPicture.ReadWindow(window) is not { } shot || OpenWindows.AreaOf(window) is not { } area) return null;
-        using var all = SKImage.FromPixelCopy(new SKImageInfo(shot.Width, shot.Height, SKColorType.Bgra8888, SKAlphaType.Opaque), shot.Pixels);
-        return all.Subset(SKRectI.Intersect(new(0, 0, shot.Width, shot.Height), SKRectI.Create(screen.X - area.Left, screen.Y - area.Top, screen.Width, screen.Height))) ?? all.Subset(new(0, 0, shot.Width, shot.Height));
+        // Todo lo que se hace con ella va más pequeño: a la mitad ocupa la cuarta parte.
+        const int smaller = 2;
+        return ScreenPicture.ReadWindow(window, new() { Left = screen.X, Top = screen.Y, Right = screen.Right, Bottom = screen.Bottom }, smaller) is { } shot
+            ? SKImage.FromPixelCopy(new SKImageInfo(shot.Width, shot.Height, SKColorType.Bgra8888, SKAlphaType.Opaque), shot.Pixels) : null;
     }
 
     private static Backdrop Place(SKImage? picture, string style, PixelRect screen, int smaller, float blur)

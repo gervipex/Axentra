@@ -23,34 +23,43 @@ public static class ScreenPicture
     /// <summary>Color liso del escritorio, como 0xRRGGBB.</summary>
     public static uint DesktopColor => GetSysColor(1) is var c ? (c & 0xFF) << 16 | c & 0xFF00 | c >> 16 & 0xFF : 0;
 
-    /// <summary>Lo que dibuja una ventana aunque esté tapada; null si no se deja o sale en negro.</summary>
-    public static (byte[] Pixels, int Width, int Height)? ReadWindow(nint window)
+    /// <summary>Lo que dibuja una ventana en esa pantalla aunque esté tapada, reducido; null si no se deja o sale en negro.</summary>
+    /// <param name="smaller">Cuántas veces más pequeño.</param>
+    public static (byte[] Pixels, int Width, int Height)? ReadWindow(nint window, ScreenRect screen, int smaller)
     {
-        const uint withGraphics = 2;
+        const uint withGraphics = 2, copy = 0x00CC0020;
+        const int averaged = 4;
         if (OpenWindows.AreaOf(window) is not { Width: > 0, Height: > 0 } area) return null;
-        var screen = GetDC(0);
-        if (screen == 0) return null;
-        var memory = CreateCompatibleDC(screen);
-        var info = new Header { Size = Marshal.SizeOf<Header>(), Width = area.Width, Height = -area.Height, Planes = 1, Bits = 32 };
-        var picture = CreateDIBSection(memory, ref info, 0, out var bits, 0, 0);
+        // Una sola ventana puede llenar varias pantallas: solo interesa su trozo.
+        var part = new ScreenRect { Left = Math.Max(area.Left, screen.Left), Top = Math.Max(area.Top, screen.Top), Right = Math.Min(area.Right, screen.Right), Bottom = Math.Min(area.Bottom, screen.Bottom) };
+        if (part.Right <= part.Left || part.Bottom <= part.Top) part = area;
+        var (width, height) = (Math.Max(1, part.Width / smaller), Math.Max(1, part.Height / smaller));
+        var dc = GetDC(0);
+        if (dc == 0) return null;
+        var (full, small) = (CreateCompatibleDC(dc), CreateCompatibleDC(dc));
+        var (whole, reduced) = (new Header { Size = Marshal.SizeOf<Header>(), Width = area.Width, Height = -area.Height, Planes = 1, Bits = 32 }, new Header { Size = Marshal.SizeOf<Header>(), Width = width, Height = -height, Planes = 1, Bits = 32 });
+        var (picture, result) = (CreateDIBSection(full, ref whole, 0, out _, 0, 0), CreateDIBSection(small, ref reduced, 0, out var bits, 0, 0));
         try
         {
-            if (picture == 0) return null;
-            var before = SelectObject(memory, picture);
-            var pixels = new byte[area.Width * area.Height * 4];
-            var done = PrintWindow(window, memory, withGraphics);
+            if (picture == 0 || result == 0) return null;
+            var (before, last) = (SelectObject(full, picture), SelectObject(small, result));
+            SetStretchBltMode(small, averaged);
+            var done = PrintWindow(window, full, withGraphics) && StretchBlt(small, 0, 0, width, height, full, part.Left - area.Left, part.Top - area.Top, part.Width, part.Height, copy);
+            var pixels = new byte[done ? width * height * 4 : 0];
             if (done) Marshal.Copy(bits, pixels, 0, pixels.Length);
-            SelectObject(memory, before);
-            if (!done) return null;
-            for (var i = 0; i < pixels.Length; i += 4 * 997)
-                if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 24) return (pixels, area.Width, area.Height);
+            SelectObject(full, before);
+            SelectObject(small, last);
+            for (var i = 0; i < pixels.Length; i += 4 * 251)
+                if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 24) return (pixels, width, height);
             return null;
         }
         finally
         {
             if (picture != 0) DeleteObject(picture);
-            DeleteDC(memory);
-            ReleaseDC(0, screen);
+            if (result != 0) DeleteObject(result);
+            DeleteDC(full);
+            DeleteDC(small);
+            ReleaseDC(0, dc);
         }
     }
 

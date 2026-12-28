@@ -1,0 +1,65 @@
+# Repite muchas veces seguidas lo que se hace en un día de uso y mira que la barra no engorde, no se cierre y vuelva si la tumban.
+param([string]$exe, [int]$rounds = 60)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+Add-Type -Namespace A -Name Api -UsingNamespace System.Text -MemberDefinition @'
+  [DllImport("user32.dll")] public static extern int GetGuiResources(IntPtr process, int which);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string type, string title);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, int[] box);
+  [DllImport("kernel32.dll")] public static extern IntPtr CreateRemoteThread(IntPtr process, IntPtr safety, IntPtr stack, IntPtr start, IntPtr value, uint flags, IntPtr id);
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct Mode {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; public short Spec, Driver, Size, Extra; public int Fields, X, Y, Turn, Fixed; public short Color, Duplex, YRes, Option, Collate;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form; public short Pixels; public int Bits, Width, Height, Flags, Rate, I1, I2, I3, I4, I5, I6, I7, I8; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettingsW(ref Mode mode, int flags);
+  public static int Resize(int width, int height) { var m = new Mode(); m.Size = (short)Marshal.SizeOf(m); m.Width = width; m.Height = height; m.Fields = 0x80000 | 0x100000; return ChangeDisplaySettingsW(ref m, 0); }
+  public static void Press(byte key) { keybd_event(key, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); keybd_event(key, 0, 2, UIntPtr.Zero); }
+'@
+$data = "$env:LOCALAPPDATA/Axentra"; $log = "$data/registro.txt"; New-Item -ItemType Directory -Force $data | Out-Null; Remove-Item $log -ErrorAction SilentlyContinue
+function Save-Bar($glass) { @{ Enabled = $true; Style = 'barra'; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); BarGlass = $glass; WindowsKey = $true } | ConvertTo-Json | Set-Content "$data/dock.json" }
+function Invoke-Bar($name) {
+  $of = [System.Windows.Automation.AutomationElement]::NameProperty
+  try {
+    $root = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($of, 'Barra de Axentra'))
+    $button = $root.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($of, $name))
+    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); $script:opened++
+  } catch { $script:missed++ }
+}
+function Get-Bar { Get-Process Axentra -ErrorAction SilentlyContinue | Where-Object { -not $_.HasExited } | Select-Object -First 1 }
+function Test-Bar($when) {
+  $window = [A.Api]::FindWindowW([NullString]::Value, 'Barra de Axentra'); $box = [int[]]::new(4); [A.Api]::GetWindowRect($window, $box) | Out-Null; $screen = [System.Windows.Forms.SystemInformation]::PrimaryMonitorSize
+  Write-Host "MEDIDA barra ${when}: a la vista $([A.Api]::IsWindowVisible($window)), $($box -join ','), pantalla $($screen.Width)x$($screen.Height)"
+  if (-not [A.Api]::IsWindowVisible($window) -or $box[2] - $box[0] -lt $screen.Width -or [Math]::Abs($box[3] - $screen.Height) -gt 60) { throw "La barra no está en su sitio $when" }
+}
+function Read-Use($round) {
+  $bar.Refresh(); if ($bar.HasExited) { throw "La barra se ha cerrado en la vuelta $round" }
+  $use = [pscustomobject]@{ MB = [Math]::Round($bar.PrivateMemorySize64 / 1MB); Abiertos = $bar.HandleCount; Dibujos = [A.Api]::GetGuiResources($bar.Handle, 0); Ventanas = [A.Api]::GetGuiResources($bar.Handle, 1); Hilos = $bar.Threads.Count }
+  Write-Host "MEDIDA aguante vuelta ${round}: $($use.MB) MB, $($use.Abiertos) abiertos, $($use.Dibujos) dibujos, $($use.Ventanas) ventanas, $($use.Hilos) hilos"; $use
+}
+Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
+Save-Bar 'esmerilado'; $bar = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 15; Test-Bar 'al abrir'
+$opened = 0; $missed = 0; $glasses = 'liquido', 'transparente', 'ahumado', 'escarchado', 'esmerilado'; $size = [System.Windows.Forms.SystemInformation]::PrimaryMonitorSize; $first = $null
+$reload = [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer')
+foreach ($round in 1..$rounds) {
+  $app = Start-Process charmap -PassThru -WindowStyle $(if ($round % 3) { 'Normal' } else { 'Maximized' }); Start-Sleep -Milliseconds 900
+  Invoke-Bar $(if ($round % 2) { 'Centro de control' } else { 'Volumen' }); Start-Sleep -Milliseconds 700; [A.Api]::Press(0x1B); Start-Sleep -Milliseconds 400
+  Stop-Process $app -Force -ErrorAction SilentlyContinue
+  if ($round % 4 -eq 0) { Save-Bar $glasses[($round / 4) % 5]; $reload.Set() | Out-Null; Start-Sleep -Milliseconds 700 }
+  if ($round % 5 -eq 0) { [A.Api]::Press(0x5B); Start-Sleep 1; [A.Api]::Press(0x1B); Start-Sleep -Milliseconds 700 }
+  if ($round % 15 -eq 0) { $how = [A.Api]::Resize(1280, 720); Start-Sleep 4; if ($how -eq 0) { Test-Bar 'en otra resolución' }; [A.Api]::Resize($size.Width, $size.Height) | Out-Null; Start-Sleep 4; Test-Bar "de vuelta ($how)" }
+  if ($round -eq 25) { Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 10; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 6 }; Test-Bar 'al reiniciarse el Explorador' }
+  if ($round % 10 -eq 0) { $use = Read-Use $round; if ($round -eq 20) { $first = $use } }
+}
+Start-Sleep 5; $last = Read-Use 'final'; Test-Bar 'al final'; Write-Host "MEDIDA paneles abiertos $opened, sin encontrar $missed"
+if ($opened -lt $rounds / 2) { throw 'La prueba no ha llegado a abrir los paneles' }
+$errors = @(Get-Content $log -ErrorAction SilentlyContinue | Where-Object { $_ -match 'Error|cerrado por' }); $errors | Select-Object -First 10 | ForEach-Object { Write-Host "REGISTRO $_" }
+if ($errors) { throw 'La barra ha apuntado errores' }
+if ($last.MB - $first.MB -gt 25 -or $last.Abiertos - $first.Abiertos -gt 200 -or $last.Dibujos - $first.Dibujos -gt 60 -or $last.Ventanas - $first.Ventanas -gt 40 -or $last.Hilos - $first.Hilos -gt 15) { throw 'La barra engorda con el uso' }
+# Un fallo como los del controlador gráfico: se cierra de golpe y tiene que volver sola.
+$old = $bar.Id; [A.Api]::CreateRemoteThread($bar.Handle, 0, 0, 1, 0, 0, 0) | Out-Null; $clock = [Diagnostics.Stopwatch]::StartNew(); $new = $null
+while ($clock.ElapsedMilliseconds -lt 60000) { $new = Get-Process Axentra -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old } | Select-Object -First 1; if ($new) { break }; Start-Sleep -Milliseconds 250 }
+Write-Host "MEDIDA tras tumbarla: se cierra $($bar.HasExited), vuelve $([bool]$new) a los $($clock.ElapsedMilliseconds) ms; $(Get-Content $log -Tail 2)"
+if (-not $new) { throw 'La barra no vuelve después de un fallo' }
+Start-Sleep 8; Test-Bar 'al volver'
+[Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Salir').Set() | Out-Null; Start-Sleep 4; Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force

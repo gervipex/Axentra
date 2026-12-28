@@ -49,6 +49,7 @@ public sealed class DockHost(Action shutdown)
     {
         _running = new Mutex(true, DockControl.RunningName, out var first);
         if (!first) { Dispatcher.UIThread.Post(shutdown); return; } // antes de arrancar del todo no se puede cerrar
+        Recovery.Start();
         var quit = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.QuitName);
         ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => Dispatcher.UIThread.Post(Quit), null, Timeout.Infinite, true);
         // Al apagar el PC también se devuelve la barra de Windows.
@@ -106,6 +107,7 @@ public sealed class DockHost(Action shutdown)
             if (_hidesTaskbar && (_taskbar = Taskbar.Handle) != 0 && FoldTaskbar()) await Task.Delay(500); // tarda en soltar su sitio
             HideTaskbar();
             Place(settings);
+            _failed = 0;
             Remember(settings);
             _taskbar = Taskbar.Handle;
             ListenTaskbar();
@@ -119,8 +121,18 @@ public sealed class DockHost(Action shutdown)
                 foreach (var surface in _surfaces) surface.Dock.Rename();
             }
         }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // Pasa al despertar el PC o al cambiar de pantalla, con Windows a medias: se olvida lo leído para que se vuelva a intentar.
+            Services.Log.Write($"Error al colocar la barra: {e}");
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            _again = ++_failed <= 5;
+        }
         finally { _turn.Release(); }
     }
+
+    private int _failed;
+    private bool _again;
 
     // Lo piden las barras y la fecha del escritorio: si nadie lo enseña no se pregunta.
     private void ShowWeather(DockSettings? dock) =>
@@ -503,6 +515,7 @@ public sealed class DockHost(Action shutdown)
         HideTaskbar();
         _date.Tick(SkyText);
         _cards.Tick();
+        if (_again && _turn.CurrentCount > 0) { _again = false; _ = ReloadAsync(); }
         if (_surfaces.Count == 0) return;
         // Se ha conectado, quitado o cambiado una pantalla.
         if (_turn.CurrentCount > 0 && Core.Monitor.All() is { Count: > 0 } screens && !screens.SequenceEqual(_screens)) _ = ReloadAsync();
