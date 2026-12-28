@@ -497,7 +497,8 @@ jobs:
           if (-not [W.Api]::IsWindowVisible($tray)) { throw 'La prueba no ha conseguido que Windows insista' }
           Test-NoBar 'barra-insistente' # sin nuestra zona vacía, que Windows borra con dos pantallas
           # Cada botón de arriba abre su panel debajo.
-          foreach ($name in 'El tiempo','Red','Volumen','Calendario','Centro de control') {
+          Set-Clipboard 'Un texto copiado'; Start-Sleep 3
+          foreach ($name in 'El tiempo','Red','Volumen','Copiado','Calendario','Centro de control') {
             $button = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Barra de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $name))
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Capture "panel-$($name -replace ' ')"
             if ([W.Api]::FindWindowW([NullString]::Value, $name) -eq [IntPtr]::Zero) { throw "No se ha abierto $name" }
@@ -762,6 +763,24 @@ jobs:
           [W.Api]::SetCursorPos(400, $area.Height - 20) | Out-Null; Start-Sleep -Milliseconds 500; foreach ($n in 1..3) { [W.Api]::mouse_event(0x800, 0, 0, [uint32]([uint32]::MaxValue - 119), [UIntPtr]::Zero); Start-Sleep -Milliseconds 100 }; Start-Sleep -Milliseconds 500
           Capture 'rueda'; $level = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, 'Volumen de Axentra')); Write-Host "MEDIDA rueda: nivel a la vista $([W.Api]::FindWindowW([NullString]::Value, 'Volumen de Axentra') -ne 0)"
           Start-Sleep 2; if ([W.Api]::FindWindowW([NullString]::Value, 'Volumen de Axentra') -ne 0) { throw 'El nivel del volumen no se va solo' }; [W.Api]::SetCursorPos(300, 300) | Out-Null
+          # Lo copiado sale en su panel, salvo lo que un gestor de contraseñas marca como privado; al pulsar algo queda listo para pegar, y se borra todo de una vez.
+          function Test-Copied {
+            $board = [System.Windows.Forms.Clipboard]; $board::SetText('Primer texto'); Start-Sleep 1; $board::SetText('Segundo texto'); Start-Sleep 1
+            $picture = [System.Drawing.Bitmap]::new(640, 400); [System.Drawing.Graphics]::FromImage($picture).Clear([System.Drawing.Color]::Teal); $board::SetImage($picture); Start-Sleep 2
+            $files = [System.Collections.Specialized.StringCollection]::new(); $files.Add('C:\Windows\notepad.exe') | Out-Null; $board::SetFileDropList($files); Start-Sleep 1
+            $private = [System.Windows.Forms.DataObject]::new(); $private.SetText('no recordar'); $private.SetData('ExcludeClipboardContentFromMonitorProcessing', [System.IO.MemoryStream]::new([byte[]]@(1, 0, 0, 0))); $board::SetDataObject($private, $true); Start-Sleep 1
+            $panel = Open-Panel 'Copiado'; Start-Sleep 1; Capture 'copiado'; $rows = @((Get-Buttons $panel).Current.Name | Where-Object { $_ -like 'Pegar *' }); Write-Host "MEDIDA copiado: $($rows -join ', ')"
+            if (($rows[0..3] -join '|') -ne 'Pegar notepad.exe|Pegar Imagen|Pegar Segundo texto|Pegar Primer texto' -or "$rows" -like '*no recordar*') { throw 'Lo copiado no sale bien en su panel' }
+            function Use-Row($name) { $panel = Get-Panel 'Copiado'; if (-not $panel) { $panel = Open-Panel 'Copiado'; Start-Sleep 1 }; (Get-Buttons $panel | Where-Object { $_.Current.Name -eq $name })[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2 }
+            Use-Row 'Pegar Primer texto'; if ($board::GetText() -ne 'Primer texto') { throw 'El texto no queda listo para pegar' }
+            Use-Row 'Pegar Imagen'; $image = $board::GetImage(); if ($image.Width -ne 640 -or $image.Height -ne 400 -or $image.GetPixel(320, 200).G -ne 128) { throw 'La imagen no queda lista para pegar' }
+            Use-Row 'Pegar notepad.exe'; if ($board::GetFileDropList()[0] -ne 'C:\Windows\notepad.exe') { throw 'El archivo no queda listo para pegar' }
+            Use-Row 'Borrar todo lo copiado'; $button = Get-BarButton 'Copiado'; Capture 'copiado-borrado'
+            if ($board::GetFileDropList().Count -ne 0 -or $button -and $button.Current.BoundingRectangle.Width -gt 5) { throw 'Al borrar todo queda algo' }
+            Set-Option HiddenIndicators @('Copiado'); $board::SetText('Nada'); Start-Sleep 2; $button = Get-BarButton 'Copiado'; if ($button -and $button.Current.BoundingRectangle.Width -gt 5) { throw 'Quitado, lo copiado sigue saliendo' }
+            Set-Option HiddenIndicators @(); [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
+          }
+          Test-Copied
           Test-HiddenIcons 'barra' $true
           Test-Notices 'barra'
           # El número de avisos sale sobre el icono del programa que los manda, y se quita al abrirlo.

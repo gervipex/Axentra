@@ -138,7 +138,8 @@ public sealed class TopBarWindow : Window
         _bellButton = Button(new Panel { Children = { new BarGlyph(BarDrawing.Bell), _news } }, NoticesPanel.PanelName, ShowNotices);
         _languageButton = PanelButton(_language, "Idioma del teclado", () => new LanguagePanel(OpenWindows.Foreground));
         _bluetoothButton = PanelButton(new BarGlyph(BarDrawing.Bluetooth), "Bluetooth", () => new BluetoothPanel());
-        foreach (var hidden in new[] { _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;
+        _copiedButton = PanelButton(new BarGlyph(BarDrawing.Copied), CopiedPanel.PanelName, () => new CopiedPanel());
+        foreach (var hidden in new[] { _copiedButton, _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;
         var networkButton = PanelButton(_network, "Red", () => new WifiPanel());
         sky.HorizontalAlignment = HorizontalAlignment.Left;
         var search = Button(new BarGlyph(BarDrawing.Search), "Buscar", openSearch);
@@ -148,7 +149,7 @@ public sealed class TopBarWindow : Window
         var calendar = PanelButton(_clock, "Calendario", () => new CalendarPanel(_settings.Hours24));
         _indicators = new()
         {
-            ["El tiempo"] = sky, ["Programas activos"] = _trayButton, ["Buscar"] = search, ["Idioma del teclado"] = _languageButton, ["Bluetooth"] = _bluetoothButton, ["Red"] = networkButton,
+            ["El tiempo"] = sky, ["Programas activos"] = _trayButton, ["Copiado"] = _copiedButton, ["Buscar"] = search, ["Idioma del teclado"] = _languageButton, ["Bluetooth"] = _bluetoothButton, ["Red"] = networkButton,
             ["Volumen"] = volume, ["Batería"] = _batteryButton, ["Centro de control"] = controls, ["Fecha y hora"] = calendar, ["Notificaciones"] = _bellButton,
         };
         var right = new StackPanel
@@ -158,6 +159,7 @@ public sealed class TopBarWindow : Window
             {
                 _trayButton,
                 _promoted,
+                _copiedButton,
                 search,
                 _languageButton,
                 _bluetoothButton,
@@ -208,6 +210,7 @@ public sealed class TopBarWindow : Window
         };
     }
 
+    private readonly Button _copiedButton;
     private Button? _missed;
     private readonly Dictionary<string, Button> _indicators;
 
@@ -754,7 +757,11 @@ public sealed class TopBarWindow : Window
         Reveal("Idioma del teclado", state.Language is not null);
         _news.IsVisible = state.HasNews && _panel is not NoticesPanel;
         ShowTray(state.Tray);
+        ShowCopied();
     }
+
+    /// <summary>El botón de lo copiado sale en cuanto hay algo.</summary>
+    public void ShowCopied() => Reveal("Copiado", CopiedPanel.Watch?.List.Items.Count > 0 || _panel is CopiedPanel);
 
     // Solo si es otro dibujo: cambiarlo repinta la barra entera.
     private static void Show(Avalonia.Controls.Shapes.Path path, string data)

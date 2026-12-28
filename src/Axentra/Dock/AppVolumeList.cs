@@ -1,0 +1,137 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Axentra.Controls;
+using Axentra.Core;
+
+namespace Axentra.Dock;
+
+/// <summary>El volumen de cada programa que usa el sonido. Al pulsar su icono se silencia.</summary>
+public sealed class AppVolumeList : StackPanel
+{
+    private const double Tallest = 232;
+    private readonly StackPanel _rows = new() { Spacing = 2 };
+    private readonly Dictionary<string, AppVolumeRow> _known = new(StringComparer.OrdinalIgnoreCase);
+    private bool _reading;
+
+    public AppVolumeList()
+    {
+        (Spacing, IsVisible) = (4, false);
+        var title = new FineText { Text = "Cada programa" };
+        title.Classes.Add("muted");
+        Children.AddRange([title, new ScrollViewer { MaxHeight = Tallest, Content = _rows }]);
+    }
+
+    public async void Refresh()
+    {
+        if (_reading) return;
+        _reading = true;
+        var apps = await Task.Run(Volume.Apps);
+        _reading = false;
+        Show(apps);
+    }
+
+    // Las filas que siguen se quedan: así no se suelta la que se está arrastrando.
+    private void Show(IReadOnlyList<AppVolume> apps)
+    {
+        IsVisible = apps.Count > 0;
+        foreach (var gone in _known.Keys.Except(apps.Select(a => a.Path), StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            _rows.Children.Remove(_known[gone]);
+            _known.Remove(gone);
+        }
+        for (var i = 0; i < apps.Count; i++)
+        {
+            if (!_known.TryGetValue(apps[i].Path, out var row)) _rows.Children.Insert(Math.Min(i, _rows.Children.Count), _known[apps[i].Path] = row = new(apps[i]));
+            row.Show(apps[i]);
+        }
+    }
+}
+
+public sealed class AppVolumeRow : Grid
+{
+    private const double Side = 20;
+    private readonly string _path, _name;
+    private readonly Slider _level = new() { Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 0, 9) }; // su raya va más baja que el centro
+    private readonly FineText _percent = new() { TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _mute;
+    private readonly Control _picture;
+    private bool _showing, _muted, _sending;
+    private long _touched = -Settles;
+    private int? _wanted;
+
+    /// <summary>Tras moverlo, lo que se lee puede ser todavía lo de antes.</summary>
+    private const int Settles = 1500;
+
+    public AppVolumeRow(AppVolume app)
+    {
+        (_path, _name) = (app.Path, app.Name);
+        (ColumnDefinitions, ColumnSpacing, Height) = (new("Auto,*,124,30"), 8, 36);
+        _picture = Picture(app.Path);
+        _mute = new Button { Content = _picture, Classes = { "flat" }, Width = 30, Height = 30, MinWidth = 0, MinHeight = 0, Padding = new(0), CornerRadius = new(BarPanel.ItemCorner), HorizontalContentAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var name = new FineText { Text = app.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(name, app.Name);
+        AutomationProperties.SetName(_level, $"Volumen de {app.Name}");
+        SetColumn(name, 1);
+        SetColumn(_level, 2);
+        SetColumn(_percent, 3);
+        Children.AddRange([_mute, name, _level, _percent]);
+        _level.ValueChanged += (_, e) => { if (!_showing) Send((int)Math.Round(e.NewValue)); };
+        _mute.Click += (_, _) =>
+        {
+            var mute = !_muted;
+            _touched = Environment.TickCount64;
+            Paint((int)_level.Value, mute);
+            _ = Task.Run(() => Volume.MuteApp(_path, mute));
+        };
+    }
+
+    public void Show(AppVolume app)
+    {
+        if (Environment.TickCount64 - _touched < Settles) return;
+        _showing = true;
+        if ((int)Math.Round(_level.Value) != app.Percent) _level.Value = app.Percent;
+        _showing = false;
+        Paint(app.Percent, app.Muted);
+    }
+
+    // Al arrastrar llegan muchos niveles seguidos: a Windows solo va el último.
+    private async void Send(int percent)
+    {
+        (_wanted, _touched) = (percent, Environment.TickCount64);
+        var wasMuted = _muted;
+        Paint(percent, false);
+        if (wasMuted) _ = Task.Run(() => Volume.MuteApp(_path, false));
+        if (_sending) return;
+        _sending = true;
+        while (_wanted is { } next)
+        {
+            _wanted = null;
+            await Task.Run(() => Volume.SetApp(_path, next));
+        }
+        _sending = false;
+    }
+
+    private void Paint(int percent, bool muted)
+    {
+        _muted = muted;
+        _percent.Text = $"{(muted ? 0 : percent)}";
+        _level.Opacity = _picture.Opacity = muted ? 0.45 : 1;
+        var action = muted ? "Volver a oír" : "Silenciar";
+        AutomationProperties.SetName(_mute, $"{action} {_name}");
+        ToolTip.SetTip(_mute, action);
+    }
+
+    private static Control Picture(string path)
+    {
+        if (path.Length == 0) return new BarGlyph(BarDrawing.Loud);
+        var icon = Icons.TryGetValue(path, out var known) ? known : Icons[path] = LazyIcon.ForLauncher(path, likeMac: false, size: 48);
+        var image = new Image { Width = Side, Height = Side, Source = icon.Image };
+        RenderOptions.SetBitmapInterpolationMode(image, Avalonia.Media.Imaging.BitmapInterpolationMode.MediumQuality);
+        if (icon.IsMissing) icon.PropertyChanged += (_, _) => image.Source = icon.Image;
+        return image;
+    }
+
+    private static readonly Dictionary<string, LazyIcon> Icons = new(StringComparer.OrdinalIgnoreCase);
+}

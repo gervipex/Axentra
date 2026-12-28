@@ -249,14 +249,15 @@ public sealed class VolumePanel : BarPanel
     private readonly ToggleSwitch _mute = new();
     private readonly StackPanel _controls = new() { Spacing = 6 };
     private readonly OutputList _outputs = new() { Margin = new(0, 4, 0, 0) };
+    private readonly AppVolumeList _apps = new();
     private bool _reading;
 
-    public VolumePanel() : base("Volumen", 280, TimeSpan.FromSeconds(1))
+    public VolumePanel() : base("Volumen", 350, TimeSpan.FromSeconds(1))
     {
         Avalonia.Automation.AutomationProperties.SetName(_level, "Volumen");
         Avalonia.Automation.AutomationProperties.SetName(_mute, "Silenciar");
         _controls.Children.AddRange([_level, Row(Text("Silenciar"), _mute)]);
-        Body.Children.AddRange([Row(Text("Volumen", "h2"), _percent), _controls, _outputs, _none, SettingsLink("Ajustes de sonido", "ms-settings:sound")]);
+        Body.Children.AddRange([Row(Text("Volumen", "h2"), _percent), _controls, _apps, _outputs, _none, SettingsLink("Ajustes de sonido", "ms-settings:sound")]);
         _level.ValueChanged += (_, e) =>
         {
             if (_reading) return;
@@ -270,6 +271,7 @@ public sealed class VolumePanel : BarPanel
     {
         var now = Volume.Read();
         _outputs.Refresh();
+        _apps.Refresh();
         _reading = true;
         (_controls.IsVisible, _none.IsVisible) = (now is not null, now is null);
         if (now is { } read && Math.Abs(_level.Value - read.Percent) >= 1) _level.Value = read.Percent;

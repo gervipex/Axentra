@@ -101,19 +101,20 @@ public sealed class WindowsPanel : BarPanel
         return new Panel { Children = { open, close } };
     }
 
+    internal static WriteableBitmap Draw(WindowPicture taken)
+    {
+        var bitmap = new WriteableBitmap(new PixelSize(taken.Width, taken.Height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+        using var frame = bitmap.Lock();
+        for (var y = 0; y < taken.Height; y++) System.Runtime.InteropServices.Marshal.Copy(taken.Pixels, y * taken.Width * 4, frame.Address + y * frame.RowBytes, taken.Width * 4);
+        return bitmap;
+    }
+
     private async Task ShowAsync(nint window, Image photo, Image icon)
     {
         if (!_pictures.TryGetValue(window, out var picture))
         {
             var taken = await Task.Run(() => WindowPicture.Take(window, (int)(TileWidth * _scale), (int)(PictureHeight * _scale)));
-            if (taken is not null)
-            {
-                var bitmap = new WriteableBitmap(new PixelSize(taken.Width, taken.Height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
-                using (var frame = bitmap.Lock())
-                    for (var y = 0; y < taken.Height; y++) System.Runtime.InteropServices.Marshal.Copy(taken.Pixels, y * taken.Width * 4, frame.Address + y * frame.RowBytes, taken.Width * 4);
-                picture = bitmap;
-            }
-            _pictures[window] = picture;
+            _pictures[window] = picture = taken is null ? null : Draw(taken);
         }
         photo.Source = picture;
         icon.IsVisible = picture is null;

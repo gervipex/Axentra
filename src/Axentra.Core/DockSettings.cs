@@ -27,7 +27,7 @@ public sealed class DockSettings
     /// <summary>Aire entre lo que hay en la barra de arriba.</summary>
     public string TopSpace { get; set; } = Normal;
     /// <summary>Indicadores que se pueden quitar de la barra.</summary>
-    public static readonly string[] Indicators = ["El tiempo", "Programas activos", "Buscar", "Idioma del teclado", "Bluetooth", "Red", "Volumen", "Batería", "Centro de control", "Fecha y hora", "Notificaciones"];
+    public static readonly string[] Indicators = ["El tiempo", "Programas activos", "Copiado", "Buscar", "Idioma del teclado", "Bluetooth", "Red", "Volumen", "Batería", "Centro de control", "Fecha y hora", "Notificaciones"];
     /// <summary>Los que se han quitado.</summary>
     public List<string> HiddenIndicators { get; set; } = [];
     /// <summary>Cuándo se eligió la imagen propia del botón principal; null si no hay ninguna.</summary>

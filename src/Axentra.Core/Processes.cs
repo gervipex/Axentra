@@ -122,6 +122,23 @@ public sealed class ProcessService
         finally { CloseHandle(handle); }
     }
 
+    [DllImport("ntdll.dll")] private static extern int NtQueryInformationProcess(nint process, int kind, [Out] nint[] info, int size, out int written);
+
+    /// <summary>El que lo ha abierto, o 0 si ya no está o Windows no deja verlo.</summary>
+    public static int ParentOf(int id)
+    {
+        const uint queryLimited = 0x1000;
+        const int basic = 0, parent = 5; // el sexto dato de PROCESS_BASIC_INFORMATION
+        var handle = OpenProcess(queryLimited, false, id);
+        if (handle == 0) return 0;
+        try
+        {
+            var info = new nint[6];
+            return NtQueryInformationProcess(handle, basic, info, info.Length * nint.Size, out _) == 0 ? (int)info[parent] : 0;
+        }
+        finally { CloseHandle(handle); }
+    }
+
     /// <summary>El proceso y los que ha abierto, sin los protegidos.</summary>
     public static IReadOnlyList<ProcessSample> Tree(ProcessSample root, IReadOnlyList<ProcessSample> all)
     {

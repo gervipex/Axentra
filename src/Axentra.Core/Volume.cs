@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Axentra.Core;
 
 /// <summary>Volumen del altavoz o los auriculares que se están usando.</summary>
-public static class Volume
+public static partial class Volume
 {
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] private class DeviceEnumerator;
 
@@ -17,7 +17,7 @@ public static class Volume
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IDevice
     {
-        [PreserveSig] int Activate(in Guid type, uint context, nint parameters, [MarshalAs(UnmanagedType.Interface)] out IEndpoint? endpoint);
+        [PreserveSig] int Activate(in Guid type, uint context, nint parameters, [MarshalAs(UnmanagedType.IUnknown)] out object? service);
         void OpenPropertyStore(uint access, out IProperties properties);
         [return: MarshalAs(UnmanagedType.LPWStr)] string GetId();
     }
@@ -94,7 +94,7 @@ public static class Volume
         try
         {
             return ((IDevices)new DeviceEnumerator()).GetDefaultAudioEndpoint(kind, multimedia, out var device) == 0 && device is not null &&
-                device.Activate(typeof(IEndpoint).GUID, anyContext, 0, out var endpoint) == 0 ? endpoint : null;
+                device.Activate(typeof(IEndpoint).GUID, anyContext, 0, out var endpoint) == 0 ? endpoint as IEndpoint : null;
         }
         catch (Exception e) when (e is COMException or InvalidCastException) { return null; }
     }

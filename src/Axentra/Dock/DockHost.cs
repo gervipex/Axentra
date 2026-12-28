@@ -99,6 +99,7 @@ public sealed class DockHost(Action shutdown)
             if (_hidesTaskbar && (_taskbar = Taskbar.Handle) != 0 && FoldTaskbar()) await Task.Delay(500); // tarda en soltar su sitio
             HideTaskbar();
             Place(settings);
+            Remember(settings);
             _taskbar = Taskbar.Handle;
             ListenTaskbar();
             HideTaskbar();
@@ -338,11 +339,22 @@ public sealed class DockHost(Action shutdown)
     private void CloseDock()
     {
         CloseSurfaces();
+        Remember(null);
         ShowWeather(null);
         _hidesTaskbar = false;
         ListenTaskbar();
         DockControl.RestoreTaskbar();
         if (!DockControl.IsNeeded) Quit();
+    }
+
+    // Si no se enseña, tampoco se escucha.
+    private void Remember(DockSettings? settings)
+    {
+        var wanted = settings is not null && (settings.TopBar || settings.IsBar) && !settings.HiddenIndicators.Contains(CopiedPanel.PanelName);
+        if (wanted == CopiedPanel.Watch is not null) return;
+        CopiedPanel.Watch?.Dispose();
+        CopiedPanel.Watch = wanted ? new() : null;
+        if (CopiedPanel.Watch is { } watch) watch.Updated += () => Dispatcher.UIThread.Post(() => { foreach (var surface in _surfaces) surface.Bar?.ShowCopied(); });
     }
 
     private void CloseSurfaces()
@@ -686,6 +698,7 @@ public sealed class DockHost(Action shutdown)
         _date.Apply(new(), null);
         _launchpad?.Close();
         CloseSurfaces();
+        Remember(null);
         DockControl.RestoreTaskbar();
         _running.ReleaseMutex();
         _running.Dispose();

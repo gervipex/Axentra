@@ -30,6 +30,7 @@ public sealed record BarDrawing(string Lines, string Solids = "")
     public static BarDrawing Next { get; } = new("M3.4,3.6 L10.2,8 L3.4,12.4 Z M12.6,3.4 V12.6", "M3.4,3.6 L10.2,8 L3.4,12.4 Z");
     public static BarDrawing Previous { get; } = new("M12.6,3.6 L5.8,8 L12.6,12.4 Z M3.4,3.4 V12.6", "M12.6,3.6 L5.8,8 L12.6,12.4 Z");
     public static BarDrawing Note { get; } = new("M6.2,11.8 V3.8 L12.4,2.6 V10.6", "M4.6,10 A1.8,1.8 0 1 1 4.59,10 Z M10.8,8.8 A1.8,1.8 0 1 1 10.79,8.8 Z");
+    public static BarDrawing Copied { get; } = new("M6.6,5.2 H12 A1.4,1.4 0 0 1 13.4,6.6 V12.6 A1.4,1.4 0 0 1 12,14 H6.6 A1.4,1.4 0 0 1 5.2,12.6 V6.6 A1.4,1.4 0 0 1 6.6,5.2 Z M2.9,10.4 A1.4,1.4 0 0 1 2.6,9.6 V3.4 A1.4,1.4 0 0 1 4,2 H9.4 A1.4,1.4 0 0 1 10.4,2.5");
     public static BarDrawing More { get; } = new("M4,6.2 L8,10 L12,6.2");
     public static BarDrawing Bluetooth { get; } = new("M4.6,5.2 L11,10.8 L8,13.8 V2.2 L11,5.2 L4.6,10.8");
 }
