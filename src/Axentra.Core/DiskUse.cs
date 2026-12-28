@@ -23,9 +23,11 @@ public sealed class DiskUse
     private const int Most = 40;
     // Un archivo que solo está en la nube tiene tamaño y aquí no ocupa nada.
     private const FileAttributes InCloud = FileAttributes.Offline | (FileAttributes)0x400000 | (FileAttributes)0x40000;
-    private static readonly EnumerationOptions Everything = new() { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+    private static readonly EnumerationOptions Everything = new() { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint, BufferSize = 1 << 16 };
 
-    private readonly Dictionary<SpaceKind, long> _kinds = [];
+    // Un disco rápido contesta a varias preguntas a la vez.
+    private readonly SemaphoreSlim _helpers = new(Math.Clamp(Environment.ProcessorCount / 2, 1, 4));
+    private readonly long[] _kinds = new long[Enum.GetValues<SpaceKind>().Length];
     private readonly PriorityQueue<BigThing, long> _biggest = new();
     private readonly string _downloads;
     private readonly DateTime _year;
@@ -43,9 +45,9 @@ public sealed class DiskUse
         use.Enter(root, "", null, told, 0);
         stop.ThrowIfCancellationRequested();
         // Lo de Windows no se recorre: es todo lo que no es de lo demás, con la memoria en disco, las copias y lo que no se deja leer.
-        use._kinds[SpaceKind.Windows] = Math.Max(0, total - free - use._kinds.Values.Sum());
+        use._kinds[(int)SpaceKind.Windows] = Math.Max(0, total - free - use._kinds.Sum());
         var biggest = use._biggest.UnorderedItems.Select(i => i.Element).OrderByDescending(b => b.Bytes).ToList();
-        return new(use._kinds, biggest, use._old, use._oldCount, total, free);
+        return new(Enum.GetValues<SpaceKind>().ToDictionary(k => k, k => use._kinds[(int)k]), biggest, use._old, use._oldCount, total, free);
     }
 
     // Las carpetas se cuentan desde la raíz del disco, sin la letra.
@@ -90,11 +92,11 @@ public sealed class DiskUse
                 var bytes = (e.Attributes & InCloud) != 0 ? 0 : e.Length;
                 if (bytes == 0) return (null, 0);
                 var kind = within ?? KindOf(e.FileName);
-                _kinds[kind] = _kinds.GetValueOrDefault(kind) + bytes;
+                Interlocked.Add(ref _kinds[(int)kind], bytes);
                 if (within is not null) return (null, bytes);
                 var changed = e.LastWriteTimeUtc.UtcDateTime;
                 // Al bajarlo se queda la fecha que traía: cuenta también cuándo llegó.
-                if (isOldPlace && changed < _year && e.CreationTimeUtc.UtcDateTime < _year) (_old, _oldCount) = (_old + bytes, _oldCount + 1);
+                if (isOldPlace && changed < _year && e.CreationTimeUtc.UtcDateTime < _year) { Interlocked.Add(ref _old, bytes); Interlocked.Increment(ref _oldCount); }
                 // En la raíz del disco están los de Windows, como el de la memoria virtual.
                 if (bytes >= Big && place.Length > 0 && (e.Attributes & FileAttributes.System) == 0) Keep(new(e.ToFullPath(), bytes, kind, false, changed));
                 return (null, bytes);
@@ -108,9 +110,11 @@ public sealed class DiskUse
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         const long step = 1L << 30;
-        if ((_read + own) / step != _read / step) told(_read + own);
-        _read += own;
+        var read = Interlocked.Add(ref _read, own);
+        if (read / step != (read - own) / step) told(read);
+        const int split = 6;
         var areGames = HoldsGames(place);
+        var others = new List<Thread>();
         foreach (var name in inside)
         {
             var next = $@"{place}\{name}";
@@ -118,16 +122,27 @@ public sealed class DiskUse
             var path = Path.Combine(folder, name);
             // En Archivos de programa también hay tiendas de juegos.
             var kind = HoldsGames(next) || areGames ? SpaceKind.Games : within ?? (IsInstalled(next) ? SpaceKind.Programs : null);
-            var bytes = Enter(path, next, kind, told, depth + 1);
-            if (areGames && bytes >= Big) Keep(new(path, bytes, SpaceKind.Games, true, default));
-            own += bytes;
+            void Go()
+            {
+                var bytes = Enter(path, next, kind, told, depth + 1);
+                if (areGames && bytes >= Big) Keep(new(path, bytes, SpaceKind.Games, true, default));
+                Interlocked.Add(ref own, bytes);
+            }
+            if (depth >= split || !_helpers.Wait(0)) { Go(); continue; }
+            var other = new Thread(() => { try { Go(); } finally { _helpers.Release(); } }) { IsBackground = true, Priority = Thread.CurrentThread.Priority, Name = "Espacio" };
+            other.Start();
+            others.Add(other);
         }
+        foreach (var other in others) other.Join();
         return own;
     }
 
     private void Keep(BigThing thing)
     {
-        _biggest.Enqueue(thing, thing.Bytes);
-        if (_biggest.Count > Most) _biggest.Dequeue();
+        lock (_biggest)
+        {
+            _biggest.Enqueue(thing, thing.Bytes);
+            if (_biggest.Count > Most) _biggest.Dequeue();
+        }
     }
 }

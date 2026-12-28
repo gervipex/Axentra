@@ -192,7 +192,7 @@ jobs:
           $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','espacio' -PassThru; Start-Sleep 9; $p.Refresh()
           $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $clock = [Diagnostics.Stopwatch]::StartNew(); Press-Name 'Mirar qué lo llena'
           while (-not (Find-Name 'Mirar otra vez') -and $clock.Elapsed.TotalSeconds -lt 240) { Start-Sleep 1 }; Start-Sleep 2
-          $words = @($root.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }); $p.Refresh()
+          $words = @($root.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }); $p.Refresh(); Write-Host "MEDIDA procesador del disco: $([int]$p.TotalProcessorTime.TotalSeconds) s"
           $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/espacio.png")
           Write-Host "MEDIDA espacio en disco: $([int]$clock.Elapsed.TotalSeconds) s, memoria $([int]($p.PrivateMemorySize64 / 1MB)) MB, $($words -join ' / ')"
           Stop-Process $p; $p.WaitForExit(); Remove-Item $video

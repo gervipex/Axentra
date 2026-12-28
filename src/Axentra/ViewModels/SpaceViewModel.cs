@@ -144,7 +144,7 @@ public partial class SpaceViewModel(Action<string> go) : PageViewModel
                         read => Dispatcher.UIThread.Post(() => { if (IsReading) Detail = $"Mirando… {Format.Bytes(read)} de {Format.Bytes(total - free)}"; }), reading.Token));
                 }
                 catch (Exception e) { done.SetException(e); }
-            }) { IsBackground = true, Priority = ThreadPriority.Lowest, Name = "Espacio" }.Start();
+            }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Espacio" }.Start();
             _reports[drive.Root] = await done.Task;
         }
         catch (OperationCanceledException) { }
