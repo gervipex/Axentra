@@ -18,7 +18,7 @@ public partial class ColorChoice(string code, string name) : ObservableObject
 
 public partial class DateViewModel : PageViewModel
 {
-    public override string Title => "Fecha y hora";
+    public override string Title => "Widgets";
     public override string Subtitle => "El día, la fecha y la hora sobre tu fondo de pantalla, detrás de las ventanas.";
 
     private bool _loading = true;

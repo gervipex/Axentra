@@ -20,10 +20,13 @@ public abstract class BarPanel : Window
 {
     protected const double Shadow = 14;
     /// <summary>Cuánto se redondean los paneles y menús, las tarjetas de dentro y lo que va en ellas.</summary>
-    public const double Corner = 14, CardCorner = 10, ItemCorner = 8;
+    public const double Corner = 10, CardCorner = 8, ItemCorner = 7;
+    /// <summary>Cuánto tapa el tinte de los paneles lo que hay detrás.</summary>
+    public const double Cover = 0.26;
+    private const double Near = 6;
     private readonly DispatcherTimer _timer = new();
     private readonly Panel _card;
-    private readonly LiquidGlass _glass = new() { Radius = Corner, Strength = 0.5, Adapts = true };
+    private readonly LiquidGlass _glass = new() { Radius = Corner, Strength = Cover, Adapts = true };
     protected StackPanel Body { get; } = new() { Spacing = 10 };
     private readonly LayoutTransformControl _scaled = new();
     private readonly Border _shade = new() { CornerRadius = new(Corner), BoxShadow = BoxShadows.Parse("0 4 12 0 #40000000") };
@@ -136,25 +139,22 @@ public abstract class BarPanel : Window
     /// <param name="screen">Pantalla donde está la barra.</param>
     /// <param name="isCentered"><paramref name="right"/> es el centro del panel.</param>
     /// <param name="isSwap">Sustituye a otro que ya estaba abierto.</param>
-    /// <param name="bar">Alto de la barra de cristal, que está abajo: el panel sale por encima de <paramref name="top"/> y va con su tamaño. Null con la del estilo Mac.</param>
-    public void ShowUnder(int right, int top, PixelRect screen, double scale, int? bar = null, bool isCentered = false, bool isQuiet = false, bool isSwap = false)
+    /// <param name="bar">Alto de la barra de cristal con la que va el panel, para que salga igual de grande con los dos estilos.</param>
+    /// <param name="above">Sale por encima de <paramref name="top"/>, en vez de colgar de ahí.</param>
+    public void ShowUnder(int right, int top, PixelRect screen, double scale, int bar, bool above, bool isCentered = false, bool isQuiet = false, bool isSwap = false)
     {
         // Al pasar de un título a otro no se vuelve a presentar.
         if (isSwap) (_card.Transitions, _card.Opacity) = (null, 1);
         IsQuiet = isQuiet;
         ShowActivated = !isQuiet;
-        var above = bar is not null;
-        if (bar is { } tallness)
-        {
-            var size = SizeFor(tallness);
-            _size = size;
-            _scaled.LayoutTransform = new ScaleTransform(size, size);
-            CrispText.SetScale(Body, size * scale);
-            Width = (Width - 2 * Shadow) * size + 2 * Shadow;
-        }
+        _size = SizeFor(bar);
+        _scaled.LayoutTransform = new ScaleTransform(_size, _size);
+        CrispText.SetScale(Body, _size * scale);
+        Width = (Width - 2 * Shadow) * _size + 2 * Shadow;
         _glass.Radius = Corner * _size;
         _shade.CornerRadius = new(Corner * _size);
         _top = top;
+        if (above) _card.Margin = new(Shadow, Shadow, Shadow, Near); // casi tocando la barra
         if (above) _away = TransformOperations.Parse("translateY(10px) scale(0.97)");
         _card.RenderTransformOrigin = new(0.5, above ? 1 : 0, RelativeUnit.Relative);
         if (Motion.IsEnabled) _card.RenderTransform = _away;
@@ -244,40 +244,31 @@ public abstract class BarPanel : Window
 
 public sealed class VolumePanel : BarPanel
 {
-    private readonly Slider _level = new() { Minimum = 0, Maximum = 100 };
-    private readonly TextBlock _percent = Text("", "strong"), _none = Text("No hay altavoces ni auriculares conectados.", "muted");
-    private readonly ToggleSwitch _mute = new();
-    private readonly StackPanel _controls = new() { Spacing = 6 };
-    private readonly OutputList _outputs = new() { Margin = new(0, 4, 0, 0) };
+    private readonly SoundBar _level = new();
+    private readonly TextBlock _none = Text("No hay altavoces ni auriculares conectados.", "muted");
+    private readonly OutputPicker _outputs = new();
+    private readonly MusicCard _music = new();
     private readonly AppVolumeList _apps = new();
-    private bool _reading;
 
     public VolumePanel() : base("Volumen", 350, TimeSpan.FromSeconds(1))
     {
-        Avalonia.Automation.AutomationProperties.SetName(_level, "Volumen");
-        Avalonia.Automation.AutomationProperties.SetName(_mute, "Silenciar");
-        _controls.Children.AddRange([_level, Row(Text("Silenciar"), _mute)]);
-        Body.Children.AddRange([Row(Text("Volumen", "h2"), _percent), _controls, _apps, _outputs, _none, SettingsLink("Ajustes de sonido", "ms-settings:sound")]);
-        _level.ValueChanged += (_, e) =>
+        Body.Children.AddRange([Text("Volumen", "h2"), _level, _none, _outputs, _music, _apps, SettingsLink("Ajustes de sonido", "ms-settings:sound")]);
+        _level.Moved += Volume.Set;
+        _level.MutePressed += () =>
         {
-            if (_reading) return;
-            Volume.Set((int)e.NewValue);
-            _percent.Text = $"{e.NewValue:0} %";
+            if (Volume.Read() is { } now) Volume.Mute(!now.Muted);
+            Refresh();
         };
-        _mute.IsCheckedChanged += (_, _) => { if (!_reading) Volume.Mute(_mute.IsChecked == true); };
     }
 
     protected override void Refresh()
     {
         var now = Volume.Read();
         _outputs.Refresh();
+        _music.Refresh();
         _apps.Refresh();
-        _reading = true;
-        (_controls.IsVisible, _none.IsVisible) = (now is not null, now is null);
-        if (now is { } read && Math.Abs(_level.Value - read.Percent) >= 1) _level.Value = read.Percent;
-        _mute.IsChecked = now?.Muted ?? false;
-        _percent.Text = now is { } shown ? $"{shown.Percent} %" : "";
-        _reading = false;
+        (_level.IsVisible, _none.IsVisible) = (now is not null, now is null);
+        if (now is { } read) _level.Show(read.Percent, read.Muted);
     }
 }
 

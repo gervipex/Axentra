@@ -182,4 +182,12 @@ public static partial class Volume
     }
 }
 
-public sealed record AudioOutput(string Id, string Name, bool IsCurrent);
+public sealed record AudioOutput(string Id, string Name, bool IsCurrent)
+{
+    /// <summary>«Altavoces (Realtek Audio)» se queda en «Altavoces», si no hay otra que se llame igual.</summary>
+    public static IReadOnlyList<string> ShortNames(IReadOnlyList<string> names)
+    {
+        static string Short(string name) => name.IndexOf(" (", StringComparison.Ordinal) is > 0 and var end ? name[..end] : name;
+        return [.. names.Select(name => names.Count(other => Short(other) == Short(name)) > 1 ? name : Short(name))];
+    }
+}

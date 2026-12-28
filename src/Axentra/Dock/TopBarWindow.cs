@@ -17,15 +17,14 @@ namespace Axentra.Dock;
 
 /// <summary>Lo que enseña la barra en un momento dado.</summary>
 public sealed record BarState(bool HasNetwork, bool ShowsCable, (int Percent, bool Muted)? Volume, (int Percent, bool Charging)? Battery,
-    bool Bluetooth, InputLanguage? Language, IReadOnlyList<TrayApp> Tray, bool HasNews, IReadOnlyDictionary<string, int> Counts, MusicNow? Music);
+    bool Bluetooth, InputLanguage? Language, IReadOnlyList<TrayApp> Tray, bool HasNews, IReadOnlyDictionary<string, int> Counts);
 
 /// <summary>Lee el estado del PC fuera del hilo que dibuja. Lo que cambia poco se mira cada varios segundos.</summary>
 public sealed class BarReader
 {
-    private BarState _last = new(true, false, null, null, false, null, [], false, new Dictionary<string, int>(), null);
+    private BarState _last = new(true, false, null, null, false, null, [], false, new Dictionary<string, int>());
     private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
-    private DateTime _read, _trayRead, _noticesRead, _musicRead;
-    private readonly MusicWatch _music = new();
+    private DateTime _read, _trayRead, _noticesRead;
     private bool _hasWifi = true;
 
     public BarState Read(nint foreground, DockSettings settings)
@@ -36,8 +35,7 @@ public sealed class BarReader
         // Una notificación tiene que salir casi al llegar.
         if (now - _noticesRead > TimeSpan.FromSeconds(1)) { _noticesRead = now; NoticeBoard.Read(); _last = _last with { HasNews = NoticeBoard.HasNew }; }
         if (_noticesRead == now) _last = _last with { Counts = settings is { IsBar: true, BarCounts: true } ? NoticeBoard.Counts() : new Dictionary<string, int>() };
-        if (settings is not { IsBar: true, BarMusic: true }) _last = _last with { Music = null };
-        else if (now - _musicRead > TimeSpan.FromSeconds(_last.Music is null ? 3 : 2)) (_musicRead, _last) = (now, _last with { Music = _music.Shown(Core.Music.Read(), now) });
+        if (settings is { IsBar: true, BarMusic: true }) MusicFeed.Read(TimeSpan.FromSeconds(MusicFeed.ForBar is null ? 3 : 0.9));
         if (now - _read > TimeSpan.FromSeconds(3))
         {
             _read = now;
@@ -388,7 +386,7 @@ public sealed class TopBarWindow : Window
     {
         if (now is not { } level || !IsVisible) return;
         _volume.Drawing = DrawingFor(level);
-        VolumeLevel.Show(level, _screen, _settings.BarTall, PanelEdge, _lift);
+        VolumeLevel.Show(level, _screen, _settings.BarTall, PanelEdge, _volume.IsEffectivelyVisible ? _volume.PointToScreen(new(_volume.Bounds.Width / 2, 0)).X : null);
     }
 
     private static BarDrawing DrawingFor((int Percent, bool Muted)? volume) => volume switch { null or { Muted: true } or { Percent: 0 } => BarDrawing.Silent, { Percent: < 50 } => BarDrawing.Low, _ => BarDrawing.Loud };
@@ -557,13 +555,15 @@ public sealed class TopBarWindow : Window
             var menu = new TitleMenu(name, entries, _screen.Area.Height / _screen.Scale - BarHeight - 60);
             _panel = menu;
             menu.Closed += (_, _) => { if (_panel == menu) _panel = null; };
-            var right = _atBottom ? button.PointToScreen(new(button.Bounds.Width, 0)).X : button.PointToScreen(default).X + (int)Math.Round(menu.CardWidth * _screen.Scale);
-            menu.ShowUnder(right, PanelEdge, Bounds(_screen), _screen.Scale, _atBottom ? _settings.BarTall : null, isQuiet: true, isSwap: old is TitleMenu);
+            var right = _atBottom ? button.PointToScreen(new(button.Bounds.Width, 0)).X : button.PointToScreen(default).X + (int)Math.Round(menu.CardWidth * BarPanel.SizeFor(PanelBar) * _screen.Scale);
+            menu.ShowUnder(right, PanelEdge, Bounds(_screen), _screen.Scale, PanelBar, _atBottom, isQuiet: true, isSwap: old is TitleMenu);
             if (old is TitleMenu) old.CloseNow(); else old?.Close();
         }
         catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al abrir el menú {name}: {e.Message}"); }
     }
 
+    /// <summary>Los paneles crecen con la barra, la de abajo o la de arriba.</summary>
+    private int PanelBar => _atBottom ? _settings.BarTall : _settings.TopTall * DockSettings.NormalBar / DockSettings.NormalTop;
     private int PanelEdge => _atBottom ? _screen.Area.Bottom - (int)Math.Round((BarHeight + _lift) * _screen.Scale) : Position.Y + Tall;
 
     private void TogglePanel(Button button, string name, Func<BarPanel> create, bool isCentered = false)
@@ -579,7 +579,7 @@ public sealed class TopBarWindow : Window
             if (_panel == panel) _panel = null;
         };
         var corner = button.PointToScreen(new Point(isCentered ? button.Bounds.Width / 2 : button.Bounds.Width, 0));
-        panel.ShowUnder(corner.X, PanelEdge, Bounds(_screen), _screen.Scale, _atBottom ? _settings.BarTall : null, isCentered);
+        panel.ShowUnder(corner.X, PanelEdge, Bounds(_screen), _screen.Scale, PanelBar, _atBottom, isCentered);
     }
 
     /// <summary>Enseña una notificación recién llegada, salvo que su panel ya esté abierto.</summary>
@@ -749,7 +749,7 @@ public sealed class TopBarWindow : Window
         Reveal("Batería", _battery.Text.Length > 0);
         _charge.Width = 15.0 * (state.Battery?.Percent ?? 0) / 100;
         if (!_isTurning) _volume.Drawing = DrawingFor(state.Volume);
-        _music.Show(state.Music);
+        _music.Show(_settings is { IsBar: true, BarMusic: true } ? MusicFeed.ForBar : null);
         _network.Drawing = state.ShowsCable ? BarDrawing.Cable : BarDrawing.Wifi;
         _network.Opacity = state.HasNetwork ? 1 : 0.35;
         Reveal("Bluetooth", state.Bluetooth);

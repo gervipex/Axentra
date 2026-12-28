@@ -40,7 +40,7 @@ public sealed class NoticeToast : Window
     private NoticeToast(Notice notice, Core.Monitor screen, int? bar, int edge, Action? open)
     {
         (_screen, _isBelow, _edge) = (screen, bar is not null, edge);
-        var size = bar is { } tall ? BarPanel.SizeFor(tall) : 1;
+        var size = BarPanel.SizeFor(bar ?? DockSettings.NormalBar);
         Title = "Notificación de Axentra";
         WindowDecorations = WindowDecorations.None;
         (CanResize, ShowInTaskbar, ShowActivated, Topmost) = (false, false, false, true);
@@ -50,7 +50,7 @@ public sealed class NoticeToast : Window
         Width = Wide * size + 2 * Shadow;
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
         Position = new PixelPoint(screen.Area.Left, screen.Area.Top); // así nace con la escala de su pantalla
-        var glass = new LiquidGlass { Radius = BarPanel.Corner * size, Strength = 0.5, Adapts = true };
+        var glass = new LiquidGlass { Radius = BarPanel.Corner * size, Strength = BarPanel.Cover, Adapts = true };
         glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("Card"));
         glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
         var (card, ago) = NoticeCard.Make(notice, screen.Scale * size, () => { open?.Invoke(); Leave(false); }, () => { Leave(true); if (notice.Id != Notice.Own) _ = Task.Run(() => NoticeBoard.Remove([notice])); });

@@ -42,10 +42,11 @@ public sealed class BarGlyph : Control
 
     static BarGlyph() => AffectsRender<BarGlyph>(InkProperty, DrawingProperty);
 
-    public BarGlyph(BarDrawing drawing)
+    /// <param name="ink">Null para el color de las letras del tema.</param>
+    public BarGlyph(BarDrawing drawing, IBrush? ink = null)
     {
         (Drawing, Width, Height, VerticalAlignment) = (drawing, 16, 16, Avalonia.Layout.VerticalAlignment.Center);
-        this.Bind(InkProperty, this.GetResourceObservable("Ink"));
+        if (ink is null) this.Bind(InkProperty, this.GetResourceObservable("Ink")); else Ink = ink;
     }
 
     public IBrush? Ink { get => GetValue(InkProperty); set => SetValue(InkProperty, value); }

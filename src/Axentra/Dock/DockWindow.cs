@@ -993,10 +993,9 @@ public sealed class DockWindow : Window
 
     private void ShowAbove(BarPanel panel, DockIcon icon, bool isQuiet = false)
     {
-        const int roomy = 42; // con el dock sale a tamaño completo
         var top = _settings.IsBar ? ScreenArea.Bottom - (int)Math.Round(TakenHeight * _screen.Scale) : PanelTop;
         panel.ShowUnder(ScreenArea.Left + (int)Math.Round(icon.Middle * _screen.Scale), top, new(ScreenArea.Left, ScreenArea.Top, ScreenArea.Width, ScreenArea.Height), _screen.Scale,
-            _settings.IsBar ? _settings.BarTall : roomy, isCentered: true, isQuiet);
+            _settings.IsBar ? _settings.BarTall : DockSettings.NormalBar, above: true, isCentered: true, isQuiet);
     }
 
     // El icono ampliado sobresale del dock: el panel sale por encima de él, y baja hasta el dock cuando se encoge.

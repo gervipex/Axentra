@@ -10,10 +10,15 @@ public sealed record MusicNow(string Title, string Artist, string App, bool IsPl
 public sealed class MusicWatch
 {
     public static readonly TimeSpan Stay = TimeSpan.FromMinutes(2);
-    private DateTime _played;
+    /// <summary>Entre una canción y otra algunos programas dicen por un momento que no suena nada.</summary>
+    public static readonly TimeSpan Gap = TimeSpan.FromSeconds(3);
+    private DateTime _played, _seen;
+    private MusicNow? _last;
 
     public MusicNow? Shown(MusicNow? now, DateTime at)
     {
+        if (now is not null) (_last, _seen) = (now, at);
+        else if (at - _seen < Gap) now = _last;
         if (now?.IsPlaying == true) _played = at;
         return now is not null && at - _played < Stay ? now : null;
     }

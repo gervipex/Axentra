@@ -17,11 +17,12 @@ public sealed class BarMusic : StackPanel
     private readonly Image _cover = new() { Stretch = Stretch.UniformToFill };
     private readonly BarGlyph _toggleGlyph = new(BarDrawing.Pause) { Width = 14, Height = 14 };
     private readonly Button _back, _toggle, _next;
-    private MusicNow? _shown;
+    private readonly SongView _song;
     private bool _hasRoom = true;
 
     public BarMusic()
     {
+        _song = new(Side, Write, picture => _cover.Source = picture);
         (Orientation, Spacing, VerticalAlignment, IsVisible) = (Orientation.Horizontal, 2, VerticalAlignment.Center, false);
         foreach (var text in new[] { _title, _artist }) (text.TextWrapping, text.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         var note = new BarGlyph(BarDrawing.Note) { HorizontalAlignment = HorizontalAlignment.Center };
@@ -53,9 +54,8 @@ public sealed class BarMusic : StackPanel
         Label(button, name);
         button.Click += async (_, _) =>
         {
-            await Task.Run(act);
-            await Task.Delay(250); // el programa tarda un poco en decir que ha cambiado
-            if (IsVisible && await Task.Run(Music.Read) is { } now) Show(now);
+            await Task.Run(() => MusicFeed.Ask(act));
+            if (IsVisible) Show(MusicFeed.ForBar);
         };
         return button;
     }
@@ -66,33 +66,16 @@ public sealed class BarMusic : StackPanel
         ToolTip.SetTip(button, name);
     }
 
-    public async void Show(MusicNow? now)
-    {
-        if (now == _shown) return;
-        var isOther = now?.Title != _shown?.Title || now?.Artist != _shown?.Artist || now?.App != _shown?.App;
-        _shown = now;
-        IsVisible = now is not null;
-        if (now is not null)
-        {
-            (_title.Text, _artist.Text, _artist.IsVisible) = (now.Title, now.Artist, now.Artist.Length > 0);
-            ToolTip.SetTip(_texts, now.Artist.Length > 0 ? $"{now.Title}, {now.Artist}" : now.Title);
-            (_back.IsEnabled, _next.IsEnabled) = (now.CanGoBack, now.CanGoOn);
-            _toggleGlyph.Drawing = now.IsPlaying ? BarDrawing.Pause : BarDrawing.Play;
-            Label(_toggle, now.IsPlaying ? "Pausa" : "Reproducir");
-        }
-        if (!isOther) return;
-        var cover = now is null ? null : await Task.Run(Picture);
-        if (_shown?.Title != now?.Title || _shown?.Artist != now?.Artist) { cover?.Dispose(); return; } // ya suena otra
-        var old = _cover.Source as Bitmap;
-        _cover.Source = cover;
-        old?.Dispose();
-    }
+    public void Show(MusicNow? now) => _song.Show(now);
 
-    // Se guarda al tamaño al que se ve: las hay de miles de píxeles.
-    private static Bitmap? Picture()
+    private void Write(MusicNow? now)
     {
-        if (Music.Cover() is not { } bytes) return null;
-        try { return Bitmap.DecodeToWidth(new MemoryStream(bytes), (int)Side * 3, BitmapInterpolationMode.HighQuality); }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or NullReferenceException) { return null; }
+        IsVisible = now is not null;
+        if (now is null) return;
+        (_title.Text, _artist.Text, _artist.IsVisible) = (now.Title, now.Artist, now.Artist.Length > 0);
+        ToolTip.SetTip(_texts, now.Artist.Length > 0 ? $"{now.Title}, {now.Artist}" : now.Title);
+        (_back.IsEnabled, _next.IsEnabled) = (now.CanGoBack, now.CanGoOn);
+        _toggleGlyph.Drawing = now.IsPlaying ? BarDrawing.Pause : BarDrawing.Play;
+        Label(_toggle, now.IsPlaying ? "Pausa" : "Reproducir");
     }
 }

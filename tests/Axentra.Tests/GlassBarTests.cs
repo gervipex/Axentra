@@ -8,13 +8,20 @@ public sealed class GlassBarTests
     private static readonly DateTime Now = new(2026, 12, 27, 12, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public void The_bar_floats_and_stays_in_sight_until_told_otherwise()
+    public void The_bar_goes_from_side_to_side_and_stays_in_sight_until_told_otherwise()
     {
         var bar = new DockSettings { Style = DockSettings.GlassBar };
-        Assert.Equal((DockSettings.BarLift, false), (bar.ShownLift, bar.StepsAside));
-        (bar.BarFloats, bar.BarStepsAside) = (false, true);
-        Assert.Equal((0, true), (bar.ShownLift, bar.StepsAside));
+        Assert.Equal((0, false), (bar.ShownLift, bar.StepsAside));
+        (bar.BarFloats, bar.BarStepsAside) = (true, true);
+        Assert.Equal((DockSettings.BarLift, true), (bar.ShownLift, bar.StepsAside));
         Assert.Equal((0, true), (new DockSettings().ShownLift, new DockSettings { BarStepsAside = false }.StepsAside)); // el dock no cambia
+    }
+
+    [Fact]
+    public void Outputs_lose_the_name_of_the_card_unless_two_would_look_the_same()
+    {
+        Assert.Equal(["Altavoces", "Audífonos"], AudioOutput.ShortNames(["Altavoces (Realtek(R) Audio)", "Audífonos (MX-T50)"]));
+        Assert.Equal(["Altavoces (A)", "Altavoces (B)", "Monitor"], AudioOutput.ShortNames(["Altavoces (A)", "Altavoces (B)", "Monitor"]));
     }
 
     [Fact]
@@ -59,6 +66,34 @@ public sealed class GlassBarTests
         Assert.Equal(playing, watch.Shown(playing, Now));
         Assert.Equal(paused, watch.Shown(paused, Now.AddMinutes(1)));
         Assert.Null(watch.Shown(paused, Now.AddMinutes(3)));
-        Assert.Null(watch.Shown(null, Now));
+        Assert.Null(watch.Shown(null, Now.AddMinutes(4)));
+        Assert.Equal(playing, watch.Shown(playing, Now.AddMinutes(5)));
+        Assert.Equal(playing, watch.Shown(null, Now.AddMinutes(5).AddSeconds(1))); // cambia de canción
+        Assert.Null(watch.Shown(null, Now.AddMinutes(5).AddSeconds(4)));
+    }
+
+    [Fact]
+    public void After_pressing_next_the_old_song_never_comes_back()
+    {
+        MusicNow first = new("Uno", "A", "x", true, true, true), half = new("Dos", "A", "x", true, true, true), second = new("Dos", "B", "x", true, true, true);
+        var says = first;
+        MusicFeed.Ask(() => { }, () => says, _ => { });
+        Assert.Equal(first, MusicFeed.ForBar);
+        // Sigue diciendo la de antes, después nada, después solo el nombre nuevo, y por fin todo.
+        var answers = new Queue<MusicNow?>([first, first, null, half, second, second, first]);
+        MusicFeed.Ask(() => { }, () => { Assert.Equal(first, MusicFeed.Read(TimeSpan.Zero)); return answers.Dequeue(); }, _ => { });
+        Assert.Equal((second, second), (MusicFeed.ForBar, MusicFeed.Latest));
+    }
+
+    [Fact]
+    public void Only_what_is_heard_goes_in_the_sound_panel()
+    {
+        AppVolume music = new("m.exe", "Música", 30, false, true, true), game = new("j.exe", "Juego", 80, false, true), call = new("l.exe", "Llamada", 100, true, true);
+        var playing = new PlayingApps();
+        Assert.Equal([music, call], playing.Shown([music, game, call], Now)); // lo silenciado sigue, para poder volver a oírlo
+        var quiet = music with { IsHeard = false };
+        Assert.Equal([quiet], playing.Shown([quiet, game], Now.AddSeconds(3)));
+        Assert.Empty(playing.Shown([quiet, game], Now.AddSeconds(9)));
+        Assert.Equal([game with { IsHeard = true }], playing.Shown([quiet, game with { IsHeard = true }], Now.AddSeconds(10)));
     }
 }

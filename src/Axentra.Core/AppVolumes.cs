@@ -4,11 +4,26 @@ namespace Axentra.Core;
 
 /// <summary>Un programa que está usando el sonido, con todos sus canales juntos.</summary>
 /// <param name="Path">Vacía en los sonidos de Windows.</param>
-/// <param name="IsSounding">Suena ahora mismo.</param>
-public sealed record AppVolume(string Path, string Name, int Percent, bool Muted, bool IsSounding);
+/// <param name="IsSounding">Tiene el sonido abierto.</param>
+/// <param name="IsHeard">Además le sale algo de sonido en este momento.</param>
+public sealed record AppVolume(string Path, string Name, int Percent, bool Muted, bool IsSounding, bool IsHeard = false);
 
 /// <summary>Lo que Windows sabe de un canal de sonido.</summary>
-public readonly record struct AppChannel(string Path, float Level, bool Muted, bool IsSounding);
+public readonly record struct AppChannel(string Path, float Level, bool Muted, bool IsSounding, bool IsHeard = false);
+
+/// <summary>Cuáles se enseñan: los que se oyen. Al callarse uno sigue un momento, para que su fila no se vaya entre dos frases.</summary>
+public sealed class PlayingApps
+{
+    public static readonly TimeSpan Stay = TimeSpan.FromSeconds(8);
+    private readonly Dictionary<string, DateTime> _heard = new(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyList<AppVolume> Shown(IReadOnlyList<AppVolume> apps, DateTime at)
+    {
+        // Uno silenciado con el sonido abierto también sale: si no, no habría dónde volver a oírlo.
+        foreach (var app in apps) if (app.IsHeard || app is { Muted: true, IsSounding: true }) _heard[app.Path] = at;
+        return [.. apps.Where(a => _heard.TryGetValue(a.Path, out var last) && at - last < Stay)];
+    }
+}
 
 // El volumen de cada programa: el mismo que cambia el mezclador de Windows, que lo recuerda.
 public static partial class Volume
@@ -55,6 +70,19 @@ public static partial class Volume
         [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
     }
 
+    [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMeter
+    {
+        [PreserveSig] int GetPeakValue(out float peak);
+    }
+
+    // Muchos programas dejan el sonido abierto sin que suene nada.
+    private static bool IsHeard(ISessionVolume channel)
+    {
+        const float least = 0.0005f;
+        return channel is not IMeter meter || meter.GetPeakValue(out var peak) != 0 || peak > least; // si no se puede saber, se da por oído
+    }
+
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase);
     public const string WindowsSounds = "Windows";
 
@@ -65,7 +93,7 @@ public static partial class Volume
         {
             var channels = new List<AppChannel>();
             foreach (var (path, volume, isSounding) in Channels())
-                if (volume.GetMasterVolume(out var level) == 0 && volume.GetMute(out var muted) == 0) channels.Add(new(path, level, muted, isSounding));
+                if (volume.GetMasterVolume(out var level) == 0 && volume.GetMute(out var muted) == 0) channels.Add(new(path, level, muted, isSounding, isSounding && !muted && IsHeard(volume)));
             return Group(channels, path => Names.GetOrAdd(path, TrayApps.NameOf));
         }
         catch (Exception e) when (e is COMException or InvalidCastException) { return []; }
@@ -77,7 +105,7 @@ public static partial class Volume
         {
             // El que suena es el que se oye; los callados pueden haberse quedado con otro nivel.
             var heard = app.OrderByDescending(c => c.IsSounding).First();
-            return new AppVolume(app.Key, app.Key.Length == 0 ? WindowsSounds : nameOf(app.Key), (int)Math.Round(heard.Level * 100), app.Where(c => c.IsSounding == heard.IsSounding).All(c => c.Muted), heard.IsSounding);
+            return new AppVolume(app.Key, app.Key.Length == 0 ? WindowsSounds : nameOf(app.Key), (int)Math.Round(heard.Level * 100), app.Where(c => c.IsSounding == heard.IsSounding).All(c => c.Muted), heard.IsSounding, app.Any(c => c.IsHeard));
         }).OrderBy(a => a.Path.Length == 0).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     public static void SetApp(string path, int percent) => ForApp(path, v => v.SetMasterVolume(Math.Clamp(percent, 0, 100) / 100f, Guid.Empty));

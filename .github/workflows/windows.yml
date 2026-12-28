@@ -770,7 +770,7 @@ jobs:
             Write-Host "MEDIDA barra ${when}: flota $top, está $middle, iconos $icon, libre $([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height) de $($area.Height)"; Capture "flotante-$($when -replace ' ', '-')"
             if ($top -ne $floats -or $middle -ne $isThere -or $icon -ne $isThere) { throw "La barra no está en su sitio $when" }
           }
-          [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1; Test-Place 'sola' $true $true
+          Test-Place 'pegada' $false $true; Set-Option BarIsLifted $true; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1; Test-Place 'sola' $true $true
           Start-Process "$fake/mentira.exe" -WindowStyle Maximized; Start-Sleep 4; $full = (Get-Process mentira)[0]
           Test-Place 'con una maximizada' $false $true
           Click-Spot ($area.Width - 3) ($area.Height - 20); Start-Sleep 2; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; $down = [W.Api]::At($x, 300) -ne $full.Id; Test-Place 'con el escritorio' $true $true
@@ -782,7 +782,7 @@ jobs:
           [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; Test-Place 'escondida otra vez' $false $false
           Set-Option BarStepsAside $false; Test-Place 'de vuelta' $false $true
           Stop-Process $full -Force; Start-Sleep 3; Test-Place 'suelta' $true $true
-          Set-Option BarFloats $false; Test-Place 'pegada siempre' $false $true; Set-Option BarFloats $true
+          Set-Option BarIsLifted $false; Test-Place 'pegada siempre' $false $true
           # La rueda sobre la barra cambia el volumen. El PC de las pruebas puede no tener altavoz: entonces no sale nada.
           [W.Api]::SetCursorPos(400, $area.Height - 20) | Out-Null; Start-Sleep -Milliseconds 500; foreach ($n in 1..3) { [W.Api]::mouse_event(0x800, 0, 0, [uint32]([uint32]::MaxValue - 119), [UIntPtr]::Zero); Start-Sleep -Milliseconds 100 }; Start-Sleep -Milliseconds 500
           Capture 'rueda'; $level = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, 'Volumen de Axentra')); Write-Host "MEDIDA rueda: nivel a la vista $([W.Api]::FindWindowW([NullString]::Value, 'Volumen de Axentra') -ne 0)"
