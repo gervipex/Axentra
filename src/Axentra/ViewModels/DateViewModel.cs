@@ -19,7 +19,7 @@ public partial class ColorChoice(string code, string name) : ObservableObject
 public partial class DateViewModel : PageViewModel
 {
     public override string Title => "Widgets";
-    public override string Subtitle => "El día, la fecha y la hora sobre tu fondo de pantalla, detrás de las ventanas.";
+    public override string Subtitle => "Lo que quieras tener a la vista sobre tu fondo de pantalla, detrás de las ventanas.";
 
     private bool _loading = true;
 
@@ -54,6 +54,10 @@ public partial class DateViewModel : PageViewModel
     [ObservableProperty] public partial bool Hours24 { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Detail))] public partial bool IsLocked { get; set; }
 
+    [ObservableProperty] public partial bool ShowsPc { get; set; }
+    [ObservableProperty] public partial bool ShowsWeather { get; set; }
+    [ObservableProperty] public partial bool CardsAreLocked { get; set; }
+
     public override async Task ShowAsync()
     {
         Load();
@@ -68,6 +72,7 @@ public partial class DateViewModel : PageViewModel
         _loading = true;
         (IsOn, Day, Date, Time, Sky, Processor) = (saved.Enabled, saved.Day, saved.Date, saved.Time, saved.Sky, saved.Processor);
         (Letters, Size, Clear, Hours24, IsLocked) = (saved.Letters, saved.Size, saved.Clear, saved.Hours24, saved.Locked);
+        (ShowsPc, ShowsWeather, CardsAreLocked) = (saved.Pc.Enabled, saved.Weather.Enabled, saved.Pc.Locked && saved.Weather.Locked);
         if (Color.TryParse(saved.Color, out var color)) Hue = color.ToHsv().H;
         _loading = false;
         Show(saved);
@@ -105,6 +110,21 @@ public partial class DateViewModel : PageViewModel
     [RelayCommand] private void ChooseLetters(string letters) => Letters = letters;
     [RelayCommand] private void ChooseColor(ColorChoice color) => Apply(s => s.Color = color.Code);
     [RelayCommand] private Task Center() => RunAsync("", async () => { SharedFile.Change<WidgetSettings>(Services.WidgetFile, s => (s.X, s.Y) = (null, null)); await DockControl.ApplyAsync(); });
+
+    partial void OnShowsPcChanged(bool value) => ApplyCards(s => s.Pc.Enabled = value);
+    partial void OnShowsWeatherChanged(bool value) => ApplyCards(s => s.Weather.Enabled = value);
+    partial void OnCardsAreLockedChanged(bool value) => ApplyCards(s => s.Pc.Locked = s.Weather.Locked = value);
+
+    private async void ApplyCards(Action<WidgetSettings> change)
+    {
+        if (_loading) return;
+        try
+        {
+            SharedFile.Change(Services.WidgetFile, change);
+            await DockControl.ApplyAsync();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = $"No se ha podido cambiar: {e.Message}"; }
+    }
 
     partial void OnDayChanged(bool value) => Apply(s => s.Day = value);
     partial void OnDateChanged(bool value) => Apply(s => s.Date = value);

@@ -143,6 +143,7 @@ public sealed class TopBarWindow : Window
         var search = Button(new BarGlyph(BarDrawing.Search), "Buscar", openSearch);
         Button controls = null!;
         controls = PanelButton(new BarGlyph(BarDrawing.Controls), "Centro de control", () => new ControlPanel(() => TogglePanel(networkButton.IsVisible ? networkButton : controls, "Red", () => new WifiPanel())));
+        _music.Opener.Click += (_, _) => TogglePanel(_music.Opener, SongPanel.PanelName, () => new SongPanel());
         var volume = PanelButton(_volume, "Volumen", () => new VolumePanel());
         var calendar = PanelButton(_clock, "Calendario", () => new CalendarPanel(_settings.Hours24));
         _indicators = new()

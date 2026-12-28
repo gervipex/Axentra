@@ -3,8 +3,35 @@ using System.Text;
 
 namespace Axentra.Core;
 
-/// <summary>La fecha y la hora sobre el fondo de pantalla.</summary>
-public sealed class WidgetSettings
+/// <summary>Algo que va sobre el fondo de pantalla: si está puesto, dónde, y si se puede arrastrar.</summary>
+public interface IDeskPlace
+{
+    bool Enabled { get; set; }
+    /// <summary>No se puede arrastrar, y los clics pasan a lo que haya debajo.</summary>
+    bool Locked { get; set; }
+    /// <summary>Centro del borde de arriba, en píxeles del escritorio. Null hasta que se arrastra.</summary>
+    int? X { get; set; }
+    int? Y { get; set; }
+}
+
+public static class DeskPlace
+{
+    /// <summary>Donde se dejó, o en <paramref name="first"/> si no se ha movido o esa pantalla ya no está.</summary>
+    public static (int X, int Y) Place(this IDeskPlace place, IReadOnlyList<ScreenRect> screens, (int X, int Y) first) =>
+        place.X is { } x && place.Y is { } y && screens.Any(s => x >= s.Left && x < s.Right && y >= s.Top - 20 && y < s.Bottom - 20) ? (x, y) : first;
+}
+
+/// <summary>Una tarjeta de cristal del escritorio.</summary>
+public sealed class DeskCard : IDeskPlace
+{
+    public bool Enabled { get; set; }
+    public bool Locked { get; set; }
+    public int? X { get; set; }
+    public int? Y { get; set; }
+}
+
+/// <summary>Lo que hay sobre el fondo de pantalla: la fecha y la hora, y las tarjetas.</summary>
+public sealed class WidgetSettings : IDeskPlace
 {
     public const string Cut = "cortada", Round = "redonda", Mac = "mac", DefaultColor = "#A73458";
     public const int Smallest = 40, Biggest = 260;
@@ -23,18 +50,21 @@ public sealed class WidgetSettings
     /// <summary>De 0, del todo visible, a 90.</summary>
     public int Clear { get; set; }
     public bool Hours24 { get; set; }
-    /// <summary>No se puede arrastrar, y los clics pasan a lo que haya debajo.</summary>
     public bool Locked { get; set; }
-    /// <summary>Centro del borde de arriba, en píxeles del escritorio. Null hasta que se arrastra.</summary>
     public int? X { get; set; }
     public int? Y { get; set; }
+
+    /// <summary>El procesador, la memoria y el disco.</summary>
+    public DeskCard Pc { get; set; } = new();
+    public DeskCard Weather { get; set; } = new();
+    /// <summary>Hay algo puesto en el escritorio.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsAny => Enabled || Pc.Enabled || Weather.Enabled;
 
     public static WidgetSettings Load(string file) => SharedFile.Load<WidgetSettings>(file);
 
     /// <summary>Dónde va: donde se dejó, o arriba en el centro de la principal si no se ha movido o esa pantalla ya no está.</summary>
     public (int X, int Y) Place(IReadOnlyList<ScreenRect> screens, ScreenRect primary) =>
-        X is { } x && Y is { } y && screens.Any(s => x >= s.Left && x < s.Right && y >= s.Top - 20 && y < s.Bottom - 20) ? (x, y)
-            : (primary.Left + (primary.Right - primary.Left) / 2, primary.Top + (primary.Bottom - primary.Top) / 6);
+        this.Place(screens, (primary.Left + (primary.Right - primary.Left) / 2, primary.Top + (primary.Bottom - primary.Top) / 6));
 
     /// <summary>SÁBADO; sin tilde con la letra cortada, que no las tiene.</summary>
     public string DayText(DateTime now)

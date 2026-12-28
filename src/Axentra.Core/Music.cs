@@ -6,6 +6,22 @@ namespace Axentra.Core;
 /// <param name="App">Identificador de Windows del programa que suena.</param>
 public sealed record MusicNow(string Title, string Artist, string App, bool IsPlaying, bool CanGoBack, bool CanGoOn);
 
+/// <summary>Por dónde va lo que suena, según lo dijo el programa en un momento dado: solo lo dice de vez en cuando.</summary>
+public sealed record MusicLine(TimeSpan Position, TimeSpan Length, DateTime At, bool IsPlaying, bool CanSeek)
+{
+    /// <summary>Null si no se sabe cuánto dura, como en una emisora.</summary>
+    public static MusicLine? From(TimeSpan start, TimeSpan end, TimeSpan position, DateTime at, bool isPlaying, bool canSeek) =>
+        end - start < TimeSpan.FromSeconds(1) ? null : new(position - start, end - start, at, isPlaying, canSeek);
+
+    public TimeSpan PlaceAt(DateTime now)
+    {
+        // Hay programas que no dicen cuándo lo miraron.
+        var since = IsPlaying && At <= now && now - At < TimeSpan.FromHours(12) ? now - At : TimeSpan.Zero;
+        var place = Position + since;
+        return place < TimeSpan.Zero ? TimeSpan.Zero : place > Length ? Length : place;
+    }
+}
+
 /// <summary>Cuándo se enseña en la barra: al sonar algo, y un rato después de ponerlo en pausa por si se quiere seguir.</summary>
 public sealed class MusicWatch
 {
@@ -31,7 +47,7 @@ public sealed class MusicWatch
 public static unsafe class Music
 {
     private static readonly Guid Statics = new("2050c4ee-11a0-57de-aed7-c97c70338245"), AsyncInfo = new("00000036-0000-0000-c000-000000000046"), Stream = new("0000000c-0000-0000-c000-000000000046");
-    private const int Release = 2, RequestManager = 6, CurrentSession = 6, SessionApp = 6, SessionProperties = 7, SessionPlayback = 9, SkipNext = 16, SkipPrevious = 17, TogglePlay = 20,
+    private const int Release = 2, RequestManager = 6, CurrentSession = 6, SessionApp = 6, SessionProperties = 7, SessionPlayback = 9, SkipNext = 16, SkipPrevious = 17, TogglePlay = 20, MoveTo = 24, SessionTimeline = 8, StartTime = 6, EndTime = 7, Position = 10, UpdatedAt = 11, SeekEnabled = 20,
         Title = 6, AlbumArtist = 8, Artist = 9, Thumbnail = 15, Controls = 6, PlaybackStatus = 7, NextEnabled = 12, PreviousEnabled = 13, OpenRead = 6, AsyncStatus = 7, AsyncResults = 8;
     private const int Playing = 4;
 
@@ -56,6 +72,12 @@ public static unsafe class Music
     {
         var value = 0;
         return on != 0 && ((delegate* unmanaged[Stdcall]<nint, int*, int>)Slot(on, place))(on, &value) >= 0 ? value : 0;
+    }
+
+    private static long Ticks(nint on, int place)
+    {
+        long value = 0;
+        return on != 0 && ((delegate* unmanaged[Stdcall]<nint, long*, int>)Slot(on, place))(on, &value) >= 0 ? value : 0;
     }
 
     private static bool Flag(nint on, int place)
@@ -113,9 +135,21 @@ public static unsafe class Music
     }
 
     /// <summary>null si no hay nada sonando ni en pausa.</summary>
-    public static MusicNow? Read() => With(session =>
+    public static MusicNow? Read() => Read(out _);
+
+    /// <param name="line">Por dónde va, si el programa lo dice.</param>
+    public static MusicNow? Read(out MusicLine? line)
     {
-        nint properties = 0, playback = 0, controls = 0;
+        MusicLine? place = null;
+        var now = With(session => Read(session, out place));
+        line = place;
+        return now;
+    }
+
+    private static MusicNow? Read(nint session, out MusicLine? line)
+    {
+        line = null;
+        nint timeline = 0, properties = 0, playback = 0, controls = 0;
         try
         {
             properties = Result(Get(session, SessionProperties));
@@ -124,10 +158,14 @@ public static unsafe class Music
             var title = Text(properties, Title);
             if (title.Length == 0) return null;
             var artist = Text(properties, Artist);
-            return new MusicNow(title, artist.Length > 0 ? artist : Text(properties, AlbumArtist), Text(session, SessionApp), Number(playback, PlaybackStatus) == Playing, Flag(controls, PreviousEnabled), Flag(controls, NextEnabled));
+            var isPlaying = Number(playback, PlaybackStatus) == Playing;
+            timeline = Get(session, SessionTimeline);
+            var updated = Ticks(timeline, UpdatedAt);
+            line = MusicLine.From(new(Ticks(timeline, StartTime)), new(Ticks(timeline, EndTime)), new(Ticks(timeline, Position)), updated > 0 ? DateTime.FromFileTimeUtc(updated) : default, isPlaying, Flag(controls, SeekEnabled));
+            return new MusicNow(title, artist.Length > 0 ? artist : Text(properties, AlbumArtist), Text(session, SessionApp), isPlaying, Flag(controls, PreviousEnabled), Flag(controls, NextEnabled));
         }
-        finally { Free(controls); Free(playback); Free(properties); }
-    });
+        finally { Free(timeline); Free(controls); Free(playback); Free(properties); }
+    }
 
     /// <summary>La carátula, tal como la da el programa. null si no tiene.</summary>
     public static byte[]? Cover() => With(session =>
@@ -165,6 +203,18 @@ public static unsafe class Music
     public static void Toggle() => Ask(TogglePlay);
     public static void Next() => Ask(SkipNext);
     public static void Previous() => Ask(SkipPrevious);
+
+    /// <summary>Adelanta o atrasa. Se cuenta desde el principio de la canción.</summary>
+    public static void Move(TimeSpan place) => With<object>(session =>
+    {
+        nint asked = 0, timeline = Get(session, SessionTimeline);
+        var ticks = Ticks(timeline, StartTime) + place.Ticks;
+        Free(timeline);
+        if (((delegate* unmanaged[Stdcall]<nint, long, nint*, int>)Slot(session, MoveTo))(session, ticks, &asked) < 0) return null;
+        Wait(asked);
+        Free(asked);
+        return null;
+    });
 
     private static void Ask(int what) => With<object>(session =>
     {

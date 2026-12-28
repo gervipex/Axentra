@@ -96,4 +96,28 @@ public sealed class GlassBarTests
         Assert.Empty(playing.Shown([quiet, game], Now.AddSeconds(9)));
         Assert.Equal([game with { IsHeard = true }], playing.Shown([quiet, game with { IsHeard = true }], Now.AddSeconds(10)));
     }
+
+    [Fact]
+    public void The_line_of_a_song_moves_on_between_readings_and_stops_when_paused()
+    {
+        static TimeSpan Seconds(double value) => TimeSpan.FromSeconds(value);
+        var line = MusicLine.From(Seconds(10), Seconds(210), Seconds(60), Now, true, true)!;
+        Assert.Equal((Seconds(50), Seconds(65), Seconds(200)), (line.PlaceAt(Now), line.PlaceAt(Now.AddSeconds(15)), line.PlaceAt(Now.AddMinutes(9))));
+        Assert.Equal(Seconds(50), (line with { IsPlaying = false }).PlaceAt(Now.AddSeconds(15)));
+        Assert.Equal(Seconds(50), (line with { At = default }).PlaceAt(Now));
+        Assert.Null(MusicLine.From(default, default, Seconds(60), Now, true, true)); // una emisora
+    }
+
+    [Theory]
+    [InlineData("Spotify.exe", @"C:\Users\a\AppData\Roaming\Spotify\Spotify.exe")]
+    [InlineData("MSEdge", @"C:\Edge\msedge.exe")]
+    [InlineData("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", @"C:\Program Files\WindowsApps\SpotifyAB.SpotifyMusic_1.2_x64__zpdnekdrzrea0\Spotify.exe")]
+    [InlineData("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic", @"C:\Program Files\WindowsApps\Microsoft.ZuneMusic_11.1_x64__8wekyb3d8bbwe\Microsoft.Media.Player.exe")]
+    public void The_volume_in_the_song_panel_is_the_one_of_its_program(string app, string path)
+    {
+        AppVolume game = new(@"C:\Juegos\fc.exe", "Juego", 80, false, true, true), music = new(path, "Música", 30, false, true, true);
+        Assert.Equal(music, MusicApp.Find(app, [game, music]));
+        Assert.Equal(game, MusicApp.Find("308046B0AF4A39CB", [game]));
+        Assert.Null(MusicApp.Find("308046B0AF4A39CB", [game, music]));
+    }
 }

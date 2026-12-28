@@ -367,11 +367,14 @@ public static class OpenWindows
     public static bool IsSeen(nint window)
     {
         const int spots = 6;
+        // Si deja pasar los clics Windows no la cuenta: se ve si en su sitio solo está el escritorio.
+        var isThrough = ((long)GetStyle(window, ExtendedStyle) & ClickThrough) != 0;
         if (!IsWindowVisible(window) || IsIconic(window) || !GetWindowRect(window, out var area)) return false;
         for (var i = 0; i < spots * spots; i++)
         {
             var spot = new Spot { X = area.Left + (int)((i % spots + 0.5) * area.Width / spots), Y = area.Top + (int)((i / spots + 0.5) * area.Height / spots) };
-            if (GetAncestor(WindowFromPoint(spot), Root) == window) return true;
+            var there = GetAncestor(WindowFromPoint(spot), Root);
+            if (there == window || isThrough && ClassOf(there) is ("Progman" or "WorkerW")) return true;
         }
         return false;
     }

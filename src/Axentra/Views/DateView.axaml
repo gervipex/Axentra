@@ -2,6 +2,15 @@
              xmlns:a="using:Axentra" xmlns:d="using:Axentra.Dock" xmlns:vm="using:Axentra.ViewModels" x:Class="Axentra.Views.DateView" x:DataType="vm:DateViewModel">
   <ScrollViewer Classes="page" Padding="0,0,14,34">
     <StackPanel Spacing="12">
+      <Border Classes="list"><StackPanel>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Estado del PC"/><TextBlock Classes="muted" Text="Procesador, memoria y disco. No lee nada mientras juegas o si una ventana la tapa."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowsPc}" AutomationProperties.Name="Estado del PC"/></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="El tiempo"/><TextBlock Classes="muted" Text="Ahora y los próximos días, en la ciudad que elegiste en la barra."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowsWeather}" AutomationProperties.Name="El tiempo"/></Grid></Border>
+        <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Bloquear estas dos en su sitio"/><TextBlock Classes="muted" Text="Si no, las arrastras a donde quieras. Bloqueadas, los clics pasan al escritorio."/></StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding CardsAreLocked}" AutomationProperties.Name="Bloquear estas dos en su sitio"/></Grid></Border>
+      </StackPanel></Border>
+      <TextBlock Classes="group" Margin="0,6,0,0" Text="Fecha y hora"/>
       <Border Classes="card banner hero">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
           <Border Classes="icon" Width="56" Height="56"><Path Classes="line" Data="{x:Static a:Icons.Clock}"/></Border>

@@ -42,4 +42,21 @@ public class DateTests
         }
         finally { Directory.Delete(folder, true); }
     }
+
+    [Fact]
+    public void Cards_keep_their_own_place_and_what_was_saved_before_them_still_works()
+    {
+        var file = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            File.WriteAllText(file, """{ "Enabled": true, "X": 500, "Y": 90 }""");
+            Assert.Equal((true, false, false), (WidgetSettings.Load(file).Enabled, WidgetSettings.Load(file).Pc.Enabled, WidgetSettings.Load(file).Weather.Enabled));
+            SharedFile.Change<WidgetSettings>(file, s => { s.Enabled = false; (s.Pc.Enabled, s.Pc.X, s.Pc.Y) = (true, 300, 200); });
+            var saved = WidgetSettings.Load(file);
+            ScreenRect screen = new() { Right = 1920, Bottom = 1080 };
+            Assert.Equal((true, (300, 200), (7, 8)), (saved.IsAny, saved.Pc.Place([screen], (7, 8)), saved.Weather.Place([screen], (7, 8))));
+            Assert.Equal((500, 90), saved.Place([screen], screen));
+        }
+        finally { foreach (var made in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(file) + "*")) File.Delete(made); }
+    }
 }

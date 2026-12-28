@@ -9,6 +9,8 @@ public static class MusicFeed
     private static int _asked;
     private static bool _isChanging;
 
+    /// <summary>Por dónde va <see cref="Latest"/>.</summary>
+    public static MusicLine? Line { get; private set; }
     public static MusicNow? Latest { get; private set; }
     /// <summary>Lo que va en la barra: sin lo que lleva un rato en pausa.</summary>
     public static MusicNow? ForBar { get; private set; }
@@ -19,7 +21,7 @@ public static class MusicFeed
         lock (Gate)
         {
             // Tras pulsar un botón el programa sigue diciendo la canción de antes: hasta que cambie no se le hace caso.
-            if (!_isChanging && DateTime.UtcNow - _read > age) Keep(Music.Read());
+            if (!_isChanging && DateTime.UtcNow - _read > age) Keep(Look());
             return Latest;
         }
     }
@@ -32,7 +34,14 @@ public static class MusicFeed
     }
 
     /// <summary>Pide algo al programa que suena y espera a que diga lo nuevo.</summary>
-    public static void Ask(Action act) => Ask(act, Music.Read, Thread.Sleep);
+    public static void Ask(Action act) => Ask(act, Look, Thread.Sleep);
+
+    private static MusicNow? Look()
+    {
+        var now = Music.Read(out var line);
+        Line = line;
+        return now;
+    }
 
     public static void Ask(Action act, Func<MusicNow?> read, Action<int> pause)
     {

@@ -38,7 +38,7 @@ public sealed class SongView(double side, Action<MusicNow?> write, Action<Bitmap
     private async void Set(MusicNow? now)
     {
         if (now == _shown) return;
-        var isOther = !IsSame(now, _shown);
+        var (isOther, isFirst) = (!IsSame(now, _shown), _shown is null);
         _shown = now;
         if (!isOther)
         {
@@ -48,6 +48,7 @@ public sealed class SongView(double side, Action<MusicNow?> write, Action<Bitmap
         }
         var turn = ++_turn;
         if (now is null) { Finish(turn, null); return; }
+        if (isFirst) write(now); // no hay otra canción a la vista con la que mezclarse
         const int most = 500;
         var cover = Task.Run(Music.Cover);
         await Task.WhenAny(cover, Task.Delay(most));

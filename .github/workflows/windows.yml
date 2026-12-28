@@ -615,6 +615,22 @@ jobs:
             if ([Math]::Abs($new.X - $box.X + 120) -gt 6 -or [Math]::Abs($new.Y - $box.Y - 100) -gt 6 -or [Math]::Abs($saved.X - $new.X) -gt 3) { throw 'La fecha no se arrastra bien' }
             Set-Date @{ Enabled = $true; Locked = $true; X = $saved.X; Y = $saved.Y }; $new = Get-Date-Box; if (-not $new -or [W.Api]::At($new.X, $new.Y) -eq $dock.Id) { throw 'Bloqueada no deja pasar los clics' }
             Set-Date @{ Enabled = $false }; if (Get-Date-Box) { throw 'La fecha no se quita' }
+            # Las tarjetas del PC y del tiempo: salen enteras, quedan detrás de las ventanas, siguen leyendo bloqueadas y se quitan.
+            function Get-Card($title) { $w = [W.Api]::FindWindowW([NullString]::Value, $title); if ($w -ne 0) { [System.Windows.Automation.AutomationElement]::FromHandle($w) } }
+            function Get-Words($card) { @($card.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' ' }
+            $names2 = 'Estado del PC de Axentra', 'El tiempo en el escritorio de Axentra'
+            Set-Date @{ Enabled = $false; Pc = @{ Enabled = $true }; Weather = @{ Enabled = $true } }; Start-Sleep 4; Capture 'tarjetas'
+            foreach ($title in $names2) {
+              $card = Get-Card $title; if (-not $card) { throw "No sale $title" }; $b = $card.Current.BoundingRectangle; $words = Get-Words $card; Write-Host "MEDIDA tarjeta ${title}: $b, $words"
+              if ([W.Api]::At([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)) -ne $dock.Id -or $b.Height -lt 60) { throw "$title no se ve en el escritorio" }
+              if ($title -like 'Estado*' -and $words -notmatch '[1-9]\d* %') { throw 'La tarjeta del PC no lee nada' }
+            }
+            $b = (Get-Card $names2[0]).Current.BoundingRectangle; $spot = [int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)
+            $over = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.StartPosition = 'Manual'; `$f.SetBounds($($spot[0] - 200), $($spot[1] - 100), 400, 300); [Windows.Forms.Application]::Run(`$f)"; Start-Sleep 5
+            $at = [W.Api]::At($spot[0], $spot[1]); Stop-Process $over -Force; if ($at -eq $dock.Id) { throw 'La tarjeta tapa las ventanas' }
+            Set-Date @{ Enabled = $false; Pc = @{ Enabled = $true; Locked = $true } }; if ([W.Api]::At($spot[0], $spot[1]) -eq $dock.Id) { throw 'La tarjeta bloqueada no deja pasar los clics' }
+            $seen = 1..5 | ForEach-Object { Start-Sleep 3; Get-Words (Get-Card $names2[0]) } | Select-Object -Unique; Write-Host "MEDIDA tarjeta bloqueada: $(@($seen).Count) lecturas distintas de 5"; if (@($seen).Count -lt 2) { throw 'La tarjeta bloqueada no se pone al día' }
+            Set-Date @{ Enabled = $false }; foreach ($title in $names2) { if (Get-Card $title) { throw "No se quita $title" } }
             Remove-Item "$data/fecha.json"; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
           }
           Test-Date
@@ -914,6 +930,13 @@ jobs:
           Write-Host "MEDIDA música en la barra: el icono cambia a los $($clock.ElapsedMilliseconds) ms"; if ($clock.ElapsedMilliseconds -gt 1000) { throw 'El icono de la pausa tarda en cambiar' }
           Start-Sleep 3; $stopped = [bool](Get-BarButton 'Reproducir'); if ($stopped) { Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 3 }; $again = [bool](Get-BarButton 'Pausa')
           Write-Host "MEDIDA música en la barra: se para $stopped, sigue $again"; if (-not ($stopped -and $again)) { throw 'La pausa de la barra no funciona' }
+          # Al pulsar la canción sale su panel, y se puede adelantar.
+          $panel = Open-Panel 'Lo que suena'; Start-Sleep 3; Capture 'cancion'
+          $line = $panel.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($names, 'Por dónde va la canción')); if (-not $line) { throw 'El panel de la canción no dice por dónde va' }
+          $range = $line.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern); $long = $range.Current.Maximum; $was = $range.Current.Value; $canMove = $line.Current.IsEnabled
+          if ($canMove) { $range.SetValue($long * 0.7); Start-Sleep 3 }; $is = $range.Current.Value; Write-Host "MEDIDA panel de la canción: dura $long s, iba por $was, se puede mover $canMove, va por $is"
+          if ($long -lt 1 -or $canMove -and $is -lt $long * 0.65) { throw 'La canción no se adelanta' }
+          [W.Api]::Press(0x1B); Start-Sleep 1
           $panel = Open-Panel 'Centro de control'; Start-Sleep 3; Capture 'musica'
           $song = $panel.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($names, 'Canción de prueba')); $pause = Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'Pausa' }
           if ($pause) { $pause.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3 }

@@ -7,24 +7,26 @@ using Axentra.Core;
 
 namespace Axentra.Dock;
 
-/// <summary>La fecha y la hora sobre el fondo de pantalla: detrás de todas las ventanas y delante del escritorio.</summary>
-public sealed class DateWindow : Window
+/// <summary>Algo sobre el fondo de pantalla: detrás de todas las ventanas y delante del escritorio.</summary>
+public abstract class DeskWindow : Window
 {
-    private readonly DateDrawing _drawing = new();
+    private readonly Control _drawing;
     private readonly bool _isLocked;
-    private WidgetSettings _settings;
+    private readonly Func<WidgetSettings, IDeskPlace> _part;
     private nint _handle;
     private bool _moved;
 
-    public DateWindow(WidgetSettings settings)
+    /// <param name="part">Lo suyo dentro de las opciones guardadas.</param>
+    protected DeskWindow(string title, Control drawing, WidgetSettings settings, Func<WidgetSettings, IDeskPlace> part)
     {
-        (_settings, _isLocked) = (settings, settings.Locked);
-        Title = "Fecha y hora de Axentra";
+        (_drawing, _part, Settings, _isLocked) = (drawing, part, settings, part(settings).Locked);
+        Title = title;
         WindowDecorations = WindowDecorations.None;
         CanResize = ShowInTaskbar = ShowActivated = false;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         Background = Brushes.Transparent;
         Content = _drawing;
+        Loaded += (_, _) => Place(); // hasta estar en su ventana las letras no tienen su tamaño
         Win32Properties.AddWndProcHookCallback(this, (nint _, uint message, nint w, nint l, ref bool handled) =>
         {
             const uint styleChanging = 0x7C, positionChanging = 0x46, moved = 0x232;
@@ -43,8 +45,8 @@ public sealed class DateWindow : Window
             menu.Items.Add(item);
         }
         Item(Icons.Gear, "Editar", () => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--page fecha") { UseShellExecute = false })?.Dispose());
-        Item(Icons.Pin, "Bloquear en su sitio", () => Change(s => s.Locked = true));
-        Item(Icons.Close, "Quitar", () => Change(s => s.Enabled = false));
+        Item(Icons.Pin, "Bloquear en su sitio", () => Change(s => part(s).Locked = true));
+        Item(Icons.Close, "Quitar", () => Change(s => part(s).Enabled = false));
         _drawing.ContextMenu = menu;
         menu.Opened += (_, _) => MenuGuard.Watch(menu.Close);
         _drawing.PointerPressed += (_, e) =>
@@ -54,6 +56,10 @@ public sealed class DateWindow : Window
             BeginMoveDrag(e);
         };
     }
+
+    protected WidgetSettings Settings { get; set; }
+    /// <summary>Centro del borde de arriba mientras no se ha movido.</summary>
+    protected abstract (int X, int Y) FirstPlace(Core.Monitor screen);
 
     private static async void Change(Action<WidgetSettings> change)
     {
@@ -65,8 +71,9 @@ public sealed class DateWindow : Window
     {
         _moved = false;
         var (x, y) = (Position.X + (int)(Bounds.Width * RenderScaling / 2), Position.Y);
-        (_settings.X, _settings.Y) = (x, y);
-        _ = Task.Run(() => SharedFile.Change<WidgetSettings>(Services.WidgetFile, s => (s.X, s.Y) = (x, y)));
+        void Keep(WidgetSettings settings) => (_part(settings).X, _part(settings).Y) = (x, y);
+        Keep(Settings);
+        _ = Task.Run(() => SharedFile.Change<WidgetSettings>(Services.WidgetFile, Keep));
     }
 
     protected override void OnOpened(EventArgs e)
@@ -79,12 +86,11 @@ public sealed class DateWindow : Window
         OpenWindows.PutOnDesktop(_handle);
     }
 
-    /// <summary>Se llama a menudo: casi siempre solo mira el reloj.</summary>
-    public void Update(WidgetSettings settings, string? sky, int? processor)
+    /// <summary>Se llama a menudo.</summary>
+    /// <param name="isResized">Ha cambiado lo que mide.</param>
+    protected void Settle(bool isResized)
     {
-        _settings = settings;
-        (_drawing.SkyText, _drawing.Processor) = (sky, processor);
-        if (_drawing.Show(settings, DateTime.Now) || !IsVisible) Place();
+        if (isResized || !IsVisible) Place();
         if (_handle != 0) OpenWindows.PutOnDesktop(_handle);
     }
 
@@ -98,10 +104,27 @@ public sealed class DateWindow : Window
         var screens = Core.Monitor.All();
         var primary = screens.FirstOrDefault(s => s.IsPrimary) ?? screens.FirstOrDefault();
         if (primary is null) return;
-        var (x, y) = _settings.Place([.. screens.Select(s => s.Area)], primary.Area);
+        var (x, y) = _part(Settings).Place([.. screens.Select(s => s.Area)], FirstPlace(primary));
         var scale = (screens.FirstOrDefault(s => x >= s.Area.Left && x < s.Area.Right && y >= s.Area.Top && y < s.Area.Bottom) ?? primary).Scale;
         (Width, Height) = (_drawing.DesiredSize.Width, _drawing.DesiredSize.Height);
         Position = new(x - (int)(Width * scale / 2), y);
+        OnPlaced();
+    }
+
+    protected virtual void OnPlaced() { }
+}
+
+/// <summary>La fecha y la hora.</summary>
+public sealed class DateWindow(WidgetSettings settings, DateDrawing drawing) : DeskWindow("Fecha y hora de Axentra", drawing, settings, s => s)
+{
+    protected override (int X, int Y) FirstPlace(Core.Monitor screen) => new WidgetSettings().Place([], screen.Area);
+
+    /// <summary>Casi siempre solo mira el reloj.</summary>
+    public void Update(WidgetSettings settings, string? sky, int? processor)
+    {
+        Settings = settings;
+        (drawing.SkyText, drawing.Processor) = (sky, processor);
+        Settle(drawing.Show(settings, DateTime.Now));
     }
 }
 
@@ -127,7 +150,7 @@ public sealed class DateWidget
         _settings = settings;
         if (!settings.Enabled) { (_monitor, _processor) = (null, null); return; }
         if (settings.Letters == WidgetSettings.Cut) DateDrawing.LoadCut(Services.LettersFile);
-        _window ??= new(settings);
+        _window ??= new(settings, new());
         _window.Update(settings, sky, _processor);
         _window.Place();
         _window.Show();

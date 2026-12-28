@@ -11,6 +11,21 @@ public sealed record AppVolume(string Path, string Name, int Percent, bool Muted
 /// <summary>Lo que Windows sabe de un canal de sonido.</summary>
 public readonly record struct AppChannel(string Path, float Level, bool Muted, bool IsSounding, bool IsHeard = false);
 
+/// <summary>De todos los que usan el sonido, el que lleva la música.</summary>
+public static class MusicApp
+{
+    /// <param name="app">El identificador que da Windows: «Spotify.exe», «MSEdge», «SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify»…</param>
+    public static AppVolume? Find(string app, IReadOnlyList<AppVolume> apps)
+    {
+        var package = app.IndexOf('_') is > 0 and var end && app.Contains('!') ? app[..(end + 1)] : null;
+        bool IsIt(AppVolume a) => a.Path.Length > 0 && (package is not null && a.Path.Contains(package, StringComparison.OrdinalIgnoreCase)
+            || app.Contains(Path.GetFileNameWithoutExtension(a.Path.Replace('\\', '/')), StringComparison.OrdinalIgnoreCase));
+        if (apps.FirstOrDefault(IsIt) is { } known) return known;
+        var heard = apps.Where(a => a.IsHeard && a.Path.Length > 0).ToList(); // Firefox da un número
+        return heard.Count == 1 ? heard[0] : null;
+    }
+}
+
 /// <summary>Cuáles se enseñan: los que se oyen. Al callarse uno sigue un momento, para que su fila no se vaya entre dos frases.</summary>
 public sealed class PlayingApps
 {
