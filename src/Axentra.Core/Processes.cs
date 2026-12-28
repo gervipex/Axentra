@@ -53,7 +53,7 @@ public sealed class ProcessService
         return samples;
     }
 
-    private static string TitleOf(string name, string? path)
+    public static string TitleOf(string name, string? path)
     {
         if (Titles.TryGetValue(name, out var title)) return title;
         if (path is null || !File.Exists(path)) return name;
@@ -61,6 +61,9 @@ public sealed class ProcessService
     }
 
     private sealed record Raw(int Id, int ParentId, long Created, string Name, long Memory, long Cpu, long Bytes, int Threads);
+
+    /// <summary>Lo que lleva gastado cada proceso. Es una sola pregunta a Windows.</summary>
+    public static IReadOnlyList<ProgramLoad> Loads() => [.. Read().Select(r => new ProgramLoad(r.Id, r.Created, r.Name, r.Cpu, r.Bytes, r.Memory)).DistinctBy(l => (l.Id, l.Created))];
 
     // Una sola llamada da los datos de todos los procesos, también de los que no se pueden abrir sin permisos.
     // Los desplazamientos son los de SYSTEM_PROCESS_INFORMATION en 64 bits.

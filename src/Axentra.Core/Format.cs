@@ -12,6 +12,16 @@ public static class Format
         return then.Date == now.Date.AddDays(-1) ? "ayer" : then.ToString("d MMM", System.Globalization.CultureInfo.GetCultureInfo("es"));
     }
 
+    /// <summary>Cuánto ha durado algo, redondeado.</summary>
+    public static string Lasting(int seconds) => seconds switch
+    {
+        < 50 => $"{Math.Max(1, seconds)} segundos",
+        < 90 => "1 minuto",
+        < 3600 => $"{Math.Round(seconds / 60.0):0} minutos",
+        < 5400 => "1 hora",
+        _ => $"{Math.Round(seconds / 3600.0):0} horas",
+    };
+
     /// <summary>La hora como se escribe en español: 1:05 p. m. o 13:05. Los espacios no se parten al final de la línea.</summary>
     public static string Time(DateTime time, bool hours24) => hours24
         ? $"{time.Hour:00}:{time.Minute:00}"

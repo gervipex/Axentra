@@ -515,6 +515,7 @@ public sealed class DockHost(Action shutdown)
         HideTaskbar();
         _date.Tick(SkyText);
         _cards.Tick();
+        LookSlow();
         if (_again && _turn.CurrentCount > 0) { _again = false; _ = ReloadAsync(); }
         if (_surfaces.Count == 0) return;
         // Se ha conectado, quitado o cambiado una pantalla.
@@ -553,6 +554,20 @@ public sealed class DockHost(Action shutdown)
         catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al actualizar el dock: {e.Message}"); }
         finally { _reading = false; }
         _ = NameAppAsync();
+    }
+
+    private readonly SlowKeeper _slow = new(Services.SlowFile);
+    private DateTime _slowRead;
+    private bool _lookingSlow;
+
+    // Qué pone lento el PC. Con un juego delante no se llega hasta aquí.
+    private async void LookSlow()
+    {
+        if (_lookingSlow || IsPlaying || DateTime.UtcNow - _slowRead < SlowKeeper.Every) return;
+        (_lookingSlow, _slowRead) = (true, DateTime.UtcNow);
+        try { await Task.Run(() => _slow.Look(DateTime.Now)); }
+        catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al mirar qué pone lento el PC: {e.Message}"); }
+        finally { _lookingSlow = false; }
     }
 
     private bool _naming;

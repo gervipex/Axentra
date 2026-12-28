@@ -23,6 +23,7 @@ public partial class MainViewModel : ObservableObject
     public IReadOnlyList<NavGroup> Groups { get; }
     public UpdateViewModel Update => UpdateViewModel.Current;
     private readonly ApplicationsViewModel _applications = new();
+    private readonly ProcessesViewModel _processes = new();
     public Dialogs Dialogs => Dialogs.Current;
 
     [ObservableProperty] public partial PageViewModel? CurrentPage { get; set; }
@@ -35,8 +36,8 @@ public partial class MainViewModel : ObservableObject
             new("General",
             [
                 new("inicio", "Inicio", Icons.Home, _home),
-                new("rendimiento", "Rendimiento", Icons.Pulse, new PerformanceViewModel()),
-                new("procesos", "Procesos", Icons.Windows, new ProcessesViewModel()),
+                new("rendimiento", "Rendimiento", Icons.Pulse, new PerformanceViewModel(name => { _processes.Search = name; Go("procesos"); })),
+                new("procesos", "Procesos", Icons.Windows, _processes),
             ]),
             new("Mantenimiento",
             [

@@ -82,13 +82,27 @@ public sealed class DiskMeter(string drive)
     private readonly RateMeter _read = new(), _write = new();
 
     /// <summary>Bytes por segundo, o null si Windows no los da para esta unidad.</summary>
-    public (double Read, double Write)? Sample()
+    public (double Read, double Write)? Sample() => Ask() is { } data ? (_read.Next(BitConverter.ToInt64(data, 0)), _write.Next(BitConverter.ToInt64(data, 8))) : null;
+
+    private long _idle, _asked;
+
+    /// <summary>Qué parte del tiempo ha estado ocupado desde la llamada anterior, de 0 a 100; null si Windows no lo da.</summary>
+    public double? Busy()
+    {
+        const int idleTime = 32, queryTime = 56; // en DISK_PERFORMANCE
+        if (Ask() is not { } data) return null;
+        var (idle, asked) = (BitConverter.ToInt64(data, idleTime), BitConverter.ToInt64(data, queryTime));
+        var (quiet, passed, isFirst) = (idle - _idle, asked - _asked, _asked == 0);
+        (_idle, _asked) = (idle, asked);
+        return isFirst || passed <= 0 ? 0 : Math.Clamp(100 - 100.0 * quiet / passed, 0, 100);
+    }
+
+    private byte[]? Ask()
     {
         const uint shareAll = 7, openExisting = 3, diskPerformance = 0x70020;
         using var device = CreateFileW($@"\\.\{drive.TrimEnd('\\')}", 0, shareAll, 0, openExisting, 0, 0);
         var data = new byte[256];
-        if (device.IsInvalid || !DeviceIoControl(device, diskPerformance, 0, 0, data, data.Length, out _, 0)) return null;
-        return (_read.Next(BitConverter.ToInt64(data, 0)), _write.Next(BitConverter.ToInt64(data, 8)));
+        return device.IsInvalid || !DeviceIoControl(device, diskPerformance, 0, 0, data, data.Length, out _, 0) ? null : data;
     }
 }
 

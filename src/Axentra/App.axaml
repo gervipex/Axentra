@@ -391,6 +391,11 @@
     <Style Selector="c|LineChart"><Setter Property="Stroke" Value="{DynamicResource Accent}"/><Setter Property="GridBrush" Value="{DynamicResource Line}"/><Setter Property="TextBrush" Value="{DynamicResource Muted}"/><Setter Property="Height" Value="130"/></Style>
 
 
+    <Style Selector="c|SlowChart"><Setter Property="Stroke" Value="{DynamicResource Accent}"/><Setter Property="GridBrush" Value="{DynamicResource Line}"/><Setter Property="TextBrush" Value="{DynamicResource Muted}"/><Setter Property="CpuBrush" Value="{DynamicResource Danger}"/><Setter Property="MemoryBrush" Value="{DynamicResource Violet}"/><Setter Property="DiskBrush" Value="{DynamicResource Amber}"/><Setter Property="Height" Value="146"/></Style>
+    <Style Selector="Border.state.cpu"><Setter Property="Background" Value="{DynamicResource DangerBg}"/></Style>
+    <Style Selector="Border.state.cpu > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
+    <Style Selector="Border.state.memory"><Setter Property="Background" Value="#266A3FC8"/></Style>
+    <Style Selector="Border.state.memory > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Violet}"/></Style>
     <Style Selector="Border.state"><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="8,3"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
     <Style Selector="Border.state > TextBlock"><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="Border.state.good"><Setter Property="Background" Value="{DynamicResource Note}"/></Style>

@@ -47,6 +47,7 @@ public partial class PerformanceViewModel : PageViewModel
     private SystemMonitor? _monitor;
     private int _ticks;
     public CalmViewModel Calm { get; } = new();
+    public SlowViewModel Slow { get; }
     public ObservableCollection<FindingItem> Findings { get; } = [];
     [ObservableProperty] public partial bool HasFindings { get; set; }
 
@@ -104,14 +105,16 @@ public partial class PerformanceViewModel : PageViewModel
     public ObservableCollection<PlanItem> Plans { get; } = [];
     public IReadOnlyList<TweakItem> Items { get; }
 
-    public PerformanceViewModel()
+    /// <param name="see">Enseña un programa en Procesos.</param>
+    public PerformanceViewModel(Action<string> see)
     {
+        Slow = new(see, s => Status = s);
         Items = TweakCatalog.Performance.Select(t => new TweakItem(t, s => Status = s)).ToList();
         _timer.Tick += async (_, _) =>
         {
             if (!IsSeen) return;
             const int calmEvery = 3;
-            if (++_ticks % calmEvery == 0) _ = Calm.ReadAsync();
+            if (++_ticks % calmEvery == 0) _ = Task.WhenAll(Calm.ReadAsync(), Slow.ReadAsync());
             await Update();
         };
     }
@@ -124,6 +127,7 @@ public partial class PerformanceViewModel : PageViewModel
         Disks.Clear();
         foreach (var drive in LocalDisks.All()) Disks.Add(new(drive));
         _timer.Start();
+        _ = Slow.ReadAsync();
         await Update();
         _ = LoadHardware();
         _ = Calm.ReadAsync();

@@ -3,6 +3,39 @@
              x:Class="Axentra.Views.PerformanceView" x:DataType="vm:PerformanceViewModel">
   <ScrollViewer Classes="page" Padding="0,0,14,34">
     <StackPanel Spacing="18">
+      <StackPanel Spacing="10" DataContext="{Binding Slow}">
+        <StackPanel Spacing="3"><TextBlock Classes="h2" Text="Qué puso lento el PC"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Cuando algo se pasa, queda apuntado aquí con su nombre y la hora."/></StackPanel>
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="strong" VerticalAlignment="Center" Text="{Binding Heading}"/>
+              <Border Grid.Column="1" Classes="choices"><StackPanel Orientation="Horizontal">
+                <Button Classes="choice" Classes.active="{Binding IsToday}" Command="{Binding ChooseCommand}" CommandParameter="hoy">Hoy</Button>
+                <Button Classes="choice" Classes.active="{Binding IsYesterday}" Command="{Binding ChooseCommand}" CommandParameter="ayer">Ayer</Button>
+                <Button Classes="choice" Classes.active="{Binding IsWeek}" Command="{Binding ChooseCommand}" CommandParameter="semana">7 días</Button>
+              </StackPanel></Border>
+            </Grid>
+            <c:SlowChart Picture="{Binding Picture}"/>
+            <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !HasItems}" Text="{Binding Empty}"/>
+          </StackPanel>
+        </Border>
+        <Border Classes="list" IsVisible="{Binding HasItems}"><ItemsControl ItemsSource="{Binding Items}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:SlowItem">
+              <Border Classes="row">
+                <Grid ColumnDefinitions="Auto,*,Auto,96,140" ColumnSpacing="14">
+                  <Border Classes="icon" VerticalAlignment="Center"><Panel><TextBlock Classes="strong" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Initial}" IsVisible="{Binding Icon.Image, Converter={x:Static ObjectConverters.IsNull}, FallbackValue=True}"/><Image Width="26" Height="26" Source="{Binding Icon.Image}"/></Panel></Border>
+                  <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Text}"/></StackPanel>
+                  <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding Time}"/>
+                  <Border Grid.Column="3" Classes="state" HorizontalAlignment="Center" Classes.cpu="{Binding IsCpu}" Classes.memory="{Binding IsMemory}" Classes.review="{Binding IsDisk}"><TextBlock Text="{Binding Kind}"/></Border>
+                  <Button Grid.Column="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalAlignment="Center" Content="{Binding Action}" Command="{Binding $parent[UserControl].((vm:PerformanceViewModel)DataContext).Slow.ActCommand}" CommandParameter="{Binding}"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl></Border>
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="Mientras juegas no mira nada. Se guarda solo en tu PC y se borra a los 7 días."/>
+      </StackPanel>
       <Border Classes="card">
         <Grid ColumnDefinitions="*,220" ColumnSpacing="24">
           <StackPanel Spacing="8">
