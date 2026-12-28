@@ -40,6 +40,9 @@ public sealed class ExplorerTests(ITestOutputHelper output)
             if (window != 0) found = await OnShell(() => ExplorerPick.Selected(window));
         }
         await Task.Delay(1500, TestContext.Current.CancellationToken);
+        var notes = new List<string>();
+        await OnShell(() => ExplorerPick.Selected(window, notes.Add));
+        output.WriteLine(string.Join("; ", notes));
         var info = new Focus { Size = Marshal.SizeOf<Focus>() };
         GetGUIThreadInfo(GetWindowThreadProcessId(window, 0), ref info);
         output.WriteLine($"delante {ClassOf(OpenWindows.Foreground)}, ventana {ClassOf(window)}, foco {ClassOf(info.Focused)}, marcado {found}, en la lista {ExplorerPick.IsInList(window)}");
@@ -52,7 +55,18 @@ public sealed class ExplorerTests(ITestOutputHelper output)
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Solo en Windows");
         var file = Path.Combine(Directory.CreateTempSubdirectory("axentra-pdf").FullName, "hoja.pdf");
-        File.WriteAllText(file, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R 3 0 R]/Count 2>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF", Encoding.ASCII);
+        string[] parts = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]/Resources<<>>>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]/Resources<<>>>>"];
+        var (text, places) = (new StringBuilder("%PDF-1.4\n"), new List<int>());
+        for (var i = 0; i < parts.Length; i++)
+        {
+            places.Add(text.Length);
+            text.Append($"{i + 1} 0 obj\n{parts[i]}\nendobj\n");
+        }
+        var table = text.Length;
+        text.Append($"xref\n0 {parts.Length + 1}\n0000000000 65535 f \n");
+        foreach (var place in places) text.Append($"{place:D10} 00000 n \n");
+        text.Append($"trailer\n<</Size {parts.Length + 1}/Root 1 0 R>>\nstartxref\n{table}\n%%EOF\n");
+        File.WriteAllText(file, text.ToString(), Encoding.ASCII);
         var pages = new List<int>();
         var count = await Task.Run(() => FilePreview.Pages(file, 400, 5, png => pages.Add(png.Length), default));
         output.WriteLine($"páginas {count}, dibujadas {string.Join(", ", pages)}");
