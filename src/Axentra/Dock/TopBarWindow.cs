@@ -192,7 +192,6 @@ public sealed class TopBarWindow : Window
         _corner = Button(edge, "Ver el escritorio", Taskbar.ToggleDesktop);
         (_corner.Width, _corner.MinWidth, _corner.Height, _corner.Padding, _corner.IsVisible) = (CornerWidth, 0, double.NaN, new(0), false);
         (_corner.HorizontalAlignment, _corner.VerticalAlignment, _corner.HorizontalContentAlignment, _corner.VerticalContentAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Stretch, HorizontalAlignment.Left, VerticalAlignment.Stretch);
-        Classes.Set("lively", Motion.IsEnabled);
         _body = new Panel { Children = { glass, _scaled, _corner } };
         Content = _root = new Panel { VerticalAlignment = VerticalAlignment.Top, Children = { _body } };
         if (atBottom)
