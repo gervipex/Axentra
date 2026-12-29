@@ -120,6 +120,12 @@ public sealed class DockSettings
     /// <summary>Ciudad del tiempo de la barra; null si no se ha elegido.</summary>
     public City? City { get; set; }
     public bool HideTaskbar { get; set; } = true;
+    /// <summary>No molestar, para los avisos de Axentra: ni punto en la campana, ni números en los iconos, ni saltos en el dock.</summary>
+    public bool Silent { get; set; }
+    /// <summary>Con cuánta batería se encendía solo el ahorro de energía, mientras lo tiene encendido Axentra.</summary>
+    public int? SaverStart { get; set; }
+    /// <summary>Lo que apagó el modo avión, para volver a encenderlo.</summary>
+    public List<string> PlaneTurnedOff { get; set; } = [];
     public bool Zoom { get; set; } = true;
     /// <summary>Todos los iconos del dock y del lanzador con la misma forma redondeada.</summary>
     public bool MacIcons { get; set; } = true;

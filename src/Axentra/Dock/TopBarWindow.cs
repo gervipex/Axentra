@@ -42,8 +42,8 @@ public sealed class BarReader
         if (owner != Environment.ProcessId) _last = _last with { Language = InputLanguages.All().Count > 1 ? InputLanguages.Current(foreground) : null };
         var now = DateTime.UtcNow;
         // Una notificación tiene que salir casi al llegar.
-        if (now - _noticesRead > TimeSpan.FromSeconds(1)) { _noticesRead = now; NoticeBoard.Read(); _last = _last with { HasNews = NoticeBoard.HasNew }; }
-        if (_noticesRead == now) _last = _last with { Counts = settings is { IsBar: true, BarCounts: true } ? NoticeBoard.Counts() : new Dictionary<string, int>() };
+        if (now - _noticesRead > TimeSpan.FromSeconds(1)) { _noticesRead = now; NoticeBoard.Read(); _last = _last with { HasNews = !settings.Silent && NoticeBoard.HasNew }; }
+        if (_noticesRead == now) _last = _last with { Counts = settings is { IsBar: true, BarCounts: true, Silent: false } ? NoticeBoard.Counts() : new Dictionary<string, int>() };
         if (settings is { IsBar: true, BarMusic: true }) MusicFeed.Read(TimeSpan.FromSeconds(MusicFeed.ForBar is null ? 3 : 0.9));
         if (now - _read > TimeSpan.FromSeconds(3))
         {
@@ -155,7 +155,12 @@ public sealed class TopBarWindow : Window
         sky.HorizontalAlignment = HorizontalAlignment.Left;
         var search = Button(new BarGlyph(BarDrawing.Search), "Buscar", openSearch);
         Button controls = null!;
-        controls = PanelButton(new BarGlyph(BarDrawing.Controls), "Centro de control", () => new ControlPanel(() => TogglePanel(networkButton.IsVisible ? networkButton : controls, "Red", () => new WifiPanel())));
+        controls = PanelButton(new BarGlyph(BarDrawing.Controls), "Centro de control", () => new ControlPanel(_screen.Device, (_screen.Area.Height / _screen.Scale - PanelBar - 48) / BarPanel.SizeFor(PanelBar), name =>
+        {
+            // Cuelga de su icono, si está a la vista.
+            var from = _indicators[name] is { IsVisible: true } own ? own : controls;
+            TogglePanel(from, name, () => name switch { "Red" => new WifiPanel(), "Bluetooth" => new BluetoothPanel(), _ => new VolumePanel(() => _music.IsEffectivelyVisible) });
+        }, () => _music.IsEffectivelyVisible));
         _music.Opener.Click += (_, _) => TogglePanel(_music.Opener, SongPanel.PanelName, () => new SongPanel());
         var volume = PanelButton(_volume, "Volumen", () => new VolumePanel(() => _music.IsEffectivelyVisible));
         var calendar = PanelButton(_clock, "Calendario", () => new CalendarPanel(_settings.Hours24));

@@ -893,6 +893,9 @@ public static class Desktop
         keybd_event(control, 0, 2, 0);
     }
 
+    /// <summary>Windows + Tab: todas las ventanas y los escritorios.</summary>
+    public static void ShowTasks() => PressWindowsKey('\t');
+
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     /// <summary>Píxeles de la pantalla principal.</summary>
     public static (int Width, int Height) ScreenSize => (GetSystemMetrics(0), GetSystemMetrics(1));

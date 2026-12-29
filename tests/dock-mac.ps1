@@ -54,7 +54,7 @@ Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
 Save-Dock 'abajo'; $dock = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 14
 $quiet = [D.Api]::Animates(); Write-Host "MEDIDA animación de Windows con el dock: $quiet; dock en $((Dock-Box) -join ',')"
 $form = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.Text = 'Prueba del genio'; `$f.BackColor = 'Magenta'; `$f.StartPosition = 'Manual'; `$f.SetBounds(150, 90, 620, 420); `$f.ShowDialog()"
-Start-Sleep 6; $window = [D.Api]::FindWindowW([NullString]::Value, 'Prueba del genio'); [D.Api]::ShowWindow($window, 5) | Out-Null; [D.Api]::SetForegroundWindow($window) | Out-Null; [D.Api]::SetCursorPos(20, 60) | Out-Null; Start-Sleep 2
+foreach ($wait in 1..40) { Start-Sleep 1; $window = [D.Api]::FindWindowW([NullString]::Value, 'Prueba del genio'); if ($window -ne [IntPtr]::Zero) { break } }; Start-Sleep 3; Write-Host "MEDIDA ventana de prueba: $window a los $wait s"; if ($window -eq [IntPtr]::Zero) { throw 'La ventana de prueba no se ha abierto' }; [D.Api]::ShowWindow($window, 5) | Out-Null; [D.Api]::SetForegroundWindow($window) | Out-Null; [D.Api]::SetCursorPos(20, 60) | Out-Null; Start-Sleep 2
 $problems = @()
 function Test-Genie($place, [switch]$button) {
   $before = [D.Api]::Pink([D.Api]::Shot())

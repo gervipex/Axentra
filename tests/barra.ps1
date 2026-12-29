@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
 Add-Type -Namespace B -Name Api -MemberDefinition @'
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+  public static int Wide() { return GetSystemMetrics(0); }
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
 '@
@@ -51,6 +53,24 @@ foreach ($style in 'mac', 'barra') {
     }
     if (-not $map.WaitForExit(4000)) { $problems += "El programa sigue abierto después de forzar su salida ($style)" }
   }
+  # El centro de control: No molestar se guarda, y una resolución que nadie confirma se deshace sola.
+  $panel = Find-Row 'Barra de Axentra' '^Centro de control'; Click-Button $panel; Start-Sleep 1
+  $rows = @(Get-Buttons 'Centro de control'); Write-Host "MEDIDA centro de control ($style): $(@($rows | Sort-Object { $_.Current.BoundingRectangle.Y } | ForEach-Object { $_.Current.Name }) -join ' | ')"; Save-Shot "control-$style"
+  $quiet = Find-Row 'Centro de control' '^No molestar$'
+  if (-not $quiet) { $problems += "El centro de control no se abre ($style)" } else {
+    Click-Button $quiet; Save-Shot "molestar-$style"; $saved = (Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).Silent; Click-Button (Find-Row 'Centro de control' '^No molestar$'); $after = (Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).Silent
+    Write-Host "MEDIDA no molestar ($style): $saved y luego $after"; if (-not $saved -or $after) { $problems += "No molestar no se guarda ($style)" }
+  }
+  if ($style -eq 'mac') {
+    $row = Find-Row 'Centro de control' '^Resolución'; Write-Host "MEDIDA resolución: $($row.Current.Name)"
+    if ($row) { Click-Button $row; $other = @(Get-Buttons 'Centro de control' | Where-Object { $_.Current.Name -match '^\d+ × \d+$' -and $row.Current.Name -notlike "*$($_.Current.Name)" })[0]
+      if (-not $other) { Write-Host 'MEDIDA resolución: esta pantalla solo tiene una' } else {
+        $wanted = $other.Current.Name; $before = [B.Api]::Wide(); Click-Button $other; Start-Sleep 2; $during = [B.Api]::Wide(); Save-Shot 'resolucion'; Start-Sleep 18; $back = [B.Api]::Wide()
+        Write-Host "MEDIDA resolución: de $before a $wanted ($during) y sin contestar, $back"; if ($during -eq $before) { $problems += 'La resolución no cambia' }; if ($back -ne $before) { $problems += 'La resolución no vuelve sola' }
+      }
+    }
+  }
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   if ($dock.HasExited) { $problems += "Axentra se ha cerrado ($style)" }
   Get-Process charmap -ErrorAction SilentlyContinue | Stop-Process -Force
   [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Salir').Set() | Out-Null; Start-Sleep 5

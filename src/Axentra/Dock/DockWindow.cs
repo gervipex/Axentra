@@ -1382,7 +1382,7 @@ public sealed class DockWindow : Window
 
     private void Attend(nint window)
     {
-        if (!Motion.IsEnabled || DockHost.IsPlaying || !IsVisible || window == OpenWindows.Foreground) return;
+        if (!Motion.IsEnabled || _settings.Silent || DockHost.IsPlaying || !IsVisible || window == OpenWindows.Foreground) return;
         // Avisa con cada parpadeo: basta con saltar una vez.
         if (_attended.TryGetValue(window, out var last) && DateTime.UtcNow - last < TimeSpan.FromSeconds(12)) { _attended[window] = DateTime.UtcNow; return; }
         if (_icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == window)) is not { } icon) return;

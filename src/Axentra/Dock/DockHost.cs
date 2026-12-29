@@ -823,7 +823,7 @@ public sealed class DockHost(Action shutdown)
         var isShown = await Task.Run(Notices.IsWindowsShowing);
         Dispatcher.UIThread.Post(() =>
         {
-            if (isShown || _running is null || _surfaces.FirstOrDefault(s => s.Screen.IsPrimary) is not { Bar: { } bar, Cover: 0 } || !DockSettings.Load(Services.DockFile).ShowsNotices) return;
+            if (isShown || _running is null || _surfaces.FirstOrDefault(s => s.Screen.IsPrimary) is not { Bar: { } bar, Cover: 0 } || DockSettings.Load(Services.DockFile) is not { ShowsNotices: true, Silent: false }) return;
             foreach (var notice in arrived.TakeLast(3)) bar.ShowToast(notice);
         });
     }

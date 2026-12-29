@@ -138,15 +138,22 @@ public static partial class Volume
     }
 
     /// <summary>Altavoces, auriculares y pantallas por los que puede salir el sonido.</summary>
-    public static IReadOnlyList<AudioOutput> Outputs()
+    public static IReadOnlyList<AudioOutput> Outputs() => All(Render);
+
+    /// <summary>Los micrófonos que hay.</summary>
+    public static IReadOnlyList<AudioOutput> Inputs() => All(Capture);
+
+    private const int Render = 0, Capture = 1;
+
+    private static IReadOnlyList<AudioOutput> All(int flow)
     {
-        const int render = 0, multimedia = 1;
+        const int multimedia = 1;
         const uint active = 1;
         try
         {
             var all = (IDevices)new DeviceEnumerator();
-            var current = all.GetDefaultAudioEndpoint(render, multimedia, out var device) == 0 ? device?.GetId() : null;
-            all.EnumAudioEndpoints(render, active, out var list);
+            var current = all.GetDefaultAudioEndpoint(flow, multimedia, out var device) == 0 ? device?.GetId() : null;
+            all.EnumAudioEndpoints(flow, active, out var list);
             var outputs = new List<AudioOutput>();
             for (uint i = 0, count = list.GetCount(); i < count; i++)
             {
@@ -168,7 +175,7 @@ public static partial class Volume
         finally { PropVariantClear(ref value); }
     }
 
-    /// <summary>Saca el sonido por otro sitio. false si Windows no lo ha cambiado.</summary>
+    /// <summary>Saca el sonido por otro sitio, o usa otro micrófono. false si Windows no lo ha cambiado.</summary>
     public static bool Use(AudioOutput output)
     {
         const int roles = 3; // sistema, multimedia y llamadas
@@ -178,7 +185,7 @@ public static partial class Volume
             for (var role = 0; role < roles; role++) config.SetDefaultEndpoint(output.Id, role);
         }
         catch (Exception e) when (e is COMException or InvalidCastException) { return false; }
-        return Outputs().Any(o => o.IsCurrent && o.Id == output.Id);
+        return Outputs().Concat(Inputs()).Any(o => o.IsCurrent && o.Id == output.Id);
     }
 }
 
