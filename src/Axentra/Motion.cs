@@ -49,13 +49,16 @@ public static class Glide
     public static TimeSpan TimeFor(bool leaves) => TimeSpan.FromMilliseconds(!Motion.IsEnabled ? 1 : leaves ? 130 : 190);
 
     /// <summary>Empieza desde donde esté, también a medio camino.</summary>
-    public static void Move(Visual what, double y, bool leaves)
+    public static void Move(Visual what, double y, bool leaves) => Move(what, 0, y, leaves, 1);
+
+    /// <param name="speed">1 es la de siempre; 2, el doble de deprisa.</param>
+    public static void Move(Visual what, double x, double y, bool leaves, double speed)
     {
         if (ElementComposition.GetElementVisual(what) is not { } visual) return;
         var move = visual.Compositor.CreateVector3DKeyFrameAnimation();
         move.InsertExpressionKeyFrame(0, "this.StartingValue");
-        move.InsertKeyFrame(1, new Vector3D(0, y, 0), leaves ? Leaving : Coming);
-        move.Duration = TimeFor(leaves);
+        move.InsertKeyFrame(1, new Vector3D(x, y, 0), leaves ? Leaving : Coming);
+        move.Duration = TimeFor(leaves) / speed;
         visual.StartAnimation("Translation", move);
     }
 

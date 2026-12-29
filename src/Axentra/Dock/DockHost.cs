@@ -53,7 +53,7 @@ public sealed class DockHost(Action shutdown)
         var quit = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.QuitName);
         ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => Dispatcher.UIThread.Post(Quit), null, Timeout.Infinite, true);
         // Al apagar el PC también se devuelve la barra de Windows.
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => { _calm.Dispose(); DockControl.LeaveTaskbar(); };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { _calm.Dispose(); QuietWindows(false); DockControl.LeaveTaskbar(); };
 
         var reload = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.ReloadName);
         ThreadPool.RegisterWaitForSingleObject(reload, (_, _) => Dispatcher.UIThread.Post(() => _ = ReloadAsync()), null, Timeout.Infinite, false);
@@ -61,7 +61,7 @@ public sealed class DockHost(Action shutdown)
         await ReloadAsync(atLogin);
         _timer.Tick += (_, _) => Update();
         _timer.Start();
-        _watch = new(OnWindows, OnFront);
+        _watch = new(OnWindows, OnFront, OnMinimized);
         NoticeBoard.Arrived += OnNotices;
         Update();
         await LaunchpadModel.PreloadAsync();
@@ -77,7 +77,7 @@ public sealed class DockHost(Action shutdown)
             Services.ReloadLook();
             var saved = DockSettings.Load(Services.DockFile);
             if (saved is { IsBar: true, Enabled: true, HasSeenAurora: false }) saved = DockSettings.Change(Services.DockFile, s => (s.BarGlass, s.HasSeenAurora) = (GlassKind.Aurora.Id, true));
-            Backdrop.Kind = saved.IsBar ? saved.BarKind : GlassKind.All[0];
+            Backdrop.Kind = saved.IsBar ? saved.BarKind : saved.DockKind;
             // Al entrar en Windows el dock no espera al fondo, que puede tardar: el cristal se pinta en cuanto se lee.
             if (atLogin) _ = ReadWallpaperAsync();
             else await ReadWallpaperAsync();
@@ -110,6 +110,7 @@ public sealed class DockHost(Action shutdown)
             if (_hidesTaskbar && (_taskbar = Taskbar.Handle) != 0 && FoldTaskbar()) await Task.Delay(500); // tarda en soltar su sitio
             HideTaskbar();
             Place(settings);
+            QuietWindows(settings.HasGenie && Motion.IsEnabled);
             _failed = 0;
             Remember(settings);
             _taskbar = Taskbar.Handle;
@@ -171,14 +172,74 @@ public sealed class DockHost(Action shutdown)
     }
 
     private string? _style;
+    private DockSide _side;
+
+    private bool _isQuiet;
+
+    // Mientras las ventanas van y vienen del dock, la animación de Windows sobra: se verían las dos.
+    private void QuietWindows(bool isQuiet)
+    {
+        if (isQuiet == _isQuiet) return;
+        _isQuiet = isQuiet;
+        WindowAnimation.Quiet(isQuiet, Services.Registry);
+    }
+
+    private static readonly TimeSpan GoTime = TimeSpan.FromMilliseconds(420), BackTime = TimeSpan.FromMilliseconds(340);
+
+    // Con un juego delante, o si la que se va es un juego, no se hace nada.
+    private bool CanMove(nint window) => _isQuiet && !IsPlaying && !Genie.IsBusy && _running is not null && !Games.IsGame(window);
+
+    private void OnMinimized(nint window)
+    {
+        if (!CanMove(window) || OpenWindows.Find(window) is not { } found || found.ProcessId == Environment.ProcessId) return;
+        if ((_watch?.PlaceOf(window) ?? Genie.RestoredArea(window)) is not { } area) return;
+        var surface = _surfaces.FirstOrDefault(s => s.Screen.Holds(area)) ?? _surfaces.FirstOrDefault();
+        if (surface is null or { Cover: not 0 } || surface.Dock.Await(found) is not { } spot) return;
+        var (dock, side, time) = (surface.Dock, _shown.Side, GoTime / _shown.SpeedScale);
+        Move(() => Animate(window, area, spot, side, isBack: false, time, photo: taken => Dispatcher.UIThread.Post(() =>
+        {
+            if (taken is null) return;
+            var photo = WindowsPanel.Draw(taken);
+            foreach (var each in _surfaces) each.Dock.SetPhoto(found, photo);
+        })), () => dock.Land(window));
+    }
+
+    // Sale del dock y, al llegar, la de verdad aparece debajo.
+    private void Restore(DockWindow dock, nint window, ScreenRect spot, DockSide side)
+    {
+        if (!CanMove(window) || (_watch?.PlaceOf(window) ?? Genie.RestoredArea(window)) is not { } area) { OpenWindows.Activate(window); return; }
+        dock.Leave(window);
+        var time = BackTime / _shown.SpeedScale;
+        var isBack = false;
+        Move(() =>
+        {
+            Animate(window, area, spot, side, isBack: true, time, arrived: () => { isBack = true; OpenWindows.Activate(window); });
+            if (!isBack) OpenWindows.Activate(window);
+        }, () => { dock.Land(window); OnWindows(true); });
+    }
+
+    private static void Animate(nint window, ScreenRect area, ScreenRect spot, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null)
+    {
+        if (!Genie.Play(window, area, spot, side, isBack, time, arrived, photo)) Services.Log.Write("Windows no ha prestado la imagen de la ventana: va al dock sin animación");
+    }
+
+    // Lleva su propio hilo: aunque el dock esté ocupado, no da tirones.
+    private static void Move(Action play, Action ended) => new Thread(() =>
+    {
+        try { play(); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or DllNotFoundException or EntryPointNotFoundException) { Services.Log.Write($"No se ha podido animar la ventana: {e.Message}"); }
+        finally { Dispatcher.UIThread.Post(ended); }
+    }) { IsBackground = true, Name = "Genio" }.Start();
 
     // Las pantallas que siguen igual conservan sus ventanas.
     private void Place(DockSettings settings)
     {
-        if (_style != settings.Style) CloseSurfaces(); // son otras ventanas en otro sitio
-        _style = settings.Style;
+        if (_style != settings.Style || _side != settings.Side) CloseSurfaces(); // son otras ventanas en otro sitio
+        (_style, _side) = (settings.Style, settings.Side);
         _screens = Core.Monitor.All();
-        var screens = _screens.Where(m => settings.AllScreens || m.IsPrimary).ToList();
+        // La elegida puede no estar enchufada: entonces, la principal.
+        var chosen = _screens.FirstOrDefault(m => m.Device.Length > 0 && m.Device == settings.DockScreen) ?? _screens.FirstOrDefault(m => m.IsPrimary);
+        var screens = _screens.Where(m => settings.AllScreens || m == chosen).ToList();
         foreach (var gone in _surfaces.Where(s => !screens.Contains(s.Screen)).ToList())
         {
             gone.Close();
@@ -191,7 +252,9 @@ public sealed class DockHost(Action shutdown)
             else
             {
                 _surfaces.Add(surface = new(screen, new DockWindow(settings, screen, OpenApps, SearchApps)));
-                surface.Dock.Show();
+                var dock = surface.Dock;
+                dock.Restoring = (window, spot, side) => Restore(dock, window, spot, side);
+                dock.Show();
             }
             surface.Dock.HasLauncher = _router.WindowsKeyOpensLauncher;
             if (!settings.TopBar && !settings.IsBar) { surface.Bar?.Close(); surface.Bar = null; }
@@ -360,6 +423,7 @@ public sealed class DockHost(Action shutdown)
     private void CloseDock()
     {
         CloseSurfaces();
+        QuietWindows(false);
         Remember(null);
         ShowWeather(null);
         _hidesTaskbar = false;
@@ -837,6 +901,7 @@ public sealed class DockHost(Action shutdown)
         _cards.Apply(new(), _weather);
         _launchpad?.Close();
         CloseSurfaces();
+        QuietWindows(false);
         Remember(null);
         DockControl.RestoreTaskbar();
         _calm.Dispose();

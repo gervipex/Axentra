@@ -18,15 +18,17 @@ public sealed class WindowsPanel : BarPanel
     private readonly bool _isList;
     private readonly nint _front = OpenWindows.Foreground;
     private readonly DockIcon _icon;
+    private readonly Action<nint> _bring;
     private readonly double _scale;
     private readonly UniformGrid _grid;
     private readonly Dictionary<nint, Bitmap?> _pictures = [];
     private IReadOnlyList<(nint, string)> _shown = [];
 
     /// <param name="openAnother">Abre otra ventana del mismo programa.</param>
-    public WindowsPanel(DockIcon icon, double scale, bool isList, Action openAnother) : base(TitleFor(icon), isList ? ListWidth : WidthFor(icon.Windows.Count), TimeSpan.FromSeconds(1))
+    /// <param name="bring">Pone delante la elegida.</param>
+    public WindowsPanel(DockIcon icon, double scale, bool isList, Action openAnother, Action<nint> bring) : base(TitleFor(icon), isList ? ListWidth : WidthFor(icon.Windows.Count), TimeSpan.FromSeconds(1))
     {
-        (_icon, _scale, _isList) = (icon, scale, isList);
+        (_icon, _scale, _isList, _bring) = (icon, scale, isList, bring);
         _grid = new() { ColumnSpacing = Gap, RowSpacing = isList ? 2 : Gap };
         (Body.Margin, Body.Spacing) = (new(isList ? 10 : Side), isList ? 10 : 2);
         Body.Children.Add(new ScrollViewer { MaxHeight = 460, Content = _grid });
@@ -95,7 +97,7 @@ public sealed class WindowsPanel : BarPanel
         // Solo si alguien se queda parado: al pasar de largo taparía la de al lado.
         ToolTip.SetTip(open, window.Title);
         ToolTip.SetShowDelay(open, 1200);
-        open.Click += (_, _) => { OpenWindows.Activate(window.Handle); Close(); };
+        open.Click += (_, _) => { _bring(window.Handle); Close(); };
         MakeCross(close, $"Cerrar {window.Title}", "Cerrar esta ventana");
         close.Click += (_, _) => OpenWindows.Close(window.Handle);
         return new Panel { Children = { open, close } };

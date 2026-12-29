@@ -349,6 +349,10 @@ public sealed class LiquidGlass : Control
     public Color RealTint { get { byte On(byte c) => (byte)Math.Round(c * (RealTinted + Lens.Veil)); return Color.FromRgb(On(RealBase.R), On(RealBase.G), On(RealBase.B)); } }
     /// <summary>Una franja de lado a lado: el borde de cristal es solo el de arriba, y la luz le cae de arriba abajo.</summary>
     public bool IsStrip { get; set; }
+    /// <summary>Lleva el desenfoque elegido para el dock, en vez del de todos los cristales.</summary>
+    public bool HasOwnBlur { get; set; }
+    /// <summary>Con un fondo animado enseña su foto desenfocada, en vez de dejarlo ver.</summary>
+    public bool Frosts { get; set; }
     /// <summary>Con una ventana que llega hasta él toma sus colores, en vez de los del escritorio.</summary>
     public bool Reflects { get; set; }
     /// <summary>El cristal de una franja.</summary>
@@ -407,10 +411,10 @@ public sealed class LiquidGlass : Control
         var (isOpen, strength) = (isReal, isReal ? RealTinted : Strength);
         if (!isReal && FollowsWallpaper && (top as WindowBase)?.Screens.ScreenFromWindow((WindowBase)top) is { } screen)
         {
-            behind = (IsStrip && Backdrop.Fine is { } fine ? fine : behind).On(screen.Bounds);
+            behind = ((IsStrip || HasOwnBlur) && Backdrop.Fine is { } fine ? fine : behind).On(screen.Bounds);
             isOpen = SeesThrough && Backdrop.IsLiveOn(screen.Bounds);
             if (Reflects && GlassReflection.On(screen.Bounds, origin.Y < screen.Bounds.Center.Y) is { } beside) (behind, isOpen, isReflected) = (beside, false, true);
-            else if (isOpen && IsStrip && Backdrop.FrostOn(screen.Bounds) is { } photo) (behind, isOpen) = (photo, false);
+            else if (isOpen && (IsStrip || Frosts) && Backdrop.FrostOn(screen.Bounds) is { } photo) (behind, isOpen) = (photo, false);
         }
         // Nada de lo de detrás llega a acercarse al color de las letras, aunque sea mitad claro y mitad oscuro.
         // La barra puede tener media ventana blanca y medio fondo oscuro, y las letras son de un solo color.

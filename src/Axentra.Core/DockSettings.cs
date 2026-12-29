@@ -65,6 +65,32 @@ public sealed class DockSettings
     /// <summary>Tamaño del icono que tiene el ratón encima, en tanto por ciento.</summary>
     public int ZoomSize { get; set; } = NormalZoom;
     [System.Text.Json.Serialization.JsonIgnore] public double ZoomScale => Math.Clamp(ZoomSize, LeastZoom, MostZoom) / 100.0;
+    public const string AtBottom = "abajo", AtLeft = "izquierda", AtRight = "derecha";
+    /// <summary>En qué borde de la pantalla está el dock.</summary>
+    public string DockPlace { get; set; } = AtBottom;
+    [System.Text.Json.Serialization.JsonIgnore] public DockSide Side => IsBar ? DockSide.Bottom : DockPlace switch { AtLeft => DockSide.Left, AtRight => DockSide.Right, _ => DockSide.Bottom };
+    /// <summary>La pantalla elegida cuando no sale en todas; null, la principal.</summary>
+    public string? DockScreen { get; set; }
+    public const int NormalBlur = 30;
+    /// <summary>Cuánto se desenfoca lo de detrás del dock, de 0 a 100.</summary>
+    public int DockBlur { get; set; } = NormalBlur;
+    /// <summary>El cristal del dock; con el desenfoque de siempre, el de siempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public GlassKind DockKind => DockBlur == NormalBlur ? GlassKind.All[0] : GlassKind.All[0] with { Id = $"dock{DockBlur}", Smaller = 3, Blur = 0.3f + Math.Clamp(DockBlur, 0, 100) * 0.09f };
+    public const int SlowestDock = 50, FastestDock = 200;
+    /// <summary>Velocidad de lo que se mueve en el dock, en tanto por ciento.</summary>
+    public int DockSpeed { get; set; } = 100;
+    [System.Text.Json.Serialization.JsonIgnore] public double SpeedScale => Math.Clamp(DockSpeed, SlowestDock, FastestDock) / 100.0;
+    /// <summary>Un punto bajo cada programa abierto.</summary>
+    public bool ShowsDots { get; set; } = true;
+    /// <summary>Los últimos programas usados que no están fijados.</summary>
+    public bool ShowsRecent { get; set; } = true;
+    /// <summary>Las ventanas minimizadas, junto a la papelera.</summary>
+    public bool ShowsMinimized { get; set; } = true;
+    /// <summary>Al minimizar, la ventana se encoge hasta su sitio en el dock.</summary>
+    public bool Genie { get; set; } = true;
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasGenie => Enabled && !IsBar && ShowsMinimized && Genie;
+    /// <summary>Carpetas propias, junto a Descargas y Documentos.</summary>
+    public List<string> Folders { get; set; } = [];
     public bool ShowsDownloads { get; set; } = true;
     public bool ShowsDocuments { get; set; } = true;
     public bool ShowsTrash { get; set; } = true;

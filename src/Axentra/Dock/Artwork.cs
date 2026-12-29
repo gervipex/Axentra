@@ -31,6 +31,35 @@ public static class Artwork
             context.DrawRectangle(Brush.Parse(colors[i]), null, new Rect(54 + i % 3 * 52, 54 + i / 3 * 52, 42, 42), 12, 12);
     });
 
+    /// <summary>Lo que ocupa de alto la foto de una ventana minimizada, en partes de su icono.</summary>
+    public const double MiniTall = 0.66;
+
+    /// <summary>Una ventana minimizada: su foto con el icono del programa en la esquina. Sin foto, una ventana en blanco.</summary>
+    public static Bitmap Mini(Bitmap? photo, Bitmap? app) => Draw(192, 192, context =>
+    {
+        const double round = 14;
+        var room = new Rect(10, 192 * (1 - MiniTall) / 2, 172, 192 * MiniTall);
+        var box = room;
+        if (photo is not null)
+        {
+            var scale = Math.Min(room.Width / photo.Size.Width, room.Height / photo.Size.Height);
+            box = room.CenterRect(new Rect(photo.Size * scale));
+        }
+        context.DrawRectangle(Brush.Parse("#F3F6FA"), null, new RoundedRect(box, round), new BoxShadows(new BoxShadow { OffsetY = 3, Blur = 9, Color = Color.Parse("#66000000") }));
+        using (context.PushClip(new RoundedRect(box, round)))
+        {
+            if (photo is not null) context.DrawImage(photo, box);
+            else
+            {
+                context.FillRectangle(Brush.Parse("#D5DEE8"), new Rect(box.X, box.Y, box.Width, 24));
+                context.DrawRectangle(Brush.Parse("#C3CEDB"), null, new Rect(box.X + 16, box.Y + 42, 90, 11), 5, 5);
+                context.DrawRectangle(Brush.Parse("#C3CEDB"), null, new Rect(box.X + 16, box.Y + 64, 60, 11), 5, 5);
+            }
+        }
+        context.DrawRectangle(null, new Pen(Brush.Parse("#80FFFFFF"), 2), new RoundedRect(box.Deflate(1), round - 1));
+        if (app is not null) context.DrawImage(app, new Rect(110, 104, 76, 76));
+    });
+
     public static Bitmap Letter(string name) => Draw(256, 256, context =>
     {
         Tile(context, Gradient("#3DB8A5", "#6E8FE8"));

@@ -188,6 +188,42 @@ public abstract class BarPanel : Window
         _timer.Start();
     }
 
+    /// <summary>Junto a un dock que está a un lado de la pantalla.</summary>
+    /// <param name="middle">El centro del icono, de arriba abajo.</param>
+    /// <param name="edge">Dónde acaba el dock.</param>
+    public void ShowBeside(DockSide side, int middle, int edge, PixelRect screen, double scale, int bar, bool isQuiet)
+    {
+        const double tallest = 720;
+        var isLeft = side == DockSide.Left;
+        IsQuiet = isQuiet;
+        ShowActivated = !isQuiet;
+        _size = SizeFor(bar);
+        _scaled.LayoutTransform = new ScaleTransform(_size, _size);
+        CrispText.SetScale(Body, _size * scale);
+        Width = (Width - 2 * Shadow) * _size + Shadow + Near;
+        (_glass.Radius, _shade.CornerRadius) = (Corner * _size, new(Corner * _size));
+        _card.Margin = isLeft ? new(Near, Shadow, Shadow, Shadow) : new(Shadow, Shadow, Near, Shadow);
+        _away = TransformOperations.Parse($"translateX({(isLeft ? -14 : 14)}px) scale(0.93)");
+        _card.RenderTransformOrigin = new(isLeft ? 0 : 1, 0.5, RelativeUnit.Relative);
+        if (Motion.IsEnabled) _card.RenderTransform = _away;
+        Refresh();
+        _top = edge;
+        PixelPoint At(int tall) => new(isLeft ? _top : _top - (int)Math.Round(Width * scale), Math.Clamp(middle - tall / 2, screen.Y, Math.Max(screen.Y, screen.Bottom - tall)));
+        var most = (int)Math.Min(tallest * scale, screen.Height);
+        Position = At(most);
+        _glass.Behind = Backdrop.Capture(new PixelRect(Position.X, Position.Y, (int)Math.Round(Width * scale), most));
+        void Match(double light) => RequestedThemeVariant = light < 0.55 ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
+        if (_glass.Behind is { } behind) Match(behind.Light);
+        Show();
+        _place = _rest = () => Position = At((int)Math.Round(Bounds.Height * scale));
+        _rest();
+        SizeChanged += (_, _) => _rest();
+        if (_glass.Behind is { } covered) Match(covered.LightAt(new PixelRect(Position, new PixelSize((int)Math.Round(Width * scale), Math.Max(1, (int)(Bounds.Height * scale))))));
+        if (!isQuiet) Activate();
+        (_card.Opacity, _card.RenderTransform) = (1, TransformOperations.Parse("translateX(0px) scale(1)"));
+        _timer.Start();
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         _timer.Stop();

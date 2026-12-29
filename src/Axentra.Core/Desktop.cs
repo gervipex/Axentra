@@ -15,6 +15,9 @@ public struct ScreenRect
 /// <summary>Una pantalla encendida, en píxeles del escritorio.</summary>
 public sealed record Monitor(ScreenRect Area, double Scale, bool IsPrimary)
 {
+    /// <summary>Cómo la llama Windows, para volver a encontrar la elegida.</summary>
+    public string Device { get; init; } = "";
+
     /// <summary>Lo que dejan libre las barras, en este momento.</summary>
     public ScreenRect Work
     {
@@ -27,6 +30,8 @@ public sealed record Monitor(ScreenRect Area, double Scale, bool IsPrimary)
 
     [DllImport("user32.dll")] private static extern nint MonitorFromRect(in ScreenRect area, uint otherwise);
     [StructLayout(LayoutKind.Sequential)] private struct Info { public int Size; public ScreenRect Area, Work; public uint Flags; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct NamedInfo { public int Size; public ScreenRect Area, Work; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device; }
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", CharSet = CharSet.Unicode)] private static extern bool GetNamedInfo(nint monitor, ref NamedInfo info);
     [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
     private delegate bool Visit(nint monitor, nint dc, nint area, nint param);
     [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(nint dc, nint clip, Visit visit, nint param);
@@ -44,11 +49,11 @@ public sealed record Monitor(ScreenRect Area, double Scale, bool IsPrimary)
         var found = new List<Monitor>();
         EnumDisplayMonitors(0, 0, (handle, _, _, _) =>
         {
-            var info = new Info { Size = Marshal.SizeOf<Info>() };
-            if (GetMonitorInfoW(handle, ref info)) found.Add(new(info.Area, GetDpiForMonitor(handle, 0, out var dpi, out _) == 0 ? dpi / 96.0 : 1, (info.Flags & 1) != 0));
+            var info = new NamedInfo { Size = Marshal.SizeOf<NamedInfo>() };
+            if (GetNamedInfo(handle, ref info)) found.Add(new(info.Area, GetDpiForMonitor(handle, 0, out var dpi, out _) == 0 ? dpi / 96.0 : 1, (info.Flags & 1) != 0) { Device = info.Device });
             return true;
         }, 0);
-        return found.Distinct().OrderByDescending(m => m.IsPrimary).ToList();
+        return found.DistinctBy(m => (m.Area.Left, m.Area.Top, m.Area.Right, m.Area.Bottom)).OrderByDescending(m => m.IsPrimary).ToList();
     }
 
     public bool Contains(int x, int y) => x >= Area.Left && x < Area.Right && y >= Area.Top && y < Area.Bottom;
@@ -85,7 +90,7 @@ public static class Taskbar
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindowW(string type, string? title);
 
     private const uint New = 0, Remove = 1, QueryPosition = 2, SetPosition = 3, GetState = 4, SetState = 10;
-    public const uint Top = 1, Bottom = 3;
+    public const uint Left = 0, Top = 1, Right = 2, Bottom = 3;
 
     private static BarData Data(nint window = 0) => new() { Size = Marshal.SizeOf<BarData>(), Window = window };
 
@@ -230,6 +235,8 @@ public static class Taskbar
         (data.Edge, data.Area) = (edge, area);
         SHAppBarMessage(QueryPosition, ref data);
         if (edge == Top) data.Area.Bottom = data.Area.Top + area.Height;
+        else if (edge == Left) data.Area.Right = data.Area.Left + area.Width;
+        else if (edge == Right) data.Area.Left = data.Area.Right - area.Width;
         else data.Area.Top = data.Area.Bottom - area.Height;
         SHAppBarMessage(SetPosition, ref data);
     }
@@ -333,17 +340,21 @@ public static class OpenWindows
             if (window == _followed) return;
             if (_sizeHook != 0) UnhookWinEvent(_sizeHook);
             (_followed, _sizeHook, _wasMaximized) = (window, 0, IsZoomed(window));
+            Remember(window);
             if (GetWindowThreadProcessId(window, out var process) is not 0 and var thread && process != Environment.ProcessId && !Games.IsGame(window)) _sizeHook = SetWinEventHook(moved, moved, 0, _resized, process, thread, 0);
         }
 
         /// <param name="changed">Recibe true si ha salido o se ha ido una ventana, y false si puede esperar.</param>
         /// <param name="front">Se usa otra ventana, o la que se usa se ha maximizado o ha dejado de estarlo.</param>
-        public ListWatch(Action<bool> changed, Action front)
+        /// <param name="minimized">Se acaba de minimizar esa ventana.</param>
+        public ListWatch(Action<bool> changed, Action front, Action<nint>? minimized = null)
         {
             const uint foreground = 3;
             _resized = (_, _, window, part, child, _, _) =>
             {
-                if (window != _followed || part != 0 || child != 0 || IsZoomed(window) == _wasMaximized) return;
+                if (window != _followed || part != 0 || child != 0) return;
+                Remember(window);
+                if (IsIconic(window) || IsZoomed(window) == _wasMaximized) return;
                 _wasMaximized = !_wasMaximized;
                 front();
             };
@@ -353,10 +364,25 @@ public static class OpenWindows
                 if (what == foreground) { Follow(window); front(); return; }
                 // Los mismos avisos llegan por cada botón y cada texto: solo cuentan las ventanas sueltas. De una cerrada ya no se puede saber.
                 if (window == 0 || part != 0 || child != 0 || what != destroyed && GetAncestor(window, parent) != GetDesktopWindow()) return;
+                if (what == minimizeStart) minimized?.Invoke(window);
                 changed(what is not (renamed or destroyed));
             };
             _hooks = [.. new[] { (foreground, foreground), (minimizeStart, minimizeEnd), (destroyed, hidden), (renamed, renamed), (cloaked, uncloaked) }.Select(r => SetWinEventHook(r.Item1, r.Item2, 0, _heard, 0, 0, 0))];
         }
+
+        // Minimizada ya no se sabe dónde estaba, y si iba pegada a un lado Windows solo recuerda su sitio de antes.
+        private readonly Dictionary<nint, ScreenRect> _places = [];
+
+        private void Remember(nint window)
+        {
+            const int most = 60;
+            if (window == 0 || IsIconic(window) || !GetWindowRect(window, out var area) || area.Width <= 0) return;
+            if (_places.Count > most) foreach (var gone in _places.Keys.Where(w => !IsWindow(w)).ToList()) _places.Remove(gone);
+            _places[window] = area;
+        }
+
+        /// <summary>Dónde estaba la última vez que se usó.</summary>
+        public ScreenRect? PlaceOf(nint window) => _places.TryGetValue(window, out var area) ? area : null;
 
         public void Dispose() { foreach (var hook in _hooks.Append(_sizeHook)) UnhookWinEvent(hook); }
     }
@@ -389,6 +415,9 @@ public static class OpenWindows
         }, 0);
         return windows;
     }
+
+    /// <summary>Lo que se sabe de una ventana suelta; null si no es de las que salen en la barra.</summary>
+    public static OpenWindow? Find(nint window) => Describe(window);
 
     private static OpenWindow? Describe(nint window)
     {
@@ -569,6 +598,24 @@ public static class OpenWindows
         if (IsIconic(window) && !ShowWindowAsync(window, restore)) PostMessageW(window, SystemCommand, restoreCommand, 0);
         SetForegroundWindow(window);
     }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessageW(string name);
+    [DllImport("user32.dll")] private static extern bool RegisterShellHookWindow(nint window);
+    private static uint _shellMessage;
+
+    /// <summary>Esa ventana recibirá los avisos que Windows manda a las barras de tareas.</summary>
+    public static void ListenLikeTaskbar(nint window)
+    {
+        _shellMessage = RegisterWindowMessageW("SHELLHOOK");
+        RegisterShellHookWindow(window);
+    }
+
+    /// <summary>La ventana que pide atención, la que en la barra de Windows parpadea; 0 si el aviso es de otra cosa.</summary>
+    public static nint AsksForAttention(uint message, nint w, nint l) => message != 0 && message == _shellMessage && (int)w == 0x8006 ? l : 0;
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern bool SHObjectProperties(nint window, uint kind, string name, string? page);
+    /// <summary>La ventana de propiedades de un archivo, la misma que saca el Explorador.</summary>
+    public static bool ShowProperties(string path) => SHObjectProperties(0, 2, path, null);
 
     [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(nint window, uint how);
     /// <summary>La ventana se sigue viendo, pero no sale en las fotos de la pantalla. Solo se usa mientras Axentra hace la suya.</summary>

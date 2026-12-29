@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Avalonia.Media.Imaging;
@@ -30,6 +31,18 @@ public partial class AccentItem(string name, int color) : ObservableObject
     public Avalonia.Media.IBrush Fill { get; } = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(0xFF000000 | (uint)color);
     [ObservableProperty] public partial bool IsActive { get; set; }
 }
+
+/// <summary>Una pantalla en la que puede salir el dock.</summary>
+/// <param name="Device">null en la principal: si cambia cuál lo es, va con ella.</param>
+public partial class ScreenItem(string name, string detail, string? device) : ObservableObject
+{
+    public string Name { get; } = name;
+    public string Detail { get; } = detail;
+    public string? Device { get; } = device;
+    [ObservableProperty] public partial bool IsChosen { get; set; }
+}
+
+public sealed record FolderItem(string Name, string Path);
 
 public partial class AppearanceViewModel : PageViewModel
 {
@@ -67,6 +80,22 @@ public partial class AppearanceViewModel : PageViewModel
     public bool ShadowIsSoft => DockShadow == DockSettings.SoftShadow;
     public bool ShadowIsStrong => DockShadow == DockSettings.StrongShadow;
     [ObservableProperty] public partial int DockClear { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsAtBottom), nameof(IsAtLeft), nameof(IsAtRight))] public partial string DockPlace { get; set; } = DockSettings.AtBottom;
+    public bool IsAtBottom => DockPlace == DockSettings.AtBottom;
+    public bool IsAtLeft => DockPlace == DockSettings.AtLeft;
+    public bool IsAtRight => DockPlace == DockSettings.AtRight;
+    [ObservableProperty] public partial int DockBlur { get; set; }
+    [ObservableProperty] public partial int DockSpeed { get; set; } = 100;
+    [ObservableProperty] public partial bool ShowsDots { get; set; }
+    [ObservableProperty] public partial bool ShowsRecent { get; set; }
+    [ObservableProperty] public partial bool ShowsMinimized { get; set; }
+    [ObservableProperty] public partial bool Genie { get; set; }
+    /// <summary>Las pantallas encendidas, para elegir una cuando no sale en todas.</summary>
+    public ObservableCollection<ScreenItem> Screens { get; } = [];
+    public bool ChoosesScreen => !AllScreens && Screens.Count > 1;
+    /// <summary>Las carpetas propias del dock.</summary>
+    public ObservableCollection<FolderItem> Folders { get; } = [];
+    public bool HasFolders => Folders.Count > 0;
     [ObservableProperty] public partial int DockSpace { get; set; } = 100;
     [ObservableProperty] public partial int DockAir { get; set; }
     [ObservableProperty] public partial int DockRound { get; set; }
@@ -199,7 +228,70 @@ public partial class AppearanceViewModel : PageViewModel
     });
 
     partial void OnTopBarChanged(bool value) => Apply(s => s.TopBar = value);
-    partial void OnAllScreensChanged(bool value) => Apply(s => s.AllScreens = value);
+    partial void OnAllScreensChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ChoosesScreen));
+        Apply(s => s.AllScreens = value);
+    }
+    partial void OnDockBlurChanged(int value) => Apply(s => s.DockBlur = value);
+    partial void OnDockSpeedChanged(int value) => Apply(s => s.DockSpeed = value);
+    partial void OnShowsDotsChanged(bool value) => Apply(s => s.ShowsDots = value);
+    partial void OnShowsRecentChanged(bool value) => Apply(s => s.ShowsRecent = value);
+    partial void OnShowsMinimizedChanged(bool value) => Apply(s => s.ShowsMinimized = value);
+    partial void OnGenieChanged(bool value) => Apply(s => s.Genie = value);
+
+    [RelayCommand]
+    private void PlaceDock(string where)
+    {
+        DockPlace = where;
+        Apply(s => s.DockPlace = where);
+    }
+
+    [RelayCommand]
+    private void ChooseScreen(ScreenItem item)
+    {
+        foreach (var screen in Screens) screen.IsChosen = screen == item;
+        Apply(s => s.DockScreen = item.Device);
+    }
+
+    private void LoadScreens(string? chosen)
+    {
+        Screens.Clear();
+        var all = Core.Monitor.All();
+        for (var i = 0; i < all.Count; i++) Screens.Add(new(all[i].IsPrimary ? "Principal" : $"Pantalla {i + 1}", $"{all[i].Area.Width} × {all[i].Area.Height}", all[i].IsPrimary ? null : all[i].Device));
+        var now = Screens.FirstOrDefault(s => s.Device is not null && s.Device == chosen) ?? Screens.FirstOrDefault();
+        if (now is not null) now.IsChosen = true;
+        OnPropertyChanged(nameof(ChoosesScreen));
+    }
+
+    private void LoadFolders(IEnumerable<string> paths)
+    {
+        Folders.Clear();
+        foreach (var path in paths) Folders.Add(new(Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : path, path));
+        OnPropertyChanged(nameof(HasFolders));
+    }
+
+    [RelayCommand]
+    private async Task AddFolder()
+    {
+        var picked = await LauncherViewModel.Storage.OpenFolderPickerAsync(new() { Title = "Elige una carpeta para el dock" });
+        if (picked.FirstOrDefault()?.TryGetLocalPath() is not { } path || Folders.Any(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) return;
+        LoadFolders([.. Folders.Select(f => f.Path), path]);
+        SaveFolders();
+    }
+
+    [RelayCommand]
+    private void RemoveFolder(FolderItem item)
+    {
+        LoadFolders([.. Folders.Where(f => f != item).Select(f => f.Path)]);
+        SaveFolders();
+    }
+
+    private void SaveFolders()
+    {
+        List<string> paths = [.. Folders.Select(f => f.Path)];
+        Apply(s => s.Folders = paths);
+    }
     partial void OnDockClearChanged(int value) => Apply(s => s.DockClear = value);
     partial void OnDockSpaceChanged(int value) => Apply(s => s.DockSpace = value);
     partial void OnDockAirChanged(int value) => Apply(s => s.DockAir = value);
@@ -322,6 +414,10 @@ public partial class AppearanceViewModel : PageViewModel
     {
         (DockHides, DockColor, DockShadow, DockClear) = (settings.DockHiding, settings.DockColor, settings.DockShadow, settings.DockClear);
         (DockSpace, DockAir, DockRound, DockEdge, ZoomSize) = (settings.DockSpace, settings.ShownAir, settings.DockRound, settings.ShownEdge, settings.ZoomSize);
+        (DockPlace, DockBlur, DockSpeed, ShowsDots) = (settings.DockPlace, settings.DockBlur, settings.DockSpeed, settings.ShowsDots);
+        (ShowsRecent, ShowsMinimized, Genie) = (settings.ShowsRecent, settings.ShowsMinimized, settings.Genie);
+        LoadScreens(settings.DockScreen);
+        LoadFolders(settings.Folders);
         (ShowsDownloads, ShowsDocuments, ShowsTrash) = (settings.ShowsDownloads, settings.ShowsDocuments, settings.ShowsTrash);
     }
 
@@ -354,6 +450,7 @@ public partial class AppearanceViewModel : PageViewModel
         Apply(s =>
         {
             (s.IconSize, s.Zoom, s.ZoomSize, s.DockColor, s.DockShadow, s.DockClear) = (normal.IconSize, normal.Zoom, normal.ZoomSize, normal.DockColor, normal.DockShadow, normal.DockClear);
+            (s.DockPlace, s.DockBlur, s.DockSpeed, s.ShowsDots, s.ShowsRecent, s.ShowsMinimized, s.Genie) = (normal.DockPlace, normal.DockBlur, normal.DockSpeed, normal.ShowsDots, normal.ShowsRecent, normal.ShowsMinimized, normal.Genie);
             (s.DockSpace, s.DockAir, s.DockRound, s.DockEdge) = (normal.DockSpace, normal.DockAir, normal.DockRound, normal.DockEdge);
         });
         Load();

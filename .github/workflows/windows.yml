@@ -1165,10 +1165,23 @@ jobs:
       - name: Muchas vueltas seguidas, otra resolución, el Explorador que se reinicia y un fallo a propósito
         shell: pwsh
         run: ./tests/aguante.ps1 -exe dist/Axentra/Axentra.exe
+  dock-mac:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Axentra
+          path: dist
+      - name: Las ventanas entran y salen del dock, abajo y a los lados
+        shell: pwsh
+        run: ./tests/dock-mac.ps1 -exe dist/Axentra/Axentra.exe
   # Cada versión nueva que llega a main y pasa las pruebas se publica sola. Para volver a hacerlo a mano, borra "github.ref == 'refs/heads/main' ||".
   publicar:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [build, ventana, dock, medir, sin-permiso, aguante]
+    needs: [build, ventana, dock, medir, sin-permiso, aguante, dock-mac]
     runs-on: ubuntu-latest
     concurrency: publicar
     permissions:

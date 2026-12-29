@@ -20,6 +20,7 @@ public static class Services
     public static ProgramService Programs { get; } = new(Registry);
 
     public static string DockFile { get; } = Path.Combine(DataFolder, "dock.json");
+    public static string RecentFile { get; } = Path.Combine(DataFolder, "recientes.json");
     public static string LauncherFile { get; } = Path.Combine(DataFolder, "lanzador.json");
     public static string KeysFile { get; } = Path.Combine(DataFolder, "teclado.json");
     public static string LoginFile { get; } = Path.Combine(DataFolder, "arranque.json");

@@ -51,6 +51,16 @@ public sealed class DockIcon : Canvas
     public string? Path { get; }
     public bool IsPinned { get; init; }
     public Action? Custom { get; init; }
+    /// <summary>La ventana minimizada que enseña; 0 si es otra cosa.</summary>
+    public nint Window { get; init; }
+    /// <summary>La carpeta propia que abre.</summary>
+    public string? Folder { get; init; }
+    /// <summary>Su ventana viene de camino, o acaba de salir: el sitio está guardado y aún no se ve nada.</summary>
+    public bool IsAwaited { get; set; }
+    /// <summary>Cuántas veces salta, como poco.</summary>
+    public int Jumps { get; set; } = 1;
+    /// <summary>Lleva puntos cuando está abierto.</summary>
+    public bool HasDots { get; set { if (value == field) return; field = value; ShowDot(); } } = true;
     public long BounceStart { get; set; }
     /// <summary>Salta por haberse mandado abrir, en vez de hundirse al apretarlo.</summary>
     public bool Hops { get; set; }
@@ -80,7 +90,7 @@ public sealed class DockIcon : Canvas
     public void ShowDot()
     {
         const int longest = 8;
-        _dots.IsVisible = !IsMarked && (Windows.Count > 0 || DateTime.UtcNow - Opening < TimeSpan.FromSeconds(longest));
+        _dots.IsVisible = HasDots && !IsMarked && (Windows.Count > 0 || DateTime.UtcNow - Opening < TimeSpan.FromSeconds(longest));
         _dots.Opacity = Windows.Count > 0 ? 1 : 0.4;
         for (var i = 1; i < MostDots; i++) _dots.Children[i].IsVisible = i < Windows.Count;
     }
@@ -158,7 +168,7 @@ public sealed class DockIcon : Canvas
     private readonly MatrixTransform _place = new();
 
     /// <summary>Tamaño en reposo. Solo cambia al elegir otro tamaño de dock.</summary>
-    public void Resize(double size, bool isBar)
+    public void Resize(double size, bool isBar, DockSide side = DockSide.Bottom)
     {
         if (size == _size) return;
         _size = size;
@@ -173,11 +183,23 @@ public sealed class DockIcon : Canvas
         // Mide lo mismo que el icono, y los puntos quedan en el centro.
         _dotRow.Width = size;
         SetTop(_dotRow, size + 3);
+        if (side != DockSide.Bottom)
+        {
+            // A un lado, los puntos van entre el icono y el borde de la pantalla.
+            (_dots.Orientation, _dots.VerticalAlignment) = (Orientation.Vertical, VerticalAlignment.Center);
+            (_dotRow.Width, _dotRow.Height) = (5, size);
+            SetLeft(_dotRow, side == DockSide.Left ? -8 : size + 3);
+            SetTop(_dotRow, 0);
+        }
         FitCount();
     }
 
     // Al moverse solo cambia la transformación: colocarlo de nuevo en cada fotograma lo ajustaría a píxeles enteros y temblaría.
-    public void Place(double x, double y, double size) => (Middle, Shown, _place.Matrix) = (x + size / 2, size, Matrix.CreateScale(size / _size, size / _size) * Matrix.CreateTranslation(x, y));
+    public void Place(double along, double down, double size, DockFrame frame)
+    {
+        var at = frame.Place(along, down, size, size);
+        (Middle, Shown, _place.Matrix) = (along + size / 2, size, Matrix.CreateScale(size / _size, size / _size) * Matrix.CreateTranslation(at.X, at.Y));
+    }
 }
 
 public sealed class DockWindow : Window
@@ -186,6 +208,43 @@ public sealed class DockWindow : Window
     private DockSettings _settings;
     /// <summary>Hueco bajo el dock. La barra de cristal llega hasta el borde.</summary>
     private double Edge => _settings.IsBar ? 0 : _settings.ShownEdge;
+
+    // Todo se calcula como si estuviera abajo; a un lado, se gira al ponerlo.
+    private DockSide Side => _settings.Side;
+    private bool IsUpright => Side != DockSide.Bottom;
+    private DockFrame Frame => new(Side, _tall);
+    /// <summary>Lo largo que puede ser.</summary>
+    private double Length => IsUpright ? Height : Width;
+    private Point Flat(Point at) => Frame.Flat(at.X, at.Y) is var (along, down) ? new(along, down) : at;
+    private Point Pointer(PointerEventArgs e) => Flat(e.GetPosition(this));
+
+    // La ventana entera, en píxeles de la pantalla.
+    private ScreenRect _zone;
+
+    /// <summary>Un trozo del dock, en píxeles de la pantalla.</summary>
+    private ScreenRect OnScreen(double along, double down, double wide, double tall)
+    {
+        var (x, y, w, h) = Frame.Place(along, down, wide, tall);
+        int At(int start, double value) => start + (int)Math.Round(value * _screen.Scale);
+        return new() { Left = At(_zone.Left, x), Right = At(_zone.Left, x + w), Top = At(_zone.Top, y), Bottom = At(_zone.Top, y + h) };
+    }
+
+    private void Put(Control part, double along, double down, double wide, double tall)
+    {
+        var (x, y, w, h) = Frame.Place(along, down, wide, tall);
+        (part.Width, part.Height) = (w, h);
+        Canvas.SetLeft(part, x);
+        Canvas.SetTop(part, y);
+    }
+
+    /// <summary>El tamaño con el que caben todos; a un lado hay menos sitio.</summary>
+    private double IconGoal => _settings.IsBar ? _settings.ShownIcon : DockFrame.Fit(_settings.ShownIcon, Length - 24, Row().Count(c => c is DockIcon), 0.19 * _settings.SpaceScale, _zoom);
+
+    // Lo largo que se ve el cristal.
+    private double _span;
+
+    /// <summary>Hay que traer una ventana minimizada que sale de ahí, en píxeles de la pantalla.</summary>
+    public Action<nint, ScreenRect, DockSide>? Restoring { get; set; }
 
     private nint _front;
     /// <summary>La ventana que se está usando: su programa lleva un cristal más claro debajo en la barra.</summary>
@@ -220,7 +279,7 @@ public sealed class DockWindow : Window
     private readonly Border _split = new() { Width = Separator }, _line = new() { Width = Separator };
     private readonly Border _label = new() { CornerRadius = new(14), Padding = new(0, 5), BorderThickness = new(1), ClipToBounds = true, IsVisible = false, IsHitTestVisible = false };
     private readonly FineText _labelText = new() { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = LongestName - 30 };
-    private const double LongestName = 340;
+    private const double LongestName = 340, LabelTall = 30;
     private readonly List<DockIcon> _icons = [];
     private readonly DockIcon _launchpad, _downloads, _documents, _trash, _search;
     private readonly PointerLight _light = new();
@@ -280,33 +339,37 @@ public sealed class DockWindow : Window
         foreach (var icon in isBar ? new[] { _launchpad, _search } : [_launchpad, _downloads, _documents, _trash]) Attach(icon);
         _back.IsVisible = _shade.IsVisible = !isBar; // la barra pone el cristal
         DrawPlaces();
+        LoadFolders();
         _canvas.Children.Add(_mark);
         _mark.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
 
-        PointerMoved += (_, e) => { if (!Drag(e.GetPosition(this), e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)) Point(e.GetPosition(this)); };
+        PointerMoved += (_, e) => { if (!Drag(Pointer(e), e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)) Point(Pointer(e)); };
         PointerCaptureLost += (_, _) => Drop();
-        PointerEntered += (_, e) => Point(e.GetPosition(this));
+        PointerEntered += (_, e) => Point(Pointer(e));
         PointerWheelChanged += (_, e) => Wheeled?.Invoke(e.Delta.Y);
         PointerExited += (_, _) => { if (!_menuOpen) Leave(); };
         // Los clics se atienden aquí y no en cada icono: así también valen en el hueco que lo rodea y en el borde de la pantalla.
-        PointerPressed += (_, e) => PressDown(IconAt(e.GetPosition(this)), e.GetCurrentPoint(this).Properties.IsLeftButtonPressed, e.GetPosition(this));
+        PointerPressed += (_, e) => PressDown(IconAt(Pointer(e)), e.GetCurrentPoint(this).Properties.IsLeftButtonPressed, Pointer(e));
         DragDrop.SetAllowDrop(this, !isBar);
         AddHandler(DragDrop.DragEnterEvent, (_, e) => _incoming = [.. (e.DataTransfer.TryGetFiles() ?? []).Select(f => f.TryGetLocalPath()).OfType<string>()]);
-        AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = Receive(e.GetPosition(this)));
+        AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = Receive(Flat(e.GetPosition(this))));
         AddHandler(DragDrop.DragLeaveEvent, (_, _) => EndIncoming());
-        AddHandler(DragDrop.DropEvent, (_, e) => Take(e.GetPosition(this)));
-        PointerReleased += (_, e) => { if (!Drop()) Release(IconAt(e.GetPosition(this)), e.InitialPressMouseButton, e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.Timestamp); };
+        AddHandler(DragDrop.DropEvent, (_, e) => Take(Flat(e.GetPosition(this))));
+        PointerReleased += (_, e) => { if (!Drop()) Release(IconAt(Pointer(e)), e.InitialPressMouseButton, e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.Timestamp); };
     }
 
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        var scale = _screen.Scale;
-        Width = ScreenArea.Width / scale;
         FitHeight();
         _handle = TryGetPlatformHandle()!.Handle;
         OpenWindows.MakePanel(_handle);
         ReserveSpace();
+        if (!_settings.IsBar)
+        {
+            OpenWindows.ListenLikeTaskbar(_handle);
+            Win32Properties.AddWndProcHookCallback(this, (nint _, uint message, nint w, nint l, ref bool _) => { if (OpenWindows.AsksForAttention(message, w, l) is not 0 and var asking) Attend(asking); return 0; });
+        }
         Backdrop.Changed += FitColors;
         GlassReflection.Changed += FitColors;
         FitColors();
@@ -321,12 +384,13 @@ public sealed class DockWindow : Window
     {
         const double step = 64, jump = 26, least = 192;
         var icon = _settings.ShownIcon;
-        var needed = Math.Max(icon * _zoom, icon + jump) + LabelSpace + 2 * (LargestInset + _settings.ShownAir) + Edge;
-        var tall = Math.Max(least, Math.Ceiling(needed / step) * step);
-        if (_tall >= tall) return;
-        Height = _tall = tall;
-        _clipped = default;
-        Position = new PixelPoint(ScreenArea.Left, ScreenArea.Bottom - (int)Math.Round(tall * _screen.Scale));
+        var needed = Math.Max(icon * _zoom, icon + jump) + (IsUpright ? LongestName + 20 : LabelSpace) + 2 * (LargestInset + _settings.ShownAir) + Edge;
+        var tall = Math.Max(_tall, Math.Max(least, Math.Ceiling(needed / step) * step));
+        var zone = DockFrame.Strip(Side, ScreenArea, (int)Math.Round(tall * _screen.Scale), IsUpright && _settings.TopBar ? (int)Math.Round(_settings.TopTall * _screen.Scale) : 0);
+        if (_tall == tall && zone.Equals(_zone)) return;
+        (_tall, _zone, _clipped) = (tall, zone, default);
+        (Width, Height) = IsUpright ? (tall, zone.Height / _screen.Scale) : (zone.Width / _screen.Scale, tall);
+        Position = new PixelPoint(zone.Left, zone.Top);
     }
 
     private IDisposable[] _bonds = [];
@@ -355,6 +419,12 @@ public sealed class DockWindow : Window
             RequestedThemeVariant = isDark ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
             return;
         }
+        if (IsUpright)
+        {
+            var at = OnScreen(Length / 4, _tall - Edge - BarHeight, Length / 2, BarHeight);
+            RequestedThemeVariant = Backdrop.VariantFor(new(at.Left, at.Top, at.Width, at.Height), ScreenBounds);
+            return;
+        }
         var tall = (int)Math.Round(BarHeight * _screen.Scale);
         var width = (ScreenArea.Right - ScreenArea.Left) / 2;
         RequestedThemeVariant = Backdrop.VariantFor(new(ScreenArea.Left + width / 2, ScreenArea.Bottom - tall, width, tall), new(ScreenArea.Left, ScreenArea.Top, ScreenArea.Width, ScreenArea.Height));
@@ -363,7 +433,11 @@ public sealed class DockWindow : Window
     public void ReserveSpace()
     {
         Taskbar.Release(_handle);
-        if (!_settings.StepsAside && !_settings.IsBar) Taskbar.Reserve(_handle, Taskbar.Bottom, ScreenArea with { Top = ScreenArea.Bottom - (int)Math.Round(TakenHeight * _screen.Scale) });
+        var taken = (int)Math.Round(TakenHeight * _screen.Scale);
+        if (_settings.StepsAside || _settings.IsBar) return;
+        if (Side == DockSide.Left) Taskbar.Reserve(_handle, Taskbar.Left, ScreenArea with { Right = ScreenArea.Left + taken });
+        else if (Side == DockSide.Right) Taskbar.Reserve(_handle, Taskbar.Right, ScreenArea with { Left = ScreenArea.Right - taken });
+        else Taskbar.Reserve(_handle, Taskbar.Bottom, ScreenArea with { Top = ScreenArea.Bottom - taken });
     }
 
     /// <summary>Hay una ventana maximizada: según lo elegido, el dock se baja y sale al llevar el ratón al borde.</summary>
@@ -430,18 +504,27 @@ public sealed class DockWindow : Window
         if (isDown == _isDown || _handle == 0) return;
         (_isDown, _isSliding) = (isDown, true);
         var turn = ++_slides;
-        Glide.Move(_canvas, isDown ? TakenHeight + ShadowReach : 0, isDown);
-        await Task.Delay(Glide.TimeFor(isDown) + TimeSpan.FromMilliseconds(isDown ? 40 : 0));
+        Hide(isDown);
+        await Task.Delay(Glide.TimeFor(isDown) / Speed + TimeSpan.FromMilliseconds(isDown ? 40 : 0));
         if (turn != _slides) return;
         _isSliding = false;
         Arrange();
     }
 
+    private double Speed => _settings.IsBar ? 1 : _settings.SpeedScale;
+
+    // Se va por su borde.
+    private void Hide(bool isDown)
+    {
+        var far = isDown ? TakenHeight + ShadowReach : 0;
+        Glide.Move(_canvas, Side switch { DockSide.Left => -far, DockSide.Right => far, _ => 0 }, IsUpright ? 0 : far, isDown, Speed);
+    }
 
     private void ReadLook()
     {
         _zoom = _settings is { Zoom: true, IsBar: false } && Motion.IsEnabled ? _settings.ZoomScale : 1;
         _shade.BoxShadow = BoxShadows.Parse(_settings.DockShadow switch { DockSettings.StrongShadow => "0 3 12 1 #73000000", DockSettings.SoftShadow => "0 1 7 0 #4D000000", _ => "0 0 0 0 #00000000" });
+        (_back.HasOwnBlur, _back.Frosts) = (_settings.DockBlur != DockSettings.NormalBlur, _settings.DockBlur > DockSettings.NormalBlur);
         Color();
         _back.InvalidateVisual();
     }
@@ -461,10 +544,11 @@ public sealed class DockWindow : Window
             _icons.Clear();
         }
         _settings = settings;
-        foreach (var icon in _icons.Concat([_launchpad, _downloads, _documents, _trash, _search])) icon.Resize(settings.ShownIcon, settings.IsBar);
+        foreach (var icon in _icons.Concat([_launchpad, _downloads, _documents, _trash, _search]).Concat(_minis).Concat(_folders)) (icon.HasDots, _) = (settings.IsBar || settings.ShowsDots, Fit(icon));
         ReadLook();
-        if (!Motion.IsEnabled) _size = settings.ShownIcon;
+        LoadFolders();
         if (redraws) DrawPlaces();
+        if (!Motion.IsEnabled) _size = IconGoal;
         if (_handle != 0)
         {
             FitHeight();
@@ -472,7 +556,7 @@ public sealed class DockWindow : Window
             FitColors();
             FitLow();
         }
-        if (_isDown) Glide.Move(_canvas, TakenHeight + ShadowReach, true);
+        if (_isDown) Hide(true);
         Arrange();
         Animate();
     }
@@ -492,7 +576,7 @@ public sealed class DockWindow : Window
     private double Inset => _settings.IsBar ? (_settings.BarTall - _settings.ShownIcon) / 2.0 : InsetFor(_size) + _settings.ShownAir;
     private double Gap => _settings.IsBar ? BarGap : Math.Clamp(Math.Clamp(_size * 0.19, 4, 9) * _settings.SpaceScale, 1, Math.Max(1, MostGap));
     // Con muchas apps se juntan antes de salirse de la pantalla.
-    private double MostGap => Width is > 0 ? (Width - 2 * Inset - 24 - (_icons.Count + Quick.Count() + 1) * _size) / (_icons.Count + Quick.Count() + 2) : double.MaxValue;
+    private double MostGap => Length is > 0 ? (Length - 2 * Inset - 24 - (_icons.Count + Quick.Count() + 1) * _size) / (_icons.Count + Quick.Count() + 2) : double.MaxValue;
     // Se juntan si no caben entre el tiempo y los botones de la derecha.
     private double BarGap => Math.Clamp((_room.Right - _room.Left - 2 * Inset) / (_icons.Count + 2) - _size, 3, Math.Round(_settings.BarTall * 0.31));
 
@@ -514,7 +598,7 @@ public sealed class DockWindow : Window
     {
         get
         {
-            if (!_settings.IsBar) return Width / 2;
+            if (!_settings.IsBar) return Length / 2;
             var half = ((_icons.Count + 2) * _size + (_icons.Count + 1) * Gap + 2 * Inset) / 2;
             return _settings.BarAtLeft ? 6 + half : Math.Max(_room.Left + half, Math.Min(Width / 2, _room.Right - half));
         }
@@ -535,7 +619,7 @@ public sealed class DockWindow : Window
     /// <summary>El cristal del dock refleja la ventana que llega hasta él; en la barra de cristal lo hace ella.</summary>
     public void LookBeside()
     {
-        if (_settings.IsBar || _handle == 0 || !IsVisible || _isDown || _isSliding || _amount != 0) return;
+        if (_settings.IsBar || IsUpright || _handle == 0 || !IsVisible || _isDown || _isSliding || _amount != 0) return;
         GlassReflection.Look(ScreenBounds, false, (int)Math.Round((Edge + BarHeight) * _screen.Scale), (int)Math.Round((ShadowReach + 1) * _screen.Scale));
     }
 
@@ -544,9 +628,8 @@ public sealed class DockWindow : Window
     {
         get
         {
-            if (_handle == 0 || !IsVisible || _isDown || _isSliding || _back.Width is not > 0) return false;
-            var (middle, half, tall) = (ScreenArea.Left + (int)(Middle * _screen.Scale), (int)(_back.Width / 2 * _screen.Scale), (int)(TakenHeight * _screen.Scale));
-            return OpenWindows.IsUnderTaskbar(new() { Left = middle - half, Right = middle + half, Top = ScreenArea.Bottom - tall, Bottom = ScreenArea.Bottom });
+            if (_handle == 0 || !IsVisible || _isDown || _isSliding || _span <= 0) return false;
+            return OpenWindows.IsUnderTaskbar(OnScreen(Middle - _span / 2, _tall - TakenHeight, _span, TakenHeight));
         }
     }
 
@@ -579,12 +662,17 @@ public sealed class DockWindow : Window
         foreach (var (key, list) in groups)
             if (wanted.All(w => !w.Key.Equals(key, StringComparison.OrdinalIgnoreCase)))
                 wanted.Add(WebApp(list[0]) is { } web ? (key, PinName(web), web, null, false) : ((key, TitleOf(list[0]), list[0].Path, list[0].StoreFolder, false)));
+        if (!_settings.IsBar)
+        {
+            var recent = Recents.Note([.. wanted.Where(w => !w.Pinned).Select(w => new RecentApp(w.Key, w.Title, w.Path, w.Store))], pins);
+            if (_settings.ShowsRecent) wanted.AddRange(RecentApps.Shown(recent, wanted.Select(w => w.Key).ToHashSet(StringComparer.OrdinalIgnoreCase)).Select(r => (r.Key, r.Store is { } store && PackageFamily.Of(store) is { } family && StoreNames.FirstOrDefault(n => PackageFamily.Of(n.Key) == family).Value is { } name ? name : r.Title, r.Path, r.Store, false)));
+        }
 
         var changed = _icons.Count != wanted.Count || _icons.Where((icon, i) => icon.Key != wanted[i].Key || icon.IsPinned != wanted[i].Pinned).Any();
         if (changed)
         {
             var before = Motion.IsEnabled && !_settings.IsBar && _icons.Count > 0 && _amount == 0 && _handle != 0 ? Row().OfType<DockIcon>().ToDictionary(i => i, i => i.Middle) : null;
-            var width = _back.Width;
+            var width = _span;
             var old = _icons.ToDictionary(i => (i.Key, i.IsPinned));
             _icons.Clear();
             foreach (var w in wanted)
@@ -600,6 +688,7 @@ public sealed class DockWindow : Window
             if (before is not null) MakeRoom(before, width);
         }
         foreach (var icon in _icons) icon.SetWindows(groups.GetValueOrDefault(icon.Key) ?? []);
+        ShowMinimized(windows);
         ShowCounts(counts);
         RefreshTrash();
         if (changed) Arrange();
@@ -731,8 +820,15 @@ public sealed class DockWindow : Window
 
     private void Attach(DockIcon icon)
     {
-        icon.Resize(_settings.ShownIcon, _settings.IsBar);
+        Fit(icon);
+        icon.HasDots = _settings.IsBar || _settings.ShowsDots;
         _canvas.Children.Insert(_canvas.Children.IndexOf(_line) + 1, icon);
+    }
+
+    private bool Fit(DockIcon icon)
+    {
+        icon.Resize(_settings.ShownIcon, _settings.IsBar, Side);
+        return true;
     }
 
     /// <summary>El icono que se resalta con el ratón ahí, que es el que recibe el clic.</summary>
@@ -745,8 +841,8 @@ public sealed class DockWindow : Window
     /// <summary>Encima de los iconos o en su borde. La ventana es más grande, para el aumento y los nombres.</summary>
     private bool IsOver(Point position)
     {
-        var (half, tall) = _settings.IsBar ? (_back.Width / 2 + 1, _settings.BarTall) : (_back.Width / 2 + 20, _size * _zoom + 2 * Inset + Edge);
-        return Math.Abs(position.X - Middle) <= half && position.Y >= Height - tall;
+        var (half, tall) = _settings.IsBar ? (_span / 2 + 1, _settings.BarTall) : (_span / 2 + 20, _size * _zoom + 2 * Inset + Edge);
+        return Math.Abs(position.X - Middle) <= half && position.Y >= _tall - tall;
     }
 
     private DockIcon? _dragged;
@@ -771,7 +867,7 @@ public sealed class DockWindow : Window
             if (_zoom == 1) _amount = 0;
         }
         (_dragAt, _dragUp) = (position.X, position.Y);
-        _isOut = !_settings.IsBar && icon.IsPinned && position.Y < Height - TakenHeight - _size * 0.6;
+        _isOut = !_settings.IsBar && icon.IsPinned && position.Y < _tall - TakenHeight - _size * 0.6;
         icon.Opacity = _isOut ? 0.6 : 1;
         if (_isOut || !icon.IsPinned) { Run(); return true; }
         // Pasa por delante de otro al llegar a su centro.
@@ -805,6 +901,8 @@ public sealed class DockWindow : Window
             if (_settings.IsBar) yield break;
             if (_settings.ShowsDownloads) yield return _downloads;
             if (_settings.ShowsDocuments) yield return _documents;
+            foreach (var folder in _folders) yield return folder;
+            foreach (var mini in _minis) yield return mini;
             if (_settings.ShowsTrash) yield return _trash;
         }
     }
@@ -853,8 +951,9 @@ public sealed class DockWindow : Window
         Point(position);
         _aim = position.X - Middle;
         var isTrash = IconAt(position) == _trash;
-        var fits = isTrash || files.Any(IsApp) && IsOver(position);
-        _note = isTrash ? files.Count == 1 ? "Enviar a la Papelera" : $"Enviar {files.Count} elementos a la Papelera" : fits ? "Añadir al dock" : null;
+        var isFolder = !files.Any(IsApp) && files.Any(Directory.Exists);
+        var fits = isTrash || (isFolder || files.Any(IsApp)) && IsOver(position);
+        _note = isTrash ? files.Count == 1 ? "Enviar a la Papelera" : $"Enviar {files.Count} elementos a la Papelera" : !fits ? null : isFolder ? "Añadir la carpeta al dock" : "Añadir al dock";
         Animate();
         return isTrash ? DragDropEffects.Move : fits ? DragDropEffects.Link : DragDropEffects.None;
     }
@@ -873,6 +972,7 @@ public sealed class DockWindow : Window
         if (!isTrash)
         {
             foreach (var app in files.Where(IsApp).Reverse()) PinAt(app, spot < 0 ? int.MaxValue : spot);
+            if (!files.Any(IsApp) && files.Where(Directory.Exists).ToList() is { Count: > 0 } folders) ChangeFolders(list => list.AddRange(folders.Except(list, StringComparer.OrdinalIgnoreCase)));
             return;
         }
         files.RemoveAll(f => System.IO.Path.GetDirectoryName(f) is null); // un disco entero no se tira
@@ -900,7 +1000,7 @@ public sealed class DockWindow : Window
                 if (icon.Windows.Count == 0)
                 {
                     // Se va desde donde se suelta; los demás cierran el hueco.
-                    var (before, width) = (Row().OfType<DockIcon>().ToDictionary(i => i, i => i.Middle), _back.Width);
+                    var (before, width) = (Row().OfType<DockIcon>().ToDictionary(i => i, i => i.Middle), _span);
                     _icons.Remove(icon);
                     _canvas.Children.Remove(icon);
                     if (Motion.IsEnabled) MakeRoom(before, width);
@@ -980,7 +1080,7 @@ public sealed class DockWindow : Window
         // Con varias ventanas se elige cuál; con una, pulsar otra vez la esconde.
         if (icon.Windows.Count > 1) { ChooseWindow(icon); return; }
         if (icon.Windows[0].Handle == OpenWindows.Foreground) OpenWindows.Minimize(icon.Windows[0].Handle);
-        else { OpenWindows.Activate(icon.Windows[0].Handle); Flash(icon); }
+        else { Bring(icon.Windows[0].Handle); Flash(icon); }
     }
 
     private WindowsPanel? _windows;
@@ -1010,7 +1110,7 @@ public sealed class DockWindow : Window
     private void Hover()
     {
         var (x, y, isPressed) = Core.Monitor.Pointer;
-        var icon = IsVisible && !_menuOpen && !_isDragging && !_isAway && _incoming is null ? IconAt(new((x - ScreenArea.Left) / _screen.Scale, Height - (ScreenArea.Bottom - y) / _screen.Scale)) : null;
+        var icon = IsVisible && !_menuOpen && !_isDragging && !_isAway && _incoming is null ? IconAt(Flat(new((x - _zone.Left) / _screen.Scale, (y - _zone.Top) / _screen.Scale))) : null;
         if (icon != _hushed) _hushed = null; // ya se ha pulsado: no vuelven a salir hasta que se aparta
         if (icon != _hovered) (_hovered, _hoverSince) = (icon, DateTime.UtcNow);
         var quiet = _windows is { IsQuiet: true } ? _windows : null;
@@ -1031,7 +1131,7 @@ public sealed class DockWindow : Window
 
     private void ChooseWindow(DockIcon icon, bool isQuiet = false, bool hasPictures = false)
     {
-        var panel = new WindowsPanel(icon, _screen.Scale, isList: !_settings.IsBar && !isQuiet && !hasPictures, () => Launch(icon));
+        var panel = new WindowsPanel(icon, _screen.Scale, isList: !_settings.IsBar && !isQuiet && !hasPictures, () => Launch(icon), Bring);
         // Al pulsar el icono el panel pierde el foco y se cierra solo: eso ya es el segundo clic.
         if (_windows?.Title == panel.Title || _closed.Title == panel.Title && DateTime.UtcNow - _closed.At < TimeSpan.FromMilliseconds(400)) { _windows?.Close(); return; }
         _windows?.Close();
@@ -1048,6 +1148,11 @@ public sealed class DockWindow : Window
 
     private void ShowAbove(BarPanel panel, DockIcon icon, bool isQuiet = false)
     {
+        if (IsUpright)
+        {
+            panel.ShowBeside(Side, _zone.Top + (int)Math.Round(icon.Middle * _screen.Scale), PanelTop, ScreenBounds, _screen.Scale, DockSettings.NormalBar, isQuiet);
+            return;
+        }
         var top = _settings.IsBar ? ScreenArea.Bottom - (int)Math.Round(TakenHeight * _screen.Scale) : PanelTop;
         panel.ShowUnder(ScreenArea.Left + (int)Math.Round(icon.Middle * _screen.Scale), top, new(ScreenArea.Left, ScreenArea.Top, ScreenArea.Width, ScreenArea.Height), _screen.Scale,
             _settings.IsBar ? _settings.BarTall : DockSettings.NormalBar, above: true, isCentered: true, isQuiet);
@@ -1055,22 +1160,29 @@ public sealed class DockWindow : Window
 
     // El icono ampliado sobresale del dock: el panel sale por encima de él, y baja hasta el dock cuando se encoge.
     // La sombra del panel ya deja aire debajo.
-    private int PanelTop => ScreenArea.Bottom - (int)Math.Round((Math.Max(TakenHeight, _size * (1 + (_zoom - 1) * _amount) + Inset + Edge) - 6) * _screen.Scale);
+    private int PanelTop
+    {
+        get
+        {
+            var far = (int)Math.Round((Math.Max(TakenHeight, _size * (1 + (_zoom - 1) * _amount) + Inset + Edge) - 6) * _screen.Scale);
+            return Side switch { DockSide.Left => ScreenArea.Left + far, DockSide.Right => ScreenArea.Right - far, _ => ScreenArea.Bottom - far };
+        }
+    }
 
     // En la barra lo hace ella; el dock lo saca por encima de su borde.
     private void Flash(DockIcon icon)
     {
         if (Flashed is { } flashed) flashed(icon.Middle);
-        else if (!_isDown) ClickFlash.Show(_screen, icon.Middle, ScreenArea.Bottom - (int)Math.Round((Edge + BarHeight) * _screen.Scale));
+        else if (!_isDown && !IsUpright) ClickFlash.Show(_screen, icon.Middle, ScreenArea.Bottom - (int)Math.Round((Edge + BarHeight) * _screen.Scale));
     }
 
     // El dock lleva su propia luz; en la barra es la de ella.
     private void Shine(double? x)
     {
         if (Lit is { } lit) { lit(x); return; }
-        if (x is null || !_back.IsVisible) { _light.Move(null); return; }
+        if (x is null || !_back.IsVisible || IsUpright) { _light.Move(null); return; }
         Dispatcher.UIThread.Post(() => ClickFlash.Prepare(_screen), DispatcherPriority.Background);
-        _light.Move(x - (Middle - _back.Width / 2));
+        _light.Move(x - (Middle - _span / 2));
     }
 
     private void Launch(DockIcon icon)
@@ -1080,7 +1192,7 @@ public sealed class DockWindow : Window
         if (icon.Windows.Count == 0) { icon.Opening = DateTime.UtcNow; icon.ShowDot(); }
         // Su ventana puede ser de otro programa, como la de Terminal: al abrirlo desde aquí también cuenta.
         if (icon.Count > 0) Notice(icon);
-        if (Motion.IsEnabled) { (icon.BounceStart, icon.Hops) = (Stopwatch.GetTimestamp(), true); Animate(); }
+        if (Motion.IsEnabled) { (icon.BounceStart, icon.Hops, icon.Jumps) = (Stopwatch.GetTimestamp(), true, 1); Animate(); }
         Flash(icon);
         var path = Openable(icon);
         _ = Task.Run(() =>
@@ -1113,7 +1225,9 @@ public sealed class DockWindow : Window
         if (recent.Count > 0) menu.Add(Icons.Clock, "Documentos recientes", () => ShowRecent(icon, recent));
         if (icon.IsPinned) menu.Add(Icons.Unpin, $"Quitar de{(_settings.IsBar ? " la barra" : "l dock")}", () => Unpin(icon));
         else menu.Add(Icons.Pin, $"Mantener en {place}", () => Pin(s => s.Add(Openable(icon))));
+        if (icon is { IsPinned: false, Windows.Count: 0 }) menu.Add(Icons.Unpin, "Quitar de recientes", () => Recents.Forget(icon.Key));
         if (File.Exists(file)) menu.Add(Icons.Folder, "Abrir su carpeta", () => Shell.ShowInExplorer(file));
+        if (File.Exists(file)) menu.Add(Icons.Info, "Propiedades", () => ShowProperties(file));
         if (icon.Windows.Count > 0 && Core.Monitor.All() is { Count: > 1 } screens) menu.Add(Icons.OtherScreen, "Pasar a la otra pantalla", () => MoveToOther((icon.Windows.FirstOrDefault(w => w.Handle == front) ?? icon.Windows[0]).Handle, screens));
         if (icon.Windows.Count > 0) menu.Add(Icons.Close, icon.Windows.Count == 1 ? "Cerrar" : "Cerrar todas las ventanas", () => { foreach (var w in icon.Windows) OpenWindows.Close(w.Handle); }, isLast: true);
         ShowMenu(menu, icon);
@@ -1131,15 +1245,174 @@ public sealed class DockWindow : Window
         ShowMenu(menu, icon);
     }
 
+    // La ventana la lleva el hilo que la pide, y tiene que ser uno de los que usan ventanas.
+    private static void ShowProperties(string path)
+    {
+        if (!OpenWindows.ShowProperties(path)) Services.Log.Write($"Windows no ha abierto las propiedades de {System.IO.Path.GetFileName(path)}");
+    }
+
     // El lanzador, las carpetas y la papelera.
     private async void OpenPlaceMenu(DockIcon icon)
     {
         var menu = new GlassMenu($"Menú de {icon.Title}");
+        if (icon.Window != 0)
+        {
+            menu.Add(Icons.Windows, "Restaurar", icon.Custom!);
+            menu.Add(Icons.Close, "Cerrar", () => OpenWindows.Close(icon.Window), isLast: true);
+            ShowMenu(menu, icon);
+            return;
+        }
+        if (icon.Folder is { } folder)
+        {
+            menu.Add(Icons.Folder, "Abrir", icon.Custom!);
+            menu.Add(Icons.Unpin, "Quitar del dock", () => ChangeFolders(list => list.RemoveAll(f => f.Equals(folder, StringComparison.OrdinalIgnoreCase))));
+            menu.Add(Icons.Info, "Propiedades", () => ShowProperties(folder), isLast: true);
+            ShowMenu(menu, icon);
+            return;
+        }
         menu.Add(icon == _launchpad ? Icons.Grid : icon == _search ? Icons.Search : icon == _trash ? Icons.Trash : Icons.Folder, icon == _launchpad || icon == _search ? icon.Title : "Abrir", icon.Custom!);
         if (icon == _launchpad || icon == _search) menu.Add(Icons.Gear, _settings.IsBar ? "Ajustes de la barra" : "Ajustes del dock", () => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--page apariencia") { UseShellExecute = false })?.Dispose());
         else menu.Add(Icons.Unpin, "Quitar del dock", () => Hide(icon));
         if (icon == _trash && await Task.Run(RecycleBin.Query) is { Items: > 0 } held) menu.Add(Icons.Trash, "Vaciar la Papelera", () => AskToEmpty(held.Items, held.Bytes), isLast: true);
         ShowMenu(menu, icon);
+    }
+
+    // Las ventanas minimizadas y las carpetas propias, a la derecha.
+    private readonly List<DockIcon> _minis = [], _folders = [];
+    private static readonly Dictionary<nint, Bitmap> Photos = [];
+
+    /// <summary>Cambia lo que hay en la fila, y los demás se corren hasta su sitio nuevo.</summary>
+    private void Rearrange(Action change)
+    {
+        var before = Motion.IsEnabled && _handle != 0 && IsVisible && _amount == 0 ? Row().OfType<DockIcon>().ToDictionary(i => i, i => i.Middle) : null;
+        var width = _span;
+        change();
+        if (before is not null) MakeRoom(before, width);
+        Arrange();
+    }
+
+    private void ShowMinimized(IReadOnlyList<OpenWindow> windows)
+    {
+        if (_settings.IsBar) return;
+        var held = _settings.ShowsMinimized ? windows.Where(w => OpenWindows.IsMinimized(w.Handle)).ToList() : [];
+        var gone = _minis.Where(m => held.All(w => w.Handle != m.Window) && !m.IsAwaited).ToList();
+        var added = held.Where(w => _minis.All(m => m.Window != w.Handle)).ToList();
+        foreach (var mini in _minis) if (held.FirstOrDefault(w => w.Handle == mini.Window) is { } window && window.Title != mini.Title) mini.Title = window.Title;
+        if (gone.Count + added.Count == 0) return;
+        Rearrange(() =>
+        {
+            foreach (var mini in gone) RemoveMini(mini);
+            foreach (var window in added) AddMini(window);
+        });
+    }
+
+    private void RemoveMini(DockIcon mini)
+    {
+        _minis.Remove(mini);
+        _canvas.Children.Remove(mini);
+        if (!OpenWindows.IsThere(mini.Window)) Photos.Remove(mini.Window);
+    }
+
+    private DockIcon AddMini(OpenWindow window)
+    {
+        var mini = new DockIcon($"mini:{window.Handle}", window.Title, null, Artwork.Mini(Photos.GetValueOrDefault(window.Handle), AppPicture(window))) { Window = window.Handle, Custom = () => Bring(window.Handle) };
+        Attach(mini);
+        _minis.Add(mini);
+        return mini;
+    }
+
+    private Bitmap? AppPicture(OpenWindow window) => _icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == window.Handle))?.Image ?? Picture(window.Path, window.StoreFolder, _settings.TilesIcons);
+
+    /// <summary>Guarda sitio para una ventana que se acaba de minimizar. Devuelve dónde, en píxeles de la pantalla.</summary>
+    public ScreenRect? Await(OpenWindow window)
+    {
+        if (_settings.IsBar || !_settings.ShowsMinimized || _handle == 0 || !IsVisible || _isAway) return null;
+        if (_minis.FirstOrDefault(m => m.Window == window.Handle) is not { } mini)
+        {
+            mini = null!;
+            Rearrange(() => (mini = AddMini(window)).IsAwaited = true);
+        }
+        mini.IsAwaited = true;
+        Arrange();
+        return SpotOf(mini);
+    }
+
+    /// <summary>Ya ha llegado, o no va a llegar.</summary>
+    public void Land(nint window)
+    {
+        if (_minis.FirstOrDefault(m => m.Window == window) is not { } mini) return;
+        (mini.IsAwaited, mini.Arrival) = (false, 1);
+        // Si ha vuelto a su sitio, el hueco se cierra sin que llegue a verse otra vez.
+        if (!OpenWindows.IsMinimized(window)) Rearrange(() => RemoveMini(mini));
+        else Arrange();
+    }
+
+    /// <summary>La foto que se ve en su icono.</summary>
+    public void SetPhoto(OpenWindow window, Bitmap photo)
+    {
+        Photos[window.Handle] = photo;
+        if (_minis.FirstOrDefault(m => m.Window == window.Handle) is { } mini) mini.Image = Artwork.Mini(photo, AppPicture(window));
+    }
+
+    // En reposo: mientras los demás se corren, el suyo ya no se mueve.
+    private ScreenRect SpotOf(DockIcon icon)
+    {
+        var center = Middle + RestPlaces()[Row().IndexOf(icon)].Center;
+        const double tall = Artwork.MiniTall;
+        // La foto es apaisada: ocupa la franja del centro del icono.
+        var spot = OnScreen(center - _size / 2, _tall - Edge - Inset - _size, _size, _size);
+        var spare = (int)Math.Round(spot.Height * (1 - tall) / 2);
+        return spot with { Top = spot.Top + spare, Bottom = spot.Bottom - spare };
+    }
+
+    /// <summary>Pone delante una ventana; si estaba minimizada, sale de su sitio en el dock.</summary>
+    private void Bring(nint window)
+    {
+        if (Restoring is { } restoring && _minis.FirstOrDefault(m => m.Window == window) is { } mini && OpenWindows.IsMinimized(window)) restoring(window, SpotOf(mini), Side);
+        else OpenWindows.Activate(window);
+    }
+
+    /// <summary>Mientras vuelve, su icono ya no se ve.</summary>
+    public void Leave(nint window)
+    {
+        foreach (var mini in _minis.Where(m => m.Window == window)) mini.IsAwaited = true;
+        Arrange();
+    }
+
+    // Un programa pide que se le mire, como cuando su botón parpadea en la barra de Windows.
+    private readonly Dictionary<nint, DateTime> _attended = [];
+
+    private void Attend(nint window)
+    {
+        if (!Motion.IsEnabled || DockHost.IsPlaying || !IsVisible || window == OpenWindows.Foreground) return;
+        // Avisa con cada parpadeo: basta con saltar una vez.
+        if (_attended.TryGetValue(window, out var last) && DateTime.UtcNow - last < TimeSpan.FromSeconds(12)) { _attended[window] = DateTime.UtcNow; return; }
+        if (_icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == window)) is not { } icon) return;
+        if (_attended.Count > 50) _attended.Clear();
+        _attended[window] = DateTime.UtcNow;
+        (icon.BounceStart, icon.Hops, icon.Jumps) = (Stopwatch.GetTimestamp(), true, 3);
+        Animate();
+    }
+
+    private void LoadFolders()
+    {
+        if (_settings.IsBar) return;
+        var wanted = _settings.Folders.Where(Directory.Exists).ToList();
+        if (_folders.Select(f => f.Folder).SequenceEqual(wanted)) return;
+        foreach (var old in _folders) _canvas.Children.Remove(old);
+        _folders.Clear();
+        foreach (var path in wanted)
+        {
+            var icon = new DockIcon($"folder:{path}", System.IO.Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : path, null, LazyIcon.Convert(IconReader.ForShellItem(path, 160)) ?? WindowsArt.Documents(160)) { Folder = path, Custom = () => OpenPlace($"\"{path}\"") };
+            Attach(icon);
+            _folders.Add(icon);
+        }
+    }
+
+    private static void ChangeFolders(Action<List<string>> change)
+    {
+        DockSettings.Change(Services.DockFile, s => change(s.Folders));
+        _ = DockControl.ApplyAsync(); // en todas las pantallas
     }
 
     private void Hide(DockIcon icon)
@@ -1243,10 +1516,10 @@ public sealed class DockWindow : Window
     {
         if (_goal == 0 || _menuOpen) return;
         var (x, y, _) = Core.Monitor.Pointer;
-        var half = (int)Math.Round((_back.Width / 2 + 20) * _screen.Scale);
-        var middle = ScreenArea.Left + (int)Math.Round(Middle * _screen.Scale);
-        var top = ScreenArea.Bottom - (int)Math.Round((_size * _zoom + 2 * Inset + Edge) * _screen.Scale);
-        if (x < middle - half || x > middle + half || y < top || y >= ScreenArea.Bottom) Leave();
+        var half = _span / 2 + 20;
+        var tall = _size * _zoom + 2 * Inset + Edge;
+        var over = OnScreen(Middle - half, _tall - tall, 2 * half, tall);
+        if (x < over.Left || x > over.Right || y < over.Top || y >= Math.Min(over.Bottom, ScreenArea.Bottom)) Leave();
     }
 
     private const double LiftBy = 3;
@@ -1268,15 +1541,16 @@ public sealed class DockWindow : Window
     private void Step(TimeSpan now)
     {
         // El reloj es el de los fotogramas: medir aquí daría pasos desiguales.
-        var seconds = Math.Clamp((now - (_frame ?? now - TimeSpan.FromMilliseconds(16))).TotalSeconds, 0, 0.05);
+        var seconds = Math.Clamp((now - (_frame ?? now - TimeSpan.FromMilliseconds(16))).TotalSeconds, 0, 0.05) * Speed;
         _frame = now;
+        var goal = IconGoal;
         // El ratón avisa a saltos; el dock lo sigue con suavidad.
         _pointer += (_aim - _pointer) * (1 - Math.Exp(-seconds * 30));
         if (Math.Abs(_aim - _pointer) < 0.1) _pointer = _aim;
         _amount += (_goal - _amount) * (1 - Math.Exp(-seconds * 22));
         if (Math.Abs(_goal - _amount) < 0.004) _amount = _goal;
-        _size += (_settings.ShownIcon - _size) * (1 - Math.Exp(-seconds * 12));
-        if (Math.Abs(_settings.ShownIcon - _size) < 0.1) _size = _settings.ShownIcon;
+        _size += (goal - _size) * (1 - Math.Exp(-seconds * 12));
+        if (Math.Abs(goal - _size) < 0.1) _size = goal;
         var settle = Math.Exp(-seconds * 22);
         _markSlip.Step(seconds, 0.2);
         foreach (var icon in Row().OfType<DockIcon>())
@@ -1295,7 +1569,7 @@ public sealed class DockWindow : Window
         (_nameAt, _wide) = (_nameAt + (_nameGoal - _nameAt) * near, _wide + (_wideGoal - _wide) * near);
         if (Math.Abs(_nameGoal - _nameAt) < 0.2 && Math.Abs(_wideGoal - _wide) < 0.4) (_nameAt, _wide) = (_nameGoal, _wideGoal);
         Arrange();
-        _animating = _named != (_isNamed ? 1 : 0) || _isNamed && (_nameAt != _nameGoal || _wide != _wideGoal) || _amount != _goal || _goal == 1 && _pointer != _aim || _size != _settings.ShownIcon || IsSettling;
+        _animating = _named != (_isNamed ? 1 : 0) || _isNamed && (_nameAt != _nameGoal || _wide != _wideGoal) || _amount != _goal || _goal == 1 && _pointer != _aim || _size != goal || IsSettling;
         if (_animating) RequestAnimationFrame(Step);
     }
 
@@ -1306,11 +1580,13 @@ public sealed class DockWindow : Window
     {
         if (_handle == 0) return;
         var row = Row();
+        var goal = IconGoal;
+        if (_size != goal) { if (Motion.IsEnabled) Run(); else _size = goal; }
         foreach (var part in new Control[] { _split, _line, _downloads, _documents, _trash }) part.IsVisible = row.Contains(part);
         var widths = Widths(row);
         var placed = DockLayout.Place(widths, Gap, _zoom, _pointer, _amount, Reach);
         var rest = DockLayout.Place(widths, Gap, 1, 0, 0);
-        var (middle, bottom) = (Middle, Height - Edge - Inset);
+        var (middle, bottom) = (Middle, _tall - Edge - Inset);
         DockIcon? near = null;
         (double Center, double Size) nearAt = default;
         for (var i = 0; i < row.Count; i++)
@@ -1322,31 +1598,24 @@ public sealed class DockWindow : Window
                 var still = middle + rest[i].Center - _size / 2;
                 var snap = (Math.Round(still * _screen.Scale) / _screen.Scale - still) * (1 - _amount);
                 var pressed = size * Shrink(icon) * (0.4 + 0.6 * icon.Arrival) * (1 + (_settings.IsBar ? 0.12 : 0.04) * icon.Lift.At);
-                if (icon != _dragged) icon.Opacity = icon.Arrival;
+                if (icon != _dragged) icon.Opacity = icon.IsAwaited ? 0 : icon.Arrival;
                 var at = icon == _dragged && _isDragging ? Math.Clamp(_dragAt, middle + placed[0].Center, middle + placed[^1].Center) : middle + center + snap + icon.Slip;
-                icon.Place(at - pressed / 2, icon == _dragged && _isOut ? Math.Max(34, _dragUp - pressed / 2) : bottom - (size + pressed) / 2 - Bounce(icon) - LiftBy * icon.Lift.At, pressed);
+                icon.Place(at - pressed / 2, icon == _dragged && _isOut ? Math.Max(34, _dragUp - pressed / 2) : bottom - (size + pressed) / 2 - Bounce(icon) - LiftBy * icon.Lift.At, pressed, Frame);
                 if (_goal == 1 && Math.Abs(_aim - center) <= (size + Gap) / 2) (near, nearAt) = (icon, placed[i]);
             }
             else
             {
                 // Va con el icono de su derecha, que es el que se corre.
-                Canvas.SetLeft(row[i], middle + center - size / 2 + (i + 1 < row.Count && row[i + 1] is DockIcon next && next != _dragged ? next.Slip : 0));
-                row[i].Height = _size * 0.8;
-                Canvas.SetTop(row[i], bottom - _size * 0.9);
+                Put(row[i], middle + center - size / 2 + (i + 1 < row.Count && row[i + 1] is DockIcon next && next != _dragged ? next.Slip : 0), bottom - _size * 0.9, Separator, _size * 0.8);
             }
         }
         var total = placed.Sum(p => p.Size) + Gap * (placed.Length - 1) + 2 * Inset;
         const double roundest = 79; // de ahí en adelante un dock más alto no se redondea más
         var radius = Math.Min(BarHeight, roundest) * _settings.RoundScale;
         var wide = Math.Max(1, total + _stretch);
-        (_back.Width, _back.Height, _back.Radius) = (wide, BarHeight, radius);
-        (_shade.Width, _shade.Height, _shade.CornerRadius) = (wide, BarHeight, new(radius));
-        (_light.Width, _light.Height, _light.Corner) = (wide, BarHeight, radius);
-        foreach (var part in new Control[] { _back, _shade, _light })
-        {
-            Canvas.SetLeft(part, middle - wide / 2);
-            Canvas.SetTop(part, Height - Edge - BarHeight);
-        }
+        _span = wide;
+        (_back.Radius, _shade.CornerRadius, _light.Corner) = (radius, new(radius), radius);
+        foreach (var part in new Control[] { _back, _shade, _light }) Put(part, middle - wide / 2, _tall - Edge - BarHeight, wide, BarHeight);
 
         foreach (var icon in row.OfType<DockIcon>())
         {
@@ -1363,10 +1632,9 @@ public sealed class DockWindow : Window
             if (used != _marked && _marked is not null && _mark.IsVisible && Motion.IsEnabled) { _markSlip.Pull(_markSeen - at - _markSlip.At); Run(); }
             else if (!_mark.IsVisible || !Motion.IsEnabled) _markSlip.Put(0);
             _markSeen = at + _markSlip.At;
-            Canvas.SetLeft(_mark, _markSeen - MarkWidth / 2);
-            Canvas.SetTop(_mark, bottom + 3);
+            Put(_mark, _markSeen - MarkWidth / 2, bottom + 3, MarkWidth, 3);
         }
-        (_marked, _mark.IsVisible) = (used, used is not null);
+        (_marked, _mark.IsVisible) = (used, used is not null && (_settings.IsBar || _settings.ShowsDots));
         if (!_settings.IsBar) _windows?.Follow(PanelTop);
         // Al arrastrar, dice qué pasará si se suelta ahí.
         var drags = _isDragging && _dragged is { } held && (_isOut || !held.IsPinned && PinSpot(_dragAt) >= 0);
@@ -1384,22 +1652,31 @@ public sealed class DockWindow : Window
         if (_named != (_isNamed ? 1 : 0)) Run();
         _label.IsVisible = _named > 0;
         (_label.Opacity, _label.Width) = (_named, _wide);
-        var nameLeft = Math.Clamp(_nameAt - _wide / 2, 4, Math.Max(4, Width - _wide - 4));
-        Canvas.SetLeft(_label, _nameAt == _nameGoal ? Math.Round(nameLeft * _screen.Scale) / _screen.Scale : nameLeft);
+        if (IsUpright)
+        {
+            // Al lado del icono más grande, y siempre derecho para que se lea.
+            var far = Edge + Inset + _size * _zoom + 12 - (1 - _named) * 5;
+            if (_isDragging && _isOut) far = _tall - _dragUp + _size / 2 + 8;
+            far = Math.Min(far, _tall - _wide - 2);
+            Canvas.SetLeft(_label, Side == DockSide.Left ? far : _tall - far - _wide);
+            Canvas.SetTop(_label, Math.Clamp(_nameAt - LabelTall / 2, 2, Math.Max(2, Length - LabelTall - 2)));
+        }
+        var nameLeft = Math.Clamp(_nameAt - _wide / 2, 4, Math.Max(4, Length - _wide - 4));
+        if (!IsUpright) Canvas.SetLeft(_label, _nameAt == _nameGoal ? Math.Round(nameLeft * _screen.Scale) / _screen.Scale : nameLeft);
         // Siempre a la misma altura, la del icono más grande: así no sube y baja al pasar de uno a otro.
         var nameTop = Math.Round((bottom - _size * _zoom - 40) * _screen.Scale) / _screen.Scale;
         if (_isDragging && _isOut) nameTop = Math.Max(0, _dragUp - _size / 2 - 34);
-        Canvas.SetTop(_label, nameTop + (1 - _named) * 5);
+        if (!IsUpright) Canvas.SetTop(_label, nameTop + (1 - _named) * 5);
         // Abajo del todo solo queda una tira para notar que llega el ratón.
         if (_isDown && !_isSliding)
         {
             var strip = _settings.IsBar ? 0 : 2; // ahí quien mira es la barra
-            var (width, height) = ((int)Math.Round(Width * _screen.Scale), (int)Math.Round(Height * _screen.Scale));
+            var (width, height) = ((int)Math.Round(Length * _screen.Scale), (int)Math.Round(_tall * _screen.Scale));
             Clip(new() { Right = width, Top = height - strip, Bottom = height });
             return;
         }
         // En reposo solo ocupa el dock, para no quitar clics a lo que hay detrás.
-        var resizing = _size != _settings.ShownIcon;
+        var resizing = _size != goal;
         var idle = _amount == 0 && _goal == 0 && !resizing && !_isDragging && !IsSettling;
         var scale = _screen.Scale;
         int Pixels(double value) => (int)Math.Round(value * scale);
@@ -1407,11 +1684,17 @@ public sealed class DockWindow : Window
         var widest = Math.Abs(_stretch) + rest.Sum(p => p.Size) + Gap * rest.Length + 2 * Inset + (_zoom - 1) * _size * (2 + Math.Sqrt(Math.PI) * Reach / (_size + Gap)) + LongestName;
         // En la barra nada se agranda: lo de al lado son otros botones, y solo hace falta más sitio para el nombre.
         var isStill = idle || _settings.IsBar && !resizing;
-        var side = isStill ? total / 2 + 1 + ShadowReach : resizing ? Width : widest / 2;
+        var side = isStill ? total / 2 + 1 + ShadowReach : resizing ? Length : widest / 2;
         const double overhang = 14; // el número de avisos del último icono sobresale
-        var zone = new ScreenRect { Left = Pixels(Math.Max(0, middle - side)), Right = Pixels(Math.Min(Width, middle + side + (isStill && _icons.Count > 0 && _icons[^1].Count > 0 ? overhang : 0))), Top = isStill ? Pixels(Height - Edge - BarHeight - 1 - ShadowReach) : 0, Bottom = Pixels(Height) };
+        var zone = new ScreenRect { Left = Pixels(Math.Max(0, middle - side)), Right = Pixels(Math.Min(Length, middle + side + (isStill && _icons.Count > 0 && _icons[^1].Count > 0 ? overhang : 0))), Top = isStill ? Pixels(_tall - Edge - BarHeight - 1 - ShadowReach) : 0, Bottom = Pixels(_tall) };
         // Con un nombre a la vista el sitio es siempre el mismo, de lado a lado de los iconos: recortarlo a la medida de cada nombre lo cortaba a medio dibujar.
-        Clip(zone, isStill && (_isNamed || _named > 0) ? new ScreenRect { Left = Pixels(Math.Max(0, middle - side - LongestName / 2)), Right = Pixels(Math.Min(Width, middle + side + LongestName / 2)), Top = Pixels(nameTop) - 2, Bottom = zone.Top } : null);
+        if (IsUpright)
+        {
+            var reach = Edge + Inset + _size * _zoom + 8;
+            Clip(zone, isStill && (_isNamed || _named > 0) ? new ScreenRect { Left = Pixels(Math.Max(0, middle - side - LabelTall)), Right = Pixels(Math.Min(Length, middle + side + LabelTall)), Top = Pixels(Math.Max(0, _tall - reach - LongestName)), Bottom = zone.Top } : null);
+            return;
+        }
+        Clip(zone, isStill && (_isNamed || _named > 0) ? new ScreenRect { Left = Pixels(Math.Max(0, middle - side - LongestName / 2)), Right = Pixels(Math.Min(Length, middle + side + LongestName / 2)), Top = Pixels(nameTop) - 2, Bottom = zone.Top } : null);
     }
 
     private void Clip(ScreenRect row, ScreenRect? label = null)
@@ -1419,7 +1702,8 @@ public sealed class DockWindow : Window
         var wanted = (row.Left, row.Right, row.Top, label?.Left ?? 0, label?.Right ?? 0);
         if (wanted == _clipped) return;
         _clipped = wanted;
-        OpenWindows.Clip(_handle, row, label);
+        var depth = (int)Math.Round(_tall * _screen.Scale);
+        OpenWindows.Clip(_handle, Frame.Place(row, depth), label is { } name ? Frame.Place(name, depth) : null);
     }
 
     /// <summary>En la barra de cristal el icono se hunde al apretar y vuelve enseguida.</summary>
@@ -1444,9 +1728,9 @@ public sealed class DockWindow : Window
             return passed < first ? high * Arc(passed / first) : high / 3 * Arc((passed - first) / second);
         }
         if (_settings.IsBar || icon.BounceStart == 0) return 0;
-        var time = Stopwatch.GetElapsedTime(icon.BounceStart).TotalSeconds;
+        var time = Stopwatch.GetElapsedTime(icon.BounceStart).TotalSeconds * Speed;
         const double hop = 0.42;
-        if (time > 5 * hop || time > hop && icon.Windows.Count > 0) { (icon.BounceStart, icon.Hops) = (0, false); return 0; }
+        if (time > 5 * hop || time > icon.Jumps * hop && icon.Windows.Count > 0) { (icon.BounceStart, icon.Hops) = (0, false); return 0; }
         return Arc(time % hop / hop) * 22;
     }
 
