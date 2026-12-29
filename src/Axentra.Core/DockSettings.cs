@@ -122,6 +122,10 @@ public sealed class DockSettings
     public bool HideTaskbar { get; set; } = true;
     /// <summary>No molestar, para los avisos de Axentra: ni punto en la campana, ni números en los iconos, ni saltos en el dock.</summary>
     public bool Silent { get; set; }
+    /// <summary>Los widgets del centro de notificaciones, en su orden; null, todos.</summary>
+    public List<string>? CenterWidgets { get; set; }
+    /// <summary>Las zonas del reloj mundial; null, las de siempre.</summary>
+    public List<string>? ClockCities { get; set; }
     /// <summary>Con cuánta batería se encendía solo el ahorro de energía, mientras lo tiene encendido Axentra.</summary>
     public int? SaverStart { get; set; }
     /// <summary>Lo que apagó el modo avión, para volver a encenderlo.</summary>

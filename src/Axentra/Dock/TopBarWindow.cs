@@ -155,7 +155,7 @@ public sealed class TopBarWindow : Window
         sky.HorizontalAlignment = HorizontalAlignment.Left;
         var search = Button(new BarGlyph(BarDrawing.Search), "Buscar", openSearch);
         Button controls = null!;
-        controls = PanelButton(new BarGlyph(BarDrawing.Controls), "Centro de control", () => new ControlPanel(_screen.Device, (_screen.Area.Height / _screen.Scale - PanelBar - 48) / BarPanel.SizeFor(PanelBar), name =>
+        controls = PanelButton(new BarGlyph(BarDrawing.Controls), "Centro de control", () => new ControlPanel(_screen.Device, Tallest, name =>
         {
             // Cuelga de su icono, si está a la vista.
             var from = _indicators[name] is { IsVisible: true } own ? own : controls;
@@ -552,6 +552,8 @@ public sealed class TopBarWindow : Window
     }
 
     /// <summary>Los paneles crecen con la barra, la de abajo o la de arriba.</summary>
+    /// <summary>Lo más alto que puede ser un panel sin salirse de la pantalla.</summary>
+    private double Tallest => (_screen.Area.Height / _screen.Scale - PanelBar - 48) / BarPanel.SizeFor(PanelBar);
     private int PanelBar => _atBottom ? _settings.BarTall : _settings.TopTall * DockSettings.NormalBar / DockSettings.NormalTop;
     private int PanelEdge => _atBottom ? _screen.Area.Bottom - (int)Math.Round(BarHeight * _screen.Scale) : Position.Y + Tall;
 
@@ -583,7 +585,7 @@ public sealed class TopBarWindow : Window
     private void ShowNotices()
     {
         NoticeToast.CloseAll();
-        if (NoticeBoard.Now is not null) { TogglePanel(_bellButton, NoticesPanel.PanelName, () => new NoticesPanel(_screen.Scale * (_atBottom ? BarPanel.SizeFor(_settings.BarTall) : 1))); return; }
+        if (NoticeBoard.Now is not null) { TogglePanel(_bellButton, NoticesPanel.PanelName, () => new NoticesPanel(_screen.Scale * (_atBottom ? BarPanel.SizeFor(_settings.BarTall) : 1), Tallest, _weather)); return; }
         const byte windows = 0x5B;
         _panel?.Close();
         var key = (byte)(OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) ? 'N' : 'A');

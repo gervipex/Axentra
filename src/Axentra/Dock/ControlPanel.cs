@@ -45,7 +45,7 @@ public sealed class ControlTile : Button
             arrow.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, arrow.GetResourceObservable("Muted"));
             Grid.SetColumn(texts, 1);
             Grid.SetColumn(arrow, 2);
-            Content = new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 9, Children = { _circle, texts, arrow } };
+            Content = opensSettings ? new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 9, Children = { _circle, texts, arrow } } : new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 9, Children = { _circle, texts } };
         }
         if (opensSettings) ToolTip.SetTip(this, "Abre los ajustes de Windows");
         Show(false);
@@ -83,7 +83,7 @@ public sealed class ControlTile : Button
 /// </summary>
 public sealed class ControlPanel : BarPanel
 {
-    private const double Wide = 356;
+    private const double Wide = 372;
     private readonly ControlTile _network = new(Icons.Cable, "Red", false), _bluetooth = new(Icons.Bluetooth, "Bluetooth", false), _plane = new(Icons.Plane, "Modo avión", false);
     private readonly ControlTile _quiet = new(Icons.Quiet, "No molestar", false), _saver = new(Icons.Leaf, "Ahorro", false), _share = new(Icons.Share, "Compartir", false);
     private readonly ControlTile _captions = new(Icons.Captions, "Subtítulos en vivo", false, compact: true);
@@ -180,7 +180,7 @@ public sealed class ControlPanel : BarPanel
         Shortcut(Icons.Picture, "Personalizar", () => Desktop.OpenSettings("ms-settings:personalization"));
         Shortcut(Icons.Globe, "Red", () => Desktop.OpenSettings("ms-settings:network"));
         Shortcut(Icons.Windows, "Ventanas", Desktop.ShowTasks);
-        Shortcut(Icons.Access, "Accesibilidad", () => Desktop.OpenSettings("ms-settings:easeofaccess"));
+        Shortcut(Icons.Access, "Acceso fácil", () => Desktop.OpenSettings("ms-settings:easeofaccess"));
         Shortcut(Icons.Key, "VPN", () => Desktop.OpenSettings("ms-settings:network-vpn"));
         Shortcut(Icons.Night, "Luz nocturna", () => Desktop.OpenSettings("ms-settings:nightlight"));
         small.Children.Add(_captions);
@@ -193,8 +193,10 @@ public sealed class ControlPanel : BarPanel
         _confirm = Card(new StackPanel { Spacing = 10, Margin = new(6), Children = { _question, new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 8, Children = { yes, no } } } });
         (_confirm.IsVisible, _yes) = (false, yes);
 
+        var icons = Card(small);
+        icons.Padding = new(2, 6);
         // El margen va dentro de lo que se desplaza: así la barra de desplazamiento no pisa las tarjetas.
-        var all = new StackPanel { Spacing = 10, Margin = new(12), Children = { pair, _confirm, _quietCard, display, sound, _music, Card(small) } };
+        var all = new StackPanel { Spacing = 10, Margin = new(12), Children = { pair, _confirm, _quietCard, display, sound, _music, icons } };
         Body.Margin = new(0);
         Body.Children.Add(new ScrollViewer { MaxHeight = tallest, Content = all });
         _bluetooth.IsVisible = _plane.IsVisible = _saver.IsVisible = false;
@@ -374,7 +376,7 @@ public sealed class ControlPanel : BarPanel
     {
         var battery = Desktop.Battery();
         _saver.IsVisible = battery is not null;
-        if (battery is { } now && !_busy) _saver.Show(EnergySaver.IsOn, $"Batería: {now.Percent} %");
+        if (battery is { } now && !_busy) _saver.Show(EnergySaver.IsOn, $"Batería {now.Percent} %");
     }
 
     private async void TurnDark(bool dark)

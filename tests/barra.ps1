@@ -31,7 +31,10 @@ Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Ob
 $use = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/CapabilityAccessManager/ConsentStore/microphone/NonPackaged/C:#Windows#System32#charmap.exe'
 foreach ($style in 'mac', 'barra') {
   @{ Enabled = $true; Style = $style; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); HasSeenAurora = $true; DateStyle = 'larga'; IndicatorOrder = @('Centro de control', 'Volumen', 'Red') } | ConvertTo-Json | Set-Content "$data/dock.json"
-  $dock = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 12
+  ConvertTo-Json @{ Items = @(@{ Id = 1; Text = 'Prueba de aviso'; At = (Get-Date).AddSeconds(14).ToString('o'); HasTold = $false }) } -Depth 4 | Set-Content "$data/recordatorios.json"
+  $dock = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 12; $told = $false
+  foreach ($i in 1..24) { if ([System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, 'Notificación de Axentra'))) { $told = $true; Save-Shot "recordatorio-$style"; break }; Start-Sleep -Milliseconds 300 }
+  Write-Host "MEDIDA recordatorio ($style): avisa $told"; if (-not $told) { $problems += "El recordatorio no avisa a su hora ($style)" }
   $map = Start-Process charmap -PassThru; Start-Sleep 3
   $names = @(Get-Buttons 'Barra de Axentra' | ForEach-Object { $_.Current.Name }); Write-Host "MEDIDA barra ($style): $($names -join ' | ')"; Save-Shot "barra-$style"
   $control = [Array]::FindIndex($names, [Predicate[object]] { $args[0] -match '^Centro de control' }); $net = [Array]::FindIndex($names, [Predicate[object]] { $args[0] -match '^(Red|Wifi|Wi-Fi|Cable|Sin conexión|Conectad)' })
@@ -69,6 +72,15 @@ foreach ($style in 'mac', 'barra') {
         Write-Host "MEDIDA resolución: de $before a $wanted ($during) y sin contestar, $back"; if ($during -eq $before) { $problems += 'La resolución no cambia' }; if ($back -ne $before) { $problems += 'La resolución no vuelve sola' }
       }
     }
+  }
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  # El centro de notificaciones: se quita un widget y se apunta un recordatorio.
+  Click-Button (Find-Row 'Barra de Axentra' '^Notificaciones'); Start-Sleep 1; Save-Shot "avisos-$style"; $edit = Find-Row 'Notificaciones' '^Editar los widgets'
+  if (-not $edit) { $problems += "El centro de notificaciones no se abre ($style)" } else {
+    Click-Button $edit; Save-Shot "editar-$style"; Write-Host "MEDIDA editar widgets ($style): $(@(Get-Buttons 'Notificaciones' | Sort-Object { $_.Current.BoundingRectangle.Y } | ForEach-Object { $_.Current.Name }) -join ' | ')"
+    Click-Button (Find-Row 'Notificaciones' '^Quitar Calendario$'); Click-Button (Find-Row 'Notificaciones' '^Bajar Clima$'); $kept = (Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).CenterWidgets; Write-Host "MEDIDA widgets ($style): $($kept -join ', ')"
+    if ('Calendario' -in $kept -or $kept[0] -ne 'Batería' -or $kept[1] -ne 'Clima') { $problems += "Los widgets no se cambian ($style)" }
+    Click-Button (Find-Row 'Notificaciones' '^Terminar de editar'); Save-Shot "widgets-$style"
   }
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
   if ($dock.HasExited) { $problems += "Axentra se ha cerrado ($style)" }

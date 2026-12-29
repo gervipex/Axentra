@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Axentra.Controls;
 using Axentra.Core;
 
 namespace Axentra.Dock;
@@ -108,32 +109,47 @@ public static class NoticeBoard
     }
 }
 
-/// <summary>Las notificaciones de todos los programas, con el aspecto de los demás paneles.</summary>
+/// <summary>El centro de notificaciones: las de cada programa juntas y, debajo, los widgets elegidos.</summary>
 public sealed class NoticesPanel : BarPanel
 {
     public const string PanelName = "Notificaciones";
-    private readonly StackPanel _list = new() { Spacing = 8 };
+    private readonly StackPanel _list = new() { Spacing = 10 };
     private readonly TextBlock _none = Text("No tienes notificaciones.", "muted");
-    private readonly Button _clear = new() { Content = "Vaciar", MinWidth = 0, MinHeight = 0, Height = 28, Padding = new(12, 0) };
-    private readonly Dictionary<long, (Control Card, TextBlock Ago)> _cards = [];
-    private readonly ToggleSwitch _arrive = new();
+    private readonly Button _clear = new() { Content = "Borrar todas", MinWidth = 0, MinHeight = 0, Height = 28, Padding = new(12, 0) };
+    private readonly Dictionary<string, NoticeGroup> _groups = [];
+    private readonly ToggleSwitch _arrive = new(), _quiet = new();
+    private readonly WidgetBoard _widgets;
     private readonly double _scale;
     private bool _isReading;
 
-    public NoticesPanel(double scale) : base(PanelName, 340, TimeSpan.FromSeconds(1))
+    /// <param name="tallest">Lo más alto que cabe.</param>
+    public NoticesPanel(double scale, double tallest, Weather weather) : base(PanelName, 348, TimeSpan.FromSeconds(1))
     {
         _scale = scale;
-        Avalonia.Automation.AutomationProperties.SetName(_clear, "Vaciar las notificaciones");
-        _clear.Click += (_, _) => Drop(NoticeBoard.Now ?? []);
-        Body.Children.AddRange([Row(Text(PanelName, "h2"), _clear), _none, new ScrollViewer { MaxHeight = 400, Content = _list }, Row(Text("Mostrarlas al llegar"), _arrive), SettingsLink("Ajustes de notificaciones", "ms-settings:notifications")]);
+        _widgets = new(weather);
+        var settings = DockSettings.Load(Services.DockFile);
+        Avalonia.Automation.AutomationProperties.SetName(_clear, "Borrar todas las notificaciones");
         Avalonia.Automation.AutomationProperties.SetName(_arrive, "Mostrarlas al llegar");
-        _arrive.IsChecked = DockSettings.Load(Services.DockFile).ShowsNotices;
+        Avalonia.Automation.AutomationProperties.SetName(_quiet, "No molestar");
+        _clear.Click += (_, _) => Drop(NoticeBoard.Now ?? []);
+        (_arrive.IsChecked, _quiet.IsChecked) = (settings.ShowsNotices, settings.Silent);
         _arrive.IsCheckedChanged += (_, _) => { var on = _arrive.IsChecked == true; _ = Task.Run(() => DockSettings.Change(Services.DockFile, s => s.ShowsNotices = on)); };
+        _quiet.IsCheckedChanged += async (_, _) =>
+        {
+            var on = _quiet.IsChecked == true;
+            await Task.Run(() => DockSettings.Change(Services.DockFile, s => s.Silent = on));
+            _ = DockControl.ApplyAsync();
+        };
+        // El margen va dentro de lo que se desplaza: así la barra de desplazamiento no pisa las tarjetas.
+        var all = new StackPanel { Spacing = 10, Margin = new(16, 14, 16, 16), Children = { Row(Text(PanelName, "h2"), _clear), Row(Text("No molestar"), _quiet), _none, _list, _widgets, Row(Text("Mostrarlas al llegar"), _arrive), SettingsLink("Ajustes de notificaciones", "ms-settings:notifications") } };
+        Body.Margin = new(0);
+        Body.Children.Add(new ScrollViewer { MaxHeight = tallest, Content = all });
         _ = Task.Run(NoticeBoard.MarkSeen);
     }
 
     protected override async void Refresh()
     {
+        _widgets.Update();
         Show(NoticeBoard.Now ?? []);
         if (_isReading) return;
         _isReading = true;
@@ -142,38 +158,94 @@ public sealed class NoticesPanel : BarPanel
         Show(NoticeBoard.Now ?? []);
     }
 
-    // Solo se hacen las nuevas y se quitan las que ya no están: así no parpadea ni se pierde por dónde se iba leyendo.
+    // El programa de la más nueva va primero. Solo se hace lo nuevo y se quita lo que ya no está: así no parpadea.
     private void Show(IReadOnlyList<Notice> notices)
     {
         (_none.IsVisible, _clear.IsVisible) = (notices.Count == 0, notices.Count > 0);
-        var ids = notices.Select(n => n.Id).ToHashSet();
-        foreach (var id in _cards.Keys.Where(id => !ids.Contains(id)).ToList())
+        var groups = notices.GroupBy(n => n.App).ToList();
+        foreach (var gone in _groups.Keys.Except(groups.Select(g => g.Key)).ToList())
         {
-            _list.Children.Remove(_cards[id].Card);
-            _cards.Remove(id);
+            _list.Children.Remove(_groups[gone]);
+            _groups.Remove(gone);
         }
-        for (var i = 0; i < notices.Count; i++)
+        for (var i = 0; i < groups.Count; i++)
         {
-            var notice = notices[i];
-            if (!_cards.TryGetValue(notice.Id, out var made)) _list.Children.Insert(Math.Min(i, _list.Children.Count), (_cards[notice.Id] = made = Card(notice)).Card);
-            made.Ago.Text = Format.Ago(notice.At, DateTime.Now);
+            if (!_groups.TryGetValue(groups[i].Key, out var group)) _list.Children.Insert(Math.Min(i, _list.Children.Count), _groups[groups[i].Key] = group = new(_scale, Close, Drop));
+            else if (_list.Children.IndexOf(group) is var at && at != i) _list.Children.Move(at, i);
+            group.Show([.. groups[i]]);
         }
-    }
-
-    private (Control, TextBlock) Card(Notice notice)
-    {
-        var (card, ago) = NoticeCard.Make(notice, _scale, Close, () => Drop([notice]));
-        if (Motion.IsEnabled) card.Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(120) }];
-        return (card, ago);
     }
 
     // Se apagan al momento, y mientras tanto se quitan de Windows.
     private async void Drop(IReadOnlyList<Notice> gone)
     {
-        foreach (var notice in gone) if (_cards.TryGetValue(notice.Id, out var made)) made.Card.Opacity = 0;
+        foreach (var group in _groups.Values) group.Fade(gone);
         var removing = Task.Run(() => NoticeBoard.Remove(gone));
         await Task.WhenAll(removing, Task.Delay(Motion.IsEnabled ? 120 : 0));
         Show(NoticeBoard.Now ?? []);
+    }
+}
+
+/// <summary>Las de un programa. Con varias enseña la última y cuántas hay más; se despliega y se vuelve a juntar.</summary>
+public sealed class NoticeGroup : StackPanel
+{
+    private readonly StackPanel _cards = new() { Spacing = 6 };
+    private readonly Dictionary<long, (Control Card, TextBlock Ago)> _made = [];
+    private readonly FineText _more = new() { FontSize = 12 };
+    private readonly Button _open, _remove;
+    private readonly Grid _foot;
+    private readonly double _scale;
+    private readonly Action _opened;
+    private readonly Action<IReadOnlyList<Notice>> _drop;
+    private IReadOnlyList<Notice> _all = [];
+    private bool _isOpen;
+
+    public NoticeGroup(double scale, Action opened, Action<IReadOnlyList<Notice>> drop)
+    {
+        (_scale, _opened, _drop, Spacing) = (scale, opened, drop, 2);
+        _more.Classes.Add("muted");
+        _open = new Button { Classes = { "flat" }, Content = _more, Height = 26, MinHeight = 0, MinWidth = 0, Padding = new(10, 0), CornerRadius = new(BarPanel.ItemCorner), HorizontalAlignment = HorizontalAlignment.Left };
+        _open.Click += (_, _) => { _isOpen = !_isOpen; Show(_all); };
+        _remove = new Button { Classes = { "flat" }, Content = new FineText { Text = "Borrar grupo", FontSize = 12 }, Height = 26, MinHeight = 0, MinWidth = 0, Padding = new(10, 0), CornerRadius = new(BarPanel.ItemCorner) };
+        _remove.Click += (_, _) => _drop(_all);
+        _foot = BarPanel.Row(_open, _remove);
+        Children.AddRange([_cards, _foot]);
+    }
+
+    public void Show(IReadOnlyList<Notice> all)
+    {
+        _all = all;
+        _foot.IsVisible = all.Count > 1;
+        var name = all[0].AppName;
+        _more.Text = _isOpen ? "Juntar" : $"{all.Count - 1} más de {name}";
+        Avalonia.Automation.AutomationProperties.SetName(_open, _isOpen ? $"Juntar las de {name}" : $"Ver {all.Count - 1} más de {name}");
+        Avalonia.Automation.AutomationProperties.SetName(_remove, $"Borrar todas las de {name}");
+        var shown = _isOpen ? all : [all[0]];
+        var ids = shown.Select(n => n.Id).ToHashSet();
+        foreach (var id in _made.Keys.Where(id => !ids.Contains(id)).ToList())
+        {
+            _cards.Children.Remove(_made[id].Card);
+            _made.Remove(id);
+        }
+        for (var i = 0; i < shown.Count; i++)
+        {
+            var notice = shown[i];
+            if (!_made.TryGetValue(notice.Id, out var made)) _cards.Children.Insert(Math.Min(i, _cards.Children.Count), (_made[notice.Id] = made = Make(notice)).Card);
+            made.Ago.Text = Format.Ago(notice.At, DateTime.Now);
+        }
+    }
+
+    private (Control, TextBlock) Make(Notice notice)
+    {
+        var (card, ago) = NoticeCard.Make(notice, _scale, _opened, () => _drop([notice]));
+        ToolTip.SetTip(ago, notice.At.ToString("f")); // el día y la hora completos
+        if (Motion.IsEnabled) card.Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(120) }];
+        return (card, ago);
+    }
+
+    public void Fade(IReadOnlyList<Notice> gone)
+    {
+        foreach (var notice in gone) if (_made.TryGetValue(notice.Id, out var made)) made.Card.Opacity = 0;
     }
 }
 

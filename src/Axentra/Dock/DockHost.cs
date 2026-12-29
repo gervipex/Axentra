@@ -64,6 +64,8 @@ public sealed class DockHost(Action shutdown)
         _host = this;
         _watch = new(OnWindows, OnFront, OnMinimized);
         NoticeBoard.Arrived += OnNotices;
+        ReminderBook.Due += OnReminders;
+        await ReminderBook.OpenAsync();
         Update();
         await LaunchpadModel.PreloadAsync();
         DispatcherTimer.RunOnce(FreeMemory, TimeSpan.FromSeconds(8)); // lo que ha hecho falta solo para arrancar
@@ -826,6 +828,15 @@ public sealed class DockHost(Action shutdown)
             if (isShown || _running is null || _surfaces.FirstOrDefault(s => s.Screen.IsPrimary) is not { Bar: { } bar, Cover: 0 } || DockSettings.Load(Services.DockFile) is not { ShowsNotices: true, Silent: false }) return;
             foreach (var notice in arrived.TakeLast(3)) bar.ShowToast(notice);
         });
+    }
+
+    // Los recordatorios los ha pedido la persona: salen también con No molestar. Con un juego delante esperan a que acabe.
+    private void OnReminders(IReadOnlyList<Reminder> due)
+    {
+        if (IsPlaying) { DispatcherTimer.RunOnce(() => OnReminders(due), TimeSpan.FromMinutes(1)); return; }
+        if ((_surfaces.FirstOrDefault(s => s.Screen.IsPrimary) ?? _surfaces.FirstOrDefault())?.Bar is not { } bar) return;
+        foreach (var reminder in due.TakeLast(3))
+            bar.ShowToast(new Notice(Notice.Own, "", "Recordatorio", reminder.Text, Reminders.When(reminder.At ?? DateTime.Now, DateTime.Now, DockSettings.Load(Services.DockFile).Hours24), DateTime.Now, "", "", "", false));
     }
 
     private bool _isFrontSoon;

@@ -25,6 +25,7 @@ public static class Services
     public static string KeysFile { get; } = Path.Combine(DataFolder, "teclado.json");
     public static string LoginFile { get; } = Path.Combine(DataFolder, "arranque.json");
     public static string ReviewFile { get; } = Path.Combine(DataFolder, "revisado.json");
+    public static string RemindersFile { get; } = Path.Combine(DataFolder, "recordatorios.json");
     public static string NoticesFile { get; } = Path.Combine(DataFolder, "avisos.json");
     public static string OldFramesFile { get; } = Path.Combine(DataFolder, "juegos.json");
     public static string CleanFile { get; } = Path.Combine(DataFolder, "limpieza.json");

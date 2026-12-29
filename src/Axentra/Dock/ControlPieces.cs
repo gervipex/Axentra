@@ -53,7 +53,8 @@ public sealed class ChoiceRow : Border
 public sealed class UnfoldRow : StackPanel
 {
     private readonly FineText _value = new() { TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Right };
-    private readonly StackPanel _list = new() { Spacing = 1, IsVisible = false, Margin = new(0, 2, 0, 4) };
+    private readonly StackPanel _list = new() { Spacing = 1, Margin = new(0, 2, 0, 4) };
+    private readonly ScrollViewer _frame;
     private readonly Avalonia.Controls.Shapes.Path _arrow = new() { Data = Geometry.Parse("M0,0 L4,4 L0,8"), Width = 8, Height = 8, StrokeThickness = 1.5, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _head;
     private readonly string _title;
@@ -73,14 +74,16 @@ public sealed class UnfoldRow : StackPanel
         Grid.SetColumn(_arrow, 2);
         _head = new Button { Classes = { "flat" }, Height = 32, MinHeight = 0, Padding = new(6, 0), CornerRadius = new(BarPanel.ItemCorner), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Content = new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 10, Children = { name, _value, _arrow } } };
-        _head.Click += (_, _) => Open(!_list.IsVisible);
-        Children.AddRange([_head, _list]);
+        _frame = new ScrollViewer { MaxHeight = 200, Content = _list, IsVisible = false };
+        _head.Click += (_, _) => Open(!_frame.IsVisible);
+        Children.AddRange([_head, _frame]);
     }
 
     private void Open(bool open)
     {
-        _list.IsVisible = open;
+        _frame.IsVisible = open;
         _arrow.RenderTransform = open ? new RotateTransform(90) : null;
+        if (open && _current >= 0) Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_current < _list.Children.Count) _frame.Offset = new(0, Math.Max(0, _list.Children[_current].Bounds.Y - 60)); }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
     public void Show(IReadOnlyList<string> names, int current)

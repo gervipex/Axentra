@@ -360,7 +360,7 @@ public sealed class CalendarPanel : BarPanel
     {
         _hours24 = hours24;
         _date.TextAlignment = TextAlignment.Right;
-        Body.Children.AddRange([Row(_time, _date), new Calendar { Classes = { "small" }, HorizontalAlignment = HorizontalAlignment.Center, DisplayDate = DateTime.Today, SelectedDate = DateTime.Today }]);
+        Body.Children.AddRange([Row(_time, _date), new Calendar { Classes = { "small" }, HorizontalAlignment = HorizontalAlignment.Center, DisplayDate = DateTime.Today, SelectedDate = DateTime.Today }, Text("Recordatorios", "strong"), new ScrollViewer { MaxHeight = 260, Content = new ReminderList(hours24) }]);
     }
 
     protected override void Refresh()
