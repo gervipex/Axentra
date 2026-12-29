@@ -50,6 +50,28 @@ public sealed class FullPicture(int width, int height, byte[] pixels)
         }
     }
 
+    /// <summary>
+    /// El borde de una ventana es medio transparente: en la imagen lleva un hilo de lo que tenía detrás, y al doblarse se vería. Se cambia por lo que hay justo dentro.
+    /// </summary>
+    public FullPicture Trim(int border)
+    {
+        if (border < 1 || Width <= border * 4 || Height <= border * 4) return this;
+        var row = Width * 4;
+        var colors = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, int>(pixels.AsSpan(0, row * Height));
+        for (var y = 0; y < Height; y++)
+        {
+            var line = colors.Slice(y * Width, Width);
+            line[..border].Fill(line[border]);
+            line[^border..].Fill(line[^(border + 1)]);
+        }
+        for (var i = 0; i < border; i++)
+        {
+            colors.Slice(border * Width, Width).CopyTo(colors[(i * Width)..]);
+            colors.Slice((Height - 1 - border) * Width, Width).CopyTo(colors[((Height - 1 - i) * Width)..]);
+        }
+        return this;
+    }
+
     /// <summary>Encogida para guardarla mientras la ventana está en el dock.</summary>
     public byte[] Pack()
     {
@@ -256,6 +278,13 @@ public sealed unsafe class GenieCanvas : IDisposable
         }
     }
 
+    /// <summary>La primera vez cuesta un momento: así ya está hecho cuando se minimiza algo.</summary>
+    public static void Warm()
+    {
+        try { Hold(); Leave(); }
+        catch (Exception e) when (e is Win32Exception or DllNotFoundException or EntryPointNotFoundException) { Fail(e.Message); }
+    }
+
     private static void Leave()
     {
         lock (Turn)
@@ -311,7 +340,7 @@ public sealed unsafe class GenieCanvas : IDisposable
         _all = all;
         try
         {
-            var chain = new SwapChain { Width = all.Width, Height = all.Height, Format = bgra, Samples = 1, Usage = target, Buffers = 2, Effect = inTurn, Alpha = premultiplied };
+            var chain = new SwapChain { Width = all.Width, Height = all.Height, Format = bgra, Samples = 1, Usage = target, Buffers = 3, Effect = inTurn, Alpha = premultiplied };
             nint made;
             Check(((delegate* unmanaged[Stdcall]<nint, nint, SwapChain*, nint, nint*, int>)Slot(_own.Factory, 24))(_own.Factory, _own.Device, &chain, 0, &made), "Lienzo");
             _chain = made;

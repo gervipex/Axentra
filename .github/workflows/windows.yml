@@ -417,7 +417,8 @@ jobs:
             while ($tries-- -gt 0) {
               $root = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, $title))
               $button = if ($root) { $root.FindFirst('Descendants', [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new($names, $name), [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))) }
-              if ($button) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 500; return }
+              $way = $null
+              if ($button) { if ($button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$way)) { $way.Invoke() } else { $button.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }; Start-Sleep -Milliseconds 500; return }
               Start-Sleep -Milliseconds 300
             }
             throw "No se encuentra el botón $name"

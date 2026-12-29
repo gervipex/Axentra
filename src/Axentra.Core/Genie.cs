@@ -126,6 +126,8 @@ public static class Genie
     private static Shot? Shoot(nint window, ScreenRect area)
     {
         if (Inside(area, [.. Monitor.All().Select(m => m.Area)]) is not { } seen || FullPicture.Take(window, seen) is not { } picture) return null;
+        const double border = 2;
+        if (CornerOf(window) > 0) picture.Trim((int)Math.Ceiling(border * Math.Max(96, GetDpiForWindow(window)) / 96));
         return GenieCanvas.Of(picture) is { } canvas ? new(picture, canvas, seen) : null;
     }
 
@@ -301,7 +303,7 @@ public static class Genie
     /// <param name="isBack">Sale del dock, en vez de entrar.</param>
     /// <param name="arrived">Al volver: trae la ventana de verdad, que sale debajo de su imagen.</param>
     /// <param name="photo">Recibe una foto pequeña para su icono; null si no se deja.</param>
-    /// <param name="near">Está encima del icono y medio transparente: es cuando el icono aparece o se va, para que no se vea el hueco. Al entrar, la imagen espera ahí a que el icono esté pintado.</param>
+    /// <param name="near">Está encima del icono: es cuando el icono aparece o se va, para que no se vea el hueco. Al entrar se avisa un poco antes de que se transparente, y la imagen espera ahí a que el icono esté pintado.</param>
     /// <returns>false si Windows no presta la imagen de esa ventana.</returns>
     public static bool Play(nint window, ScreenRect area, ScreenRect screen, ScreenRect guess, Task<ScreenRect?> aim, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Func<Task>? near = null)
     {
@@ -361,6 +363,8 @@ public static class Genie
             {
                 sheet.Draw(guess, side, 0);
                 sheet.Show();
+                // Hasta que no se ve seguro, la otra sigue debajo.
+                DwmFlush();
                 DwmFlush();
                 ShowWindow(stage.Handle, 0);
             }
@@ -373,7 +377,7 @@ public static class Genie
             var (known, from) = ((TimeSpan?)null, guess);
             if (!isBack && born.ElapsedMilliseconds > 60) Late = $"{shown} ms hasta verse y {born.ElapsedMilliseconds} hasta moverse, {(sheet is null ? "en tiras" : "entera")}{(wasReady ? ", preparada" : "")}";
             var icon = guess;
-            const double held = 0.94, longest = 1.6; // aún se ve, y no espera para siempre
+            const double held = 0.94, longest = 1.6, close = 0.76; // aún se ve, y no espera para siempre
             var landed = Task.CompletedTask;
             for (double part; (part = (clock.Elapsed + late) / time) < (landed.IsCompleted ? 1 : longest);)
             {
@@ -388,7 +392,7 @@ public static class Genie
                 _pace.Begin();
                 Draw(icon, progress);
                 _pace.End();
-                if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : GenieShape.Opacity(progress) < 255)) { var going = near(); near = null; if (!isBack) landed = Settle(going); }
+                if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : progress > close)) { var going = near(); near = null; if (!isBack) landed = Settle(going); }
                 if (DwmFlush() != 0) Thread.Sleep(8);
             }
             _cut = $"; {(sheet is null ? $"{stage.Strips.Count} tiras" : "entera")}, lista en {cut} ms{(GenieCanvas.Trouble is { } trouble ? $" ({trouble})" : "")}";

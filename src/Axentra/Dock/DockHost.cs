@@ -51,6 +51,7 @@ public sealed class DockHost(Action shutdown)
         if (!first) { Dispatcher.UIThread.Post(shutdown); return; } // antes de arrancar del todo no se puede cerrar
         Recovery.Start();
         CalmKeeper.KeepSmooth();
+        _ = Task.Delay(3000).ContinueWith(_ => GenieCanvas.Warm(), TaskScheduler.Default);
         var quit = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.QuitName);
         ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => Dispatcher.UIThread.Post(Quit), null, Timeout.Infinite, true);
         // Al apagar el PC también se devuelve la barra de Windows.

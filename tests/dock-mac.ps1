@@ -69,7 +69,7 @@ function Test-Genie($place, [switch]$button) {
   } else { [D.Api]::Film($window, 6, 1100) }
   $steps = foreach ($i in 0..([D.Api]::Shots.Count - 1)) { , @([D.Api]::Times[$i], [D.Api]::Pink([D.Api]::Shots[$i])) }
   Write-Host "MEDIDA genio $place, antes $($before -join ','): $(($steps | ForEach-Object { "$($_[0]) ms $($_[1] -join ',')" }) -join ' | ')"
-  $none = @($steps | Where-Object { $_[1][0] -eq 0 }).Count; Write-Host "MEDIDA hueco ${place}: $none fotos sin la ventana ni su icono"
+  $none = @($steps | Where-Object { $_[1][0] -eq 0 }).Count; Write-Host "MEDIDA hueco ${place}: $none fotos sin la ventana ni su icono"; $blank = 0; foreach ($i in 0..($steps.Count - 1)) { if ($steps[$i][1][0] -eq 0 -and $blank++ -lt 2) { Save-Shot "genio-hueco-$place-$i" ([D.Api]::Shots[$i]) } }
   $half = @($steps | Where-Object { $_[1][0] -gt $before[0] * 0.05 -and $_[1][0] -lt $before[0] * 0.8 }).Count
   foreach ($i in 0, ([int]($steps.Count * 0.18)), ([int]($steps.Count * 0.28))) { Save-Shot "genio-$place-$i" ([D.Api]::Shots[$i]) }
   Start-Sleep 2; $still = [D.Api]::Shot(); $photo = [D.Api]::Pink($still); $box = Dock-Box; Save-Shot "genio-$place-quieto" $still

@@ -51,4 +51,15 @@ public class GenieTests
         kept.Forget(w => w == 3);
         Assert.Equal(0, kept.Count);
     }
+
+    [Fact]
+    public void The_edge_of_the_picture_shows_nothing_from_behind_the_window()
+    {
+        const int width = 12, height = 10;
+        var pixels = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+                if (x is >= 2 and < width - 2 && y is >= 2 and < height - 2) pixels.AsSpan((y * width + x) * 4, 4).Fill(7);
+        Assert.All(new FullPicture(width, height, pixels).Trim(2).Pixels, p => Assert.Equal(7, p));
+    }
 }
