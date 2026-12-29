@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
+using Axentra.Core;
 
 namespace Axentra;
 
@@ -24,11 +25,12 @@ public static class Accents
     private static AccentColor _shown = All[0];
     private static List<(Color Original, bool IsDark, Action<Color> Set)>? _tones;
 
-    public static AccentColor Find(string id) => All.FirstOrDefault(a => a.Id == id) ?? All[0];
+    public static AccentColor Find(string id) => id == WallpaperAccent.Id ? WallpaperAccent.Color : All.FirstOrDefault(a => a.Id == id) ?? All[0];
 
     /// <summary>Lo cambia en todas las ventanas de este proceso.</summary>
     public static void Apply(string id)
     {
+        if (id == WallpaperAccent.Id) WallpaperAccent.Load();
         var wanted = Find(id);
         if (wanted == _shown) return;
         _shown = wanted;
@@ -69,24 +71,11 @@ public static class Accents
         return FromPolar(color.A, tone.Light + (after.Light - before.Light) * share, tone.Chroma * after.Chroma / before.Chroma, after.Hue);
     }
 
-    // OKLab: con el mismo valor de claridad, dos colores distintos se ven igual de claros.
-    private static (double Light, double Chroma, double Hue) Polar(Color color)
-    {
-        static double Linear(byte part) => part / 255.0 is var v && v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
-        var (r, g, b) = (Linear(color.R), Linear(color.G), Linear(color.B));
-        var l = Math.Cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-        var m = Math.Cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-        var s = Math.Cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-        var (x, y) = (1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s);
-        return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, Math.Sqrt(x * x + y * y), Math.Atan2(y, x) is var hue && hue < 0 ? hue + 2 * Math.PI : hue);
-    }
+    private static Tone Polar(Color color) => Tone.Of(color.R, color.G, color.B);
 
     private static Color FromPolar(byte alpha, double light, double chroma, double hue)
     {
-        var (x, y) = (chroma * Math.Cos(hue), chroma * Math.Sin(hue));
-        double Cube(double a, double b) => Math.Pow(light + a * x + b * y, 3);
-        var (l, m, s) = (Cube(0.3963377774, 0.2158037573), Cube(-0.1055613458, -0.0638541728), Cube(-0.0894841775, -1.2914855480));
-        static byte Part(double v) => (byte)Math.Round(255 * Math.Clamp(v <= 0.0031308 ? 12.92 * v : 1.055 * Math.Pow(v, 1 / 2.4) - 0.055, 0, 1));
-        return new(alpha, Part(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), Part(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s), Part(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s));
+        var (r, g, b) = new Tone(light, chroma, hue).ToBytes();
+        return new(alpha, r, g, b);
     }
 }

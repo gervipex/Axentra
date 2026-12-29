@@ -38,11 +38,20 @@ public partial class SettingsViewModel : PageViewModel
     public IReadOnlyList<AccentChoice> Accents { get; } = Axentra.Accents.All.Select(a => new AccentChoice(a) { IsActive = a.Id == Services.Settings.Accent }).ToList();
 
     [RelayCommand]
-    private Task ChooseAccent(AccentChoice choice) => RunAsync("", async () =>
+    private Task ChooseAccent(AccentChoice choice) => SetAccentAsync(choice.Color.Id);
+
+    [ObservableProperty] public partial bool IsWallpaperAccent { get; set; } = WallpaperAccent.IsOn;
+
+    /// <summary>Pulsarlo otra vez vuelve a mirar el fondo, por si es uno animado y se ha cambiado.</summary>
+    [RelayCommand] private Task ChooseWallpaperAccent() => SetAccentAsync(WallpaperAccent.Id);
+
+    private Task SetAccentAsync(string id) => RunAsync("", async () =>
     {
-        foreach (var accent in Accents) accent.IsActive = accent == choice;
-        Services.Settings.Accent = choice.Color.Id;
-        Axentra.Accents.Apply(choice.Color.Id);
+        foreach (var accent in Accents) accent.IsActive = accent.Color.Id == id;
+        IsWallpaperAccent = id == WallpaperAccent.Id;
+        if (IsWallpaperAccent) await WallpaperAccent.CheckAsync(isFresh: true);
+        Services.Settings.Accent = id;
+        Axentra.Accents.Apply(id);
         Status = Services.SaveSettings() ?? "";
         if (Dock.DockControl.IsRunning) await Dock.DockControl.ApplyAsync();
     });

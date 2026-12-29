@@ -57,6 +57,22 @@ if ($opened -lt $rounds / 2) { throw 'La prueba no ha llegado a abrir los panele
 $errors = @(Get-Content $log -ErrorAction SilentlyContinue | Where-Object { $_ -match 'Error|cerrado por' }); $errors | Select-Object -First 10 | ForEach-Object { Write-Host "REGISTRO $_" }
 if ($errors) { throw 'La barra ha apuntado errores' }
 if ($last.MB - $first.MB -gt 25 -or $last.Abiertos - $first.Abiertos -gt 200 -or $last.Dibujos - $first.Dibujos -gt 60 -or $last.Ventanas - $first.Ventanas -gt 40 -or $last.Hilos - $first.Hilos -gt 15) { throw 'La barra engorda con el uso' }
+# El color de Axentra sigue al fondo de escritorio, y al cambiarlo cambia solo.
+Add-Type -AssemblyName System.Drawing
+Add-Type -Namespace A -Name Desk -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfoW(uint action, uint size, string path, uint flags);'
+$own = (Get-ItemProperty 'HKCU:/Control Panel/Desktop').Wallpaper; $settings = "$data/ajustes.json"
+$look = if (Test-Path $settings) { Get-Content $settings -Raw | ConvertFrom-Json -AsHashtable } else { @{} }; $look.Accent = 'fondo'; $look | ConvertTo-Json | Set-Content $settings
+foreach ($ink in @('violeta', 123, 79, 224, 5.1), @('naranja', 240, 128, 48, 0.95)) {
+  $picture = [System.Drawing.Bitmap]::new(640, 360); $brush = [System.Drawing.Graphics]::FromImage($picture); $brush.Clear([System.Drawing.Color]::FromArgb(24, 24, 30))
+  $brush.FillRectangle([System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb($ink[1], $ink[2], $ink[3])), 0, 200, 640, 160); $brush.Dispose()
+  $file = "$env:TEMP/fondo-$($ink[0]).bmp"; $picture.Save($file, [System.Drawing.Imaging.ImageFormat]::Bmp); $picture.Dispose()
+  [A.Desk]::SystemParametersInfoW(0x14, 0, $file.Replace('/', '\'), 3) | Out-Null; if ($ink[0] -eq 'violeta') { $reload.Set() | Out-Null }
+  $clock = [Diagnostics.Stopwatch]::StartNew(); $color = $null
+  while ($clock.ElapsedMilliseconds -lt 20000) { if (Test-Path "$data/color.json") { $color = Get-Content "$data/color.json" -Raw | ConvertFrom-Json; if ($null -ne $color.Hue -and [Math]::Abs($color.Hue - $ink[4]) -lt 0.35) { break } }; Start-Sleep -Milliseconds 300 }
+  Write-Host "MEDIDA color del fondo $($ink[0]): tono $($color.Hue), viveza $($color.Chroma), a los $($clock.ElapsedMilliseconds) ms"
+  if ($null -eq $color.Hue -or [Math]::Abs($color.Hue - $ink[4]) -ge 0.35) { throw "El color no sigue al fondo $($ink[0])" }
+}
+[A.Desk]::SystemParametersInfoW(0x14, 0, $own, 3) | Out-Null
 # Algo que gasta de más queda apuntado con su nombre, y lo de Windows a la vez no le echa la culpa a otro.
 $busy = 1..([Environment]::ProcessorCount) | ForEach-Object { Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'while ($true) { }' }
 $bar.Refresh(); $before = $bar.TotalProcessorTime; Start-Sleep 50; $bar.Refresh(); $cost = [int]($bar.TotalProcessorTime - $before).TotalMilliseconds

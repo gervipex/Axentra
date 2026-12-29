@@ -214,6 +214,9 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
         return null;
     }
 
+    /// <summary>Una foto del fondo animado, o null si el programa la entrega en negro.</summary>
+    public static SKImage? Photograph(nint window, PixelRect screen) => HasDetail(Shot(window, screen));
+
     // Una foto del fondo animado, para lo que va muy desenfocado. Una sola ventana puede llenar varias pantallas.
     private static SKImage? Shot(nint window, PixelRect screen)
     {

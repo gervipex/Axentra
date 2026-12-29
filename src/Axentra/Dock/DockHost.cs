@@ -82,6 +82,7 @@ public sealed class DockHost(Action shutdown)
             Backdrop.Repaint();
             ViewModels.SettingsViewModel.ApplyTheme(Services.Settings.Theme);
             ViewModels.SettingsViewModel.ApplyFont();
+            if (WallpaperAccent.IsOn && !File.Exists(Services.ColorFile)) await WallpaperAccent.CheckAsync();
             Accents.Apply(Services.Settings.Accent);
             ReadKeys();
             var settings = DockSettings.Load(Services.DockFile);
@@ -445,6 +446,12 @@ public sealed class DockHost(Action shutdown)
         return Backdrop.CheckAsync(new(0, 0, width, height), seesThrough: true);
     }
 
+    private async Task FollowColorAsync()
+    {
+        await WallpaperAccent.CheckAsync();
+        if (WallpaperAccent.IsOn && WallpaperAccent.Load()) await ReloadAsync();
+    }
+
     /// <summary>Hay un juego delante en alguna pantalla.</summary>
     public static bool IsPlaying { get; private set; }
     private DateTime _quietUntil;
@@ -508,6 +515,7 @@ public sealed class DockHost(Action shutdown)
         {
             _wallpaperRead = DateTime.UtcNow;
             _ = ReadWallpaperAsync();
+            if (WallpaperAccent.IsOn) _ = FollowColorAsync();
         }
         if (IsPlaying && _surfaces.Count > 0 && KeepQuiet()) return;
         ReadKeys();

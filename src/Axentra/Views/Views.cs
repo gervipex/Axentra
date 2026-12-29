@@ -59,11 +59,18 @@ public partial class MainWindow : Window
         SeeBehind();
         PositionChanged += (_, _) => { Backing.InvalidateVisual(); Side.InvalidateVisual(); };
         var wallpaper = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        wallpaper.Tick += (_, _) => { if (Backdrop.Own == 0 || Core.OpenWindows.IsSeen(Backdrop.Own)) { ReadWallpaper(); CheckBlur(); } };
+        wallpaper.Tick += (_, _) => { if (Backdrop.Own == 0 || Core.OpenWindows.IsSeen(Backdrop.Own)) { ReadWallpaper(); CheckBlur(); if (WallpaperAccent.IsOn) _ = FollowColorAsync(); } };
         Opened += (_, _) => { ReadWallpaper(); wallpaper.Start(); Avalonia.Threading.DispatcherTimer.RunOnce(CheckBlur, TimeSpan.FromMilliseconds(700)); };
         PointerPressed += OnFreePress;
         // Escondida no hace falta mirar el fondo.
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && !IsVisible) wallpaper.Stop(); };
+    }
+
+    // Con la barra o el dock puestos lo miran ellos: aquí solo se lee el que hayan guardado.
+    private static async Task FollowColorAsync()
+    {
+        if (!Dock.DockControl.IsRunning) await WallpaperAccent.CheckAsync();
+        if (WallpaperAccent.IsOn && WallpaperAccent.Load()) Accents.Apply(WallpaperAccent.Id);
     }
 
     private void ReadWallpaper()
