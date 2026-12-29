@@ -116,7 +116,6 @@ public static class AppMenus
     public static IReadOnlyList<MenuEntry> Principal(bool isBar, Action<Action> onScreen, Action openApps, Action showTaskbar, Action close)
     {
         static MenuEntry Settings(string text, string page) => new(text, () => Process.Start(new ProcessStartInfo("explorer.exe", page))?.Dispose());
-        static MenuEntry Confirm(string text, string yes, Action action) => new(text, More: () => [new(yes, action)]);
         void Remove(bool keepsLauncher)
         {
             DockControl.Save(macStyle: false, launcher: keepsLauncher);
@@ -138,8 +137,8 @@ public static class AppMenus
             MenuEntry.Line,
             new("Bloquear pantalla", Desktop.Lock),
             new("Suspender", Desktop.Sleep),
-            Confirm("Reiniciar", "Sí, reiniciar ahora", () => Desktop.PowerOff(restart: true)),
-            Confirm("Apagar", "Sí, apagar ahora", () => Desktop.PowerOff(restart: false)),
+            new("Reiniciar", () => Desktop.PowerOff(restart: true)),
+            new("Apagar", () => Desktop.PowerOff(restart: false)),
         ];
     }
 

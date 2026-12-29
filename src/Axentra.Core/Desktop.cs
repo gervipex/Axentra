@@ -796,6 +796,7 @@ public static class Desktop
 
     public static void Lock() => LockWorkStation();
     public static void Sleep() => SetSuspendState(false, false, false);
+    /// <summary>Como el menú de Windows: sin preguntar y sin forzar (sin /f), así un programa con algo sin guardar todavía puede avisar.</summary>
     public static void PowerOff(bool restart) => System.Diagnostics.Process.Start(
         new System.Diagnostics.ProcessStartInfo(Shell.System32("shutdown.exe"), restart ? "/r /t 0" : "/s /t 0") { CreateNoWindow = true, UseShellExecute = false })?.Dispose();
 

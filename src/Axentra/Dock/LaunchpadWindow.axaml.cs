@@ -292,11 +292,10 @@ public partial class LaunchpadWindow : Window
 
     private static MenuFlyout PowerMenu()
     {
-        static MenuItem Item(string text, Action? action, params MenuItem[] inside)
+        static MenuItem Item(string text, Action action)
         {
             var item = new MenuItem { Header = text };
-            if (action is not null) item.Click += (_, _) => action();
-            foreach (var other in inside) item.Items.Add(other);
+            item.Click += (_, _) => action();
             return item;
         }
         return new MenuFlyout
@@ -305,8 +304,8 @@ public partial class LaunchpadWindow : Window
             Items =
             {
                 Item("Bloquear", Desktop.Lock), Item("Suspender", Desktop.Sleep),
-                Item("Reiniciar", null, Item("Sí, reiniciar ahora", () => Desktop.PowerOff(restart: true))),
-                Item("Apagar", null, Item("Sí, apagar ahora", () => Desktop.PowerOff(restart: false))),
+                Item("Reiniciar", () => Desktop.PowerOff(restart: true)),
+                Item("Apagar", () => Desktop.PowerOff(restart: false)),
             },
         };
     }
