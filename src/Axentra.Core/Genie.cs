@@ -212,9 +212,9 @@ public static class Genie
     /// <param name="isBack">Sale del dock, en vez de entrar.</param>
     /// <param name="arrived">Al volver: trae la ventana de verdad, que sale debajo de su imagen.</param>
     /// <param name="photo">Recibe una foto pequeña para su icono; null si no se deja.</param>
-    /// <param name="near">Está encima del icono y medio transparente: es cuando el icono aparece o se va, para que no se vea el hueco.</param>
+    /// <param name="near">Está encima del icono y medio transparente: es cuando el icono aparece o se va, para que no se vea el hueco. Al entrar, la imagen espera ahí a que el icono esté pintado.</param>
     /// <returns>false si Windows no presta la imagen de esa ventana.</returns>
-    public static bool Play(nint window, ScreenRect area, ScreenRect screen, ScreenRect guess, Task<ScreenRect?> aim, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Action? near = null)
+    public static bool Play(nint window, ScreenRect area, ScreenRect screen, ScreenRect guess, Task<ScreenRect?> aim, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Func<Task>? near = null)
     {
         if (Interlocked.Exchange(ref _busy, 1) != 0) return false;
         Volatile.Write(ref _moving, window);
@@ -254,7 +254,9 @@ public static class Genie
             var (known, from) = ((TimeSpan?)null, guess);
             if (!isBack && born.ElapsedMilliseconds > 60) Late = $"{shown} ms hasta verse y {born.ElapsedMilliseconds} hasta moverse, {stage.Strips.Count} tiras{(wasReady ? ", preparada" : "")}";
             var icon = guess;
-            for (double part; (part = (clock.Elapsed + late) / time) < 1;)
+            const double held = 0.94, longest = 1.6; // aún se ve, y no espera para siempre
+            var landed = Task.CompletedTask;
+            for (double part; (part = (clock.Elapsed + late) / time) < (landed.IsCompleted ? 1 : longest);)
             {
                 if (aim.IsCompletedSuccessfully)
                 {
@@ -263,11 +265,11 @@ public static class Genie
                     if (known is null) (known, from) = (clock.Elapsed, part < 0.05 ? goal : guess);
                     icon = GenieShape.Between(from, goal, (clock.Elapsed - known.Value).TotalMilliseconds / turn);
                 }
-                var progress = isBack ? Math.Pow(1 - part, 1.5) : part; // al volver frena al llegar
+                var progress = isBack ? Math.Pow(1 - part, 1.5) : Math.Min(part, landed.IsCompleted ? 1 : held); // al volver frena al llegar
                 _pace.Begin();
                 stage.Draw(icon, side, progress);
                 _pace.End();
-                if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : GenieShape.Opacity(progress) < 255)) { near(); near = null; }
+                if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : GenieShape.Opacity(progress) < 255)) { var going = near(); near = null; if (!isBack) landed = going; }
                 if (DwmFlush() != 0) Thread.Sleep(8);
             }
             if (!isBack) return true;

@@ -100,6 +100,7 @@ Save-Dock 'abajo'; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Relee
 Test-Genie 'abajo'
 Test-Genie 'abajo' -button
 Test-Genie 'abajo' -button
+Test-Genie 'abajo' -button
 # Apretar el botón y arrepentirse no deja nada puesto.
 $at = [int[]]::new(4); [D.Api]::GetWindowRect($window, $at) | Out-Null; [D.Api]::SetCursorPos($at[2] - 120, $at[1] + 16) | Out-Null; Start-Sleep -Milliseconds 300; [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150; [D.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep -Milliseconds 100; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
 $left = [D.Api]::FindWindowW([NullString]::Value, 'Genio de Axentra') -ne [IntPtr]::Zero; Write-Host "MEDIDA arrepentirse: queda la imagen $left, minimizada $([D.Api]::IsIconic($window))"; if ($left) { $problems += 'La imagen de la ventana se queda puesta' }

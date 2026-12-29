@@ -238,7 +238,7 @@ public sealed class DockHost(Action shutdown)
                 if (taken is null || !_shown.KeepsMinimized || OpenWindows.Find(window) is not { } found) return;
                 var photo = WindowsPanel.Draw(taken);
                 foreach (var each in _surfaces) each.Dock.SetPhoto(found, photo);
-            }), near: () => Dispatcher.UIThread.Post(() => Land(window)));
+            }), near: () => LandSeen(window));
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or DllNotFoundException or EntryPointNotFoundException) { Services.Log.Write($"No se ha podido animar la ventana: {e.Message}"); }
         finally { Dispatcher.UIThread.Post(() => Land(window)); }
@@ -252,6 +252,19 @@ public sealed class DockHost(Action shutdown)
         if (OpenWindows.Find(window) is not { } found || found.ProcessId == Environment.ProcessId || AreaOf(window) is not { } area) return null;
         var surface = _surfaces.FirstOrDefault(s => s.Screen.Holds(area)) ?? _surfaces.FirstOrDefault();
         return surface is null or { Cover: not 0 } || surface.Dock.Await(found) is not { } spot ? null : (surface.Dock, spot);
+    }
+
+    // Termina cuando el icono ya está pintado: el primer aviso llega antes de pintar y el segundo, después.
+    private Task LandSeen(nint window)
+    {
+        var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher.UIThread.Post(() =>
+        {
+            Land(window);
+            if (_surfaces.FirstOrDefault()?.Dock is { } dock) dock.RequestAnimationFrame(_ => dock.RequestAnimationFrame(_ => seen.TrySetResult()));
+            else seen.TrySetResult();
+        }, DispatcherPriority.Send);
+        return seen.Task;
     }
 
     private void Land(nint window) { foreach (var surface in _surfaces) surface.Dock.Land(window); }
@@ -274,12 +287,12 @@ public sealed class DockHost(Action shutdown)
         var isBack = false;
         Move(() =>
         {
-            Animate(window, area, both, spot, Task.FromResult<ScreenRect?>(spot), side, isBack: true, time, arrived: () => { isBack = true; OpenWindows.Activate(window); }, near: () => Dispatcher.UIThread.Post(() => dock.Leave(window)));
+            Animate(window, area, both, spot, Task.FromResult<ScreenRect?>(spot), side, isBack: true, time, arrived: () => { isBack = true; OpenWindows.Activate(window); }, near: () => Dispatcher.UIThread.InvokeAsync(() => dock.Leave(window)).GetTask());
             if (!isBack) OpenWindows.Activate(window);
         }, () => { dock.Land(window); OnWindows(true); });
     }
 
-    private static void Animate(nint window, ScreenRect area, ScreenRect screen, ScreenRect guess, Task<ScreenRect?> aim, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Action? near = null)
+    private static void Animate(nint window, ScreenRect area, ScreenRect screen, ScreenRect guess, Task<ScreenRect?> aim, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Func<Task>? near = null)
     {
         if (!Genie.Play(window, area, screen, guess, aim, side, isBack, time, arrived, photo, near)) Services.Log.Write("Windows no ha prestado la imagen de la ventana: va al dock sin animación");
         if (Genie.Paced is { } paced) Services.Log.Write(paced);
