@@ -213,7 +213,7 @@ jobs:
           if (-not (Test-Path $twin) -or (Test-Path $spare) -or -not (Test-Path $alike)) { throw "Los repetidos: queda la buena $(Test-Path $twin), la copia $(Test-Path $spare), la distinta $(Test-Path $alike)" }
           Remove-Item $twin, $alike
           $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $clock = [Diagnostics.Stopwatch]::StartNew(); Press-Name 'Mirar qué lo llena'
-          while (-not (Find-Name 'Mirar otra vez') -and $clock.Elapsed.TotalSeconds -lt 600) { Start-Sleep 2 }; Start-Sleep 2 # el disco de estos equipos es muy lento
+          while (-not (Find-Name 'Mirar otra vez') -and $clock.Elapsed.TotalSeconds -lt 840) { Start-Sleep 2 }; Start-Sleep 2 # el disco de estos equipos es muy lento
           $words = @($root.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }); $p.Refresh(); Write-Host "MEDIDA procesador del disco: $([int]$p.TotalProcessorTime.TotalSeconds) s"
           $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/espacio.png")
           Write-Host "MEDIDA espacio en disco: $([int]$clock.Elapsed.TotalSeconds) s, memoria $([int]($p.PrivateMemorySize64 / 1MB)) MB, $($words -join ' / ')"
