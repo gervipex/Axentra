@@ -27,6 +27,20 @@ public static class Format
         ? $"{time.Hour:00}:{time.Minute:00}"
         : $"{(time.Hour + 11) % 12 + 1}:{time.Minute:00}\u00a0{(time.Hour < 12 ? "a" : "p")}.\u00a0m.";
 
+    /// <summary>La fecha y la hora de la barra, con el idioma y el orden de Windows.</summary>
+    public static string BarTime(DateTime now, string style, bool hours24)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        var date = style switch
+        {
+            DockSettings.NoDate => "",
+            DockSettings.NumberDate => now.ToString("d", culture),
+            DockSettings.LongDate => now.ToString("dddd", culture) is var day ? $"{char.ToUpper(day[0], culture)}{day[1..]}, {now.ToString("M", culture)}" : "",
+            _ => culture.TextInfo.ToTitleCase(now.ToString("ddd d MMM", culture)),
+        };
+        return date.Length == 0 ? Time(now, hours24) : $"{date}   {Time(now, hours24)}";
+    }
+
     public static string Count(int n, string singular, string plural) => $"{n} {(n == 1 ? singular : plural)}";
 
     public static string Bytes(long bytes)

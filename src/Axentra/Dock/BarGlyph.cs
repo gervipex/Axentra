@@ -31,6 +31,9 @@ public sealed record BarDrawing(string Lines, string Solids = "")
     public static BarDrawing Previous { get; } = new("M12.6,3.6 L5.8,8 L12.6,12.4 Z M3.4,3.4 V12.6", "M12.6,3.6 L5.8,8 L12.6,12.4 Z");
     public static BarDrawing Note { get; } = new("M6.2,11.8 V3.8 L12.4,2.6 V10.6", "M4.6,10 A1.8,1.8 0 1 1 4.59,10 Z M10.8,8.8 A1.8,1.8 0 1 1 10.79,8.8 Z");
     public static BarDrawing Copied { get; } = new("M6.6,5.2 H12 A1.4,1.4 0 0 1 13.4,6.6 V12.6 A1.4,1.4 0 0 1 12,14 H6.6 A1.4,1.4 0 0 1 5.2,12.6 V6.6 A1.4,1.4 0 0 1 6.6,5.2 Z M2.9,10.4 A1.4,1.4 0 0 1 2.6,9.6 V3.4 A1.4,1.4 0 0 1 4,2 H9.4 A1.4,1.4 0 0 1 10.4,2.5");
+    public static BarDrawing Sun { get; } = new("M8,5.2 A2.8,2.8 0 1 1 7.99,5.2 Z M8,1.5 V2.8 M8,13.2 V14.5 M1.5,8 H2.8 M13.2,8 H14.5 M3.4,3.4 L4.3,4.3 M11.7,11.7 L12.6,12.6 M12.6,3.4 L11.7,4.3 M4.3,11.7 L3.4,12.6");
+    public static BarDrawing Microphone { get; } = new("M3.6,7.6 A4.4,4.4 0 0 0 12.4,7.6 M8,12 V14.2", "M8,1.6 A2.2,2.2 0 0 1 10.2,3.8 V7.2 A2.2,2.2 0 0 1 5.8,7.2 V3.8 A2.2,2.2 0 0 1 8,1.6 Z");
+    public static BarDrawing Camera { get; } = new("M10.8,7 L14.2,4.8 V11.2 L10.8,9", "M3.2,4 H9.2 A1.6,1.6 0 0 1 10.8,5.6 V10.4 A1.6,1.6 0 0 1 9.2,12 H3.2 A1.6,1.6 0 0 1 1.6,10.4 V5.6 A1.6,1.6 0 0 1 3.2,4 Z");
     public static BarDrawing More { get; } = new("M4,6.2 L8,10 L12,6.2");
     public static BarDrawing Bluetooth { get; } = new("M4.6,5.2 L11,10.8 L8,13.8 V2.2 L11,5.2 L4.6,10.8");
 }
@@ -55,6 +58,7 @@ public sealed class BarGlyph : Control
     public override void Render(DrawingContext context)
     {
         if (Drawing is not { } drawing) return;
+        using var _ = context.PushTransform(Matrix.CreateScale(Bounds.Width / 16, Bounds.Height / 16));
         if (drawing.Fill is { } fill) context.DrawGeometry(Ink, null, fill);
         context.DrawGeometry(null, new Pen(Ink, 1.35, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), drawing.Trace);
     }

@@ -1,0 +1,61 @@
+# La barra de los dos estilos: el orden de sus iconos, la fecha, el aviso del micrófono y «Forzar salida».
+param([string]$exe)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+Add-Type -Namespace B -Name Api -MemberDefinition @'
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+'@
+[B.Api]::SetProcessDPIAware() | Out-Null
+$size = [System.Windows.Forms.SystemInformation]::PrimaryMonitorSize; $data = "$env:LOCALAPPDATA/Axentra"; $log = "$data/registro.txt"; $problems = @()
+New-Item -ItemType Directory -Force $data | Out-Null; Remove-Item $log -ErrorAction SilentlyContinue
+function Save-Shot($name) {
+  $image = [System.Drawing.Bitmap]::new($size.Width, $size.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+  $stream = [IO.MemoryStream]::new(); $image.Save($stream, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "IMAGEN $name $([Convert]::ToBase64String($stream.ToArray()))"; $image.Dispose()
+}
+$byName = [System.Windows.Automation.AutomationElement]::NameProperty; $isButton = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+function Get-Buttons($window) {
+  $found = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, $window)); if (-not $found) { return @() }
+  @($found.FindAll('Descendants', $isButton) | Where-Object { -not $_.Current.IsOffscreen -and $_.Current.BoundingRectangle.Width -gt 0 } | Sort-Object { $_.Current.BoundingRectangle.X })
+}
+function Click-Button($button) {
+  $r = $button.Current.BoundingRectangle; [B.Api]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep -Milliseconds 300
+  [B.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [B.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 1500
+}
+function Find-Row($window, $like) { @(Get-Buttons $window | Where-Object { $_.Current.Name -match $like })[0] }
+
+Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).MinimizeAll()
+$use = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/CapabilityAccessManager/ConsentStore/microphone/NonPackaged/C:#Windows#System32#charmap.exe'
+foreach ($style in 'mac', 'barra') {
+  @{ Enabled = $true; Style = $style; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); HasSeenAurora = $true; DateStyle = 'larga'; IndicatorOrder = @('Centro de control', 'Volumen', 'Red') } | ConvertTo-Json | Set-Content "$data/dock.json"
+  $dock = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 12
+  $map = Start-Process charmap -PassThru; Start-Sleep 3
+  $names = @(Get-Buttons 'Barra de Axentra' | ForEach-Object { $_.Current.Name }); Write-Host "MEDIDA barra ($style): $($names -join ' | ')"; Save-Shot "barra-$style"
+  $control = [Array]::FindIndex($names, [Predicate[object]] { $args[0] -match '^Centro de control' }); $net = [Array]::FindIndex($names, [Predicate[object]] { $args[0] -match '^(Red|Wifi|Wi-Fi|Cable|Sin conexión|Conectad)' })
+  if ($control -lt 0 -or $net -ge 0 -and $net -lt $control) { $problems += "Los iconos no siguen el orden elegido ($style): control $control, red $net" }
+
+  # Un programa usa el micrófono: sale su aviso, y se va cuando lo suelta.
+  $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($use.Substring(6).Replace('/', '\')); $key.SetValue('LastUsedTimeStart', [DateTime]::UtcNow.ToFileTimeUtc(), 'QWord'); $key.SetValue('LastUsedTimeStop', [long]0, 'QWord'); Start-Sleep 5
+  $sign = Find-Row 'Barra de Axentra' 'Micrófono'; Write-Host "MEDIDA micrófono ($style): $($sign.Current.Name)"
+  if (-not $sign) { $problems += "No se avisa del micrófono ($style)" } else { Click-Button $sign; Save-Shot "microfono-$style"; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1 }
+  $key.SetValue('LastUsedTimeStop', [DateTime]::UtcNow.ToFileTimeUtc(), 'QWord'); $key.Dispose(); Start-Sleep 5
+  if (Find-Row 'Barra de Axentra' 'Micrófono') { $problems += "El aviso del micrófono se queda puesto ($style)" }
+
+  # El menú principal, hasta forzar la salida de un programa abierto.
+  $main = Find-Row 'Barra de Axentra' '^Equipo'; if (-not $main) { $main = Find-Row 'Barra de Axentra' 'Menú principal|^Axentra$|Apagar' }
+  if (-not $main) { $problems += "No se encuentra el menú principal ($style)" } else {
+    Click-Button $main; $rows = @(Get-Buttons 'Menú Equipo'); Write-Host "MEDIDA menú principal ($style): $(@($rows | Sort-Object { $_.Current.BoundingRectangle.Y } | ForEach-Object { $_.Current.Name }) -join ' | ')"; Save-Shot "menu-$style"
+    foreach ($step in '^Forzar salida', 'Character Map|charmap|Mapa de caracteres', '^Forzar la salida de') {
+      $row = Find-Row 'Menú Equipo' $step; if (-not $row) { $problems += "El menú principal no ofrece «$step» ($style)"; break }; Click-Button $row; Save-Shot "forzar-$style"
+    }
+    if (-not $map.WaitForExit(4000)) { $problems += "El programa sigue abierto después de forzar su salida ($style)" }
+  }
+  if ($dock.HasExited) { $problems += "Axentra se ha cerrado ($style)" }
+  Get-Process charmap -ErrorAction SilentlyContinue | Stop-Process -Force
+  [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Salir').Set() | Out-Null; Start-Sleep 5
+}
+Remove-Item -LiteralPath "Registry::HKEY_CURRENT_USER\$($use.Substring(6).Replace('/', '\'))" -ErrorAction SilentlyContinue
+Get-Content $log -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "REGISTRO $_" }
+if (Select-String -Path $log -Pattern 'Error' -CaseSensitive -ErrorAction SilentlyContinue) { $problems += 'Hay errores en el registro' }
+if ($problems) { throw ($problems -join '; ') }

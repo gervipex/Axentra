@@ -126,20 +126,58 @@ public static class AppMenus
         [
             Settings("Acerca de este equipo", "ms-settings:about"),
             MenuEntry.Line,
+            Settings("Configuración del sistema…", "ms-settings:"),
             new("Preferencias de Axentra…", () => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--page apariencia") { UseShellExecute = false })?.Dispose()),
-            Settings("Configuración de Windows…", "ms-settings:"),
             MenuEntry.Line,
-            new("Aplicaciones", () => onScreen(openApps)),
-            new("Archivos recientes", More: () => RecentFiles.List().Select(f => new MenuEntry(f.Name, () => Process.Start(new ProcessStartInfo(f.Path) { UseShellExecute = true })?.Dispose())).ToList()),
+            new("Aplicaciones instaladas", () => onScreen(openApps)),
+            new("Elementos recientes", More: () => RecentFiles.List().Select(f => new MenuEntry(f.Name, () => Process.Start(new ProcessStartInfo(f.Path) { UseShellExecute = true })?.Dispose())).ToList()),
+            MenuEntry.Line,
+            new("Forzar salida…", More: ForceQuit),
             MenuEntry.Line,
             new("Ver la barra de Windows 20 segundos", () => onScreen(showTaskbar)),
             new(isBar ? "Quitar esta barra" : "Quitar el estilo Mac", More: () => [new("Y desactivar el lanzador", () => Remove(false)), new("Y dejar el lanzador", () => Remove(true))]),
             MenuEntry.Line,
-            new("Bloquear pantalla", Desktop.Lock),
             new("Suspender", Desktop.Sleep),
             new("Reiniciar", () => Desktop.PowerOff(restart: true)),
             new("Apagar", () => Desktop.PowerOff(restart: false)),
+            MenuEntry.Line,
+            new("Bloquear pantalla", Desktop.Lock),
+            new("Cerrar sesión", Desktop.SignOut),
         ];
+    }
+
+    // Los programas con ventana. Se pregunta con un segundo menú, porque lo que no esté guardado se pierde. El Explorador no: es también el escritorio.
+    private static IReadOnlyList<MenuEntry> ForceQuit()
+    {
+        var shell = OpenWindows.ShellProcess;
+        List<MenuEntry> open = [.. OpenWindows.List().Where(w => w.ProcessId != Environment.ProcessId && w.ProcessId != shell).GroupBy(w => w.ProcessId)
+            .Select(g => (Id: g.Key, Name: NameOf(g.First())))
+            .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(p => new MenuEntry(p.Name, More: () => [new("Se pierde lo que no esté guardado"), new($"Forzar la salida de {p.Name}", () => Force(p.Id, p.Name))]))];
+        return open.Count > 0 ? open : [new("No hay programas abiertos")];
+    }
+
+    private static string NameOf(OpenWindow window)
+    {
+        var path = window.Path.Length > 0 ? window.Path : ProcessService.PathOf(window.ProcessId);
+        return path is { Length: > 0 } && TrayApps.NameOf(path) is { Length: > 0 } name ? name : window.Title;
+    }
+
+    private static void Force(int id, string name)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(id);
+            process.Kill();
+            Services.Log.Write($"Salida forzada: {name}");
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { } // ya se había cerrado
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            // Los que tienen permisos de administrador solo los cierra el Administrador de tareas.
+            Services.Log.Write($"No se ha podido forzar la salida de {name}: {e.Message}");
+            Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true })?.Dispose();
+        }
     }
 
     private static IReadOnlyList<MenuEntry> Go(FrontApp app)

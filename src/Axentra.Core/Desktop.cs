@@ -489,6 +489,8 @@ public static class OpenWindows
         area.Left <= screen.Left && area.Top <= screen.Top && area.Right >= screen.Right && area.Bottom >= screen.Bottom;
 
     [DllImport("user32.dll")] private static extern nint GetShellWindow();
+    /// <summary>El Explorador que hace de escritorio.</summary>
+    public static int ShellProcess => ProcessOf(GetShellWindow());
 
     // El Explorador, los programas de fondos y los de adornos abren ventanas del tamaño de la pantalla que no son juegos: dejan pasar el ratón, no se activan o no se ven.
     private static bool IsShellOrOverlay(nint window)
@@ -852,6 +854,9 @@ public static class Desktop
     /// <summary>Como el menú de Windows: sin preguntar y sin forzar (sin /f), así un programa con algo sin guardar todavía puede avisar.</summary>
     public static void PowerOff(bool restart) => System.Diagnostics.Process.Start(
         new System.Diagnostics.ProcessStartInfo(Shell.System32("shutdown.exe"), restart ? "/r /t 0" : "/s /t 0") { CreateNoWindow = true, UseShellExecute = false })?.Dispose();
+
+    /// <summary>Cierra la sesión, también sin forzar.</summary>
+    public static void SignOut() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Shell.System32("shutdown.exe"), "/l") { CreateNoWindow = true, UseShellExecute = false })?.Dispose();
 
     /// <summary>Pulsa Windows + una tecla: A abre los ajustes rápidos y N, el calendario.</summary>
     public static void PressWindowsKey(char key)

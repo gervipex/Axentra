@@ -27,7 +27,28 @@ public sealed class DockSettings
     /// <summary>Aire entre lo que hay en la barra de arriba.</summary>
     public string TopSpace { get; set; } = Normal;
     /// <summary>Indicadores que se pueden quitar de la barra.</summary>
-    public static readonly string[] Indicators = ["El tiempo", "Programas activos", "Copiado", "Buscar", "Idioma del teclado", "Bluetooth", "Red", "Volumen", "Batería", "Centro de control", "Fecha y hora", "Notificaciones"];
+    public static readonly string[] Indicators = ["El tiempo", "Micrófono y cámara", "Programas activos", "Copiado", "Buscar", "Idioma del teclado", "Bluetooth", "Red", "Volumen", "Brillo", "Batería", "Centro de control", "Fecha y hora", "Notificaciones"];
+    /// <summary>En qué orden van, de izquierda a derecha; los que falten van en su sitio de siempre.</summary>
+    public List<string>? IndicatorOrder { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<string> OrderedIndicators => Ordered(IndicatorOrder);
+
+    /// <summary>Uno nuevo entra detrás del que lo lleva delante en el orden de siempre.</summary>
+    public static IReadOnlyList<string> Ordered(IReadOnlyList<string>? chosen)
+    {
+        List<string> all = [.. (chosen ?? []).Where(Indicators.Contains).Distinct()];
+        for (var i = 0; i < Indicators.Length; i++) if (!all.Contains(Indicators[i])) all.Insert(i == 0 ? 0 : all.IndexOf(Indicators[i - 1]) + 1, Indicators[i]);
+        return all;
+    }
+
+    public const int SmallestSign = 80, LargestSign = 140;
+    /// <summary>Tamaño de los iconos de la barra, en tanto por ciento.</summary>
+    public int SignSize { get; set; } = 100;
+    [System.Text.Json.Serialization.JsonIgnore] public double SignScale => Math.Clamp(SignSize, SmallestSign, LargestSign) / 100.0;
+    public const string ShortDate = "corta", LongDate = "larga", NumberDate = "numeros", NoDate = "sin";
+    /// <summary>Cómo sale la fecha junto a la hora.</summary>
+    public string DateStyle { get; set; } = ShortDate;
+    /// <summary>Con un panel abierto, basta con pasar el ratón por otro icono para ver el suyo.</summary>
+    public bool PanelsFollow { get; set; }
     /// <summary>Los que se han quitado.</summary>
     public List<string> HiddenIndicators { get; set; } = [];
     /// <summary>Cuándo se eligió la imagen propia del botón principal; null si no hay ninguna.</summary>

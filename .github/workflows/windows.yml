@@ -1178,10 +1178,23 @@ jobs:
       - name: Las ventanas entran y salen del dock, abajo y a los lados
         shell: pwsh
         run: ./tests/dock-mac.ps1 -exe dist/Axentra/Axentra.exe
+  barra:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Axentra
+          path: dist
+      - name: El orden de la barra, el aviso del micrófono y el menú principal, en los dos estilos
+        shell: pwsh
+        run: ./tests/barra.ps1 -exe dist/Axentra/Axentra.exe
   # Cada versión nueva que llega a main y pasa las pruebas se publica sola. Para volver a hacerlo a mano, borra "github.ref == 'refs/heads/main' ||".
   publicar:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [build, ventana, dock, medir, sin-permiso, aguante, dock-mac]
+    needs: [build, ventana, dock, medir, sin-permiso, aguante, dock-mac, barra]
     runs-on: ubuntu-latest
     concurrency: publicar
     permissions:

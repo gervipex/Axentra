@@ -17,12 +17,21 @@ namespace Axentra.Dock;
 
 /// <summary>Lo que enseña la barra en un momento dado.</summary>
 public sealed record BarState(bool HasNetwork, bool ShowsCable, (int Percent, bool Muted)? Volume, (int Percent, bool Charging)? Battery,
-    bool Bluetooth, InputLanguage? Language, IReadOnlyList<TrayApp> Tray, bool HasNews, IReadOnlyDictionary<string, int> Counts);
+    bool Bluetooth, InputLanguage? Language, IReadOnlyList<TrayApp> Tray, bool HasNews, IReadOnlyDictionary<string, int> Counts, bool HasBrightness, IReadOnlyList<CaptureUse> Uses);
 
 /// <summary>Lee el estado del PC fuera del hilo que dibuja. Lo que cambia poco se mira cada varios segundos.</summary>
 public sealed class BarReader
 {
-    private BarState _last = new(true, false, null, null, false, null, [], false, new Dictionary<string, int>());
+    private BarState _last = new(true, false, null, null, false, null, [], false, new Dictionary<string, int>(), false, []);
+    private readonly InUse _uses = new(Services.Registry, IsRunning);
+    private bool? _hasBrightness;
+
+    private static bool IsRunning(string path)
+    {
+        var found = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(path));
+        foreach (var process in found) process.Dispose();
+        return found.Length > 0;
+    }
     private readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _read, _trayRead, _noticesRead;
     private bool _hasWifi = true;
@@ -43,7 +52,7 @@ public sealed class BarReader
             _last = _last with
             {
                 HasNetwork = NetworkInterface.GetIsNetworkAvailable(), ShowsCable = !_hasWifi || Wifi.HasCable, Battery = Desktop.Battery(), Bluetooth = Core.Bluetooth.IsOn,
-                Volume = Core.Volume.Read() is { } volume ? (volume.Percent, volume.Muted) : null,
+                Volume = Core.Volume.Read() is { } volume ? (volume.Percent, volume.Muted) : null, HasBrightness = _hasBrightness ??= Brightness.Read() is not null, Uses = _uses.Now(),
             };
         }
         if (now - _trayRead > TimeSpan.FromSeconds(TrayPanel.IsWatched ? 1.5 : 10))
@@ -79,7 +88,9 @@ public sealed class TopBarWindow : Window
     private readonly BarGlyph _network = new(BarDrawing.Wifi), _volume = new(BarDrawing.Loud);
     private readonly FineText _language = new() { FontSize = 12, FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _promoted = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
-    private readonly Button _trayButton, _languageButton, _bluetoothButton;
+    private readonly Button _trayButton, _languageButton, _bluetoothButton, _usesButton, _lightButton;
+    private readonly BarGlyph _uses = new(BarDrawing.Microphone, InUsePanel.Ink);
+    private readonly LayoutTransformControl _chargeSize;
     private IReadOnlyList<TrayApp> _tray = [];
     private IReadOnlyList<string> _inBar = [];
     private readonly Border _charge = new() { Height = 6, CornerRadius = new(1.5), Margin = new(3, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
@@ -127,9 +138,9 @@ public sealed class TopBarWindow : Window
         _watch.Tick += (_, _) => Watch();
         _sky = Line(Icons.ForSky(Sky.Partly, true));
         var sky = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { _sky, _degrees } }, "El tiempo", () => new WeatherPanel(weather));
-        var charge = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } };
+        _chargeSize = new() { VerticalAlignment = VerticalAlignment.Center, Child = new Panel { Width = 24, Height = 12, VerticalAlignment = VerticalAlignment.Center, Children = { BatteryShape(), _charge } } };
         _charge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
-        _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { charge, _battery } }, "Batería", () => new BatteryPanel());
+        _batteryButton = PanelButton(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { _chargeSize, _battery } }, "Batería", () => new BatteryPanel());
         _trayButton = Button(new BarGlyph(BarDrawing.More), TrayPanel.PanelName, () => TogglePanel(_trayButton!, TrayPanel.PanelName, () => new TrayPanel(() => Hidden, _screen.Scale * (_atBottom ? BarPanel.SizeFor(_settings.BarTall) : 1),
             DockSettings.Load(Services.DockFile).TraySide), isCentered: true));
         _news.Bind(Avalonia.Controls.Shapes.Shape.FillProperty, this.GetResourceObservable("Accent"));
@@ -137,7 +148,9 @@ public sealed class TopBarWindow : Window
         _languageButton = PanelButton(_language, "Idioma del teclado", () => new LanguagePanel(OpenWindows.Foreground));
         _bluetoothButton = PanelButton(new BarGlyph(BarDrawing.Bluetooth), "Bluetooth", () => new BluetoothPanel());
         _copiedButton = PanelButton(new BarGlyph(BarDrawing.Copied), CopiedPanel.PanelName, () => new CopiedPanel());
-        foreach (var hidden in new[] { _copiedButton, _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;
+        _usesButton = PanelButton(_uses, "Micrófono y cámara", () => new InUsePanel(() => _inUse));
+        _lightButton = PanelButton(new BarGlyph(BarDrawing.Sun), "Brillo", () => new LightPanel());
+        foreach (var hidden in new[] { _usesButton, _lightButton, _copiedButton, _trayButton, _languageButton, _bluetoothButton }) hidden.IsVisible = false;
         var networkButton = PanelButton(_network, "Red", () => new WifiPanel());
         sky.HorizontalAlignment = HorizontalAlignment.Left;
         var search = Button(new BarGlyph(BarDrawing.Search), "Buscar", openSearch);
@@ -148,28 +161,12 @@ public sealed class TopBarWindow : Window
         var calendar = PanelButton(_clock, "Calendario", () => new CalendarPanel(_settings.Hours24));
         _indicators = new()
         {
-            ["El tiempo"] = sky, ["Programas activos"] = _trayButton, ["Copiado"] = _copiedButton, ["Buscar"] = search, ["Idioma del teclado"] = _languageButton, ["Bluetooth"] = _bluetoothButton, ["Red"] = networkButton,
+            ["Micrófono y cámara"] = _usesButton, ["Brillo"] = _lightButton, ["El tiempo"] = sky, ["Programas activos"] = _trayButton, ["Copiado"] = _copiedButton, ["Buscar"] = search, ["Idioma del teclado"] = _languageButton, ["Bluetooth"] = _bluetoothButton, ["Red"] = networkButton,
             ["Volumen"] = volume, ["Batería"] = _batteryButton, ["Centro de control"] = controls, ["Fecha y hora"] = calendar, ["Notificaciones"] = _bellButton,
         };
         var right = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 1, HorizontalAlignment = HorizontalAlignment.Right,
-            Children =
-            {
-                _trayButton,
-                _promoted,
-                _copiedButton,
-                search,
-                _languageButton,
-                _bluetoothButton,
-                networkButton,
-                volume,
-                _batteryButton,
-                controls,
-                power,
-                calendar,
-                _bellButton,
-            },
         };
         // Windows no deja que la ventana sea más baja de unos 39 píxeles: lo que sobra se recorta al abrirla.
         (_glass, _skyButton, _right) = (glass, sky, right);
@@ -177,8 +174,6 @@ public sealed class TopBarWindow : Window
         if (atBottom) _row.Children.Add(_lead);
         else
         {
-            right.Children.Insert(0, sky);
-            right.Children.Remove(power);
             _left.Children.AddRange([power, _nameButton, _titles]);
             _row.Children.Add(_left);
         }
@@ -252,6 +247,7 @@ public sealed class TopBarWindow : Window
         foreach (var name in new[] { "El tiempo", "Red", "Volumen", "Centro de control", "Fecha y hora", "Notificaciones" }) Reveal(name, true);
         Reveal("Buscar", !_atBottom); // en la pequeña ya está junto a las apps
         _promoted.IsVisible = !_settings.HiddenIndicators.Contains("Programas activos");
+        Order();
         ShowLogo();
         var scale = Growth;
         _scaled.LayoutTransform = scale == 1 ? null : new ScaleTransform(scale, scale);
@@ -259,6 +255,8 @@ public sealed class TopBarWindow : Window
         if (!_atBottom)
         {
             Color();
+            (_glass.HasOwnBlur, _glass.Frosts) = (_settings.DockBlur != DockSettings.NormalBlur, _settings.DockBlur > DockSettings.NormalBlur);
+            _glass.InvalidateVisual();
             foreach (var button in _left.Children.Concat(_right.Children).Concat(_titles.Children).OfType<Button>()) button.Padding = new(Air, 2);
             _right.Spacing = Air < 8 ? 0 : 1;
             return;
@@ -266,12 +264,38 @@ public sealed class TopBarWindow : Window
         FollowTheme();
         (_glass.Strength, _glass.Look) = (_settings.BarStrength, _settings.BarKind.Look);
         // Con las apps a la izquierda, el tiempo pasa con lo demás.
-        foreach (var part in new Control[] { _skyButton, _music }) { _lead.Children.Remove(part); _right.Children.Remove(part); }
-        if (_settings.BarAtLeft) _right.Children.InsertRange(0, [_music, _skyButton]); else _lead.Children.AddRange([_skyButton, _music]);
         _corner.IsVisible = _settings.BarCorner;
         _row.Margin = new(8, 0, _settings.BarCorner ? 4 + CornerWidth / scale : 8, 0);
         _music.Fit(_screen.Area.Width / _screen.Scale / scale);
         if (!_settings.BarMusic) _music.Show(null);
+    }
+
+    private string? _lined;
+
+    // Los iconos de la derecha, en el orden y con el tamaño elegidos. En la barra de cristal el tiempo y la música van al otro lado, salvo que ahí estén las apps.
+    private void Order()
+    {
+        var wanted = $"{string.Join('|', _settings.OrderedIndicators)}|{_atBottom && _settings.BarAtLeft}";
+        if (wanted != _lined)
+        {
+            _lined = wanted;
+            _lead.Children.Clear();
+            _right.Children.Clear();
+            var leads = _atBottom && !_settings.BarAtLeft;
+            if (leads) _lead.Children.AddRange([_skyButton, _music]);
+            else if (_atBottom) _right.Children.Add(_music);
+            foreach (var name in _settings.OrderedIndicators)
+            {
+                if (leads && name == "El tiempo") continue;
+                _right.Children.Add(_indicators[name]);
+                if (name == "Programas activos") _right.Children.Add(_promoted);
+                if (_atBottom && name == "Centro de control") _right.Children.Add(_power);
+            }
+        }
+        var size = _settings.SignScale;
+        foreach (var glyph in _indicators.Values.Select(b => b.Content).SelectMany(c => c is Panel panel ? panel.Children.OfType<BarGlyph>() : c is BarGlyph one ? [one] : [])) (glyph.Width, glyph.Height) = (16 * size, 16 * size);
+        (_sky.Width, _sky.Height) = (18 * size, 18 * size);
+        _chargeSize.LayoutTransform = size == 1 ? null : new ScaleTransform(size, size);
     }
 
     /// <summary>Cambia el tamaño, la transparencia y el sitio de las apps sin cerrarla.</summary>
@@ -424,6 +448,13 @@ public sealed class TopBarWindow : Window
     {
         var button = Button(content, name, null);
         button.Click += (_, _) => TogglePanel(button, name, create);
+        button.PointerEntered += async (_, _) =>
+        {
+            const int calm = 140; // al cruzar la barra no se abre uno detrás de otro
+            if (!_settings.PanelsFollow || _panel is null or TitleMenu || _panel.Title == name) return;
+            await Task.Delay(calm);
+            if (button.IsPointerOver && _panel is not null and not TitleMenu && _panel.Title != name) TogglePanel(button, name, create);
+        };
         return button;
     }
 
@@ -698,7 +729,7 @@ public sealed class TopBarWindow : Window
     private void ShowTime()
     {
         var now = DateTime.Now;
-        var text = $"{CultureInfo.CurrentCulture.TextInfo.ToTitleCase(now.ToString("ddd d MMM"))}   {Format.Time(now, _settings.Hours24)}";
+        var text = Format.BarTime(now, _settings.DateStyle, _settings.Hours24);
         if (text == _clock.Text && _shaped is not null) return;
         KeepWidth(text);
         _clock.Text = text;
@@ -720,6 +751,23 @@ public sealed class TopBarWindow : Window
         _news.IsVisible = state.HasNews && _panel is not NoticesPanel;
         ShowTray(state.Tray);
         ShowCopied();
+        _inUse = state.Uses;
+        Reveal("Micrófono y cámara", _inUse.Count > 0 || _panel is InUsePanel);
+        if (_inUse.Count > 0) _uses.Drawing = _inUse.Any(u => u.IsCamera) ? BarDrawing.Camera : BarDrawing.Microphone;
+        Reveal("Brillo", state.HasBrightness);
+        Tell("Micrófono y cámara", InUsePanel.Tell(_inUse));
+        Tell("Red", !state.HasNetwork ? "Sin red" : state.ShowsCable ? "Red: por cable" : "Red: wifi");
+        Tell("Volumen", state.Volume is not { } sound ? "Volumen: sin salida de sonido" : sound.Muted ? "Volumen: en silencio" : $"Volumen: {sound.Percent} %");
+        if (state.Battery is { } charge) Tell("Batería", $"Batería: {charge.Percent} %{(charge.Charging ? ", enchufada" : "")}");
+        Tell("Notificaciones", state.HasNews ? "Notificaciones: hay nuevas" : "Notificaciones");
+    }
+
+    private IReadOnlyList<CaptureUse> _inUse = [];
+
+    // Al dejar el ratón encima dice cómo está de verdad.
+    private void Tell(string name, string text)
+    {
+        if (ToolTip.GetTip(_indicators[name]) as string != text) ToolTip.SetTip(_indicators[name], text);
     }
 
     /// <summary>El botón de lo copiado sale en cuanto hay algo.</summary>

@@ -127,6 +127,13 @@ public partial class AppearanceViewModel : PageViewModel
     public bool LogoIsPicture => Logo == DockSettings.PictureLogo;
     /// <summary>Lo que se puede poner o quitar de la barra.</summary>
     public IReadOnlyList<Indicator> Indicators { get; private set; } = [];
+    [ObservableProperty] public partial int SignSize { get; set; } = 100;
+    [ObservableProperty] public partial bool PanelsFollow { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DateIsShort), nameof(DateIsLong), nameof(DateIsNumber), nameof(DateIsOff))] public partial string DateStyle { get; set; } = DockSettings.ShortDate;
+    public bool DateIsShort => DateStyle == DockSettings.ShortDate;
+    public bool DateIsLong => DateStyle == DockSettings.LongDate;
+    public bool DateIsNumber => DateStyle == DockSettings.NumberDate;
+    public bool DateIsOff => DateStyle == DockSettings.NoDate;
     [ObservableProperty] public partial bool HideTaskbar { get; set; }
     [ObservableProperty] public partial bool Zoom { get; set; }
     [ObservableProperty] public partial bool MacIcons { get; set; }
@@ -183,8 +190,8 @@ public partial class AppearanceViewModel : PageViewModel
         LoadDock(settings);
         (BarHides, TraySize) = (settings.BarHides, settings.TraySide);
         (TopSize, TopClear, TopColor, TopSpace, Logo) = (settings.TopTall, settings.TopClear, settings.TopColor, settings.TopSpace, settings.ShownLogo);
-        Indicators = [.. DockSettings.Indicators.Select(name => new Indicator(name, !settings.HiddenIndicators.Contains(name), ShowIndicator))];
-        OnPropertyChanged(nameof(Indicators));
+        ShowOrder(settings);
+        (SignSize, DateStyle, PanelsFollow) = ((int)Math.Round(settings.SignScale * 100), settings.DateStyle, settings.PanelsFollow);
         IsWithoutGlass = !Glass.IsLiquid;
         LoadColors();
         HasOldWallpaper = settings.OriginalWallpaper is not null;
@@ -342,6 +349,38 @@ public partial class AppearanceViewModel : PageViewModel
     {
         BarHides = when;
         Apply(s => s.BarHides = when);
+    }
+
+    private void ShowOrder(DockSettings settings)
+    {
+        Indicators = [.. settings.OrderedIndicators.Select(name => new Indicator(name, !settings.HiddenIndicators.Contains(name), ShowIndicator))];
+        OnPropertyChanged(nameof(Indicators));
+    }
+
+    [RelayCommand] private void MoveBefore(Indicator indicator) => Shift(indicator, -1);
+    [RelayCommand] private void MoveAfter(Indicator indicator) => Shift(indicator, 1);
+
+    private void Shift(Indicator indicator, int by)
+    {
+        Apply(s =>
+        {
+            var order = s.OrderedIndicators.ToList();
+            var (from, to) = (order.IndexOf(indicator.Name), order.IndexOf(indicator.Name) + by);
+            if (from < 0 || to < 0 || to >= order.Count) return;
+            (order[from], order[to]) = (order[to], order[from]);
+            s.IndicatorOrder = order;
+        });
+        ShowOrder(DockSettings.Load(Services.DockFile));
+    }
+
+    partial void OnSignSizeChanged(int value) => Apply(s => s.SignSize = value);
+    partial void OnPanelsFollowChanged(bool value) => Apply(s => s.PanelsFollow = value);
+
+    [RelayCommand]
+    private void ChooseDate(string style)
+    {
+        DateStyle = style;
+        Apply(s => s.DateStyle = style);
     }
 
     private void ShowIndicator(string name, bool isShown) => Apply(s =>
