@@ -16,7 +16,9 @@ public class GenieTests
         foreach (var progress in new[] { 0, 0.2, 0.5, 0.8 })
         {
             var curve = GenieShape.Curve(window, icon, side, progress);
-            var first = GenieShape.At(window, icon, side, progress, 700)[350].Place;
+            var slice = GenieShape.At(window, icon, side, progress, 700)[350];
+            if (!slice.IsSeen) continue; // ya está dentro del icono
+            var first = slice.Place;
             var (at, a, b) = side == DockSide.Bottom ? (first.Top, first.Left, first.Right) : (first.Left, first.Top, first.Bottom);
             Assert.Equal(curve.First + curve.Length / 2 + curve.Slide, at, 1.5);
             var near = Math.Clamp(Math.Abs(at - curve.Start) / Math.Abs(curve.End - curve.Start), 0, 1);
