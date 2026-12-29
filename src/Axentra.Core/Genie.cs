@@ -89,7 +89,7 @@ public static class Genie
     /// <summary>La ventana transparente en la que se mueve la imagen, con sus tiras.</summary>
     private sealed class Stage : IDisposable
     {
-        private const int Thinnest = 6, Most = 120;
+        private const int Thinnest = 8, Most = 64; // cada tira es una orden a Windows en cada fotograma
         public required nint Window { get; init; }
         public required nint Handle { get; init; }
         public required ScreenRect All { get; init; }
@@ -135,21 +135,29 @@ public static class Genie
             while (Strips.Count < count && DwmRegisterThumbnail(Handle, Window, out var strip) == 0) Strips.Add(strip);
         }
 
+        private Look[] _drawn = [];
+        private static bool Same(in Look a, in Look b) => MemoryMarshal.AsBytes(new ReadOnlySpan<Look>(in a)).SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<Look>(in b)));
+
         public void Draw(ScreenRect icon, DockSide side, double progress)
         {
             var slices = GenieShape.At(Area, icon, side, progress, Strips.Count);
             var opacity = GenieShape.Opacity(progress);
+            if (_drawn.Length != slices.Length) { _drawn = new Look[slices.Length]; Array.Fill(_drawn, new Look { IsVisible = -1 }); }
             for (var i = slices.Length - 1; i >= 0; i--) // la primera, que al empezar es la ventana entera, encoge cuando ya están las demás
             {
                 var (from, to, place) = slices[i];
                 var (start, end) = side == DockSide.Bottom ? ((int)Math.Round(from * Size.Height), (int)Math.Round(to * Size.Height)) : ((int)Math.Round(from * Size.Width), (int)Math.Round(to * Size.Width));
                 var seen = slices[i].IsSeen && end > start;
-                DwmUpdateThumbnailProperties(Strips[i], new Look
+                var look = new Look
                 {
                     What = Everything, Opacity = opacity, IsVisible = seen ? 1 : 0,
                     From = side == DockSide.Bottom ? new() { Right = Size.Width, Top = start, Bottom = end } : new() { Left = start, Right = end, Bottom = Size.Height },
                     To = new() { Left = place.Left - All.Left, Top = place.Top - All.Top, Right = place.Right - All.Left, Bottom = place.Bottom - All.Top },
-                });
+                };
+                // Las que ya han entrado, o aún no se mueven, se quedan como estaban.
+                if (look.IsVisible == _drawn[i].IsVisible && (look.IsVisible == 0 || Same(look, _drawn[i]))) continue;
+                _drawn[i] = look;
+                DwmUpdateThumbnailProperties(Strips[i], look);
             }
             while (PeekMessageW(out var message, Handle, 0, 0, 1)) DispatchMessageW(message);
         }

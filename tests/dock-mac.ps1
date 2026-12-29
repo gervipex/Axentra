@@ -95,6 +95,8 @@ function Test-Sweep($place) {
   $dock.Refresh(); Write-Host "MEDIDA paseo por ${place}: $([int]($dock.TotalProcessorTime - $busy).TotalMilliseconds) ms de procesador en 5 s"; [D.Api]::SetCursorPos($size.Width - 20, 60) | Out-Null; Start-Sleep 2
 }
 Test-Sweep 'el dock'
+foreach ($try in @{ DockShadow = 'ninguna' }, @{ Zoom = $false }) { Save-Dock 'abajo' $try; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 5; Test-Sweep "el dock con $($try.Keys) $($try.Values)" }
+Save-Dock 'abajo'; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 5; [D.Api]::SetForegroundWindow($window) | Out-Null; Start-Sleep 1
 Test-Genie 'abajo'
 Test-Genie 'abajo' -button
 Test-Genie 'abajo' -button
