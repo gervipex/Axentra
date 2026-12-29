@@ -78,8 +78,9 @@ public static class Genie
     /// <param name="isBack">Sale del dock, en vez de entrar.</param>
     /// <param name="arrived">Al volver: trae la ventana de verdad, que sale debajo de su imagen.</param>
     /// <param name="photo">Recibe una foto pequeña para su icono; null si no se deja.</param>
+    /// <param name="near">Está encima del icono y medio transparente: es cuando el icono aparece o se va, para que no se vea el hueco.</param>
     /// <returns>false si Windows no presta la imagen de esa ventana.</returns>
-    public static bool Play(nint window, ScreenRect area, ScreenRect icon, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null)
+    public static bool Play(nint window, ScreenRect area, ScreenRect icon, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Action? near = null)
     {
         if (Interlocked.Exchange(ref _busy, 1) != 0) return false;
         nint stage = 0;
@@ -97,6 +98,16 @@ public static class Genie
             strips.Add(first);
             if (DwmQueryThumbnailSourceSize(first, out var size) != 0 || size.Width < 2 || size.Height < 2) return false;
             area = WithoutBorder(area, size.Width, size.Height);
+            if (!isBack)
+            {
+                // Entera y cuanto antes: la de verdad ya no se ve, y cortarla en tiras lleva un momento.
+                DwmUpdateThumbnailProperties(first, new Look
+                {
+                    What = 1 | 2 | 4 | 8 | 16, Opacity = 255, IsVisible = 1, From = new() { Right = size.Width, Bottom = size.Height },
+                    To = new() { Left = area.Left - all.Left, Top = area.Top - all.Top, Right = area.Right - all.Left, Bottom = area.Bottom - all.Top },
+                });
+                ShowWindow(stage, showQuietly);
+            }
             var long_ = side == DockSide.Bottom ? area.Height : area.Width;
             var count = Math.Clamp(long_ / thinnest, 1, most);
             while (strips.Count < count && DwmRegisterThumbnail(stage, window, out var strip) == 0) strips.Add(strip);
@@ -105,7 +116,7 @@ public static class Genie
                 const uint everything = 1 | 2 | 4 | 8 | 16;
                 var slices = GenieShape.At(area, icon, side, progress, strips.Count);
                 var opacity = GenieShape.Opacity(progress);
-                for (var i = 0; i < slices.Length; i++)
+                for (var i = slices.Length - 1; i >= 0; i--) // la primera, que al empezar es la ventana entera, encoge cuando ya están las demás
                 {
                     var (from, to, place) = slices[i];
                     var (start, end) = side == DockSide.Bottom ? ((int)Math.Round(from * size.Height), (int)Math.Round(to * size.Height)) : ((int)Math.Round(from * size.Width), (int)Math.Round(to * size.Width));
@@ -132,7 +143,9 @@ public static class Genie
             var clock = Stopwatch.StartNew();
             for (double part; (part = clock.Elapsed / time) < 1;)
             {
-                Draw(isBack ? 1 - part : part);
+                var progress = isBack ? 1 - part : part;
+                Draw(progress);
+                if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : GenieShape.Opacity(progress) < 255)) { near(); near = null; }
                 if (DwmFlush() != 0) Thread.Sleep(8);
             }
             if (!isBack) return true;

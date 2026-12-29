@@ -201,26 +201,25 @@ public sealed class DockHost(Action shutdown)
             if (taken is null) return;
             var photo = WindowsPanel.Draw(taken);
             foreach (var each in _surfaces) each.Dock.SetPhoto(found, photo);
-        })), () => dock.Land(window));
+        }), near: () => Dispatcher.UIThread.Post(() => dock.Land(window))), () => dock.Land(window));
     }
 
     // Sale del dock y, al llegar, la de verdad aparece debajo.
     private void Restore(DockWindow dock, nint window, ScreenRect spot, DockSide side)
     {
         if (!CanMove(window) || (_watch?.PlaceOf(window) ?? Genie.RestoredArea(window)) is not { } area) { OpenWindows.Activate(window); return; }
-        dock.Leave(window);
         var time = BackTime / _shown.SpeedScale;
         var isBack = false;
         Move(() =>
         {
-            Animate(window, area, spot, side, isBack: true, time, arrived: () => { isBack = true; OpenWindows.Activate(window); });
+            Animate(window, area, spot, side, isBack: true, time, arrived: () => { isBack = true; OpenWindows.Activate(window); }, near: () => Dispatcher.UIThread.Post(() => dock.Leave(window)));
             if (!isBack) OpenWindows.Activate(window);
         }, () => { dock.Land(window); OnWindows(true); });
     }
 
-    private static void Animate(nint window, ScreenRect area, ScreenRect spot, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null)
+    private static void Animate(nint window, ScreenRect area, ScreenRect spot, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Action? near = null)
     {
-        if (!Genie.Play(window, area, spot, side, isBack, time, arrived, photo)) Services.Log.Write("Windows no ha prestado la imagen de la ventana: va al dock sin animación");
+        if (!Genie.Play(window, area, spot, side, isBack, time, arrived, photo, near)) Services.Log.Write("Windows no ha prestado la imagen de la ventana: va al dock sin animación");
     }
 
     // Lleva su propio hilo: aunque el dock esté ocupado, no da tirones.

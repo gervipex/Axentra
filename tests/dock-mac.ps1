@@ -57,20 +57,23 @@ $problems = @()
 function Test-Genie($place) {
   $before = [D.Api]::Pink([D.Api]::Shot()); [D.Api]::Film($window, 6, 1100); $steps = foreach ($i in 0..([D.Api]::Shots.Count - 1)) { , @([D.Api]::Times[$i], [D.Api]::Pink([D.Api]::Shots[$i])) }
   Write-Host "MEDIDA genio $place, antes $($before -join ','): $(($steps | ForEach-Object { "$($_[0]) ms $($_[1] -join ',')" }) -join ' | ')"
+  $none = @($steps | Where-Object { $_[1][0] -eq 0 }).Count; Write-Host "MEDIDA hueco ${place}: $none fotos sin la ventana ni su icono"
   $half = @($steps | Where-Object { $_[1][0] -gt $before[0] * 0.05 -and $_[1][0] -lt $before[0] * 0.8 }).Count
   foreach ($i in 0, ([int]($steps.Count * 0.18)), ([int]($steps.Count * 0.28))) { Save-Shot "genio-$place-$i" ([D.Api]::Shots[$i]) }
   Start-Sleep 2; $still = [D.Api]::Shot(); $photo = [D.Api]::Pink($still); $box = Dock-Box; Save-Shot "genio-$place-quieto" $still
   Write-Host "MEDIDA genio ${place}: $half fotos a medio camino de $($steps.Count); en el dock hay $($photo -join ','); dock en $($box -join ',')"
+  if ($none -gt 2) { $script:problems += "La ventana desaparece un momento al irse ($place)" }
   if ($half -lt 3) { $script:problems += "La ventana no se mueve hacia el dock ($place)" }
   if ($photo[0] -lt 60 -or $photo[1] -lt $box[0] -or $photo[3] -gt $box[2] -or $photo[2] -lt $box[1] -or $photo[4] -gt $box[3]) { $script:problems += "La foto de la ventana no está en el dock ($place)"; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; return }
   $x = [int](($photo[1] + $photo[3]) / 2); $y = [int](($photo[2] + $photo[4]) / 2); [D.Api]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 900
   $spot = [D.Api]::Pink([D.Api]::Shot()); [D.Api]::SetCursorPos([int](($spot[1] + $spot[3]) / 2), [int](($spot[2] + $spot[4]) / 2)) | Out-Null; Start-Sleep -Milliseconds 500
   [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); [D.Api]::Film($window, -1, 1100)
   $back = foreach ($i in 0..([D.Api]::Shots.Count - 1)) { , @([D.Api]::Times[$i], [D.Api]::Pink([D.Api]::Shots[$i])) }
-  $half = @($back | Where-Object { $_[1][0] -gt $before[0] * 0.05 -and $_[1][0] -lt $before[0] * 0.8 }).Count; $gap = 0; $seen = $false; foreach ($s in $back) { if ($s[1][0] -gt $before[0] * 0.95) { $seen = $true } elseif ($seen) { $gap++ } }
-  Write-Host "MEDIDA vuelta ${place}: $(($back | ForEach-Object { "$($_[0]) ms $($_[1][0])" }) -join ' | '); $half a medio camino, parpadeos $gap, minimizada $([D.Api]::IsIconic($window))"
+  $half = @($back | Where-Object { $_[1][0] -gt $before[0] * 0.05 -and $_[1][0] -lt $before[0] * 0.8 }).Count; $hole = @($back | Where-Object { $_[1][0] -eq 0 }).Count; $gap = 0; $seen = $false; foreach ($s in $back) { if ($s[1][0] -gt $before[0] * 0.95) { $seen = $true } elseif ($seen) { $gap++ } }
+  Write-Host "MEDIDA vuelta ${place}: $(($back | ForEach-Object { "$($_[0]) ms $($_[1][0])" }) -join ' | '); $half a medio camino, huecos $hole, parpadeos $gap, minimizada $([D.Api]::IsIconic($window))"
   [D.Api]::SetCursorPos($size.Width - 20, 60) | Out-Null; Start-Sleep 2; $after = [D.Api]::Pink([D.Api]::Shot()); Save-Shot "genio-$place-vuelta" ([D.Api]::Shot()); Write-Host "MEDIDA al volver ${place}: $($after -join ',')"
   if ([D.Api]::IsIconic($window)) { $script:problems += "La ventana no vuelve ($place)" }
+  if ($hole -gt 1) { $script:problems += "El icono desaparece antes de que salga la ventana ($place)" }
   if ($half -lt 2) { $script:problems += "La ventana no sale del dock ($place)" }
   if ($gap -gt 0) { $script:problems += "La ventana parpadea al volver ($place)" }
 }
