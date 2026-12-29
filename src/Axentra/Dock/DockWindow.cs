@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Axentra.Core;
@@ -34,6 +35,7 @@ public sealed class DockIcon : Canvas
             dot.Bind(Shape.FillProperty, dot.GetResourceObservable("Ink"));
             _dots.Children.Add(dot);
         }
+        Children.Add(_tile);
         Children.Add(_image);
         _dotRow.Children.Add(_dots);
         Children.Add(_dotRow);
@@ -92,9 +94,33 @@ public sealed class DockIcon : Canvas
     public void ShowDot()
     {
         const int longest = 8;
-        _dots.IsVisible = HasDots && !IsMarked && (Windows.Count > 0 || DateTime.UtcNow - Opening < TimeSpan.FromSeconds(longest));
+        var isRunning = Windows.Count > 0 || DateTime.UtcNow - Opening < TimeSpan.FromSeconds(longest);
+        ShowTile(isRunning);
+        _dots.IsVisible = HasDots && !IsMarked && isRunning;
         _dots.Opacity = Windows.Count > 0 ? 1 : 0.4;
         for (var i = 1; i < MostDots; i++) _dots.Children[i].IsVisible = i < Windows.Count && !_isBar;
+    }
+
+    // En la barra de cristal no hay puntos: detrás de un programa abierto hay un cuadro de cristal, más claro en el que se usa.
+    private readonly Border _tile = new() { IsVisible = false, IsHitTestVisible = false, BorderThickness = new(1) };
+    private static readonly IBrush Lit = Glass(0x4D), Open = Glass(0x24), LitRim = Glass(0x73), OpenRim = Glass(0x2E);
+    private static IBrush Glass(byte strength) => new ImmutableSolidColorBrush(Avalonia.Media.Color.FromArgb(strength, 255, 255, 255));
+
+    private void ShowTile(bool isRunning)
+    {
+        _tile.IsVisible = _isBar && isRunning;
+        (_tile.Background, _tile.BorderBrush) = IsMarked ? (Lit, LitRim) : (Open, OpenRim);
+        _tile.Opacity = Windows.Count > 0 ? 1 : 0.5;
+    }
+
+    /// <summary>Lo que sobresale el cuadro del icono. Con muchos programas quedan más juntos, y no debe tocar al de al lado.</summary>
+    public double Around { get; set { if (value == field) return; field = value; PlaceTile(); } } = 3.5;
+
+    private void PlaceTile()
+    {
+        (_tile.Width, _tile.Height, _tile.CornerRadius) = (_size + 2 * Around, _size + 2 * Around, new(_size * 0.3));
+        SetLeft(_tile, -Around);
+        SetTop(_tile, -Around);
     }
 
     private Viewbox? _drawing;
@@ -180,6 +206,7 @@ public sealed class DockIcon : Canvas
         RenderTransform = _place;
         (Width, Height) = (size, size + 9);
         (_image.Width, _image.Height) = (size, size);
+        PlaceTile();
         if (_drawing is not null) (_drawing.Width, _drawing.Height) = (size, size);
         // Debajo de los iconos pequeños no cabe un punto entero.
         foreach (var dot in _dots.Children) (dot.Width, dot.Height) = size <= 20 ? (5, 3) : (5, 5);
@@ -1629,7 +1656,7 @@ public sealed class DockWindow : Window
             else if (icon.Lift.Goal != lift) { icon.Lift.Goal = lift; Run(); }
         }
         var used = _front != 0 ? _icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == _front)) : null;
-        foreach (var icon in _icons) icon.IsMarked = icon == used;
+        foreach (var icon in _icons) (icon.IsMarked, icon.Around) = (icon == used, Math.Clamp((Gap - 1) / 2, 1, 3.5));
         if (used is not null)
         {
             // Va pegada a su icono, y al cambiar de uno a otro sale de donde estaba.
