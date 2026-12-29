@@ -30,7 +30,7 @@ function Find-Row($window, $like) { @(Get-Buttons $window | Where-Object { $_.Cu
 Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).MinimizeAll()
 $use = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/CapabilityAccessManager/ConsentStore/microphone/NonPackaged/C:#Windows#System32#charmap.exe'
 foreach ($style in 'mac', 'barra') {
-  @{ Enabled = $true; Style = $style; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); HasSeenAurora = $true; DateStyle = 'larga'; IndicatorOrder = @('Centro de control', 'Volumen', 'Red') } | ConvertTo-Json | Set-Content "$data/dock.json"
+  @{ Enabled = $true; Style = $style; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); DateStyle = 'larga'; IndicatorOrder = @('Centro de control', 'Volumen', 'Red') } | ConvertTo-Json | Set-Content "$data/dock.json"
   ConvertTo-Json @{ Items = @(@{ Id = 1; Text = 'Prueba de aviso'; At = (Get-Date).AddSeconds(14).ToString('o'); HasTold = $false }) } -Depth 4 | Set-Content "$data/recordatorios.json"
   $dock = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 12; $told = $false
   foreach ($i in 1..24) { if ([System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, 'Notificación de Axentra'))) { $told = $true; Save-Shot "recordatorio-$style"; break }; Start-Sleep -Milliseconds 300 }

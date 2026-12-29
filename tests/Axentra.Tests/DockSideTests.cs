@@ -54,7 +54,7 @@ public class DockSideTests
     public void Old_settings_keep_the_dock_as_it_was()
     {
         var old = JsonSerializer.Deserialize<DockSettings>("""{ "Enabled": true, "Style": "mac", "IconSize": 60 }""")!;
-        Assert.Equal((DockSide.Bottom, GlassKind.All[0], 1.0, true), (old.Side, old.DockKind, old.SpeedScale, old.HasGenie));
+        Assert.Equal((DockSide.Bottom, GlassKind.Frosted, 1.0, true), (old.Side, old.DockKind, old.SpeedScale, old.HasGenie));
         Assert.Equal(DockSide.Left, new DockSettings { DockPlace = DockSettings.AtLeft }.Side);
         Assert.Equal(DockSide.Bottom, new DockSettings { DockPlace = "otra cosa" }.Side);
         // La barra de cristal va siempre abajo, y sus ventanas entran en el icono de su programa.

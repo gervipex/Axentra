@@ -315,7 +315,7 @@ public sealed class LauncherChoiceTests
         // La barra crece con sus iconos, y un valor imposible no la rompe.
         Assert.Equal((28, 16), (new DockSettings { Style = DockSettings.GlassBar, BarSize = 5 }.BarTall, new DockSettings { Style = DockSettings.GlassBar, BarSize = 5 }.ShownIcon));
         Assert.Equal((56, 31), (new DockSettings { Style = DockSettings.GlassBar, BarSize = 900 }.BarTall, new DockSettings { Style = DockSettings.GlassBar, BarSize = 900 }.ShownIcon));
-        Assert.Equal((0.22, 0, 1), (Math.Round(new DockSettings().BarStrength, 2), new DockSettings { BarClear = 300 }.BarStrength, new DockSettings { BarClear = -4 }.BarStrength));
+        Assert.Equal((0.36, 0.18, 1), (Math.Round(new DockSettings().BarStrength, 2), new DockSettings { BarClear = 300 }.BarStrength, new DockSettings { BarClear = -4 }.BarStrength));
         Assert.False(System.Text.Json.JsonSerializer.Deserialize<DockSettings>("{ \"Enabled\": true, \"IconSize\": 40 }")!.IsBar); // quien ya tenía el dock se queda con él
     }
 

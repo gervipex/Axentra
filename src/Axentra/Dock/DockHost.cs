@@ -50,6 +50,7 @@ public sealed class DockHost(Action shutdown)
         _running = new Mutex(true, DockControl.RunningName, out var first);
         if (!first) { Dispatcher.UIThread.Post(shutdown); return; } // antes de arrancar del todo no se puede cerrar
         Recovery.Start();
+        CalmKeeper.KeepSmooth();
         var quit = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.QuitName);
         ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => Dispatcher.UIThread.Post(Quit), null, Timeout.Infinite, true);
         // Al apagar el PC también se devuelve la barra de Windows.
@@ -79,8 +80,8 @@ public sealed class DockHost(Action shutdown)
         {
             Services.ReloadLook();
             var saved = DockSettings.Load(Services.DockFile);
-            if (saved is { IsBar: true, Enabled: true, HasSeenAurora: false }) saved = DockSettings.Change(Services.DockFile, s => (s.BarGlass, s.HasSeenAurora) = (GlassKind.Aurora.Id, true));
-            Backdrop.Kind = saved.IsBar ? saved.BarKind : saved.DockKind;
+            if (saved is { IsBar: true, Enabled: true, HasSeenVivid: false }) saved = DockSettings.Change(Services.DockFile, s => s.TakeVivid());
+            Backdrop.Kind = saved.IsBar ? GlassKind.Bar : saved.DockKind;
             // Al entrar en Windows el dock no espera al fondo, que puede tardar: el cristal se pinta en cuanto se lee.
             if (atLogin) _ = ReadWallpaperAsync();
             else await ReadWallpaperAsync();
@@ -357,7 +358,6 @@ public sealed class DockHost(Action shutdown)
             dock.IsCalled = isCalled;
         };
         (dock.Wheeled, dock.WheelPressed) = (bar.TurnVolume, bar.ToggleSound);
-        dock.Lit = bar.Light;
     }
 
     /// <summary>Activa que se esconda sola y recuerda cómo estaba. Devuelve true si ha cambiado algo.</summary>

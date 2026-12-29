@@ -10,15 +10,6 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Axentra.ViewModels;
 
-/// <summary>Un cristal de la barra para elegir.</summary>
-public sealed partial class GlassItem(GlassKind kind) : ObservableObject
-{
-    public GlassKind Kind => kind;
-    public string Name => kind.Name;
-    public string Detail => kind.Detail;
-    [ObservableProperty] public partial bool IsChosen { get; set; }
-}
-
 public sealed record SceneItem(Artwork.Scene Scene, Bitmap Preview)
 {
     public string Name => Scene.Name;
@@ -143,7 +134,6 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty] public partial int BarSize { get; set; }
     [ObservableProperty] public partial int BarClear { get; set; }
     /// <summary>Los cristales de la barra completa.</summary>
-    public IReadOnlyList<GlassItem> BarGlasses { get; } = [.. GlassKind.All.Select(k => new GlassItem(k))];
     [ObservableProperty] public partial bool BarAtLeft { get; set; }
     [ObservableProperty] public partial bool BarMusic { get; set; }
     [ObservableProperty] public partial bool BarCounts { get; set; }
@@ -183,7 +173,6 @@ public partial class AppearanceViewModel : PageViewModel
         _loading = true;
         (Style, IsOn) = (settings.Style, settings.Enabled);
         (TopBar, HideTaskbar, Zoom, IconSize) = (settings.TopBar, settings.HideTaskbar, settings.Zoom, settings.IconSize);
-        MarkGlass(settings.BarKind);
         (BarSize, BarClear, BarAtLeft, Hours24) = (settings.BarTall, settings.BarClear, settings.BarAtLeft, settings.Hours24);
         LoadBar(settings);
         (OpensWithWindows, MacIcons, WindowsKey, AllScreens) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey, settings.AllScreens);
@@ -433,24 +422,12 @@ public partial class AppearanceViewModel : PageViewModel
         Apply(s => s.Hours24 = Hours24);
     }
 
-    private void MarkGlass(GlassKind kind)
-    {
-        foreach (var item in BarGlasses) item.IsChosen = item.Kind == kind;
-    }
-
-    [RelayCommand]
-    private void ChooseGlass(GlassItem item)
-    {
-        MarkGlass(item.Kind);
-        Apply(s => (s.BarGlass, s.HasSeenAurora) = (item.Kind.Id, true));
-    }
-
     [RelayCommand]
     private void ResetBar()
     {
         var normal = new DockSettings();
+        normal.TakeVivid();
         PlaceApps("centro");
-        ChooseGlass(BarGlasses[0]);
         (BarSize, BarClear) = (normal.BarSize, normal.BarClear);
         LoadBar(normal);
         (Zoom, ZoomSize, DockSpeed, ShowsRecent, Genie) = (normal.Zoom, normal.ZoomSize, normal.DockSpeed, normal.ShowsRecent, normal.Genie);

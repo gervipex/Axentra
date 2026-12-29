@@ -30,7 +30,7 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
 
     private static bool _checking;
 
-    private static GlassKind _kind = GlassKind.All[0];
+    private static GlassKind _kind = GlassKind.Frosted;
     /// <summary>El cristal de la barra: cada uno desenfoca a su manera, así que al cambiarlo se vuelve a leer el fondo.</summary>
     public static GlassKind Kind
     {
@@ -141,7 +141,7 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
                 empty = live != 0 && shot is null;
                 using var picture = shot ?? (File.Exists(path) ? SKImage.FromEncodedData(path) : null);
                 var fit = shot is not null ? "2" : style; // la foto ya viene colocada
-                return (Place(picture, fit, screen, 3, 3f), Place(picture, fit, screen, 8, 9f), kind.Blur == GlassKind.All[0].Blur ? null : Place(picture, fit, screen, kind.Smaller, kind.Blur));
+                return (Place(picture, fit, screen, 3, 3f), Place(picture, fit, screen, 8, 9f), kind.Blur == GlassKind.Frosted.Blur ? null : Place(picture, fit, screen, kind.Smaller, kind.Blur));
             });
             if (kind != Kind) { _read = null; return; } // se ha cambiado de cristal mientras tanto
             (Wallpaper, Mist, Fine) = read;
@@ -418,12 +418,12 @@ public sealed class LiquidGlass : Control
         }
         // Nada de lo de detrás llega a acercarse al color de las letras, aunque sea mitad claro y mitad oscuro.
         // La barra puede tener media ventana blanca y medio fondo oscuro, y las letras son de un solo color.
-        var most = isReflected || IsStrip && Look == GlassLook.Clear ? MostFor(isReflected) : !Adapts ? 0 : Tint.R < 128 ? 0.30f : 0.22f;
+        var most = isReflected ? MostFor(isReflected) : !Adapts ? 0 : Tint.R < 128 ? 0.30f : 0.22f;
         context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, isReal ? RealBase : Tint, isOpen, most, IsStrip, Look));
     }
 
     // Cuánto se puede alejar lo de detrás del color del tema: con poco desenfoque hay que atarlo más, o las letras se pierden.
-    private float MostFor(bool isReflected) => isReflected ? Tint.R < 128 ? 0.45f : 0.35f : IsStrip && Look == GlassLook.Clear ? 0.85f : 0;
+    private float MostFor(bool isReflected) => isReflected ? Tint.R < 128 ? 0.45f : 0.35f : 0;
 
     private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint, bool IsOpen, float Most, bool IsStrip, GlassLook Look) : ICustomDrawOperation
     {
@@ -444,22 +444,27 @@ public sealed class LiquidGlass : Control
                 float d = strip > 0.5 ? -p.y : edge(c);
                 float alpha = strip > 0.5 ? 1.0 : clamp(0.5 - d * pixel, 0.0, 1.0);
                 if (alpha <= 0.0) return half4(0.0);
+                if (strip > 0.5 && look > 0.5) {
+                    // Los colores del fondo, vivos, bajo un azul que se cierra hacia abajo y un filo fino. Sin velo blanco, que los apagaba.
+                    float cover = min(1.0, strength + 0.14 * p.y / size.y);
+                    float thin = 0.40 * clamp(1.0 - p.y * pixel + 0.5, 0.0, 1.0);
+                    if (open > 0.5) return half4(half3(mix(tint * cover, float3(1.0), thin)), mix(cover, 1.0, thin));
+                    float3 deep = behind.eval(p).rgb;
+                    deep = clamp(mix(float3(dot(deep, float3(0.213, 0.715, 0.072))), deep, 1.5), 0.0, 1.0);
+                    deep = mix(deep, tint, cover);
+                    // Las letras son blancas: sobre un fondo muy claro se oscurece lo justo para leerlas.
+                    float lit = dot(deep, float3(0.3, 0.59, 0.11));
+                    if (lit > 0.38) deep *= (0.38 + 0.12 * (1.0 - exp((0.38 - lit) / 0.12))) / lit;
+                    return half4(half3(mix(deep, float3(1.0), thin)), 1.0);
+                }
                 float2 n = float2(edge(c + float2(0.5, 0.0)) - edge(c - float2(0.5, 0.0)), edge(c + float2(0.0, 0.5)) - edge(c - float2(0.0, 0.5)));
                 n = strip > 0.5 ? float2(0.0, -1.0) : n / max(length(n), 0.001);
-                float band = min(22.0, min(size.x, size.y) * (look > 0.5 && look < 1.5 ? 0.55 : 0.45));
+                float band = min(22.0, min(size.x, size.y) * 0.45);
                 float t = clamp(1.0 + d / band, 0.0, 1.0) * step(0.001, rim);
                 float3 color = behind.eval(p).rgb;
                 if (t > 0.0) {
-                    float2 bend = -n * (1.0 - sqrt(1.0 - t * t * 0.98)) * band * (look > 0.5 && look < 1.5 ? 2.9 : 1.7);
+                    float2 bend = -n * (1.0 - sqrt(1.0 - t * t * 0.98)) * band * 1.7;
                     color = float3(behind.eval(p + bend * 1.12).r, behind.eval(p + bend).g, behind.eval(p + bend * 0.88).b);
-                }
-                if (strip > 0.5 && look > 0.5 && look < 1.5) {
-                    // Un vidrio grueso: junto a cada canto lo de detrás se parte y se corre de lado, y los colores se separan.
-                    float up = pow(clamp(1.0 - p.y / 11.0, 0.0, 1.0), 1.5);
-                    float low = pow(clamp(1.0 - (size.y - p.y) / 7.0, 0.0, 1.0), 1.5);
-                    float2 slide = float2(46.0 * up - 30.0 * low, 0.0);
-                    color = float3(behind.eval(p + slide * 1.22).r, behind.eval(p + slide).g, behind.eval(p + slide * 0.78).b);
-                    color *= mix(1.0, 0.84, smoothstep(0.0, 9.0, p.y) * smoothstep(0.0, 6.0, size.y - p.y));
                 }
                 float grey = dot(color, float3(0.3, 0.59, 0.11));
                 color = clamp(mix(float3(grey), color, 1.3), 0.0, 1.0);
@@ -477,30 +482,7 @@ public sealed class LiquidGlass : Control
                 if (strip > 0.5) {
                     // El filo de luz, y un velo blanco que se va perdiendo hacia abajo.
                     shine = line * mix(0.75, 0.58, dark);
-                    float down = p.y / size.y;
-                    float veil = mix(mix(0.30, 0.17, dark), mix(0.10, 0.05, dark), smoothstep(0.0, 1.0, down));
-                    if (look > 0.5 && look < 1.5) {
-                        // Líquido: dos reflejos largos arriba, un filo que cambia de color y luz que vuelve desde abajo.
-                        float across = p.x / size.x;
-                        float gleam = exp(-pow((across - 0.15) * 7.0, 2.0)) + 0.8 * exp(-pow((across - 0.78) * 6.0, 2.0));
-                        veil = 0.02 + (0.10 + gleam * 0.34) * exp(-down * 4.5) + 0.20 * smoothstep(0.84, 1.0, down);
-                        shine = line * 0.62;
-                        color = mix(color, 0.62 + 0.38 * cos(6.2832 * (across * 2.0 + float3(0.0, 0.33, 0.67))), line * 0.8);
-                    } else if (look > 1.5 && look < 2.5) {
-                        veil *= 0.45;
-                        shine = line * 0.62;
-                    } else if (look > 2.5 && look < 3.5) {
-                        veil *= 0.30;
-                        shine = line * 0.26;
-                    } else if (look > 4.5) {
-                        // Aurora: limpio y un poco más hondo, para que se vea la luz del ratón.
-                        veil *= 0.5;
-                        shine = line * 0.5;
-                        color *= mix(0.97, 0.86, dark);
-                    } else if (look > 3.5) {
-                        veil = mix(0.34, 0.14, down);
-                        shine = line * 0.95;
-                    }
+                    float veil = mix(mix(0.30, 0.17, dark), mix(0.10, 0.05, dark), smoothstep(0.0, 1.0, p.y / size.y));
                     glow += veil;
                 }
                 float shade = pow(t, 4.0) * 0.10 * max(-light, 0.0);

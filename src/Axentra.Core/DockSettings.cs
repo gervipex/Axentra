@@ -96,7 +96,7 @@ public sealed class DockSettings
     /// <summary>Cuánto se desenfoca lo de detrás del dock, de 0 a 100.</summary>
     public int DockBlur { get; set; } = NormalBlur;
     /// <summary>El cristal del dock; con el desenfoque de siempre, el de siempre.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public GlassKind DockKind => DockBlur == NormalBlur ? GlassKind.All[0] : GlassKind.All[0] with { Id = $"dock{DockBlur}", Smaller = 3, Blur = 0.3f + Math.Clamp(DockBlur, 0, 100) * 0.09f };
+    [System.Text.Json.Serialization.JsonIgnore] public GlassKind DockKind => DockBlur == NormalBlur ? GlassKind.Frosted : GlassKind.Frosted with { Smaller = 3, Blur = 0.3f + Math.Clamp(DockBlur, 0, 100) * 0.09f };
     public const int SlowestDock = 50, FastestDock = 200;
     /// <summary>Velocidad de lo que se mueve en el dock, en tanto por ciento.</summary>
     public int DockSpeed { get; set; } = 100;
@@ -148,13 +148,13 @@ public sealed class DockSettings
     public int BarSize { get; set; } = NormalBar;
     [System.Text.Json.Serialization.JsonIgnore] public int BarTall => Math.Clamp(BarSize, SmallestBar, LargestBar);
     /// <summary>De 0, opaca, a 100, sin nada de color.</summary>
-    public int BarClear { get; set; } = 78;
-    /// <summary>El cristal de la barra completa: uno de <see cref="GlassKind.All"/>.</summary>
-    public string? BarGlass { get; set; }
-    /// <summary>La barra ya ha pasado una vez al cristal Aurora: después se respeta el que se elija.</summary>
-    public bool HasSeenAurora { get; set; }
-    [System.Text.Json.Serialization.JsonIgnore] public GlassKind BarKind => GlassKind.Of(BarGlass);
-    [System.Text.Json.Serialization.JsonIgnore] public double BarStrength => BarKind.Strength(1 - Math.Clamp(BarClear, 0, 100) / 100.0);
+    public int BarClear { get; set; } = NormalClear;
+    /// <summary>La barra ya ha pasado una vez al aspecto de la muestra elegida.</summary>
+    public bool HasSeenVivid { get; set; }
+    /// <summary>La muestra elegida: su alto, su transparencia y su movimiento.</summary>
+    public void TakeVivid() => (BarClear, BarSize, Zoom, ZoomSize, DockSpeed, HasSeenVivid) = (NormalClear, Math.Max(BarSize, VividBar), true, NormalZoom, 100, true);
+    private const int VividBar = 40, NormalClear = 78;
+    [System.Text.Json.Serialization.JsonIgnore] public double BarStrength => GlassKind.Bar.Strength(1 - Math.Clamp(BarClear, 0, 100) / 100.0);
     /// <summary>Las apps a la izquierda, en vez de en el centro.</summary>
     public bool BarAtLeft { get; set; }
     /// <summary>Lo que suena, junto al tiempo.</summary>

@@ -22,7 +22,7 @@ Add-Type -Namespace A -Name Api -UsingNamespace System.Text -MemberDefinition @'
   public static void Press(byte key) { keybd_event(key, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); keybd_event(key, 0, 2, UIntPtr.Zero); }
 '@
 $data = "$env:LOCALAPPDATA/Axentra"; $log = "$data/registro.txt"; New-Item -ItemType Directory -Force $data | Out-Null; Remove-Item $log -ErrorAction SilentlyContinue
-function Save-Bar($glass) { @{ Enabled = $true; Style = 'barra'; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); BarGlass = $glass; HasSeenAurora = $true; WindowsKey = $true } | ConvertTo-Json | Set-Content "$data/dock.json" }
+function Save-Bar($clear) { @{ Enabled = $true; Style = 'barra'; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); BarClear = $clear; HasSeenVivid = $true; WindowsKey = $true } | ConvertTo-Json | Set-Content "$data/dock.json" }
 function Invoke-Bar($name) {
   $of = [System.Windows.Automation.AutomationElement]::NameProperty
   try {
@@ -44,14 +44,14 @@ function Read-Use($round) {
 }
 Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
 [A.Api]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 0) | Out-Null # con las animaciones encendidas, que en estos equipos vienen apagadas
-Save-Bar 'esmerilado'; $bar = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 15; Test-Bar 'al abrir'
-$opened = 0; $missed = 0; $glasses = 'liquido', 'transparente', 'ahumado', 'escarchado', 'aurora', 'esmerilado'; $size = [System.Windows.Forms.SystemInformation]::PrimaryMonitorSize; $first = $null
+Save-Bar 78; $bar = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 15; Test-Bar 'al abrir'
+$opened = 0; $missed = 0; $clears = 100, 60, 40, 20, 0, 78; $size = [System.Windows.Forms.SystemInformation]::PrimaryMonitorSize; $first = $null
 $reload = [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer')
 foreach ($round in 1..$rounds) {
   $app = Start-Process charmap -PassThru -WindowStyle $(if ($round % 3) { 'Normal' } else { 'Maximized' }); Start-Sleep -Milliseconds 900
   Invoke-Bar $(if ($round % 2) { 'Centro de control' } else { 'Volumen' }); Start-Sleep -Milliseconds 700; [A.Api]::Press(0x1B); Start-Sleep -Milliseconds 400
   Stop-Process $app -Force -ErrorAction SilentlyContinue
-  if ($round % 4 -eq 0) { Save-Bar $glasses[($round / 4) % 6]; $reload.Set() | Out-Null; Start-Sleep -Milliseconds 700 }
+  if ($round % 4 -eq 0) { Save-Bar $clears[($round / 4) % 6]; $reload.Set() | Out-Null; Start-Sleep -Milliseconds 700 }
   if ($round % 5 -eq 0) { [A.Api]::Press(0x5B); Start-Sleep 1; [A.Api]::Press(0x1B); Start-Sleep -Milliseconds 700 }
   if ($round % 15 -eq 0) { $how = [A.Api]::Resize(1280, 720); Start-Sleep 4; if ($how -eq 0) { Test-Bar 'en otra resolución' }; [A.Api]::Resize($size.Width, $size.Height) | Out-Null; Start-Sleep 4; Test-Bar "de vuelta ($how)" }
   if ($round -eq 25) { Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 10; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 6 }; Test-Bar 'al reiniciarse el Explorador' }
@@ -77,8 +77,8 @@ foreach ($ink in @('violeta', 123, 79, 224, 5.1), @('naranja', 240, 128, 48, 0.9
   Write-Host "MEDIDA color del fondo $($ink[0]): tono $($color.Hue), viveza $($color.Chroma), a los $($clock.ElapsedMilliseconds) ms"
   if ($null -eq $color.Hue -or [Math]::Abs($color.Hue - $ink[4]) -ge 0.35) { throw "El color no sigue al fondo $($ink[0])" }
 }
-# La barra Aurora: el filo de arriba ya no lleva colores, la luz sigue al ratón y al abrir algo no sale ningún resplandor.
-Save-Bar 'aurora'; $reload.Set() | Out-Null; [A.Api]::SetCursorPos(300, 200) | Out-Null; Start-Sleep 4
+# La barra: el filo de arriba no lleva colores de más, y al abrir algo no sale ningún resplandor.
+Save-Bar 78; $reload.Set() | Out-Null; [A.Api]::SetCursorPos(300, 200) | Out-Null; Start-Sleep 4
 function Read-Row($y, $xs) { $shot = [System.Drawing.Bitmap]::new($size.Width, 60); $pen = [System.Drawing.Graphics]::FromImage($shot); $pen.CopyFromScreen(0, $size.Height - 60, 0, 0, $shot.Size); $pen.Dispose(); $xs | ForEach-Object { $shot.GetPixel($_, $y) }; $shot.Dispose() }
 $top = 60 - 36; $edge = @(Read-Row ($top + 1) (0..4 | ForEach-Object { [int](4 + ($size.Width - 9) * $_ / 4) }))
 $vivid = @($edge | Where-Object { [Math]::Max($_.R, [Math]::Max($_.G, $_.B)) - [Math]::Min($_.R, [Math]::Min($_.G, $_.B)) -gt 50 }).Count; $kinds = @($edge | ForEach-Object { "$([int]($_.R / 24)) $([int]($_.G / 24)) $([int]($_.B / 24))" } | Select-Object -Unique).Count
@@ -95,11 +95,11 @@ foreach ($spot in 60, 32, 4) {
 }
 Start-Sleep 2
 $bar.Refresh(); $before = $bar.TotalProcessorTime; [A.Api]::SetCursorPos(300, 200) | Out-Null; Start-Sleep 10; $bar.Refresh(); $rest = [int]($bar.TotalProcessorTime - $before).TotalMilliseconds
-Write-Host "MEDIDA aurora: filo $($edge | ForEach-Object { "$($_.R),$($_.G),$($_.B)" }), vivos $vivid, distintos $kinds; la luz cambia $change; ratón moviéndose 3 s: $moving ms; resplandor al abrir $flash; quieta 10 s: $rest ms"
-if ($kinds -gt 2) { throw 'El filo de la barra Aurora sigue llevando colores' }
-if ($change -lt 15) { throw 'La luz de la barra Aurora no sigue al ratón' }
+Write-Host "MEDIDA barra: filo $($edge | ForEach-Object { "$($_.R),$($_.G),$($_.B)" }), vivos $vivid, distintos $kinds; con el ratón cambia $change; ratón moviéndose 3 s: $moving ms; resplandor al abrir $flash; quieta 10 s: $rest ms"
+if ($kinds -gt 2) { throw 'El filo de la barra sigue llevando colores' }
+if ($change -gt 30) { throw 'La barra cambia al pasar el ratón' }
 if ($flash) { throw 'Al abrir algo sale un resplandor' }
-if ($rest -gt 800) { throw 'La barra Aurora gasta estando quieta' }
+if ($rest -gt 800) { throw 'La barra gasta estando quieta' }
 [A.Desk]::SystemParametersInfoW(0x14, 0, $own, 3) | Out-Null
 # Algo que gasta de más queda apuntado con su nombre, y lo de Windows a la vez no le echa la culpa a otro.
 $busy = 1..([Environment]::ProcessorCount) | ForEach-Object { Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'while ($true) { }' }

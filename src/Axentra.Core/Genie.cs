@@ -228,6 +228,13 @@ public static class Genie
         _armed = null;
     }
 
+    /// <summary>El dock ya lo ha pintado, pero hasta que Windows lo enseña pasa algún fotograma más.</summary>
+    private static async Task Settle(Task painted)
+    {
+        await painted.ConfigureAwait(false);
+        await Task.Delay(50).ConfigureAwait(false);
+    }
+
     /// <summary>Se llama fuera del hilo de la ventana y vuelve al terminar.</summary>
     /// <param name="area">Dónde estaba la ventana, o dónde va a salir.</param>
     /// <param name="screen">La pantalla en la que está.</param>
@@ -295,7 +302,7 @@ public static class Genie
                 _pace.Begin();
                 stage.Draw(icon, side, progress);
                 _pace.End();
-                if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : GenieShape.Opacity(progress) < 255)) { var going = near(); near = null; if (!isBack) landed = going; }
+                if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : GenieShape.Opacity(progress) < 255)) { var going = near(); near = null; if (!isBack) landed = Settle(going); }
                 if (DwmFlush() != 0) Thread.Sleep(8);
                 frames++;
             }

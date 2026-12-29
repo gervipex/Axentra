@@ -151,6 +151,13 @@ public sealed class CalmKeeper(Func<CalmSettings> settings) : IDisposable
         return GetPriorityClass(process) == BelowNormal && SetPriorityClass(process, Normal);
     });
 
+    /// <summary>El dock no tiene nunca el foco, y Windows puede darle menos fuerza que a lo que se está usando: sus movimientos salían a tirones. Quieto no gasta nada.</summary>
+    public static void KeepSmooth()
+    {
+        const uint aboveNormal = 0x8000;
+        With(Environment.ProcessId, process => SetProcessInformation(process, PowerThrottling, new() { Version = 1, Control = Speed }, 12) & SetPriorityClass(process, aboveNormal), Query | Change);
+    }
+
     /// <summary>Está en calma ahora mismo.</summary>
     public static bool IsCalm(int id) => With(id, process =>
     {

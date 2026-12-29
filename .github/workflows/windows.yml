@@ -98,7 +98,7 @@ jobs:
         run: |
           $data = "$env:LOCALAPPDATA/Axentra"; $exe = (Resolve-Path dist/Axentra/Axentra.exe).Path; $proof = "$env:PUBLIC\turno.txt"
           Add-Type -Namespace V -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
-          Set-Content "$data/dock.json" (@{ Enabled = $true; Style = 'barra'; HasSeenAurora = $true; AtLogin = $true } | ConvertTo-Json)
+          Set-Content "$data/dock.json" (@{ Enabled = $true; Style = 'barra'; HasSeenVivid = $true; AtLogin = $true } | ConvertTo-Json)
           $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; foreach ($key in $run, $approved) { if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null } }
           Set-ItemProperty $run Turno "`"$env:windir\System32\cmd.exe`" /c echo hola > $proof"; Set-ItemProperty $approved Turno ([byte[]](3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) -Type Binary
           Set-Content "$data/turnos.json" (@{ Waiting = @('UserRun|Turno') } | ConvertTo-Json)
@@ -619,14 +619,14 @@ jobs:
             $came = [W.Api]::FindWindowW([NullString]::Value, 'Notificación de Axentra') -ne 0; Start-Sleep -Milliseconds 700; Capture "avisos-$style-llega"; Write-Host "MEDIDA aviso al llegar con ${style}: $came a los $($clock.ElapsedMilliseconds) ms"; if (-not $came) { throw "Con $style no sale el aviso al llegar" }
             $r = [System.Windows.Automation.AutomationElement]::FromHandle([W.Api]::FindWindowW([NullString]::Value, 'Notificación de Axentra')).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Quitar Aviso de prueba')).Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 2
             $left = powershell -NoProfile -ExecutionPolicy Bypass -File avisos.ps1 cuenta; if ($left -ne '3') { throw "Con $style la cruz del aviso no lo quita: $left" }
-            $panel = Open-Panel 'Notificaciones'; Start-Sleep 2; Capture "avisos-$style"; $shown = @(Get-Buttons $panel | ForEach-Object { $_.Current.Name }); Write-Host "MEDIDA avisos con ${style}: $($shown -join ' / ')"
+            $panel = Open-Panel 'Notificaciones'; Start-Sleep 2; Capture "avisos-$style"; $more = Get-Buttons $panel | Where-Object { $_.Current.Name -like 'Ver 2 más de *' }; if (-not $more) { throw "Con $style las notificaciones de un programa no salen juntas" }; $r = $more.Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 1; Capture "avisos-$style-grupo"; $shown = @(Get-Buttons $panel | ForEach-Object { $_.Current.Name }); Write-Host "MEDIDA avisos con ${style}: $($shown -join ' / ')"
             if (@($shown -like '*: *de prueba').Count -ne 3) { throw "Con $style no salen las notificaciones" }
             $r = (Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'Quitar Mensaje de prueba' }).Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 2; Capture "avisos-$style-quitada"
             $left = powershell -NoProfile -ExecutionPolicy Bypass -File avisos.ps1 cuenta; $here = @(Get-Buttons $panel | Where-Object { $_.Current.Name -like '*: *de prueba' }).Count; Write-Host "MEDIDA avisos tras quitar una: $here aquí, $left en Windows"
             if ($here -ne 2 -or $left -ne '2') { throw "Con $style no se quita una notificación" }
             $r = (Get-Buttons $panel | Where-Object { $_.Current.Name -like '*: Enlace de prueba' }).Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 5; Capture "avisos-$style-abierta"
             $went = [bool](Get-Process SystemSettings -ErrorAction SilentlyContinue); Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force; Write-Host "MEDIDA avisos al pulsar: abre lo suyo $went"; if (-not $went) { throw "Con $style pulsar una notificación no hace nada" }
-            $panel = Open-Panel 'Notificaciones'; Start-Sleep 1; $r = (Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'Vaciar las notificaciones' }).Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 2; Capture "avisos-$style-vacio"
+            $panel = Open-Panel 'Notificaciones'; Start-Sleep 1; $r = (Get-Buttons $panel | Where-Object { $_.Current.Name -eq 'Borrar todas las notificaciones' }).Current.BoundingRectangle; Click-Spot ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2); Start-Sleep 2; Capture "avisos-$style-vacio"
             $left = powershell -NoProfile -ExecutionPolicy Bypass -File avisos.ps1 cuenta; Write-Host "MEDIDA avisos tras vaciar: $left en Windows"; if ($left -ne '0') { throw "Con $style no se vacían las notificaciones" }
             [W.Api]::Press(0x1B); [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1
           }
@@ -784,7 +784,7 @@ jobs:
           if (-not (Select-String -Path "$data/registro.txt" -Pattern 'ya no enseña mentira' -Quiet)) { throw 'La app desinstalada sigue en el dock' }
           Capture 'dock-sin-app'
           # La barra pequeña: de lado a lado abajo, con las apps en medio y los paneles por encima.
-          $settings = Get-Content "$data/dock.json" | ConvertFrom-Json; $settings | Add-Member Style 'barra' -Force; $settings | Add-Member HasSeenAurora $true -Force; $settings | ConvertTo-Json | Set-Content "$data/dock.json"
+          $settings = Get-Content "$data/dock.json" | ConvertFrom-Json; $settings | Add-Member Style 'barra' -Force; $settings | Add-Member HasSeenVivid $true -Force; $settings | ConvertTo-Json | Set-Content "$data/dock.json"
           [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 5; Capture 'barra-pequena'
           Write-Host "MEDIDA barra pequeña: queda libre $([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea), apps $(Dock-Size)"
           foreach ($at in 200, $x, ($area.Width - 60)) { if ([W.Api]::At($at, $area.Height - 18) -ne $dock.Id) { throw "La barra pequeña no llega de lado a lado: falta en $at" } }
@@ -855,11 +855,11 @@ jobs:
             Write-Host "MEDIDA cristal con una ventana ${color}: sola $alone, con ella $glass, al quitarla $after; procesador $used ms en 10 s"; if ($used -gt 800) { throw 'Mirar encima de la barra gasta demasiado' }
             $main, $other = if ($color -eq 'DarkRed') { $glass[0], $glass[1] } else { $glass[1], $glass[0] }; if ($main - $other -lt 25) { throw 'El cristal de la barra no toma el color de la ventana' }; if ($away -gt 30) { throw 'El cristal de la barra no vuelve al fondo al quitar la ventana' }
           }
-          # Cada estilo de cristal se pone al momento: el ahumado oscurece, el escarchado aclara y al volver queda como estaba.
-          $light = @{}; foreach ($style in 'liquido', 'transparente', 'ahumado', 'escarchado', 'aurora', 'esmerilado') { Set-Option BarGlass $style; $g = Get-Glass; $light[$style] = ($g | Measure-Object -Sum).Sum; Write-Host "MEDIDA estilo ${style}: $g"; Copy-Item capturas/barra-color.png "capturas/estilo-$style.png" }
+          # La transparencia se cambia al momento: a cero queda lisa y oscura, y al volver sale como estaba.
+          $light = @{}; foreach ($clear in 100, 0, 78) { Set-Option BarClear $clear; $g = Get-Glass; $light[$clear] = ($g | Measure-Object -Sum).Sum; Write-Host "MEDIDA transparencia ${clear}: $g"; Copy-Item capturas/barra-color.png "capturas/transparencia-$clear.png" }
           if ($dock.HasExited) { throw 'La barra se cierra al cambiar de cristal' }
-          if ($light['escarchado'] - $light['ahumado'] -lt 150) { throw 'Los estilos de cristal no se distinguen' }
-          if ([Math]::Abs($light['esmerilado'] - ($alone | Measure-Object -Sum).Sum) -gt 40) { throw 'El cristal de siempre no vuelve como estaba' }
+          if ([Math]::Abs($light[100] - $light[0]) -lt 40) { throw 'La transparencia de la barra no hace nada' }
+          if ([Math]::Abs($light[78] - ($alone | Measure-Object -Sum).Sum) -gt 40) { throw 'La barra no vuelve como estaba' }
           Start-Process "$fake/mentira.exe" -WindowStyle Maximized; Start-Sleep 4; $full = (Get-Process mentira)[0]
           Test-Place 'con una maximizada' $false $true
           Click-Spot ($area.Width - 3) ($area.Height - 20); Start-Sleep 2; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 2; $down = [W.Api]::At($x, 300) -ne $full.Id; Test-Place 'con el escritorio' $false $true

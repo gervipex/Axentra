@@ -185,17 +185,17 @@ public sealed class TopBarWindow : Window
         _scaled = new LayoutTransformControl { Child = new Border { Child = _row } };
         var edge = new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left };
         edge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Off"));
+        // La hora y la temperatura de la barra, con la letra y la negrilla de la muestra.
+        if (atBottom) foreach (var text in new[] { _clock, _degrees }) (text.FontFamily, text.FontWeight) = (new("fonts:Inter#Inter"), FontWeight.Bold);
         _corner = Button(edge, "Ver el escritorio", Taskbar.ToggleDesktop);
         (_corner.Width, _corner.MinWidth, _corner.Height, _corner.Padding, _corner.IsVisible) = (CornerWidth, 0, double.NaN, new(0), false);
         (_corner.HorizontalAlignment, _corner.VerticalAlignment, _corner.HorizontalContentAlignment, _corner.VerticalContentAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Stretch, HorizontalAlignment.Left, VerticalAlignment.Stretch);
         Classes.Set("lively", Motion.IsEnabled);
-        _body = new Panel { Children = { glass, _light, _scaled, _corner } };
+        _body = new Panel { Children = { glass, _scaled, _corner } };
         Content = _root = new Panel { VerticalAlignment = VerticalAlignment.Top, Children = { _body } };
         if (atBottom)
         {
             PointerWheelChanged += (_, e) => TurnVolume(e.Delta.Y);
-            PointerMoved += (_, e) => Light(e.GetPosition(this).X, isOwn: true);
-            PointerExited += (_, _) => Light(null, isOwn: true);
             PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed) ToggleSound(); };
         }
         Arrange();
@@ -266,8 +266,10 @@ public sealed class TopBarWindow : Window
             _right.Spacing = Air < 8 ? 0 : 1;
             return;
         }
-        FollowTheme();
-        (_glass.Strength, _glass.Look) = (_settings.BarStrength, _settings.BarKind.Look);
+        foreach (var bond in _bonds) bond.Dispose();
+        _bonds = [];
+        (_glass.Tint, _glass.Plain) = (Avalonia.Media.Color.FromUInt32(GlassKind.BarTint), new SolidColorBrush(GlassKind.BarTint));
+        (_glass.Strength, _glass.Look) = (_settings.BarStrength, GlassLook.Vivid);
         // Con las apps a la izquierda, el tiempo pasa con lo demás.
         _corner.IsVisible = _settings.BarCorner;
         _row.Margin = new(8, 0, _settings.BarCorner ? 4 + CornerWidth / scale : 8, 0);
@@ -320,21 +322,6 @@ public sealed class TopBarWindow : Window
         if (_isAway) Slide();
         else ShowArea(true);
     }
-
-    private readonly PointerLight _light = new();
-
-    /// <summary>La luz va donde el ratón, también por encima de los iconos.</summary>
-    public void Light(double? x) => Light(x, isOwn: false);
-
-    // Al pasar de los botones a los iconos, uno avisa de que el ratón ha salido después de que el otro diga que ha entrado: solo la apaga el último que la encendió.
-    private void Light(double? x, bool isOwn)
-    {
-        if (!_atBottom || x is null && isOwn != _lightIsOwn) return;
-        _lightIsOwn = isOwn;
-        _light.Move(x);
-    }
-
-    private bool _lightIsOwn;
 
     private const double CornerWidth = 12;
     private double _turned;
@@ -697,7 +684,7 @@ public sealed class TopBarWindow : Window
     }
 
     private void FitColors() =>
-        RequestedThemeVariant = _atBottom && _settings.BarKind.IsDark is { } isDark ? isDark ? ThemeVariant.Dark : ThemeVariant.Light : HasOwnColor ? _settings.TopColor == DockSettings.Light ? ThemeVariant.Light : ThemeVariant.Dark : Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), _screen.Scale)), Bounds(_screen));
+        RequestedThemeVariant = _atBottom ? ThemeVariant.Dark : HasOwnColor ? _settings.TopColor == DockSettings.Light ? ThemeVariant.Light : ThemeVariant.Dark : Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), _screen.Scale)), Bounds(_screen));
 
     /// <summary>El cristal refleja la ventana que llega hasta la barra.</summary>
     public void LookBeside()
