@@ -180,10 +180,11 @@ public sealed class ClocksWidget : CenterWidget
         foreach (var (zone, name) in chosen)
         {
             if (WorldClocks.At(zone, DateTimeOffset.Now) is not { } there) continue;
-            var time = Fine(Format.Time(there.Time, _hours24), 12, FontWeight.SemiBold);
-            var place = Fine(there.Days == 0 ? name : $"{name} ({(there.Days > 0 ? "mañana" : "ayer")})", 12);
-            ToolTip.SetTip(place, place.Text);
-            if (!_isEditing) { _rows.Children.Add(BarPanel.Row(place, time)); continue; }
+            var day = there.Days == 0 ? "" : there.Days > 0 ? " mañana" : " ayer";
+            var place = Fine(name, 11.5);
+            ToolTip.SetTip(place, name);
+            // La hora va debajo: al lado, en media fila, el nombre de la ciudad salía cortado.
+            if (!_isEditing) { _rows.Children.Add(new StackPanel { Children = { place, Fine(Format.Time(there.Time, _hours24) + day, 12.5, FontWeight.SemiBold) } }); continue; }
             var remove = new Button();
             BarPanel.MakeCross(remove, $"Quitar {name}", "Quitar");
             remove.Click += (_, _) => Save(list => list.Remove(zone));
