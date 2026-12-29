@@ -188,7 +188,6 @@ public sealed class TopBarWindow : Window
         var edge = new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left };
         edge.Bind(Border.BackgroundProperty, this.GetResourceObservable("Off"));
         // La hora y la temperatura de la barra, con la letra y la negrilla de la muestra.
-        if (atBottom) foreach (var text in new[] { _clock, _degrees }) (text.FontFamily, text.FontWeight) = (new("fonts:Inter#Inter"), FontWeight.Bold);
         _corner = Button(edge, "Ver el escritorio", Taskbar.ToggleDesktop);
         (_corner.Width, _corner.MinWidth, _corner.Height, _corner.Padding, _corner.IsVisible) = (CornerWidth, 0, double.NaN, new(0), false);
         (_corner.HorizontalAlignment, _corner.VerticalAlignment, _corner.HorizontalContentAlignment, _corner.VerticalContentAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Stretch, HorizontalAlignment.Left, VerticalAlignment.Stretch);
