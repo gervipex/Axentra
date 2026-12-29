@@ -134,11 +134,18 @@ public static class Genie
     /// <summary>La ventana transparente en la que pinta la tarjeta gráfica.</summary>
     private sealed class Sheet(nint handle, Shot shot, double corner) : IDisposable
     {
-        public static Sheet? Open(Shot shot, ScreenRect all, double corner)
+        /// <summary>La ventana, aún vacía. Se puede ir creando mientras llega su imagen.</summary>
+        public static nint Blank(ScreenRect all)
         {
             const uint noRedirection = 0x200000, layered = 0x80000, noActivate = 0x8000000, tool = 0x80, top = 8, through = 0x20, popup = 0x80000000;
             var handle = CreateWindowExW(noRedirection | layered | noActivate | tool | through | top, Name, "Genio de Axentra", popup, all.Left, all.Top, all.Width, all.Height, 0, 0, GetModuleHandleW(null), 0);
             if (handle != 0) SetLayeredWindowAttributes(handle, 0, 255, 2);
+            return handle;
+        }
+
+        public static Sheet? Open(Shot shot, ScreenRect all, double corner, nint blank = 0)
+        {
+            var handle = blank != 0 ? blank : Blank(all);
             if (handle != 0 && shot.Canvas.Attach(handle, all)) return new(handle, shot, corner);
             if (handle != 0) DestroyWindow(handle);
             shot.Canvas.Dispose();
@@ -344,6 +351,7 @@ public static class Genie
                 const int patience = 60;
                 var early = stage.Early;
                 Shot? shot = null;
+                var blank = Sheet.Blank(stage.All);
                 if (early is not null && early.Wait(patience)) (shot, stage.Early) = (early.Result, null);
                 else if (early is null)
                 {
@@ -352,7 +360,8 @@ public static class Genie
                     DwmFlush();
                     shot = Shoot(window, stage.Area);
                 }
-                if (shot is not null) sheet = Sheet.Open(shot, stage.All, corner);
+                if (shot is not null) sheet = Sheet.Open(shot, stage.All, corner, blank);
+                else if (blank != 0) DestroyWindow(blank);
             }
             if (sheet is null) stage.Cut(side);
             void Draw(ScreenRect icon, double progress) { if (sheet is null) stage.Draw(icon, side, progress); else sheet.Draw(icon, side, progress); }

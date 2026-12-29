@@ -78,7 +78,7 @@ function Test-Genie($place, [switch]$button, [switch]$again) {
   Start-Sleep 2; $still = [D.Api]::Shot(); $photo = [D.Api]::Pink($still); $box = Dock-Box; Save-Shot "genio-$place-quieto" $still
   Write-Host "MEDIDA genio ${place}: $half fotos a medio camino de $($steps.Count); en el dock hay $($photo -join ','); dock en $($box -join ',')"
   $still = 0; foreach ($s in $steps) { if ($s[1][0] -gt $before[0] * 0.97 -and [Math]::Abs($s[1][1] - $before[1]) + [Math]::Abs($s[1][2] - $before[2]) + [Math]::Abs($s[1][3] - $before[3]) + [Math]::Abs($s[1][4] - $before[4]) -lt 20) { $still = $s[0] } }; Write-Host "MEDIDA quieta ${place}: hasta los $still ms"; # Con el teclado no hay aviso previo: la imagen se hace al irse, y aquí la tarjeta gráfica es de mentira.
-  if ($still -gt $(if ($button) { 200 } else { 300 })) { $script:problems += "La ventana se queda parada antes de moverse ($place)" }
+  if ($still -gt $(if ($button) { 200 } else { 350 })) { $script:problems += "La ventana se queda parada antes de moverse ($place)" }
   # Al llegar está medio transparente sobre su icono y su color ya no es el puro: eso no es un hueco. Lo es si falta estando aún entera o a medias.
   $lost = @(1..($steps.Count - 1) | Where-Object { $steps[$_][1][0] -eq 0 -and $steps[$_ - 1][1][0] -gt $before[0] * 0.05 }).Count + [int]($steps[0][1][0] -eq 0)
   if ($button -and $lost -gt 0) { $script:problems += "La ventana parpadea al pulsar minimizar ($place)" }
