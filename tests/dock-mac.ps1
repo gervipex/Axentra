@@ -49,6 +49,8 @@ function Save-Dock($place, $more = @{}) { $all = @{ Enabled = $true; Style = 'ma
 function Dock-Box { $w = [D.Api]::FindWindowW([NullString]::Value, 'Dock de Axentra'); $at = [int[]]::new(4); $zone = [int[]]::new(4); [D.Api]::GetWindowRect($w, $at) | Out-Null; [D.Api]::GetWindowRgnBox($w, $zone) | Out-Null; ($at[0] + $zone[0]), ($at[1] + $zone[1]), ($at[0] + $zone[2]), ($at[1] + $zone[3]) }
 Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
 [D.Api]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 0) | Out-Null; Set-ItemProperty 'HKCU:/Control Panel/Desktop/WindowMetrics' MinAnimate '1'; [D.Api]::Animate(1)
+# Las ventanas del propio equipo de pruebas taparían la de aquí.
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2; $env:AXENTRA_RITMO = '1'
 Save-Dock 'abajo'; $dock = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 14
 $quiet = [D.Api]::Animates(); Write-Host "MEDIDA animación de Windows con el dock: $quiet; dock en $((Dock-Box) -join ',')"
 $form = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.Text = 'Prueba del genio'; `$f.BackColor = 'Magenta'; `$f.StartPosition = 'Manual'; `$f.SetBounds(150, 90, 620, 420); `$f.ShowDialog()"
@@ -86,6 +88,13 @@ function Test-Genie($place, [switch]$button) {
   if ($half -lt 2) { $script:problems += "La ventana no sale del dock ($place)" }
   if ($gap -gt 0) { $script:problems += "La ventana parpadea al volver ($place)" }
 }
+# El ratón de un lado a otro del dock, como quien busca un icono: lo que tarda cada fotograma queda en el registro.
+function Test-Sweep($place) {
+  $box = Dock-Box; $y = $size.Height - 24; $dock.Refresh(); $busy = $dock.TotalProcessorTime; $clock = [Diagnostics.Stopwatch]::StartNew()
+  while ($clock.ElapsedMilliseconds -lt 5000) { $part = ($clock.ElapsedMilliseconds % 1400) / 700; if ($part -gt 1) { $part = 2 - $part }; [D.Api]::SetCursorPos([int]($box[0] + 30 + ($box[2] - $box[0] - 60) * $part), $y) | Out-Null; Start-Sleep -Milliseconds 6 }
+  $dock.Refresh(); Write-Host "MEDIDA paseo por ${place}: $([int]($dock.TotalProcessorTime - $busy).TotalMilliseconds) ms de procesador en 5 s"; [D.Api]::SetCursorPos($size.Width - 20, 60) | Out-Null; Start-Sleep 2
+}
+Test-Sweep 'el dock'
 Test-Genie 'abajo'
 Test-Genie 'abajo' -button
 Test-Genie 'abajo' -button
@@ -130,6 +139,7 @@ foreach ($place in 'izquierda', 'derecha') {
   Test-Genie $place
 }
 Save-Dock 'abajo' @{ Style = 'barra'; WindowsKey = $true }; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 6; [D.Api]::SetForegroundWindow($window) | Out-Null; Start-Sleep 1
+Test-Sweep 'la barra'
 Test-Bar
 Test-Launcher
 # Sin ventanas de por medio no gasta, y al irse Windows recupera su animación.

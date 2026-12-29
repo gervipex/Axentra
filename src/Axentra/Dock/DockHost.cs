@@ -281,7 +281,8 @@ public sealed class DockHost(Action shutdown)
     private static void Animate(nint window, ScreenRect area, ScreenRect screen, ScreenRect guess, Task<ScreenRect?> aim, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Action? near = null)
     {
         if (!Genie.Play(window, area, screen, guess, aim, side, isBack, time, arrived, photo, near)) Services.Log.Write("Windows no ha prestado la imagen de la ventana: va al dock sin animación");
-        else if (!isBack && Genie.Late is { } late) Services.Log.Write($"La ventana ha tardado en salir hacia el dock: {late}");
+        if (Genie.Paced is { } paced) Services.Log.Write(paced);
+        if (!isBack && Genie.Late is { } late) Services.Log.Write($"La ventana ha tardado en salir hacia el dock: {late}");
     }
 
     // Lleva su propio hilo: aunque el dock esté ocupado, no da tirones.

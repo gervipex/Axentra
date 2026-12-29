@@ -1538,6 +1538,7 @@ public sealed class DockWindow : Window
 
     private void Step(TimeSpan now)
     {
+        _pace.Begin();
         // El reloj es el de los fotogramas: medir aquí daría pasos desiguales.
         var seconds = Math.Clamp((now - (_frame ?? now - TimeSpan.FromMilliseconds(16))).TotalSeconds, 0, 0.05) * Speed;
         _frame = now;
@@ -1568,8 +1569,13 @@ public sealed class DockWindow : Window
         if (Math.Abs(_nameGoal - _nameAt) < 0.2 && Math.Abs(_wideGoal - _wide) < 0.4) (_nameAt, _wide) = (_nameGoal, _wideGoal);
         Arrange();
         _animating = _named != (_isNamed ? 1 : 0) || _isNamed && (_nameAt != _nameGoal || _wide != _wideGoal) || _amount != _goal || _goal == 1 && _pointer != _aim || _size != goal || IsSettling;
-        if (_animating) RequestAnimationFrame(Step);
+        _pace.End();
+        if (_animating) { RequestAnimationFrame(Step); return; }
+        _pace.Pause();
+        if (_amount == 0 && _pace.Finish() is { } paced) Services.Log.Write(paced);
     }
+
+    private readonly Pace _pace = new("dock");
 
     // Algún icono salta, se corre o está apareciendo.
     private bool IsSettling => _stretch != 0 || !_markSlip.IsStill || Row().OfType<DockIcon>().Any(i => i.BounceStart != 0 || i.Slip != 0 || i.Arrival < 1 || !i.Lift.IsStill);

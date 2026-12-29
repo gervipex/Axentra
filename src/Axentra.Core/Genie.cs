@@ -56,6 +56,10 @@ public static class Genie
     /// <summary>Lo que ha tardado la última en arrancar, si ha sido mucho.</summary>
     public static string? Late { get; private set; }
 
+    private static readonly Pace _pace = new("genio");
+    /// <summary>Solo en las pruebas: cómo ha ido la última.</summary>
+    public static string? Paced { get; private set; }
+
     /// <summary>Dónde vuelve a salir una ventana minimizada.</summary>
     public static ScreenRect? RestoredArea(nint window)
     {
@@ -246,7 +250,9 @@ public static class Genie
                     icon = GenieShape.Between(from, goal, (clock.Elapsed - known.Value).TotalMilliseconds / turn);
                 }
                 var progress = isBack ? Math.Pow(1 - part, 1.5) : part; // al volver frena al llegar
+                _pace.Begin();
                 stage.Draw(icon, side, progress);
+                _pace.End();
                 if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : GenieShape.Opacity(progress) < 255)) { near(); near = null; }
                 if (DwmFlush() != 0) Thread.Sleep(8);
             }
@@ -259,6 +265,7 @@ public static class Genie
         }
         finally
         {
+            Paced = _pace.Finish();
             stage?.Dispose();
             Volatile.Write(ref _moving, 0);
             Volatile.Write(ref _busy, 0);
