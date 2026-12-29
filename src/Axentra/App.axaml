@@ -400,6 +400,8 @@
 
 
     <Style Selector="c|SlowChart"><Setter Property="Stroke" Value="{DynamicResource Accent}"/><Setter Property="GridBrush" Value="{DynamicResource Line}"/><Setter Property="TextBrush" Value="{DynamicResource Muted}"/><Setter Property="CpuBrush" Value="{DynamicResource Danger}"/><Setter Property="MemoryBrush" Value="{DynamicResource Violet}"/><Setter Property="DiskBrush" Value="{DynamicResource Amber}"/><Setter Property="Height" Value="146"/></Style>
+    <Style Selector="Button.path"><Setter Property="Padding" Value="4,2"/><Setter Property="MinHeight" Value="0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="Template"><ControlTemplate><Border Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter Content="{TemplateBinding Content}"/></Border></ControlTemplate></Setter></Style>
     <Style Selector="Arc.life"><Setter Property="Stroke" Value="{DynamicResource Fine}"/></Style>
     <Style Selector="Arc.life.review"><Setter Property="Stroke" Value="{DynamicResource Warn}"/></Style>
     <Style Selector="Arc.life.bad"><Setter Property="Stroke" Value="{DynamicResource Danger}"/></Style>

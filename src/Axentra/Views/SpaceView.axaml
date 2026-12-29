@@ -33,6 +33,37 @@
           <Button Grid.Column="2" VerticalAlignment="Center" Command="{Binding OpenDownloadsCommand}">Abrir Descargas</Button>
         </Grid>
       </Border>
+      <StackPanel Spacing="12" Margin="0,6,0,0" DataContext="{Binding Twins}">
+        <StackPanel Spacing="3"><TextBlock Classes="h2" Text="Archivos repetidos"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="El mismo archivo guardado más de una vez. Siempre se queda uno."/></StackPanel>
+        <Border Classes="card">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <StackPanel VerticalAlignment="Center" Spacing="3"><TextBlock Classes="strong" FontSize="18" TextWrapping="Wrap" Text="{Binding Headline}"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Detail}"/></StackPanel>
+            <Button Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" Command="{Binding LookCommand}" Content="{Binding LookText}"/>
+            <Button Grid.Column="2" Classes="primary" Margin="10,0,0,0" VerticalAlignment="Center" IsVisible="{Binding CanRemove}" Command="{Binding RemoveCommand}" Content="{Binding RemoveText}"/>
+          </Grid>
+        </Border>
+        <Border Classes="list" IsVisible="{Binding HasItems}"><ItemsControl ItemsSource="{Binding Items}">
+          <ItemsControl.ItemTemplate><DataTemplate DataType="vm:TwinItem">
+            <Border Classes="row">
+              <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="8">
+                <Panel Width="38" Height="38"><c:Dot Corner="10" Key="{Binding Color}"/><TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold" Foreground="White" Text="{Binding Letter}"/></Panel>
+                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Classes="strong" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/><TextBlock Classes="muted" Text="{Binding Count}"/></StackPanel>
+                <TextBlock Grid.Column="2" Classes="strong" VerticalAlignment="Center" Text="{Binding Size}"/>
+                <ItemsControl Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding Copies}">
+                  <ItemsControl.ItemTemplate><DataTemplate DataType="vm:TwinCopyItem">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" ToolTip.Tip="{Binding Copy.Path}">
+                      <CheckBox MinWidth="0" IsChecked="{Binding IsChosen}" AutomationProperties.Name="{Binding Place}"/>
+                      <Button Grid.Column="1" Classes="path" HorizontalAlignment="Left" VerticalAlignment="Center" Command="{Binding $parent[UserControl].((vm:SpaceViewModel)DataContext).Twins.RevealCommand}" CommandParameter="{Binding}"><TextBlock TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Place}"/></Button>
+                      <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center" Text="{Binding Fate}"/>
+                    </Grid>
+                  </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </Border>
+          </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl></Border>
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="Compara el contenido, no solo el nombre. Busca en tus carpetas y no toca Windows, programas ni juegos. Nada se borra sin que pulses."/>
+      </StackPanel>
       <TextBlock Classes="group" Margin="0,4,0,-4" IsVisible="{Binding HasReport}" Text="{Binding ListText}"/>
       <Border Classes="list" IsVisible="{Binding Items.Count}"><ItemsControl ItemsSource="{Binding Items}">
         <ItemsControl.ItemTemplate><DataTemplate DataType="vm:SpaceItem">

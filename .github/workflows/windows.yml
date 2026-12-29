@@ -200,7 +200,18 @@ jobs:
           } else { Write-Host 'MEDIDA desinstalar desde el lanzador: 7-Zip no tiene acceso directo' }
           # Qué llena el disco: se reparte entero, lo más grande sale en la lista y no se toca nada.
           $video = "$env:USERPROFILE\Videos\prueba grande.mp4"; New-Item -ItemType Directory -Force "$env:USERPROFILE\Videos" | Out-Null; $made = [System.IO.File]::Create($video); $made.SetLength(700MB); $made.Close()
+          # Los repetidos: dos vídeos iguales y uno que solo cambia por dentro. Se va la copia de Descargas y se queda la de Videos.
+          $twin = "$env:USERPROFILE/Videos/viaje repetido.mp4"; $spare = "$env:USERPROFILE/Downloads/viaje repetido.mp4"; $alike = "$env:USERPROFILE/Documents/viaje repetido.mp4"
+          New-Item -ItemType Directory -Force "$env:USERPROFILE/Downloads", "$env:USERPROFILE/Documents" | Out-Null
+          $data = [byte[]]::new(8MB); [Random]::new(5).NextBytes($data); [System.IO.File]::WriteAllBytes($twin, $data); [System.IO.File]::WriteAllBytes($spare, $data); $data[4MB] = $data[4MB] -bxor 1; [System.IO.File]::WriteAllBytes($alike, $data)
           subst X: $env:RUNNER_TEMP; $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','espacio' -PassThru; Start-Sleep 9; $p.Refresh()
+          $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $clock = [Diagnostics.Stopwatch]::StartNew(); Press-Name 'Buscar repetidos'
+          while (-not (Find-Name 'Buscar otra vez') -and $clock.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Milliseconds 300 }
+          Write-Host "MEDIDA repetidos: a los $($clock.ElapsedMilliseconds) ms, $(@($root.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match 'copia|recuperar|repetido' }) -join ' / ')"
+          $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD/capturas/repetidos.png")
+          Press-Name 'Mandar 1 copia a la papelera'; Start-Sleep 5
+          if (-not (Test-Path $twin) -or (Test-Path $spare) -or -not (Test-Path $alike)) { throw "Los repetidos: queda la buena $(Test-Path $twin), la copia $(Test-Path $spare), la distinta $(Test-Path $alike)" }
+          Remove-Item $twin, $alike
           $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $clock = [Diagnostics.Stopwatch]::StartNew(); Press-Name 'Mirar qué lo llena'
           while (-not (Find-Name 'Mirar otra vez') -and $clock.Elapsed.TotalSeconds -lt 600) { Start-Sleep 2 }; Start-Sleep 2 # el disco de estos equipos es muy lento
           $words = @($root.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }); $p.Refresh(); Write-Host "MEDIDA procesador del disco: $([int]$p.TotalProcessorTime.TotalSeconds) s"

@@ -40,11 +40,14 @@ public sealed class Dot : Control
     public static readonly StyledProperty<string?> KeyProperty = AvaloniaProperty.Register<Dot, string?>(nameof(Key));
     public string? Key { get => GetValue(KeyProperty); set => SetValue(KeyProperty, value); }
 
+    /// <summary>Redondeo de las esquinas; sin decir nada es un círculo.</summary>
+    public double? Corner { get; set; }
+
     static Dot() => AffectsRender<Dot>(KeyProperty);
     public Dot() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();
 
     public override void Render(DrawingContext context)
     {
-        if (Key is { } key && this.TryFindResource(key, ActualThemeVariant, out var found) && found is IBrush brush) context.DrawEllipse(brush, null, new Rect(Bounds.Size));
+        if (Key is { } key && this.TryFindResource(key, ActualThemeVariant, out var found) && found is IBrush brush) context.DrawRectangle(brush, null, new RoundedRect(new Rect(Bounds.Size), Corner ?? Bounds.Width / 2));
     }
 }

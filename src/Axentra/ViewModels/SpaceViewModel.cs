@@ -31,7 +31,7 @@ public sealed class SpaceItem(BigThing thing)
     public bool IsGame => Thing.IsFolder;
     public string RemoveText => IsGame ? "Desinstalar" : "A la papelera";
 
-    private static string Folder(string path)
+    internal static string Folder(string path)
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (home.Length == 0 || !path.StartsWith(home + "\\", StringComparison.OrdinalIgnoreCase)) return path;
@@ -48,6 +48,7 @@ public partial class SpaceViewModel(Action<string> go) : PageViewModel
     private readonly Dictionary<string, SpaceReport> _reports = [];
     private CancellationTokenSource? _reading;
     private SpaceDrive? _drive;
+    public TwinsViewModel Twins { get; } = new();
 
     public ObservableCollection<SpaceDrive> Drives { get; } = [];
     public ObservableCollection<SpaceItem> Items { get; } = [];
