@@ -33,6 +33,24 @@ public sealed class LauncherSettings
     /// <summary>La barra espaciadora enseña el archivo marcado en el Explorador.</summary>
     public bool ShowsFiles { get; set; } = true;
 
+    public List<LauncherFolder> Folders { get; set; } = [];
+    /// <summary>Programas sin instalar, añadidos a mano. Salen siempre.</summary>
+    public List<string> Added { get; set; } = [];
+    /// <summary>Categoría puesta a mano a una app, por su ruta. Vacía si la persona no quiere que tenga.</summary>
+    public Dictionary<string, string> Kinds { get; set; } = [];
+    public bool ShowsKinds { get; set; } = true;
+    public const string ByHand = "", ByUse = "uso", ByKind = "categoria";
+    /// <summary>A mano, que parte del orden por nombre; por uso o por categoría.</summary>
+    public string SortBy { get; set; } = ByHand;
+    /// <summary>De 0, los iconos juntos en el centro, a 100, toda la pantalla.</summary>
+    public int Spacing { get; set; } = 100;
+    public const int SoftBlur = 0, NormalBlur = 1, StrongBlur = 2;
+    public int Blur { get; set; } = NormalBlur;
+    /// <summary>En centésimas: 100 es la de siempre y 200, el doble de deprisa.</summary>
+    public int Speed { get; set; } = 100;
+    /// <summary>El dock sigue a la vista con el lanzador abierto.</summary>
+    public bool KeepsDock { get; set; }
+
     /// <summary>
     /// Las que se usan, de más a menos, y siempre las elegidas a mano. Con menos de seis, por ejemplo en un PC nuevo, salen todas las que no son extras.
     /// </summary>

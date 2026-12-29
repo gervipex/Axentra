@@ -307,6 +307,13 @@
     <Style Selector="Border.launch:pointerover"><Setter Property="Background" Value="#26FFFFFF"/></Style>
     <Style Selector="Window.lively Panel.art"><Setter Property="RenderTransform" Value="translateY(0px) scale(1)"/><Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22"><TransformOperationsTransition.Easing><a:SpringEasing/></TransformOperationsTransition.Easing></TransformOperationsTransition></Transitions></Setter></Style>
     <Style Selector="Window.lively Border.launch:pointerover Panel.art"><Setter Property="RenderTransform" Value="translateY(-4px) scale(1.1)"/></Style>
+    <Style Selector="Border.launch.marked"><Setter Property="Background" Value="#33FFFFFF"/></Style>
+    <Style Selector="Border.launch.target"><Setter Property="Background" Value="Transparent"/></Style>
+    <Style Selector="Window.lively Border.launch.target Panel.art"><Setter Property="RenderTransform" Value="translateY(0px) scale(0.78)"/></Style>
+    <Style Selector="Button.kind"><Setter Property="FocusAdorner" Value="{x:Null}"/><Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#1FFFFFFF"/><Setter Property="BorderBrush" Value="#24FFFFFF"/><Setter Property="CornerRadius" Value="15"/><Setter Property="Padding" Value="15,0"/><Setter Property="MinHeight" Value="30"/><Setter Property="Height" Value="30"/><Setter Property="MinWidth" Value="0"/><Setter Property="FontSize" Value="13"/></Style>
+    <Style Selector="Button.kind:pointerover /template/ Border#Shape, Button.kind:focus-visible /template/ Border#Shape"><Setter Property="Background" Value="#40FFFFFF"/></Style>
+    <Style Selector="Button.kind.active"><Setter Property="Background" Value="#F2FFFFFF"/><Setter Property="Foreground" Value="#1B2433"/></Style>
+    <Style Selector="Button.kind.active:pointerover /template/ Border#Shape"><Setter Property="Background" Value="White"/></Style>
     <Style Selector="Border.launch.moving"><Setter Property="Opacity" Value="0.25"/></Style>
     <Style Selector="Button.found"><Setter Property="FocusAdorner" Value="{x:Null}"/><Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#24FFFFFF"/><Setter Property="BorderBrush" Value="#2EFFFFFF"/><Setter Property="CornerRadius" Value="11"/><Setter Property="Padding" Value="14,0"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
     <Style Selector="Button.found:pointerover /template/ Border#Shape, Button.found:focus-visible /template/ Border#Shape"><Setter Property="Background" Value="#4DFFFFFF"/></Style>

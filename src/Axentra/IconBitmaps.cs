@@ -160,7 +160,7 @@ public partial class LazyIcon : ObservableObject
     }
 
     private static readonly Dictionary<(string Path, int Size), LazyIcon> Tray = [];
-    private LazyIcon() { }
+    public LazyIcon() { }
 
     public static LazyIcon FromImageFile(string? file) => new(() =>
     {

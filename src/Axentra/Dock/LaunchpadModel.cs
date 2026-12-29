@@ -5,12 +5,32 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Axentra.Dock;
 
-public sealed partial class LaunchpadApp(LaunchItem item, bool likeMac) : ObservableObject
+public sealed partial class LaunchpadApp : ObservableObject
 {
-    public LaunchItem Item { get; } = item;
+    public LaunchpadApp(LaunchItem item, bool likeMac)
+    {
+        (Item, Icon) = (item, LazyIcon.ForLauncher(item.Path, likeMac));
+        HasLetter = Icon.IsMissing;
+        Icon.PropertyChanged += (_, _) => HasLetter = Icon.IsMissing;
+    }
+
+    /// <summary>Una carpeta con sus apps.</summary>
+    public LaunchpadApp(LauncherFolder folder, IReadOnlyList<LaunchpadApp> inside) =>
+        (Item, Icon, Inside, Minis) = (new(folder.Name, folder.Key), new(), inside, inside.Take(9).Select(a => a.Icon).ToList());
+
+    public LaunchItem Item { get; }
     public string Name => Item.Name;
     public string Initial => Name[..1].ToUpperInvariant();
-    public LazyIcon Icon { get; } = LazyIcon.ForLauncher(item.Path, likeMac);
+    public LazyIcon Icon { get; }
+    public IReadOnlyList<LaunchpadApp> Inside { get; } = [];
+    public IReadOnlyList<LazyIcon>? Minis { get; }
+    public bool IsFolder => Minis is not null;
+    /// <summary>Mientras no hay icono se ve su letra.</summary>
+    [ObservableProperty] public partial bool HasLetter { get; set; }
+    /// <summary>Marcada con las flechas del teclado.</summary>
+    [ObservableProperty] public partial bool IsMarked { get; set; }
+    /// <summary>Al soltar, lo que se arrastra se junta con ella.</summary>
+    [ObservableProperty] public partial bool IsTarget { get; set; }
     /// <summary>Se está arrastrando: deja su hueco marcado.</summary>
     [ObservableProperty] public partial bool IsMoving { get; set; }
 }
@@ -43,6 +63,14 @@ public sealed partial class LaunchpadDot(int page) : ObservableObject
     [ObservableProperty] public partial bool IsActive { get; set; }
 }
 
+/// <summary>Una categoría de las de arriba. Sin nombre propio, todas.</summary>
+public sealed partial class LaunchpadKind(string kind) : ObservableObject
+{
+    public string Kind { get; } = kind;
+    public string Name => Kind.Length == 0 ? "Todas" : Kind;
+    [ObservableProperty] public partial bool IsActive { get; set; }
+}
+
 public partial class LaunchpadModel : ObservableObject
 {
     // Se guarda entre aperturas para que salga al instante.
@@ -51,12 +79,24 @@ public partial class LaunchpadModel : ObservableObject
     // Lo que se usa se calcula en segundo plano: leer los accesos directos tarda.
     private static IReadOnlyList<LaunchItem> _used = [];
     private static HashSet<LaunchItem> _extras = [];
+    // De qué va cada una y qué programa abre: también sale de los accesos directos.
+    private static Dictionary<LaunchItem, (string Kind, string File)> _facts = [];
     private readonly LauncherSettings _settings = SharedFile.Load<LauncherSettings>(Services.LauncherFile);
     private List<LaunchpadApp> _found = [];
     private bool _loaded;
 
     public ObservableCollection<LaunchpadApp> Apps { get; } = [];
     public ObservableCollection<LaunchpadDot> Dots { get; } = [];
+    public ObservableCollection<LaunchpadKind> Kinds { get; } = [];
+    /// <summary>Categoría que se ve; vacía, todas.</summary>
+    [ObservableProperty] public partial string Kind { get; set; } = "";
+    [ObservableProperty] public partial bool ShowsKinds { get; set; }
+    [ObservableProperty] public partial bool HasKinds { get; set; }
+    [ObservableProperty] public partial int Spacing { get; set; }
+    [ObservableProperty] public partial int Speed { get; set; }
+    [ObservableProperty] public partial int Blur { get; set; }
+    [ObservableProperty] public partial bool KeepsDock { get; set; }
+    [ObservableProperty] public partial string SortBy { get; set; } = "";
     /// <summary>Lo que no son apps, debajo de ellas.</summary>
     public ObservableCollection<LaunchpadFind> Finds { get; } = [];
 
@@ -93,6 +133,7 @@ public partial class LaunchpadModel : ObservableObject
     {
         if (!_settings.HasMacGrid) Save(s => s.UseMacGrid());
         if (!_settings.IsByName) Save(s => s.UseNames());
+        (ShowsKinds, Spacing, Speed, Blur, KeepsDock, SortBy) = (_settings.ShowsKinds, Math.Clamp(_settings.Spacing, 0, 100), Math.Clamp(_settings.Speed, 50, 200), Math.Clamp(_settings.Blur, 0, 2), _settings.KeepsDock, _settings.SortBy);
         (Columns, Rows, IconSize, ShowNames, Darkness, FindsMore) = (Math.Clamp(_settings.Columns, 4, 12), Math.Clamp(_settings.Rows, 3, 8), Math.Clamp(_settings.IconSize, 40, 112), _settings.ShowNames, _settings.Darkness, _settings.FindsMore);
         _loaded = true;
         Filter();
@@ -102,15 +143,16 @@ public partial class LaunchpadModel : ObservableObject
     public static async Task<bool> PreloadAsync()
     {
         var dock = DockSettings.Load(Services.DockFile);
-        var (items, used, extras) = await Task.Run(() =>
+        var (items, used, extras, facts) = await Task.Run(() =>
         {
             var apps = new LauncherApps();
             var all = apps.All;
-            return (all, apps.Select(), all.Where(Core.Apps.IsExtra).Concat(Core.Apps.Tools(all)).ToHashSet());
+            return (all, apps.Select(), all.Where(Core.Apps.IsExtra).Concat(Core.Apps.Tools(all)).ToHashSet(),
+                all.ToDictionary(i => i, i => (AppCategories.Of(i), i.Path.StartsWith(StoreApps.Prefix, StringComparison.OrdinalIgnoreCase) ? "" : Path.GetFileNameWithoutExtension(Core.Apps.TargetOf(i.Path)))));
         });
         var likeMac = dock.MacIcons;
         var isSame = used.SequenceEqual(_used);
-        (_used, _extras) = (used, extras);
+        (_used, _extras, _facts) = (used, extras, facts);
         if (isSame && likeMac == _likeMac && _all.Select(a => a.Item).SequenceEqual(items)) return false;
         var known = likeMac == _likeMac ? _all.ToDictionary(a => a.Item) : [];
         _likeMac = likeMac;
@@ -125,6 +167,7 @@ public partial class LaunchpadModel : ObservableObject
 
     partial void OnSearchChanged(string value)
     {
+        (Marked, Opened) = (null, null);
         Page = 0;
         FindMore();
         Filter();
@@ -175,6 +218,30 @@ public partial class LaunchpadModel : ObservableObject
     public void Stop() => _finding?.Cancel();
 
     partial void OnPageChanged(int value) => ShowPage();
+    partial void OnKindChanged(string value)
+    {
+        (Marked, Opened, Page) = (null, null, 0);
+        Filter();
+    }
+
+    partial void OnShowsKindsChanged(bool value) { if (!value) Kind = ""; SaveGrid(); }
+    partial void OnSpacingChanged(int value) => SaveGrid();
+    partial void OnSpeedChanged(int value) => SaveGrid();
+    partial void OnBlurChanged(int value) => SaveGrid();
+    partial void OnKeepsDockChanged(bool value) => SaveGrid();
+
+    [RelayCommand] private void ShowKind(LaunchpadKind kind) => Kind = kind.Kind;
+    [RelayCommand] private void UseBlur(string blur) => Blur = int.Parse(blur, System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Por nombre olvida el orden hecho a mano; por uso y por categoría lo guardan para la vuelta.</summary>
+    [RelayCommand]
+    private void Arrange(string by)
+    {
+        Save(s => s.SortBy = by);
+        SortBy = by;
+        Page = 0;
+        Filter();
+    }
     partial void OnColumnsChanged(int value) => SaveGrid();
     partial void OnRowsChanged(int value) => SaveGrid();
     partial void OnIconSizeChanged(int value) => SaveGrid();
@@ -184,7 +251,11 @@ public partial class LaunchpadModel : ObservableObject
     private void SaveGrid()
     {
         if (!_loaded) return;
-        Save(s => (s.Columns, s.Rows, s.IconSize, s.ShowNames, s.Darkness) = (Columns, Rows, IconSize, ShowNames, Darkness));
+        Save(s =>
+        {
+            (s.Columns, s.Rows, s.IconSize, s.ShowNames, s.Darkness) = (Columns, Rows, IconSize, ShowNames, Darkness);
+            (s.ShowsKinds, s.Spacing, s.Speed, s.Blur, s.KeepsDock) = (ShowsKinds, Spacing, Speed, Blur, KeepsDock);
+        });
         Filter();
     }
 
@@ -195,17 +266,19 @@ public partial class LaunchpadModel : ObservableObject
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Services.Log.Write($"Error al guardar el lanzador: {e.Message}"); }
     }
 
+    /// <summary>La categoría puesta a mano, o la que se reconoce.</summary>
+    public string KindOf(LaunchItem item) => _settings.Kinds.TryGetValue(item.Path, out var kind) ? kind : _facts.GetValueOrDefault(item).Kind ?? "";
+
+    /// <summary>Se ven todas a la vez, con sus carpetas: solo así se pueden ordenar.</summary>
+    public bool IsWhole => !IsSearching && Kind.Length == 0;
+
     private void Filter()
     {
-        var apps = _all.ToDictionary(a => a.Item);
         var hidden = _settings.Hidden.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // Al buscar se encuentra todo, con las que se usan delante. Las ayudas y demás van detrás.
-        var isUsed = IsPartial && !IsSearching;
-        var place = _used.Select((item, i) => (item, i)).ToDictionary(p => p.item, p => p.i);
-        var items = isUsed ? _used.Where(apps.ContainsKey).OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase) : _all.Select(a => a.Item).OrderBy(_extras.Contains).ThenBy(i => IsSearching ? place.GetValueOrDefault(i, int.MaxValue) : 0);
-        var sorted = LauncherSettings.Sort(items, isUsed ? _settings.UsedOrder : IsSearching ? [] : _settings.Order).Select(i => apps[i]);
-        _found = sorted.Where(a => !hidden.Contains(a.Item.Path) && WindowsNames.Matches(a.Item, Search.Trim())).ToList();
-        var count = _all.Count(a => hidden.Contains(a.Item.Path));
+        var seen = _all.Where(a => !hidden.Contains(a.Item.Path)).ToList();
+        ShowKinds(seen);
+        _found = IsWhole ? Whole(seen) : Matching(seen);
+        var count = _all.Count - seen.Count;
         HiddenText = count switch { 0 => "", 1 => "Volver a mostrar la app oculta", _ => $"Volver a mostrar las {count} apps ocultas" };
         ShownRows = IsSearching ? Math.Clamp((_found.Count + Columns - 1) / Columns, 1, Math.Min(2, Rows)) : Rows;
         OnPropertyChanged(nameof(FoundHeight));
@@ -215,6 +288,55 @@ public partial class LaunchpadModel : ObservableObject
         _isSure = false;
         ShowEmpty();
         ShowPage();
+        if (Opened is { } open) Open(_found.FirstOrDefault(a => a.Item.Path == open.Item.Path) ?? (IsWhole ? null : open));
+    }
+
+    private void ShowKinds(IReadOnlyList<LaunchpadApp> seen)
+    {
+        var there = seen.Where(a => !_extras.Contains(a.Item)).Select(a => KindOf(a.Item)).ToHashSet();
+        List<string> wanted = ["", .. AppCategories.All.Where(there.Contains)];
+        HasKinds = ShowsKinds && wanted.Count > 2;
+        if (!Kinds.Select(k => k.Kind).SequenceEqual(wanted))
+        {
+            Kinds.Clear();
+            foreach (var kind in wanted) Kinds.Add(new(kind));
+        }
+        foreach (var kind in Kinds) kind.IsActive = kind.Kind == Kind;
+    }
+
+    // Al buscar o al mirar una categoría se encuentra todo, también lo que está en carpetas. Las que se usan van delante, y las ayudas y demás, detrás.
+    private List<LaunchpadApp> Matching(IReadOnlyList<LaunchpadApp> seen)
+    {
+        var place = _used.Select((item, i) => (item, i)).ToDictionary(p => p.item, p => p.i);
+        var search = AppSearch.Plain(Search.Trim());
+        return seen.Where(a => Kind.Length == 0 || KindOf(a.Item) == Kind && (IsSearching || !_extras.Contains(a.Item)))
+            .Select(a => (App: a, Score: AppSearch.Score(a.Item, search, _facts.GetValueOrDefault(a.Item).File ?? "", KindOf(a.Item)))).Where(a => a.Score > 0)
+            .OrderBy(a => _extras.Contains(a.App.Item)).ThenByDescending(a => a.Score / 50) // las que se llaman así, antes que las que solo se parecen
+            .ThenBy(a => IsSearching ? place.GetValueOrDefault(a.App.Item, int.MaxValue) : 0).ThenByDescending(a => a.Score).Select(a => a.App).ToList();
+    }
+
+    private Dictionary<string, LaunchpadApp> _folders = new(StringComparer.OrdinalIgnoreCase);
+
+    // La cuadrícula entera, con las carpetas y sin lo que hay en ellas.
+    private List<LaunchpadApp> Whole(IReadOnlyList<LaunchpadApp> seen)
+    {
+        var byPath = new Dictionary<string, LaunchpadApp>(StringComparer.OrdinalIgnoreCase);
+        foreach (var app in seen) byPath.TryAdd(app.Item.Path, app);
+        // Una carpeta que no ha cambiado sigue siendo la misma: así no se repinta.
+        var folders = _settings.Folders.Select(f => (Folder: f, Inside: f.Items.Select(p => byPath.GetValueOrDefault(p)).OfType<LaunchpadApp>().ToList())).Where(f => f.Inside.Count > 0)
+            .Select(f => _folders.GetValueOrDefault(f.Folder.Key) is { } old && old.Name == f.Folder.Name && old.Inside.SequenceEqual(f.Inside) ? old : new LaunchpadApp(f.Folder, f.Inside)).ToList();
+        _folders = folders.ToDictionary(f => f.Item.Path, StringComparer.OrdinalIgnoreCase);
+        var kept = folders.SelectMany(f => f.Inside).ToHashSet();
+        var used = _used.Select((item, i) => (item, i)).ToDictionary(p => p.item, p => p.i);
+        var loose = IsPartial ? seen.Where(a => used.ContainsKey(a.Item)).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase) : seen.OrderBy(a => _extras.Contains(a.Item));
+        var all = folders.Concat(loose.Where(a => !kept.Contains(a))).ToList();
+        int UseOf(LaunchpadApp app) => app.IsFolder ? app.Inside.Min(i => used.GetValueOrDefault(i.Item, int.MaxValue)) : used.GetValueOrDefault(app.Item, int.MaxValue);
+        int KindAt(LaunchpadApp app) => (app.IsFolder ? KindOf(app.Inside[0].Item) : KindOf(app.Item)) is { Length: > 0 } kind ? AppCategories.All.ToList().IndexOf(kind) : int.MaxValue;
+        if (SortBy == LauncherSettings.ByUse) return all.OrderBy(UseOf).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (SortBy == LauncherSettings.ByKind) return all.OrderBy(KindAt).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        // Las carpetas entran por su nombre entre las demás, y después manda el orden hecho a mano.
+        var byName = all.OrderBy(a => !a.IsFolder && _extras.Contains(a.Item) && !IsPartial).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToDictionary(a => a.Item);
+        return LauncherSettings.Sort(byName.Keys, IsPartial ? _settings.UsedOrder : _settings.Order).Select(i => byName[i]).ToList();
     }
 
     private void ShowPage()
@@ -248,25 +370,166 @@ public partial class LaunchpadModel : ObservableObject
 
     public void SaveOrder()
     {
+        if (!IsWhole) return;
         var shown = _found.Select(a => a.Item.Path).ToList();
-        Save(s => { if (IsPartial) s.UsedOrder = shown; else s.Order = LauncherSettings.Reorder(shown, s.Order); });
+        SortBy = LauncherSettings.ByHand; // al mover algo a mano, lo demás se queda donde se ve
+        Save(s =>
+        {
+            s.SortBy = LauncherSettings.ByHand;
+            if (IsPartial) s.UsedOrder = shown; else s.Order = LauncherSettings.Reorder(shown, s.Order);
+        });
     }
 
     public void MoveFirst(LaunchpadApp app)
     {
+        (Kind, Search) = ("", "");
+        SaveOrder();
         Save(s =>
         {
-            if (IsPartial) s.UsedOrder = LauncherSettings.Reorder([app.Item.Path], s.UsedOrder);
-            else s.Order = LauncherSettings.Reorder([app.Item.Path], s.Order);
+            LauncherFolders.TakeOut(s, FolderOf(app) ?? "", app.Item.Path);
+            var order = IsPartial ? s.UsedOrder : s.Order;
+            order.RemoveAll(p => p.Equals(app.Item.Path, StringComparison.OrdinalIgnoreCase));
+            order.Insert(0, app.Item.Path);
         });
         Page = 0;
         Filter();
     }
 
+    /// <summary>Una añadida a mano se olvida; las demás se ocultan. Ninguna se desinstala.</summary>
     public void Hide(LaunchpadApp app)
     {
-        Save(s => s.Hidden.Add(app.Item.Path));
+        var path = app.Item.Path;
+        var wasAdded = _settings.Added.Contains(path, StringComparer.OrdinalIgnoreCase);
+        Save(s => { if (s.Added.RemoveAll(p => p.Equals(path, StringComparison.OrdinalIgnoreCase)) == 0) s.Hidden.Add(path); });
+        if (wasAdded) _all = _all.Where(a => a != app).ToList();
         Filter();
+    }
+
+    /// <summary>Programas sin instalar. Salen al final, y se pueden mover o meter en una carpeta.</summary>
+    public async Task AddAsync(IReadOnlyList<string> paths)
+    {
+        SaveOrder();
+        Save(s =>
+        {
+            foreach (var path in paths)
+            {
+                if (!s.Added.Contains(path, StringComparer.OrdinalIgnoreCase)) s.Added.Add(path);
+                s.Hidden.RemoveAll(p => p.Equals(path, StringComparison.OrdinalIgnoreCase));
+            }
+        });
+        await LoadAsync();
+        if (_found.FindIndex(a => paths.Contains(a.Item.Path, StringComparer.OrdinalIgnoreCase)) is >= 0 and var at) Page = at / PageSize;
+    }
+
+    public void SetKind(LaunchpadApp app, string kind)
+    {
+        Save(s => s.Kinds[app.Item.Path] = kind);
+        Filter();
+    }
+
+    // ---- Carpetas
+
+    /// <summary>La que está abierta, por encima de la cuadrícula.</summary>
+    [ObservableProperty] public partial LaunchpadApp? Opened { get; set; }
+    public ObservableCollection<LaunchpadApp> Inside { get; } = [];
+    [ObservableProperty] public partial string FolderName { get; set; } = "";
+    /// <summary>Columnas de la carpeta abierta: las que hagan falta para que quede cuadrada.</summary>
+    [ObservableProperty] public partial int InsideColumns { get; set; } = 3;
+
+    public string? FolderOf(LaunchpadApp app) => _settings.Folders.FirstOrDefault(f => f.Items.Contains(app.Item.Path, StringComparer.OrdinalIgnoreCase))?.Key;
+
+    public void Open(LaunchpadApp? folder)
+    {
+        if (folder?.IsFolder != true) { Opened = null; return; }
+        FolderName = folder.Name;
+        InsideColumns = Math.Clamp((int)Math.Ceiling(Math.Sqrt(folder.Inside.Count)), 3, 5);
+        if (!Inside.SequenceEqual(folder.Inside)) { Inside.Clear(); foreach (var app in folder.Inside) Inside.Add(app); }
+        Opened = folder;
+    }
+
+    public void SaveFolderName()
+    {
+        if (Opened is not { } folder || FolderName.Trim() is not { Length: > 0 } name || name == folder.Name) return;
+        Save(s => LauncherFolders.Rename(s, folder.Item.Path, name));
+        Filter();
+    }
+
+    /// <summary>Junta las dos: hace una carpeta, o mete la app en la que ya hay.</summary>
+    public void Join(LaunchpadApp dropped, LaunchpadApp onto)
+    {
+        if (dropped == onto || dropped.IsFolder) return;
+        SaveOrder();
+        var kind = KindOf(onto.Item);
+        Save(s =>
+        {
+            if (onto.IsFolder) LauncherFolders.Add(s, onto.Item.Path, dropped.Item.Path);
+            else LauncherFolders.Create(s, onto.Item.Path, dropped.Item.Path, kind.Length > 0 ? kind : "Carpeta");
+        });
+        Filter();
+    }
+
+    /// <summary>La app sale de su carpeta y queda al lado.</summary>
+    public void TakeOut(LaunchpadApp app)
+    {
+        if (FolderOf(app) is not { } key) return;
+        Opened = null;
+        SaveOrder();
+        Save(s => LauncherFolders.TakeOut(s, key, app.Item.Path));
+        Filter();
+    }
+
+    public void Dissolve(LaunchpadApp folder)
+    {
+        Opened = null;
+        SaveOrder();
+        Save(s => LauncherFolders.Dissolve(s, folder.Item.Path));
+        Filter();
+    }
+
+    /// <summary>Cambia de sitio una app dentro de la carpeta abierta.</summary>
+    public void PlaceInside(LaunchpadApp app, int cell)
+    {
+        var (from, to) = (Inside.IndexOf(app), Math.Clamp(cell, 0, Inside.Count - 1));
+        if (from >= 0 && from != to) Inside.Move(from, to);
+    }
+
+    public void SaveInside()
+    {
+        if (Opened is not { } folder) return;
+        var order = Inside.Select(a => a.Item.Path).ToList();
+        Save(s => { if (LauncherFolders.Find(s, folder.Item.Path) is { } saved) saved.Items = LauncherSettings.Reorder(order, saved.Items); });
+        Filter();
+    }
+
+    // ---- Con el teclado
+
+    private LaunchpadApp? _marked;
+    public LaunchpadApp? Marked
+    {
+        get => _marked;
+        set
+        {
+            if (_marked is not null) _marked.IsMarked = false;
+            _marked = value;
+            if (value is not null) value.IsMarked = true;
+        }
+    }
+
+    /// <summary>Mueve la marca por la cuadrícula o por la carpeta abierta, y pasa de página al llegar al borde.</summary>
+    public void Mark(int across, int down)
+    {
+        if (Opened is not null)
+        {
+            if (Inside.Count > 0) Marked = Inside[_marked is not null && Inside.IndexOf(_marked) is >= 0 and var now ? Math.Clamp(now + across + down * InsideColumns, 0, Inside.Count - 1) : 0];
+            return;
+        }
+        if (_found.Count == 0) return;
+        var at = _marked is null ? -1 : _found.IndexOf(_marked);
+        var next = at < 0 || at / PageSize != Page ? Page * PageSize : at + across + down * Columns;
+        if (next < 0 || next >= _found.Count && at / Columns == (_found.Count - 1) / Columns && down > 0) return;
+        next = Math.Min(next, _found.Count - 1);
+        Page = next / PageSize;
+        Marked = _found[next];
     }
 
     [RelayCommand]
@@ -279,7 +542,8 @@ public partial class LaunchpadModel : ObservableObject
     [RelayCommand]
     private void ResetOrder()
     {
-        Save(s => { if (IsPartial) s.UsedOrder = []; else s.Order = []; });
+        SortBy = LauncherSettings.ByHand;
+        Save(s => { s.SortBy = LauncherSettings.ByHand; if (IsPartial) s.UsedOrder = []; else s.Order = []; });
         Filter();
     }
 }

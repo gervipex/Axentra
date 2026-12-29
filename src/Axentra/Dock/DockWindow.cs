@@ -506,6 +506,9 @@ public sealed class DockWindow : Window
         set => (_launchpad.Title, _search.Title) = value ? ("Todas las apps", "Buscar una app") : ("Menú Inicio", "Buscar en Windows");
     }
 
+    /// <summary>Lo que ocupa abajo; nada si está a un lado.</summary>
+    public double SpaceBelow => Side == DockSide.Bottom ? TakenHeight : 0;
+
     /// <summary>El lanzador ocupa la pantalla: el dock se baja del todo, y no sale al llevar el ratón al borde.</summary>
     public bool IsAway
     {
@@ -1497,6 +1500,11 @@ public sealed class DockWindow : Window
         s.Pinned ??= [];
         if (!s.Pinned.Contains(path, StringComparer.OrdinalIgnoreCase)) s.Pinned.Add(path);
     });
+
+    /// <summary>La misma app puede estar puesta con otro acceso directo que se llama igual.</summary>
+    public static bool HasPin(string path) => DockSettings.Load(Services.DockFile).Pinned?.Exists(p => AppUse.KeyOf(p) == AppUse.KeyOf(path)) == true;
+
+    public static void RemovePin(string path) => DockSettings.Change(Services.DockFile, s => s.Pinned?.RemoveAll(p => AppUse.KeyOf(p) == AppUse.KeyOf(path)));
 
     private void Pin(Action<List<string>> change) =>
         _settings.Pinned = DockSettings.Change(Services.DockFile, s => change(s.Pinned ??= [])).Pinned;

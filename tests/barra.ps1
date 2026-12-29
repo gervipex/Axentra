@@ -8,6 +8,11 @@ Add-Type -Namespace B -Name Api -MemberDefinition @'
   public static int Wide() { return GetSystemMetrics(0); }
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+  public struct Spot { public int X, Y; }
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot at);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, System.Text.StringBuilder text, int size);
+  public static string TitleAt(int x, int y) { var text = new System.Text.StringBuilder(200); GetWindowTextW(WindowFromPoint(new Spot { X = x, Y = y }), text, 200); return text.ToString(); }
 '@
 [B.Api]::SetProcessDPIAware() | Out-Null
 $size = [System.Windows.Forms.SystemInformation]::PrimaryMonitorSize; $data = "$env:LOCALAPPDATA/Axentra"; $log = "$data/registro.txt"; $problems = @()
@@ -32,9 +37,17 @@ $use = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/CapabilityAccessManager/
 foreach ($style in 'mac', 'barra') {
   @{ Enabled = $true; Style = $style; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); DateStyle = 'larga'; IndicatorOrder = @('Centro de control', 'Volumen', 'Red') } | ConvertTo-Json | Set-Content "$data/dock.json"
   ConvertTo-Json @{ Items = @(@{ Id = 1; Text = 'Prueba de aviso'; At = (Get-Date).AddSeconds(14).ToString('o'); HasTold = $false }) } -Depth 4 | Set-Content "$data/recordatorios.json"
+  @{ Enabled = $true; Shows = 'todas'; IsByName = $true; HasMacGrid = $true; KeepsDock = $true } | ConvertTo-Json | Set-Content "$data/lanzador.json"
   $dock = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 12; $told = $false
   foreach ($i in 1..24) { if ([System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, 'Notificación de Axentra'))) { $told = $true; Save-Shot "recordatorio-$style"; break }; Start-Sleep -Milliseconds 300 }
   Write-Host "MEDIDA recordatorio ($style): avisa $told"; if (-not $told) { $problems += "El recordatorio no avisa a su hora ($style)" }
+  # El lanzador con el dock a la vista: queda por encima de él, y en la barra de cristal, la barra entera.
+  function Press-Windows { [B.Api]::keybd_event(0x5B, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [B.Api]::keybd_event(0x5B, 0, 2, [UIntPtr]::Zero); Start-Sleep 3 }
+  Press-Windows; $low = $size.Height - 20; $seen = @([B.Api]::TitleAt([int]($size.Width / 2), $low), [B.Api]::TitleAt($size.Width - 60, $low), [B.Api]::TitleAt([int]($size.Width / 2), [int]($size.Height / 2)))
+  Save-Shot "lanzador-con-dock-$style"; Write-Host "MEDIDA lanzador con dock ($style): $($seen -join ' | ')"
+  if ($seen[2] -ne 'Todas las apps') { $problems += "El lanzador no se abre ($style)" }
+  if ($seen[0] -ne 'Dock de Axentra' -or $style -eq 'barra' -and $seen[1] -ne 'Barra de Axentra') { $problems += "El dock no se queda a la vista con el lanzador ($style)" }
+  Press-Windows; if ([B.Api]::TitleAt([int]($size.Width / 2), [int]($size.Height / 2)) -eq 'Todas las apps') { $problems += "El lanzador no se cierra ($style)" }
   $map = Start-Process charmap -PassThru; Start-Sleep 3
   $names = @(Get-Buttons 'Barra de Axentra' | ForEach-Object { $_.Current.Name }); Write-Host "MEDIDA barra ($style): $($names -join ' | ')"; Save-Shot "barra-$style"
   $control = [Array]::FindIndex($names, [Predicate[object]] { $args[0] -match '^Centro de control' }); $net = [Array]::FindIndex($names, [Predicate[object]] { $args[0] -match '^(Red|Wifi|Wi-Fi|Cable|Sin conexión|Conectad)' })

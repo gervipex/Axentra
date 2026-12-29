@@ -1000,7 +1000,18 @@ public sealed class DockHost(Action shutdown)
         var screen = Core.Monitor.All().FirstOrDefault(m => m.IsPrimary); // siempre en la principal, esté donde esté el ratón
         _launchpad = new LaunchpadWindow(_surfaces.Count > 0, screen);
         // El lanzador se queda con la pantalla entera: el dock se baja y vuelve igual al cerrarlo.
-        foreach (var surface in _surfaces) surface.Dock.IsAway = surface.Screen == screen;
+        void Settle(bool keeps)
+        {
+            foreach (var surface in _surfaces.Where(s => s.Screen == screen))
+            {
+                surface.Dock.IsAway = !keeps;
+                _launchpad!.DockSpace = keeps ? surface.Dock.SpaceBelow : 0;
+                if (keeps && _style == DockSettings.GlassBar) Raise(surface);
+                else if (keeps) surface.Dock.Raise();
+            }
+        }
+        _launchpad.KeepsDockChanged += Settle;
+        Settle(_launchpad.KeepsDock);
         _launchpad.Closed += (_, _) =>
         {
             _launchpad = null;
@@ -1010,6 +1021,8 @@ public sealed class DockHost(Action shutdown)
         };
         _launchpad.Show();
         _launchpad.Activate();
+        // Por encima del lanzador, que acaba de ponerse delante.
+        DispatcherTimer.RunOnce(() => { if (_launchpad?.KeepsDock == true) Settle(true); }, TimeSpan.FromMilliseconds(60));
     }
 
     private void Quit()

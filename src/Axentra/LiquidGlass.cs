@@ -248,6 +248,9 @@ public sealed record Backdrop(SKImage Image, PixelRect Area)
         return new(Soften(sharp, blur), screen);
     }
 
+    /// <summary>Lo mismo, más desenfocado.</summary>
+    public Backdrop Softer(int smaller, float blur) => Place(Image, "2", Area, smaller, blur);
+
     /// <summary>El fondo colocado en otra pantalla. Va tan desenfocado que no se nota si tiene otras proporciones.</summary>
     public Backdrop On(PixelRect screen) => screen == Area ? this : this with { Area = screen };
 

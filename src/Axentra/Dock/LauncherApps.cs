@@ -6,7 +6,7 @@ namespace Axentra.Dock;
 public sealed class LauncherApps
 {
     private readonly AppRanking _ranking = new(Services.Registry, SharedFile.Load<AppUse>(Services.UseFile), DateTime.UtcNow);
-    public IReadOnlyList<LaunchItem> All { get; } = Launcher.AllApps();
+    public IReadOnlyList<LaunchItem> All { get; } = Launcher.AllApps(SharedFile.Load<LauncherSettings>(Services.LauncherFile).Added);
 
     /// <summary>Tarda: lee todos los accesos directos.</summary>
     public LauncherApps() { }
@@ -16,8 +16,9 @@ public sealed class LauncherApps
     {
         var settings = SharedFile.Load<LauncherSettings>(Services.LauncherFile);
         var favorites = Services.Settings.Pinned.Select(AppUse.KeyOf).ToHashSet();
+        var added = settings.Added.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var inDock = (DockSettings.Load(Services.DockFile).Pinned ?? []).Select(AppUse.KeyOf).ToHashSet();
-        return LauncherSettings.Select(settings.Mode, All, settings.Chosen, _ranking.Of, i => favorites.Contains(AppUse.KeyOf(i.Path)), i => inDock.Contains(AppUse.KeyOf(i.Path)));
+        return LauncherSettings.Select(settings.Mode, All, settings.Chosen, _ranking.Of, i => favorites.Contains(AppUse.KeyOf(i.Path)) || added.Contains(i.Path), i => inDock.Contains(AppUse.KeyOf(i.Path)));
     }
 
     /// <summary>Las que se ven al abrirlo, por nombre.</summary>

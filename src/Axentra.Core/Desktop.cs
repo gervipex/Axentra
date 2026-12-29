@@ -934,6 +934,9 @@ public static class ShellLink
         void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int size, nint data, uint flags);
         void Skip4(); void Skip5(); void Skip6(); void Skip7(); void Skip8(); void Skip9();
         void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder arguments, int size);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string arguments);
+        void Skip12(); void Skip13(); void Skip14(); void Skip15(); void Skip16(); void Skip17(); void Skip18(); void Skip19();
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
     }
 
     [ComImport, Guid("0000010B-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -942,6 +945,16 @@ public static class ShellLink
         void GetClassID(out Guid id);
         [PreserveSig] int IsDirty();
         void Load([MarshalAs(UnmanagedType.LPWStr)] string file, uint mode);
+        void Save([MarshalAs(UnmanagedType.LPWStr)] string file, [MarshalAs(UnmanagedType.Bool)] bool isNow);
+    }
+
+    /// <summary>Hace un acceso directo.</summary>
+    public static void Create(string file, string target, string arguments = "")
+    {
+        var link = new LinkObject();
+        ((ILink)link).SetPath(target);
+        if (arguments.Length > 0) ((ILink)link).SetArguments(arguments);
+        ((IFile)link).Save(file, true);
     }
 
     /// <summary>Programa al que apunta un acceso directo; la misma ruta si no lo es o no se puede leer.</summary>

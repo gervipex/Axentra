@@ -11,7 +11,8 @@ public static class Launcher
         Environment.GetFolderPath(Environment.SpecialFolder.Programs), Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms));
 
     /// <summary>El menú Inicio y las apps de la tienda, sin accesos a programas que ya no están.</summary>
-    public static IReadOnlyList<LaunchItem> AllApps() => StartMenu().Where(i => !Apps.IsGone(i.Path)).Concat(StoreApps.List())
+    /// <param name="added">Programas sin instalar que ha añadido la persona.</param>
+    public static IReadOnlyList<LaunchItem> AllApps(IEnumerable<string>? added = null) => (added ?? []).Where(p => !Apps.IsGone(p)).Select(FromPath).Concat(StartMenu().Where(i => !Apps.IsGone(i.Path))).Concat(StoreApps.List())
         .DistinctBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     public static IReadOnlyList<LaunchItem> Scan(params string[] folders)

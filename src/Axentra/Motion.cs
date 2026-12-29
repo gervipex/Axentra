@@ -80,7 +80,7 @@ public static class Glide
     }
 
     /// <summary>Crece hasta su tamaño después de esperar su turno.</summary>
-    public static void Grow(Visual what, int wait)
+    public static void Grow(Visual what, int wait, double speed = 1)
     {
         if (ElementComposition.GetElementVisual(what) is not { } visual) return;
         const int time = 280;
@@ -90,18 +90,18 @@ public static class Glide
         grow.InsertKeyFrame(0, new Vector3D(small, small, 1));
         grow.InsertKeyFrame((float)wait / (wait + time), new Vector3D(small, small, 1));
         grow.InsertKeyFrame(1, new Vector3D(1, 1, 1), Settling);
-        grow.Duration = TimeSpan.FromMilliseconds(wait + time);
+        grow.Duration = TimeSpan.FromMilliseconds(wait + time) / speed;
         visual.StartAnimation("Scale", grow);
-        Appear(visual, wait, 120);
+        Appear(visual, wait, 120, speed);
     }
 
-    private static void Appear(CompositionVisual visual, int wait, int time)
+    private static void Appear(CompositionVisual visual, int wait, int time, double speed = 1)
     {
         var show = visual.Compositor.CreateScalarKeyFrameAnimation();
         show.InsertKeyFrame(0, 0);
         if (wait > 0) show.InsertKeyFrame((float)wait / (wait + time), 0);
         show.InsertKeyFrame(1, 1);
-        show.Duration = TimeSpan.FromMilliseconds(wait + time);
+        show.Duration = TimeSpan.FromMilliseconds(wait + time) / speed;
         visual.StartAnimation("Opacity", show);
     }
 }

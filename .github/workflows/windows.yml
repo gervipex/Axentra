@@ -764,6 +764,18 @@ jobs:
             Write-Host "MEDIDA buscar $($try[0]): $($words -contains $try[1]) a los $($clock.ElapsedMilliseconds) ms"; Capture "buscar-$($try[1].Trim('= '))"; if ($words -notcontains $try[1]) { throw "El buscador no encuentra $($try[1])" }
           }
           $box.SetValue(''); Remove-Item $file; Start-Sleep 1
+          # Un icono encima de otro hace una carpeta; se abre, Escape cierra solo la carpeta, y queda guardada.
+          $names = @($pad.FindAll('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)) | ForEach-Object { $_.Current } | Where-Object { $_.BoundingRectangle.Width -gt 0 -and $_.BoundingRectangle.Y -gt 140 -and $_.Name.Length -gt 1 } | Sort-Object { [int]$_.BoundingRectangle.Y }, { $_.BoundingRectangle.X } | Select-Object -First 2)
+          $from, $to = $names | ForEach-Object { , @([int]($_.BoundingRectangle.X + $_.BoundingRectangle.Width / 2), [int]($_.BoundingRectangle.Y - 32)) }
+          [W.Api]::SetCursorPos($from[0], $from[1]) | Out-Null; Start-Sleep -Milliseconds 300; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 450
+          foreach ($i in 1..10) { [W.Api]::SetCursorPos($from[0] + ($to[0] - $from[0]) * $i / 10, $from[1] + ($to[1] - $from[1]) * $i / 10) | Out-Null; Start-Sleep -Milliseconds 30 }
+          Start-Sleep -Milliseconds 400; Capture 'carpeta-al-soltar'; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
+          $folders = @((Get-Content "$data/lanzador.json" -Raw | ConvertFrom-Json).Folders); Write-Host "MEDIDA carpeta: $($names.Name -join ' con ') en '$($folders.Name -join ',')', con $(@($folders[0].Items).Count) dentro"
+          if ($folders.Count -ne 1 -or @($folders[0].Items).Count -ne 2) { Capture 'sin-carpeta'; throw 'Juntar dos iconos no hace una carpeta' }
+          [W.Api]::SetCursorPos($from[0], $from[1]) | Out-Null; Start-Sleep -Milliseconds 300; [W.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1; Capture 'carpeta-abierta'
+          $title = $pad.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Nombre de la carpeta')); if (-not $title -or $title.Current.IsOffscreen) { throw 'La carpeta no se abre' }
+          [W.Api]::Press(0x1B); Start-Sleep 1; if ([W.Api]::Front() -ne $dock.Id) { throw 'Escape cierra el lanzador en lugar de la carpeta' }
+          $saved = Get-Content "$data/lanzador.json" -Raw | ConvertFrom-Json; $saved.Folders = @(); $saved.Order = @(); $saved.UsedOrder = @(); $saved | ConvertTo-Json -Depth 6 | Set-Content "$data/lanzador.json"
           Invoke-Named 'Todas las apps' 'Cerrar el lanzador'; Start-Sleep 1; if ([W.Api]::Front() -eq $dock.Id) { throw 'El botón no cierra el lanzador' }; [W.Api]::Press(0x5B); Start-Sleep 2
           [W.Api]::Press(0x5B); Start-Sleep 2
           if ([W.Api]::Front() -eq $dock.Id) { throw 'La tecla Windows no ha cerrado el lanzador' }

@@ -72,7 +72,7 @@ public partial class LauncherViewModel : PageViewModel
         // La primera vez vienen marcadas las que elegiría Axentra.
         var (all, marked) = await Task.Run(() =>
         {
-            var apps = Launcher.AllApps();
+            var apps = Launcher.AllApps(settings.Added);
             var ranking = new AppRanking(Services.Registry, SharedFile.Load<AppUse>(Services.UseFile), DateTime.UtcNow);
             var chosen = settings.Chosen.Count > 0 ? LauncherSettings.Picked : LauncherSettings.Automatic;
             var now = LauncherSettings.Select(chosen, apps, settings.Chosen, ranking.Of, i => IsPinned(i.Path), _ => false).ToHashSet();
