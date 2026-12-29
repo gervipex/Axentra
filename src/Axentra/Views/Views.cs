@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         MaximizeIcon.Data = Single;
         Classes.Set("motion", Motion.IsEnabled);
         Opened += (_, _) => FitToScreen();
+        Menu.LayoutUpdated += (_, _) => PlaceSlab();
         Opened += (_, _) => { if (TryGetPlatformHandle() is { } handle) { Core.OpenWindows.ObeyDock(handle.Handle); Backdrop.Own = handle.Handle; } };
         Win32Properties.AddWndProcHookCallback(this, (nint window, uint message, nint w, nint l, ref bool handled) =>
         {
@@ -64,6 +65,19 @@ public partial class MainWindow : Window
         PointerPressed += OnFreePress;
         // Escondida no hace falta mirar el fondo.
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && !IsVisible) wallpaper.Stop(); };
+    }
+
+    private double _slab = double.NaN;
+
+    // El color de la sección elegida resbala de una a otra. Se mira en cada recolocación, que es también cuando cambia la elegida.
+    private void PlaceSlab()
+    {
+        if (Menu.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("active")) is not { Bounds.Height: > 0 } chosen || chosen.TranslatePoint(default, Menu) is not { } at) return;
+        if (at.Y == _slab && Slab.Height == chosen.Bounds.Height) return;
+        var isFirst = double.IsNaN(_slab) || !Motion.IsEnabled;
+        Slab.Transitions = isFirst ? null : [new Avalonia.Animation.TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(260), Easing = new SpringEasing() }];
+        (_slab, Slab.Height, Slab.IsVisible) = (at.Y, chosen.Bounds.Height, true);
+        Slab.RenderTransform = Avalonia.Media.Transformation.TransformOperations.Parse(FormattableString.Invariant($"translateY({at.Y}px)"));
     }
 
     // Con la barra o el dock puestos lo miran ellos: aquí solo se lee el que hayan guardado.

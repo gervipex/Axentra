@@ -126,8 +126,6 @@ public partial class AppearanceViewModel : PageViewModel
     public override async Task ShowAsync()
     {
         Load();
-        await WallpaperAccent.CheckAsync();
-        WallpaperAccent.Load(); // la muestra de Aurora lleva los colores de este fondo
         Scene = await Backdrop.PreviewAsync();
         if (Scenes.Count == 0) Scenes = Artwork.Scenes.Select(s => new SceneItem(s, Artwork.Wallpaper(s, 320, 180))).ToList();
     }

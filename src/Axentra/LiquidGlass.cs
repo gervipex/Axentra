@@ -392,7 +392,7 @@ public sealed class LiquidGlass : Control
             if (top is null || Lens.Effect is null) return;
             var at = this.PointToScreen(default);
             var there = new Backdrop(sample, new(at, PixelSize.FromSize(area.Size, top.RenderScaling)));
-            context.Custom(new Lens(area, at, top.RenderScaling, there, (float)Radius, (float)Rim, (float)Strength, Tint, false, MostFor(false), IsStrip, Look, Dock.Aurora.Floats));
+            context.Custom(new Lens(area, at, top.RenderScaling, there, (float)Radius, (float)Rim, (float)Strength, Tint, false, MostFor(false), IsStrip, Look));
             return;
         }
         var isReal = SeesThrough && top?.ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur;
@@ -415,13 +415,13 @@ public sealed class LiquidGlass : Control
         // Nada de lo de detrás llega a acercarse al color de las letras, aunque sea mitad claro y mitad oscuro.
         // La barra puede tener media ventana blanca y medio fondo oscuro, y las letras son de un solo color.
         var most = isReflected || IsStrip && Look == GlassLook.Clear ? MostFor(isReflected) : !Adapts ? 0 : Tint.R < 128 ? 0.30f : 0.22f;
-        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, isReal ? RealBase : Tint, isOpen, most, IsStrip, Look, Dock.Aurora.Floats));
+        context.Custom(new Lens(area, origin, top.RenderScaling, behind, (float)Radius, (float)Rim, (float)strength, isReal ? RealBase : Tint, isOpen, most, IsStrip, Look));
     }
 
     // Cuánto se puede alejar lo de detrás del color del tema: con poco desenfoque hay que atarlo más, o las letras se pierden.
     private float MostFor(bool isReflected) => isReflected ? Tint.R < 128 ? 0.45f : 0.35f : IsStrip && Look == GlassLook.Clear ? 0.85f : 0;
 
-    private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint, bool IsOpen, float Most, bool IsStrip, GlassLook Look, float[] Edge) : ICustomDrawOperation
+    private sealed record Lens(Rect Bounds, PixelPoint Origin, double Scale, Backdrop Behind, float Radius, float Rim, float Strength, Color Tint, bool IsOpen, float Most, bool IsStrip, GlassLook Look) : ICustomDrawOperation
     {
         // d es la distancia al borde (negativa dentro) y n la dirección hacia fuera.
         private const string Code = """
@@ -429,7 +429,6 @@ public sealed class LiquidGlass : Control
             uniform float2 size;
             uniform float radius, rim, strength, pixel, dark, open, most, strip, look;
             uniform float3 tint;
-            uniform float3 edges[5];
 
             float edge(float2 p) {
                 float2 q = abs(p) - size * 0.5 + radius;
@@ -490,16 +489,10 @@ public sealed class LiquidGlass : Control
                         veil *= 0.30;
                         shine = line * 0.26;
                     } else if (look > 4.5) {
-                        // Aurora: el filo lleva los colores del fondo, y su luz cae un poco sobre el cristal.
-                        float across = p.x / size.x * 4.0;
-                        float3 aurora = float3(0.0);
-                        for (int i = 0; i < 5; i++) aurora += edges[i] * clamp(1.0 - abs(across - float(i)), 0.0, 1.0);
+                        // Aurora: limpio y un poco más hondo, para que se vea la luz del ratón.
                         veil *= 0.5;
-                        shine = 0.0;
+                        shine = line * 0.5;
                         color *= mix(0.97, 0.86, dark);
-                        color = mix(color, aurora, 0.42 * exp(-p.y / 6.0));
-                        color = mix(color, min(aurora * 1.08, 1.0), 1.0 - smoothstep(1.9, 2.9, p.y));
-                        glow -= veil * (1.0 - smoothstep(1.9, 2.9, p.y));
                     } else if (look > 3.5) {
                         veil = mix(0.34, 0.14, down);
                         shine = line * 0.95;
@@ -556,7 +549,7 @@ public sealed class LiquidGlass : Control
             using var uniforms = new SKRuntimeEffectUniforms(Effect!)
             {
                 ["size"] = new[] { width, height }, ["radius"] = Math.Min(Radius, Math.Min(width, height) / 2), ["rim"] = Rim, ["strength"] = Strength,
-                ["pixel"] = (float)Scale, ["dark"] = Tint.R < 128 ? 1f : 0f, ["open"] = IsOpen ? 1f : 0f, ["most"] = Most, ["strip"] = IsStrip ? 1f : 0f, ["look"] = (float)Look, ["edges"] = Edge, ["tint"] = new[] { Tint.R / 255f, Tint.G / 255f, Tint.B / 255f },
+                ["pixel"] = (float)Scale, ["dark"] = Tint.R < 128 ? 1f : 0f, ["open"] = IsOpen ? 1f : 0f, ["most"] = Most, ["strip"] = IsStrip ? 1f : 0f, ["look"] = (float)Look, ["tint"] = new[] { Tint.R / 255f, Tint.G / 255f, Tint.B / 255f },
             };
             using var children = new SKRuntimeEffectChildren(Effect!) { ["behind"] = behind };
             using var shader = Effect!.ToShader(uniforms, children);

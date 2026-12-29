@@ -13,8 +13,6 @@ public static class WallpaperAccent
     private static bool _busy;
 
     public static bool IsOn => Services.Settings.Accent == Id;
-    /// <summary>Hace falta mirar el fondo: por el color de Axentra o por el borde de la barra.</summary>
-    public static bool IsNeeded => IsOn || Backdrop.Kind.Look == GlassLook.Aurora;
 
     public static AccentColor Color { get; private set; } = Make(new());
 
@@ -30,9 +28,8 @@ public static class WallpaperAccent
         var written = File.GetLastWriteTimeUtc(Services.ColorFile);
         if (written == _written) return false;
         _written = written;
-        var saved = SharedFile.Load<WallpaperColor>(Services.ColorFile);
-        var (color, hasEdge) = (Make(saved), Dock.Aurora.Set(saved));
-        if (color == Color) return hasEdge;
+        var color = Make(SharedFile.Load<WallpaperColor>(Services.ColorFile));
+        if (color == Color) return false;
         Color = color;
         return true;
     }
@@ -55,7 +52,6 @@ public static class WallpaperAccent
         var live = LiveWallpaper.On(new() { Right = width, Bottom = height });
         var saved = SharedFile.Load<WallpaperColor>(Services.ColorFile);
         var now = DateTime.UtcNow;
-        isFresh |= saved.Hues is null && saved.Source.Length > 0; // de antes de que hubiera Aurora
         if (live != 0)
         {
             _stillSince = default;
@@ -83,7 +79,7 @@ public static class WallpaperAccent
     private static void Save(WallpaperColor before, WallpaperColor after)
     {
         if (ReferenceEquals(before, after)) return;
-        SharedFile.Change<WallpaperColor>(Services.ColorFile, c => (c.Source, c.Hue, c.Chroma, c.Hues, c.Missing) = (after.Source, after.Hue, after.Chroma, after.Hues, after.Missing));
+        SharedFile.Change<WallpaperColor>(Services.ColorFile, c => (c.Source, c.Hue, c.Chroma, c.Missing) = (after.Source, after.Hue, after.Chroma, after.Missing));
     }
 
     private static byte[] Small(SKImage image)

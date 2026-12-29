@@ -285,10 +285,10 @@
     <Style Selector="Button.flat:pointerover /template/ Border#Shape, Button.nav:pointerover /template/ Border#Shape, Button.choice:pointerover /template/ Border#Shape"><Setter Property="Background" Value="{DynamicResource Pressable}"/></Style>
     <Style Selector="Button.head:pointerover /template/ Border#Shape"><Setter Property="Background" Value="Transparent"/></Style>
     <Style Selector="Button.flat, Button.head, Button.app"><Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/></Style>
-    <Style Selector="Window.aurora Button.flat:pointerover /template/ Border#Shape, Window.aurora Button.flat:pressed /template/ Border#Shape"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
-    <Style Selector="Window.aurora Button.flat"><Setter Property="RenderTransform" Value="translateY(0px) scale(1)"/><Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut"/></Transitions></Setter></Style>
-    <Style Selector="Window.aurora Button.flat:pointerover"><Setter Property="RenderTransform" Value="translateY(-1.5px) scale(1.08)"/></Style>
-    <Style Selector="Window.aurora Button.flat:pressed"><Setter Property="RenderTransform" Value="translateY(0px) scale(0.92)"/></Style>
+    <Style Selector="Window.lively Button.flat:pointerover /template/ Border#Shape, Window.lively Button.flat:pressed /template/ Border#Shape"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+    <Style Selector="Window.lively Button.flat"><Setter Property="RenderTransform" Value="translateY(0px) scale(1)"/><Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22"><TransformOperationsTransition.Easing><a:SpringEasing/></TransformOperationsTransition.Easing></TransformOperationsTransition></Transitions></Setter></Style>
+    <Style Selector="Window.lively Button.flat:pointerover"><Setter Property="RenderTransform" Value="translateY(-2px) scale(1.1)"/></Style>
+    <Style Selector="Window.lively Button.flat:pressed"><Setter Property="RenderTransform" Value="translateY(0px) scale(0.9)"/></Style>
     <Style Selector="Button.app"><Setter Property="Foreground" Value="White"/><Setter Property="CornerRadius" Value="16"/></Style>
     <Style Selector="Button.app:pointerover /template/ Border#Shape"><Setter Property="Background" Value="#26FFFFFF"/></Style>
     <Style Selector="Button.view"><Setter Property="Foreground" Value="#C8FFFFFF"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="28"/><Setter Property="Padding" Value="14,0"/><Setter Property="FontSize" Value="13"/><Setter Property="CornerRadius" Value="7"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Center"/></Style>
@@ -304,6 +304,8 @@
     <Style Selector="TextBox.glass:pointerover /template/ Border#PART_BorderElement"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="Border.launch"><Setter Property="Background" Value="Transparent"/><Setter Property="CornerRadius" Value="16"/><Setter Property="Margin" Value="3"/><Setter Property="Cursor" Value="Hand"/></Style>
     <Style Selector="Border.launch:pointerover"><Setter Property="Background" Value="#26FFFFFF"/></Style>
+    <Style Selector="Window.lively Panel.art"><Setter Property="RenderTransform" Value="translateY(0px) scale(1)"/><Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22"><TransformOperationsTransition.Easing><a:SpringEasing/></TransformOperationsTransition.Easing></TransformOperationsTransition></Transitions></Setter></Style>
+    <Style Selector="Window.lively Border.launch:pointerover Panel.art"><Setter Property="RenderTransform" Value="translateY(-4px) scale(1.1)"/></Style>
     <Style Selector="Border.launch.moving"><Setter Property="Opacity" Value="0.25"/></Style>
     <Style Selector="Button.found"><Setter Property="FocusAdorner" Value="{x:Null}"/><Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#24FFFFFF"/><Setter Property="BorderBrush" Value="#2EFFFFFF"/><Setter Property="CornerRadius" Value="11"/><Setter Property="Padding" Value="14,0"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
     <Style Selector="Button.found:pointerover /template/ Border#Shape, Button.found:focus-visible /template/ Border#Shape"><Setter Property="Background" Value="#4DFFFFFF"/></Style>
@@ -338,8 +340,9 @@
       <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
       <Setter Property="Padding" Value="12,0"/><Setter Property="MinHeight" Value="36"/><Setter Property="MinWidth" Value="0"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     </Style>
-    <Style Selector="Button.nav.active"><Setter Property="Background" Value="{DynamicResource NavSolid}"/><Setter Property="BorderBrush" Value="#33FFFFFF"/><Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-    <Style Selector="Button.nav.active:pointerover /template/ Border#Shape"><Setter Property="Background" Value="{DynamicResource NavSolid}"/></Style>
+    <Style Selector="Border.slab"><Setter Property="Background" Value="{DynamicResource NavSolid}"/><Setter Property="BorderBrush" Value="#33FFFFFF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/><Setter Property="BoxShadow" Value="{DynamicResource ButtonShadow}"/></Style>
+    <Style Selector="Button.nav.active"><Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.nav.active /template/ Border#Shape, Button.nav.active:pointerover /template/ Border#Shape"><Setter Property="Background" Value="Transparent"/><Setter Property="BoxShadow" Value="none"/></Style>
     <Style Selector="Button.nav Path"><Setter Property="Stroke" Value="{DynamicResource Muted}"/></Style>
     <Style Selector="Button.nav.active Path"><Setter Property="Stroke" Value="White"/></Style>
     <Style Selector="Button.choice"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Padding" Value="14,0"/><Setter Property="MinHeight" Value="28"/><Setter Property="MinWidth" Value="0"/><Setter Property="CornerRadius" Value="6"/></Style>

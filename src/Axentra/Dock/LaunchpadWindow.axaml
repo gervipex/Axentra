@@ -6,7 +6,7 @@
     <a:LiquidGlass x:Name="Shade" Radius="0" Rim="0" Tint="#0B0F16" Opacity="0">
       <a:LiquidGlass.Plain><LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%"><GradientStop Offset="0" Color="#142A33"/><GradientStop Offset="0.55" Color="#10141C"/><GradientStop Offset="1" Color="#1D1B33"/></LinearGradientBrush></a:LiquidGlass.Plain>
     </a:LiquidGlass>
-    <Grid x:Name="Sheet" RowDefinitions="Auto,*,Auto" Opacity="0" RenderTransform="scale(1.12)">
+    <Grid x:Name="Sheet" RowDefinitions="Auto,*,Auto" Opacity="0" RenderTransform="scale(1.04)">
       <Panel Width="270" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top">
         <Border CornerRadius="9" Background="#24FFFFFF" BorderBrush="#38FFFFFF" BorderThickness="1"/>
         <Path Classes="line" Stroke="#D9FFFFFF" HorizontalAlignment="Left" Margin="8,0,0,0" RenderTransform="scale(0.75)" Data="{x:Static a:Icons.Search}"/>
@@ -53,7 +53,7 @@
           <DataTemplate DataType="d:LaunchpadApp">
             <Border Classes="launch" Classes.moving="{Binding IsMoving}" ToolTip.Tip="{Binding Name}" ToolTip.ServiceEnabled="{Binding !$parent[Window].((d:LaunchpadModel)DataContext).ShowNames}" AutomationProperties.Name="{Binding Name}">
               <StackPanel Spacing="9" VerticalAlignment="Center">
-                <Panel HorizontalAlignment="Center" Width="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconSide}" Height="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconSide}">
+                <Panel Classes="art" HorizontalAlignment="Center" Width="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconSide}" Height="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconSide}">
                   <Border CornerRadius="{Binding $parent[Window].((d:LaunchpadModel)DataContext).IconCorner}" Background="{StaticResource Brand}" IsVisible="{Binding Icon.IsMissing}">
                     <c:FineText HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="26" FontWeight="SemiBold" Text="{Binding Initial}"/>
                   </Border>

@@ -17,7 +17,7 @@ public sealed record GlassKind(GlassLook Look, string Id, string Name, string De
         new(GlassLook.Clear, "transparente", "Transparente", "Tu fondo casi nítido", 0, 2, 0.9f),
         new(GlassLook.Smoked, "ahumado", "Ahumado", "Oscuro, el más legible", 0.52, 4, 5f, true),
         new(GlassLook.Milky, "escarchado", "Escarchado", "Blanco, letras oscuras", 0.52, 4, 5f, false),
-        new(GlassLook.Aurora, "aurora", "Aurora", "Borde de tus colores", 0.04, 4, 5f),
+        new(GlassLook.Aurora, "aurora", "Aurora", "Limpio y con más fondo", 0.04, 4, 5f),
     ];
 
     public static GlassKind Aurora => All[^1];

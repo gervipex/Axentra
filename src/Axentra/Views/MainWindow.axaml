@@ -34,6 +34,7 @@
             </StackPanel>
           </Border>
           <ScrollViewer VerticalScrollBarVisibility="Hidden">
+            <Panel x:Name="Menu"><Border x:Name="Slab" Classes="slab" IsVisible="False" IsHitTestVisible="False" VerticalAlignment="Top"/>
             <ItemsControl ItemsSource="{Binding Groups}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="vm:NavGroup">
@@ -55,7 +56,7 @@
                   </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            </ItemsControl></Panel>
           </ScrollViewer>
         </DockPanel>
       </Border>

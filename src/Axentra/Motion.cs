@@ -20,24 +20,23 @@ public static class Motion
 /// <summary>La pantalla nueva aparece subiendo un poco.</summary>
 public sealed class RiseTransition : IPageTransition
 {
-    private static readonly Animation Rise = new()
-    {
-        Duration = TimeSpan.FromMilliseconds(240),
-        Easing = new CubicEaseOut(),
-        FillMode = FillMode.None,
-        Children =
-        {
-            new KeyFrame { Cue = new Cue(0), Setters = { new Setter(Visual.OpacityProperty, 0d), new Setter(TranslateTransform.YProperty, 18d) } },
-            new KeyFrame { Cue = new Cue(1), Setters = { new Setter(Visual.OpacityProperty, 1d), new Setter(TranslateTransform.YProperty, 0d) } },
-        },
-    };
-
-    public async Task Start(Visual? from, Visual? to, bool forward, CancellationToken token)
+    public Task Start(Visual? from, Visual? to, bool forward, CancellationToken token)
     {
         if (from is not null) from.IsVisible = false;
-        if (to is null) return;
+        if (to is null) return Task.CompletedTask;
         to.IsVisible = true;
-        if (Motion.IsEnabled) await Rise.RunAsync(to, token);
+        if (Motion.IsEnabled) Avalonia.Threading.Dispatcher.UIThread.Post(() => Glide.Rise(to), Avalonia.Threading.DispatcherPriority.Loaded);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Llega enseguida, se pasa un pelo y se asienta.</summary>
+public sealed class SpringEasing : Easing
+{
+    public override double Ease(double progress)
+    {
+        const double brake = 6.5, swing = 5.2;
+        return progress >= 1 ? 1 : 1 - Math.Exp(-brake * progress) * (Math.Cos(swing * progress) + brake / swing * Math.Sin(swing * progress));
     }
 }
 
@@ -58,5 +57,45 @@ public static class Glide
         move.InsertKeyFrame(1, new Vector3D(0, y, 0), leaves ? Leaving : Coming);
         move.Duration = TimeFor(leaves);
         visual.StartAnimation("Translation", move);
+    }
+
+    private static readonly Easing Settling = new SpringEasing();
+
+    /// <summary>Entra subiendo un poco.</summary>
+    public static void Rise(Visual what)
+    {
+        if (ElementComposition.GetElementVisual(what) is not { } visual) return;
+        var move = visual.Compositor.CreateVector3DKeyFrameAnimation();
+        move.InsertKeyFrame(0, new Vector3D(0, 16, 0));
+        move.InsertKeyFrame(1, default, Settling);
+        move.Duration = TimeSpan.FromMilliseconds(260);
+        visual.StartAnimation("Translation", move);
+        Appear(visual, 0, 120);
+    }
+
+    /// <summary>Crece hasta su tamaño después de esperar su turno.</summary>
+    public static void Grow(Visual what, int wait)
+    {
+        if (ElementComposition.GetElementVisual(what) is not { } visual) return;
+        const int time = 280;
+        const double small = 0.74;
+        visual.CenterPoint = new Vector3D(what.Bounds.Width / 2, what.Bounds.Height / 2, 0);
+        var grow = visual.Compositor.CreateVector3DKeyFrameAnimation();
+        grow.InsertKeyFrame(0, new Vector3D(small, small, 1));
+        grow.InsertKeyFrame((float)wait / (wait + time), new Vector3D(small, small, 1));
+        grow.InsertKeyFrame(1, new Vector3D(1, 1, 1), Settling);
+        grow.Duration = TimeSpan.FromMilliseconds(wait + time);
+        visual.StartAnimation("Scale", grow);
+        Appear(visual, wait, 120);
+    }
+
+    private static void Appear(CompositionVisual visual, int wait, int time)
+    {
+        var show = visual.Compositor.CreateScalarKeyFrameAnimation();
+        show.InsertKeyFrame(0, 0);
+        if (wait > 0) show.InsertKeyFrame((float)wait / (wait + time), 0);
+        show.InsertKeyFrame(1, 1);
+        show.Duration = TimeSpan.FromMilliseconds(wait + time);
+        visual.StartAnimation("Opacity", show);
     }
 }

@@ -41,12 +41,13 @@ public partial class LaunchpadWindow : Window
         {
             Sheet.Transitions =
             [
-                new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(180), Easing = new CubicEaseOut() },
-                new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(240), Easing = new CubicEaseOut() },
+                new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(130), Easing = new CubicEaseOut() },
+                new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = new CubicEaseOut() },
             ];
-            Grid.Transitions = [new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = new CubicEaseOut() }];
+            Grid.Transitions = [new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(240), Easing = new SpringEasing() }];
+            Classes.Add("lively");
         }
-        if (Motion.IsEnabled) Shade.Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(180) }];
+        if (Motion.IsEnabled) Shade.Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(140) }];
         Grid.SizeChanged += (_, e) => _model.GridHeight = e.NewSize.Height;
         _model.PropertyChanged += OnModelChanged;
         PowerButton.Flyout = PowerMenu();
@@ -95,6 +96,20 @@ public partial class LaunchpadWindow : Window
         Shade.Opacity = 1;
         (Sheet.Opacity, Sheet.RenderTransform) = (1, TransformOperations.Parse("scale(1)"));
         await _model.LoadAsync();
+        if (Motion.IsEnabled) Dispatcher.UIThread.Post(Arrive, DispatcherPriority.Loaded);
+    }
+
+    // Los iconos entran del centro hacia fuera. Lo mueve el hilo que dibuja, así que da igual cuántos sean.
+    private void Arrive()
+    {
+        const int longest = 130;
+        var middle = new Point(Grid.Bounds.Width / 2, Grid.Bounds.Height / 2);
+        var far = Math.Max(1, Math.Sqrt(middle.X * middle.X + middle.Y * middle.Y));
+        foreach (var icon in Grid.GetRealizedContainers())
+        {
+            var away = icon.Bounds.Center - middle;
+            Glide.Grow(icon, (int)(longest * Math.Sqrt(away.X * away.X + away.Y * away.Y) / far));
+        }
     }
 
     private readonly long _born = Environment.TickCount64;

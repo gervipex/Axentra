@@ -63,13 +63,13 @@ public abstract class BarPanel : Window
     // Llega frenando y se va un poco más deprisa.
     private static Transitions Moves(bool coming) =>
     [
-        new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(coming ? 150 : LeaveTime) },
-        new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(coming ? 240 : LeaveTime), Easing = coming ? new QuinticEaseOut() : new CubicEaseIn() },
+        new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(coming ? 110 : LeaveTime) },
+        new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(coming ? 260 : LeaveTime), Easing = coming ? new SpringEasing() : new CubicEaseIn() },
     ];
 
     private const int LeaveTime = 120;
     private bool _isLeaving, _isGone;
-    private TransformOperations _away = TransformOperations.Parse("translateY(-8px) scale(0.97)");
+    private TransformOperations _away = TransformOperations.Parse("translateY(-12px) scale(0.93)");
 
     /// <summary>Sin despedida: otro ocupa ya su sitio.</summary>
     public void CloseNow()
@@ -155,7 +155,7 @@ public abstract class BarPanel : Window
         _shade.CornerRadius = new(Corner * _size);
         _top = top;
         if (above) _card.Margin = new(Shadow, Shadow, Shadow, Near); // casi tocando la barra
-        if (above) _away = TransformOperations.Parse("translateY(10px) scale(0.97)");
+        if (above) _away = TransformOperations.Parse("translateY(14px) scale(0.93)");
         _card.RenderTransformOrigin = new(0.5, above ? 1 : 0, RelativeUnit.Relative);
         if (Motion.IsEnabled) _card.RenderTransform = _away;
         Refresh();

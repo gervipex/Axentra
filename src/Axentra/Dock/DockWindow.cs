@@ -55,9 +55,8 @@ public sealed class DockIcon : Canvas
     /// <summary>Salta por haberse mandado abrir, en vez de hundirse al apretarlo.</summary>
     public bool Hops { get; set; }
     /// <summary>De 0 a 1, cuánto se levanta con el ratón encima.</summary>
-    public double Lift { get; set; }
-    public double LiftGoal { get; set; }
-    /// <summary>Lleva debajo la marca de la barra Aurora en vez de sus puntos.</summary>
+    public Core.Spring Lift { get; } = new();
+    /// <summary>Lleva debajo la marca del que se usa en vez de sus puntos.</summary>
     public bool IsMarked { get; set { if (value == field) return; field = value; ShowDot(); } }
     /// <summary>Se ha mandado abrir y su ventana aún no ha salido.</summary>
     public DateTime Opening { get; set; }
@@ -138,7 +137,7 @@ public sealed class DockIcon : Canvas
             (_count.Transitions, _count.RenderTransform) = (null, Avalonia.Media.Transformation.TransformOperations.Parse("scale(0.1)"));
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                _count.Transitions = [new Avalonia.Animation.TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(380), Easing = new Avalonia.Animation.Easings.BackEaseOut() }];
+                _count.Transitions = [new Avalonia.Animation.TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(260), Easing = new Avalonia.Animation.Easings.BackEaseOut() }];
                 _count.RenderTransform = Avalonia.Media.Transformation.TransformOperations.Parse("scale(1)");
             }, Avalonia.Threading.DispatcherPriority.Background);
         });
@@ -208,11 +207,12 @@ public sealed class DockWindow : Window
     public Action<double?>? Lit { get; set; }
     /// <summary>Se ha abierto algo o ha llegado un aviso en ese punto.</summary>
     public Action<double>? Flashed { get; set; }
-    private bool IsAurora => _settings.IsBar && Glass.IsLiquid && _settings.BarKind.Look == GlassLook.Aurora;
-    // La marca del programa que se usa, que en la barra Aurora resbala de uno a otro.
+    // La marca del programa que se usa, que resbala de uno a otro.
     private const double MarkWidth = 18;
     private readonly Border _mark = new() { Width = MarkWidth, Height = 3, CornerRadius = new(1.5), IsVisible = false, IsHitTestVisible = false, BoxShadow = BoxShadows.Parse("0 0 6 0 #80FFFFFF") };
-    private double _markAt, _markGoal;
+    private readonly Core.Spring _markSlip = new(); // lo que le falta para estar debajo de su icono
+    private double _markSeen;
+    private DockIcon? _marked;
     private readonly Canvas _canvas = new();
     private readonly LiquidGlass _back = new() { Reflects = true, FollowsWallpaper = true, SeesThrough = true, Strength = 0.2 };
     private readonly Border _shade = new() { IsHitTestVisible = false };
@@ -223,8 +223,7 @@ public sealed class DockWindow : Window
     private const double LongestName = 340;
     private readonly List<DockIcon> _icons = [];
     private readonly DockIcon _launchpad, _downloads, _documents, _trash, _search;
-    private readonly Border _hover = new() { CornerRadius = new(6), Height = 30, IsVisible = false, IsHitTestVisible = false };
-    private readonly Border _used = new() { CornerRadius = new(6), IsVisible = false, IsHitTestVisible = false };
+    private readonly PointerLight _light = new();
     private double _zoom, _size;
     private double _pointer, _aim, _amount, _goal;
     private bool _isLow, _isCalled, _isDown, _isSliding;
@@ -264,7 +263,7 @@ public sealed class DockWindow : Window
         _label.Bind(Border.BackgroundProperty, this.GetResourceObservable("DockBg"));
         _labelText.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("Ink"));
         _label.Child = _labelText;
-        _canvas.Children.AddRange([_shade, _back, _split, _line, _label]);
+        _canvas.Children.AddRange([_shade, _back, _light, _split, _line, _label]);
         Content = _canvas;
 
         var isBar = settings.IsBar;
@@ -281,10 +280,6 @@ public sealed class DockWindow : Window
         foreach (var icon in isBar ? new[] { _launchpad, _search } : [_launchpad, _downloads, _documents, _trash]) Attach(icon);
         _back.IsVisible = _shade.IsVisible = !isBar; // la barra pone el cristal
         DrawPlaces();
-        _hover.Background = new SolidColorBrush(Colors.White, 0.22); // un brillo sobre el cristal, claro con cualquier tema
-        _used.Background = new SolidColorBrush(Colors.White, 0.24);
-        _used.BoxShadow = BoxShadows.Parse("inset 0 1 0 0 #66FFFFFF");
-        _canvas.Children.InsertRange(0, [_used, _hover]);
         _canvas.Children.Add(_mark);
         _mark.Bind(Border.BackgroundProperty, this.GetResourceObservable("Ink"));
 
@@ -633,7 +628,7 @@ public sealed class DockWindow : Window
             }
             else if (DateTime.UtcNow - icon.Noticed < TimeSpan.FromSeconds(3)) count = 0; // la cuenta se lee cada segundo: puede ser la de antes
             changed |= icon.Count != count;
-            if (IsAurora && count > icon.Count && _hasCounted) { icon.PopCount(); Flashed?.Invoke(icon.Middle); }
+            if (count > icon.Count && _hasCounted) { icon.PopCount(); Flash(icon); }
             icon.Count = count;
         }
         _hasCounted |= shows;
@@ -985,7 +980,7 @@ public sealed class DockWindow : Window
         // Con varias ventanas se elige cuál; con una, pulsar otra vez la esconde.
         if (icon.Windows.Count > 1) { ChooseWindow(icon); return; }
         if (icon.Windows[0].Handle == OpenWindows.Foreground) OpenWindows.Minimize(icon.Windows[0].Handle);
-        else { OpenWindows.Activate(icon.Windows[0].Handle); if (IsAurora) Flashed?.Invoke(icon.Middle); }
+        else { OpenWindows.Activate(icon.Windows[0].Handle); Flash(icon); }
     }
 
     private WindowsPanel? _windows;
@@ -1062,6 +1057,22 @@ public sealed class DockWindow : Window
     // La sombra del panel ya deja aire debajo.
     private int PanelTop => ScreenArea.Bottom - (int)Math.Round((Math.Max(TakenHeight, _size * (1 + (_zoom - 1) * _amount) + Inset + Edge) - 6) * _screen.Scale);
 
+    // En la barra lo hace ella; el dock lo saca por encima de su borde.
+    private void Flash(DockIcon icon)
+    {
+        if (Flashed is { } flashed) flashed(icon.Middle);
+        else if (!_isDown) ClickFlash.Show(_screen, icon.Middle, ScreenArea.Bottom - (int)Math.Round((Edge + BarHeight) * _screen.Scale));
+    }
+
+    // El dock lleva su propia luz; en la barra es la de ella.
+    private void Shine(double? x)
+    {
+        if (Lit is { } lit) { lit(x); return; }
+        if (x is null || !_back.IsVisible) { _light.Move(null); return; }
+        Dispatcher.UIThread.Post(() => ClickFlash.Prepare(_screen), DispatcherPriority.Background);
+        _light.Move(x - (Middle - _back.Width / 2));
+    }
+
     private void Launch(DockIcon icon)
     {
         // Un doble clic no la abre dos veces.
@@ -1069,8 +1080,8 @@ public sealed class DockWindow : Window
         if (icon.Windows.Count == 0) { icon.Opening = DateTime.UtcNow; icon.ShowDot(); }
         // Su ventana puede ser de otro programa, como la de Terminal: al abrirlo desde aquí también cuenta.
         if (icon.Count > 0) Notice(icon);
-        if (Motion.IsEnabled) { (icon.BounceStart, icon.Hops) = (Stopwatch.GetTimestamp(), IsAurora); Animate(); }
-        if (IsAurora) Flashed?.Invoke(icon.Middle);
+        if (Motion.IsEnabled) { (icon.BounceStart, icon.Hops) = (Stopwatch.GetTimestamp(), true); Animate(); }
+        Flash(icon);
         var path = Openable(icon);
         _ = Task.Run(() =>
         {
@@ -1208,7 +1219,7 @@ public sealed class DockWindow : Window
         // Al lado de los iconos el ratón ya es de la barra o de la ventana de detrás.
         else if ((!_isLow || _settings.IsBar) && !_menuOpen && !IsOver(position)) { if (_goal != 0) Leave(); return; }
         _aim = position.X - Middle;
-        Lit?.Invoke(position.X);
+        Shine(position.X);
         WatchHover();
         if (_amount < 0.05) _pointer = _aim;
         _goal = 1;
@@ -1220,7 +1231,7 @@ public sealed class DockWindow : Window
     {
         (_goal, _isCalled) = (0, _isCalled && _settings.IsBar);
         if (_zoom == 1) _amount = 0;
-        Lit?.Invoke(null);
+        Shine(null);
         Animate();
     }
 
@@ -1238,7 +1249,7 @@ public sealed class DockWindow : Window
         if (x < middle - half || x > middle + half || y < top || y >= ScreenArea.Bottom) Leave();
     }
 
-    private const double LiftBy = 2.5;
+    private const double LiftBy = 3;
 
     private void Animate()
     {
@@ -1262,22 +1273,19 @@ public sealed class DockWindow : Window
         // El ratón avisa a saltos; el dock lo sigue con suavidad.
         _pointer += (_aim - _pointer) * (1 - Math.Exp(-seconds * 30));
         if (Math.Abs(_aim - _pointer) < 0.1) _pointer = _aim;
-        _amount += (_goal - _amount) * (1 - Math.Exp(-seconds * 16));
+        _amount += (_goal - _amount) * (1 - Math.Exp(-seconds * 22));
         if (Math.Abs(_goal - _amount) < 0.004) _amount = _goal;
         _size += (_settings.ShownIcon - _size) * (1 - Math.Exp(-seconds * 12));
         if (Math.Abs(_settings.ShownIcon - _size) < 0.1) _size = _settings.ShownIcon;
-        var settle = Math.Exp(-seconds * 18);
-        var settle2 = 1 - Math.Exp(-seconds * 20);
-        _markAt += (_markGoal - _markAt) * (1 - Math.Exp(-seconds * 13));
-        if (Math.Abs(_markGoal - _markAt) < 0.2) _markAt = _markGoal;
+        var settle = Math.Exp(-seconds * 22);
+        _markSlip.Step(seconds, 0.2);
         foreach (var icon in Row().OfType<DockIcon>())
         {
             icon.Slip *= settle;
             if (Math.Abs(icon.Slip) < 0.2) icon.Slip = 0;
             icon.Arrival = 1 - (1 - icon.Arrival) * settle;
             if (icon.Arrival > 0.995) icon.Arrival = 1;
-            icon.Lift += (icon.LiftGoal - icon.Lift) * settle2;
-            if (Math.Abs(icon.LiftGoal - icon.Lift) < 0.01) icon.Lift = icon.LiftGoal;
+            icon.Lift.Step(seconds, 0.01);
         }
         _stretch *= settle;
         if (Math.Abs(_stretch) < 0.2) _stretch = 0;
@@ -1292,7 +1300,7 @@ public sealed class DockWindow : Window
     }
 
     // Algún icono salta, se corre o está apareciendo.
-    private bool IsSettling => _stretch != 0 || _markAt != _markGoal || Row().OfType<DockIcon>().Any(i => i.BounceStart != 0 || i.Slip != 0 || i.Arrival < 1 || i.Lift != i.LiftGoal);
+    private bool IsSettling => _stretch != 0 || !_markSlip.IsStill || Row().OfType<DockIcon>().Any(i => i.BounceStart != 0 || i.Slip != 0 || i.Arrival < 1 || !i.Lift.IsStill);
 
     private void Arrange()
     {
@@ -1313,10 +1321,10 @@ public sealed class DockWindow : Window
                 // En reposo caen en píxeles enteros para verse nítidos, y se llega ahí poco a poco.
                 var still = middle + rest[i].Center - _size / 2;
                 var snap = (Math.Round(still * _screen.Scale) / _screen.Scale - still) * (1 - _amount);
-                var pressed = size * Shrink(icon) * (0.4 + 0.6 * icon.Arrival) * (1 + 0.1 * icon.Lift);
+                var pressed = size * Shrink(icon) * (0.4 + 0.6 * icon.Arrival) * (1 + (_settings.IsBar ? 0.12 : 0.04) * icon.Lift.At);
                 if (icon != _dragged) icon.Opacity = icon.Arrival;
                 var at = icon == _dragged && _isDragging ? Math.Clamp(_dragAt, middle + placed[0].Center, middle + placed[^1].Center) : middle + center + snap + icon.Slip;
-                icon.Place(at - pressed / 2, icon == _dragged && _isOut ? Math.Max(34, _dragUp - pressed / 2) : bottom - (size + pressed) / 2 - Bounce(icon) - LiftBy * icon.Lift, pressed);
+                icon.Place(at - pressed / 2, icon == _dragged && _isOut ? Math.Max(34, _dragUp - pressed / 2) : bottom - (size + pressed) / 2 - Bounce(icon) - LiftBy * icon.Lift.At, pressed);
                 if (_goal == 1 && Math.Abs(_aim - center) <= (size + Gap) / 2) (near, nearAt) = (icon, placed[i]);
             }
             else
@@ -1333,7 +1341,8 @@ public sealed class DockWindow : Window
         var wide = Math.Max(1, total + _stretch);
         (_back.Width, _back.Height, _back.Radius) = (wide, BarHeight, radius);
         (_shade.Width, _shade.Height, _shade.CornerRadius) = (wide, BarHeight, new(radius));
-        foreach (var part in new Control[] { _back, _shade })
+        (_light.Width, _light.Height, _light.Corner) = (wide, BarHeight, radius);
+        foreach (var part in new Control[] { _back, _shade, _light })
         {
             Canvas.SetLeft(part, middle - wide / 2);
             Canvas.SetTop(part, Height - Edge - BarHeight);
@@ -1341,36 +1350,23 @@ public sealed class DockWindow : Window
 
         foreach (var icon in row.OfType<DockIcon>())
         {
-            icon.LiftGoal = IsAurora && icon == near ? 1 : 0;
-            if (!Motion.IsEnabled) icon.Lift = 0;
-            else if (icon.Lift != icon.LiftGoal) Run();
+            var lift = icon == near && !_isDragging ? 1 : 0;
+            if (!Motion.IsEnabled) icon.Lift.Put(lift);
+            else if (icon.Lift.Goal != lift) { icon.Lift.Goal = lift; Run(); }
         }
-        _hover.IsVisible = _settings.IsBar && !IsAurora && near is not null;
-        if (_hover.IsVisible)
-        {
-            (_hover.Width, _hover.Height) = (_size + Gap, _settings.BarTall - 6);
-            Canvas.SetLeft(_hover, middle + nearAt.Center - _hover.Width / 2);
-            Canvas.SetTop(_hover, Height - Edge - (BarHeight + _hover.Height) / 2);
-        }
-        var used = _settings.IsBar && _front != 0 ? _icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == _front)) : null;
-        _used.IsVisible = used is not null && used != near && !IsAurora;
-        foreach (var icon in _icons) icon.IsMarked = IsAurora && icon == used;
-        if (used is not null && IsAurora)
-        {
-            _markGoal = used.Middle - used.Slip;
-            if (!_mark.IsVisible || !Motion.IsEnabled) _markAt = _markGoal;
-            else if (_markAt != _markGoal) Run();
-            Canvas.SetLeft(_mark, _markAt - MarkWidth / 2);
-            Canvas.SetTop(_mark, bottom + 3);
-        }
-        _mark.IsVisible = used is not null && IsAurora;
-        if (!_mark.IsVisible) _markAt = _markGoal;
+        var used = _front != 0 ? _icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == _front)) : null;
+        foreach (var icon in _icons) icon.IsMarked = icon == used;
         if (used is not null)
         {
-            (_used.Width, _used.Height) = (_size + Gap, _settings.BarTall - 6);
-            Canvas.SetLeft(_used, used.Middle - _used.Width / 2);
-            Canvas.SetTop(_used, Height - Edge - (BarHeight + _used.Height) / 2);
+            // Va pegada a su icono, y al cambiar de uno a otro sale de donde estaba.
+            var at = used.Middle - used.Slip;
+            if (used != _marked && _marked is not null && _mark.IsVisible && Motion.IsEnabled) { _markSlip.Pull(_markSeen - at - _markSlip.At); Run(); }
+            else if (!_mark.IsVisible || !Motion.IsEnabled) _markSlip.Put(0);
+            _markSeen = at + _markSlip.At;
+            Canvas.SetLeft(_mark, _markSeen - MarkWidth / 2);
+            Canvas.SetTop(_mark, bottom + 3);
         }
+        (_marked, _mark.IsVisible) = (used, used is not null);
         if (!_settings.IsBar) _windows?.Follow(PanelTop);
         // Al arrastrar, dice qué pasará si se suelta ahí.
         var drags = _isDragging && _dragged is { } held && (_isOut || !held.IsPinned && PinSpot(_dragAt) >= 0);
@@ -1440,15 +1436,20 @@ public sealed class DockWindow : Window
     {
         if (icon.Hops && _settings.IsBar && icon.BounceStart != 0)
         {
-            // Dos saltos cortos, que no se salgan de la barra.
-            const double hop = 0.42;
+            // Un salto y un rebote cortos, que no se salgan de la barra.
+            const double first = 0.28, second = 0.18;
             var passed = Stopwatch.GetElapsedTime(icon.BounceStart).TotalSeconds;
-            if (passed > 2 * hop) { (icon.BounceStart, icon.Hops) = (0, false); return 0; }
-            return Math.Abs(Math.Sin(passed * Math.PI / hop)) * Math.Clamp((_settings.BarTall - _size) / 2 - 1, 2, 12);
+            if (passed > first + second) { (icon.BounceStart, icon.Hops) = (0, false); return 0; }
+            var high = Math.Clamp((_settings.BarTall - _size) / 2 - 1, 2, 12);
+            return passed < first ? high * Arc(passed / first) : high / 3 * Arc((passed - first) / second);
         }
         if (_settings.IsBar || icon.BounceStart == 0) return 0;
         var time = Stopwatch.GetElapsedTime(icon.BounceStart).TotalSeconds;
-        if (time > 2.4 || time > 0.6 && icon.Windows.Count > 0) { icon.BounceStart = 0; return 0; }
-        return Math.Abs(Math.Sin(time * Math.PI / 0.6)) * 26;
+        const double hop = 0.42;
+        if (time > 5 * hop || time > hop && icon.Windows.Count > 0) { (icon.BounceStart, icon.Hops) = (0, false); return 0; }
+        return Arc(time % hop / hop) * 22;
     }
+
+    // Como algo que se lanza al aire: sale deprisa, frena arriba y cae.
+    private static double Arc(double part) => 4 * part * (1 - part);
 }
