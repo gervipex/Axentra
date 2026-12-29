@@ -366,6 +366,7 @@ public static class Genie
             {
                 sheet.Draw(guess, side, 0);
                 sheet.Show();
+                DwmFlush();
             }
             var cut = born.ElapsedMilliseconds - shown;
             // Si no estaba preparada se hace ahora: en los primeros fotogramas la ventana está casi entera.
@@ -395,7 +396,7 @@ public static class Genie
                 if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : progress > close)) { var going = near(); near = null; if (!isBack) landed = Settle(going); }
                 if (DwmFlush() != 0) Thread.Sleep(8);
                 // Hasta que la nueva no se ve seguro, la otra sigue debajo.
-                if (++drawn == 2 && sheet is not null) ShowWindow(stage.Handle, 0);
+                if (++drawn == 1 && sheet is not null) ShowWindow(stage.Handle, 0);
             }
             _cut = $"; {(sheet is null ? $"{stage.Strips.Count} tiras" : "entera")}, lista en {cut} ms{(GenieCanvas.Trouble is { } trouble ? $" ({trouble})" : "")}";
             if (!isBack)

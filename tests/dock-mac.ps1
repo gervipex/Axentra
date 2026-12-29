@@ -59,7 +59,7 @@ $quiet = [D.Api]::Animates(); Write-Host "MEDIDA animación de Windows con el do
 $form = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.Text = 'Prueba del genio'; `$f.BackColor = 'Magenta'; `$f.StartPosition = 'Manual'; `$f.SetBounds(150, 90, 620, 420); `$f.ShowDialog()"
 foreach ($wait in 1..40) { Start-Sleep 1; $window = [D.Api]::FindWindowW([NullString]::Value, 'Prueba del genio'); if ($window -ne [IntPtr]::Zero) { break } }; Start-Sleep 3; Write-Host "MEDIDA ventana de prueba: $window a los $wait s"; if ($window -eq [IntPtr]::Zero) { throw 'La ventana de prueba no se ha abierto' }; [D.Api]::ShowWindow($window, 5) | Out-Null; [D.Api]::SetForegroundWindow($window) | Out-Null; [D.Api]::SetCursorPos(20, 60) | Out-Null; Start-Sleep 2
 $problems = @()
-function Test-Genie($place, [switch]$button) {
+function Test-Genie($place, [switch]$button, [switch]$again) {
   $before = [D.Api]::Pink([D.Api]::Shot())
   if ($button) {
     # Con el ratón de verdad, en el botón de minimizar: la imagen ya tiene que estar detrás cuando la ventana se va.
@@ -69,6 +69,9 @@ function Test-Genie($place, [switch]$button) {
   } else { [D.Api]::Film($window, 6, 1100) }
   $steps = foreach ($i in 0..([D.Api]::Shots.Count - 1)) { , @([D.Api]::Times[$i], [D.Api]::Pink([D.Api]::Shots[$i])) }
   Write-Host "MEDIDA genio $place, antes $($before -join ','): $(($steps | ForEach-Object { "$($_[0]) ms $($_[1] -join ',')" }) -join ' | ')"
+  # Si la cámara se ha quedado parada no se sabe qué ha pasado: se graba otra vez, una sola.
+  $gap = (1..($steps.Count - 1) | ForEach-Object { $steps[$_][0] - $steps[$_ - 1][0] } | Measure-Object -Maximum).Maximum
+  if ($gap -gt 150 -and -not $again) { Write-Host "MEDIDA cámara parada $gap ms ($place): se repite"; Start-Sleep 2; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; Test-Genie $place -button:$button -again; return }
   $none = @($steps | Where-Object { $_[1][0] -eq 0 }).Count; Write-Host "MEDIDA hueco ${place}: $none fotos sin la ventana ni su icono"; $blank = 0; foreach ($i in 0..($steps.Count - 1)) { if ($steps[$i][1][0] -eq 0 -and $blank++ -lt 2) { Save-Shot "genio-hueco-$place-$i" ([D.Api]::Shots[$i]) } }
   $half = @($steps | Where-Object { $_[1][0] -gt $before[0] * 0.05 -and $_[1][0] -lt $before[0] * 0.8 }).Count
   foreach ($i in 0, ([int]($steps.Count * 0.18)), ([int]($steps.Count * 0.28))) { Save-Shot "genio-$place-$i" ([D.Api]::Shots[$i]) }

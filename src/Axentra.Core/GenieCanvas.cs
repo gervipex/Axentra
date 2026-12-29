@@ -300,10 +300,16 @@ public sealed unsafe class GenieCanvas : IDisposable
         }
     }
 
+    private const int Few = 64;
+
     /// <summary>La primera vez cuesta un momento: así ya está hecho cuando se minimiza algo.</summary>
     public static void Warm()
     {
-        try { Hold(); Leave(); }
+        try
+        {
+            using var canvas = new GenieCanvas(new(Few, Few, new byte[Few * Few * 4]));
+            canvas.Rehearse();
+        }
         catch (Exception e) when (e is Win32Exception or DllNotFoundException or EntryPointNotFoundException) { Fail(e.Message); }
     }
 
@@ -388,32 +394,54 @@ public sealed unsafe class GenieCanvas : IDisposable
         };
         lock (_own)
         {
-            var context = _own.Context;
-            nint sheet, made;
+            nint sheet;
             var kind = Texture2D;
             // Con este modo de presentar, el que toca es siempre el primero.
             if (((delegate* unmanaged[Stdcall]<nint, int, Guid*, nint*, int>)Slot(_chain, 9))(_chain, 0, &kind, &sheet) < 0) return false;
-            var result = ((delegate* unmanaged[Stdcall]<nint, nint, nint, nint*, int>)Slot(_own.Device, 9))(_own.Device, sheet, 0, &made);
-            Marshal.Release(sheet);
-            if (result < 0) return false;
-            _target = made;
-            ((delegate* unmanaged[Stdcall]<nint, nint, int, nint, void*, int, int, void>)Slot(context, 48))(context, _own.Numbers, 0, 0, &numbers, 0, 0);
-            var nothing = stackalloc float[4];
-            ((delegate* unmanaged[Stdcall]<nint, nint, float*, void>)Slot(context, 50))(context, _target, nothing);
-            var view = new View { Width = _all.Width, Height = _all.Height, Far = 1 };
-            var (target, own, seen, sampler) = (_target, _own.Numbers, _seen, _own.Sampler);
-            ((delegate* unmanaged[Stdcall]<nint, int, nint*, nint, void>)Slot(context, 33))(context, 1, &target, 0);
-            ((delegate* unmanaged[Stdcall]<nint, int, View*, void>)Slot(context, 44))(context, 1, &view);
-            ((delegate* unmanaged[Stdcall]<nint, int, void>)Slot(context, 24))(context, 4);
-            ((delegate* unmanaged[Stdcall]<nint, nint, nint, int, void>)Slot(context, 11))(context, _own.Corners, 0, 0);
-            ((delegate* unmanaged[Stdcall]<nint, nint, nint, int, void>)Slot(context, 9))(context, _own.Paint, 0, 0);
-            ((delegate* unmanaged[Stdcall]<nint, int, int, nint*, void>)Slot(context, 16))(context, 0, 1, &own);
-            ((delegate* unmanaged[Stdcall]<nint, int, int, nint*, void>)Slot(context, 8))(context, 0, 1, &seen);
-            ((delegate* unmanaged[Stdcall]<nint, int, int, nint*, void>)Slot(context, 10))(context, 0, 1, &sampler);
-            ((delegate* unmanaged[Stdcall]<nint, int, int, void>)Slot(context, 13))(context, 3, 0);
-            Free(ref _target);
+            if (!Paint(sheet, numbers)) return false;
             return ((delegate* unmanaged[Stdcall]<nint, int, int, int>)Slot(_chain, 8))(_chain, 0, 0) >= 0;
         }
+    }
+
+    // La tarjeta gráfica termina de preparar el dibujo la primera vez que lo hace: que sea en una imagen que no se ve.
+    private void Rehearse()
+    {
+        const int bgra = 87, paints = 0x20;
+        _all = new() { Right = Few, Bottom = Few };
+        var texture = new Texture { Width = Few, Height = Few, Mips = 1, Array = 1, Format = bgra, Samples = 1, Bind = paints };
+        lock (_own)
+        {
+            nint made;
+            Check(((delegate* unmanaged[Stdcall]<nint, Texture*, nint, nint*, int>)Slot(_own.Device, 5))(_own.Device, &texture, 0, &made), "Ensayo");
+            Paint(made, new() { Length = Few, To = Few, NarrowTo = Few, End = Few, Opacity = 1, Corner = 8, Width = Few, Height = Few });
+        }
+    }
+
+    // Suelta la hoja al terminar.
+    private bool Paint(nint sheet, Numbers numbers)
+    {
+        var context = _own.Context;
+        nint made;
+        var result = ((delegate* unmanaged[Stdcall]<nint, nint, nint, nint*, int>)Slot(_own.Device, 9))(_own.Device, sheet, 0, &made);
+        Marshal.Release(sheet);
+        if (result < 0) return false;
+        _target = made;
+        ((delegate* unmanaged[Stdcall]<nint, nint, int, nint, void*, int, int, void>)Slot(context, 48))(context, _own.Numbers, 0, 0, &numbers, 0, 0);
+        var nothing = stackalloc float[4];
+        ((delegate* unmanaged[Stdcall]<nint, nint, float*, void>)Slot(context, 50))(context, _target, nothing);
+        var view = new View { Width = _all.Width, Height = _all.Height, Far = 1 };
+        var (target, own, seen, sampler) = (_target, _own.Numbers, _seen, _own.Sampler);
+        ((delegate* unmanaged[Stdcall]<nint, int, nint*, nint, void>)Slot(context, 33))(context, 1, &target, 0);
+        ((delegate* unmanaged[Stdcall]<nint, int, View*, void>)Slot(context, 44))(context, 1, &view);
+        ((delegate* unmanaged[Stdcall]<nint, int, void>)Slot(context, 24))(context, 4);
+        ((delegate* unmanaged[Stdcall]<nint, nint, nint, int, void>)Slot(context, 11))(context, _own.Corners, 0, 0);
+        ((delegate* unmanaged[Stdcall]<nint, nint, nint, int, void>)Slot(context, 9))(context, _own.Paint, 0, 0);
+        ((delegate* unmanaged[Stdcall]<nint, int, int, nint*, void>)Slot(context, 16))(context, 0, 1, &own);
+        ((delegate* unmanaged[Stdcall]<nint, int, int, nint*, void>)Slot(context, 8))(context, 0, 1, &seen);
+        ((delegate* unmanaged[Stdcall]<nint, int, int, nint*, void>)Slot(context, 10))(context, 0, 1, &sampler);
+        ((delegate* unmanaged[Stdcall]<nint, int, int, void>)Slot(context, 13))(context, 3, 0);
+        Free(ref _target);
+        return true;
     }
 
     public void Dispose()
