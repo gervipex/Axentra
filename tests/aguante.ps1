@@ -86,17 +86,16 @@ $x = [int]($size.Width * 0.3); $dim = (Read-Row ($top + 8) $x); $bar.Refresh(); 
 foreach ($i in 0..99) { [A.Api]::SetCursorPos([int]($size.Width * 0.2) + $i * 4, $size.Height - 16) | Out-Null; Start-Sleep -Milliseconds 30 }
 $bar.Refresh(); $moving = [int]($bar.TotalProcessorTime - $before).TotalMilliseconds; [A.Api]::SetCursorPos($x, $size.Height - 16) | Out-Null; Start-Sleep 1; $bright = (Read-Row ($top + 8) $x)
 $change = [Math]::Abs($bright.R - $dim.R) + [Math]::Abs($bright.G - $dim.G) + [Math]::Abs($bright.B - $dim.B)
-$names = [System.Windows.Automation.AutomationElement]::NameProperty; $spot = $null
-$dock = [System.Windows.Automation.AutomationElement]::FromHandle([A.Api]::FindWindowW([NullString]::Value, 'Dock de Axentra'))
-foreach ($name in 'File Explorer', 'Explorador de archivos') { if (-not $spot -and $dock) { $spot = $dock.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($names, $name)) } }
-if (-not $spot) { Write-Host "AVISO iconos: $(@($dock.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' / ')"; throw 'No se encuentra el Explorador en la barra Aurora' }
-# Con una ventana ya delante, pulsar la escondería.
-Get-Process charmap -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }; Start-Sleep 2
-$box = $spot.Current.BoundingRectangle; Write-Host "MEDIDA icono del Explorador: $box"; [A.Api]::SetCursorPos([int]($box.X + $box.Width / 2), $size.Height - 16) | Out-Null; Start-Sleep 1; [A.Api]::Click(); $clock = [Diagnostics.Stopwatch]::StartNew(); $flash = $false
-while (-not $flash -and $clock.ElapsedMilliseconds -lt 4000) { $flash = [A.Api]::FindWindowW([NullString]::Value, 'Destello de Axentra') -ne [IntPtr]::Zero; Start-Sleep -Milliseconds 15 }
+# Los iconos no dicen dónde están: se pulsa desde la derecha, donde están los programas, hasta dar con uno. Sin ventanas delante, que al pulsar se esconderían.
+Get-Process charmap -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }; Start-Sleep 3
+$flash = $false; $spot = 150
+while (-not $flash -and $spot -gt -40) {
+  $spot -= 14; [A.Api]::SetCursorPos([int]($size.Width / 2) + $spot, $size.Height - 16) | Out-Null; Start-Sleep -Milliseconds 250; [A.Api]::Click(); $clock = [Diagnostics.Stopwatch]::StartNew()
+  while (-not $flash -and $clock.ElapsedMilliseconds -lt 900) { $flash = [A.Api]::FindWindowW([NullString]::Value, 'Destello de Axentra') -ne [IntPtr]::Zero; Start-Sleep -Milliseconds 15 }
+}
 $seen = $clock.ElapsedMilliseconds; Start-Sleep 3; $left = [A.Api]::FindWindowW([NullString]::Value, 'Destello de Axentra') -ne [IntPtr]::Zero
 $bar.Refresh(); $before = $bar.TotalProcessorTime; [A.Api]::SetCursorPos(300, 200) | Out-Null; Start-Sleep 10; $bar.Refresh(); $rest = [int]($bar.TotalProcessorTime - $before).TotalMilliseconds
-Write-Host "MEDIDA aurora: filo $($edge | ForEach-Object { "$($_.R),$($_.G),$($_.B)" }), vivos $vivid, distintos $kinds; la luz cambia $change; ratón moviéndose 3 s: $moving ms; destello $flash a los $seen ms, se queda $left; quieta 10 s: $rest ms"
+Write-Host "MEDIDA aurora: filo $($edge | ForEach-Object { "$($_.R),$($_.G),$($_.B)" }), vivos $vivid, distintos $kinds; la luz cambia $change; ratón moviéndose 3 s: $moving ms; destello $flash a $spot puntos del centro, a los $seen ms, se queda $left; quieta 10 s: $rest ms"
 if ($vivid -lt 4 -or $kinds -lt 4) { throw 'El filo de la barra Aurora no lleva sus colores' }
 if ($change -lt 15) { throw 'La luz de la barra Aurora no sigue al ratón' }
 if (-not $flash -or $left) { throw 'El destello no sale o no se va' }
