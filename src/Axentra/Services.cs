@@ -31,6 +31,7 @@ public static class Services
     public static string DelayedFile { get; } = Path.Combine(DataFolder, "turnos.json");
     public static string SlowFile { get; } = Path.Combine(DataFolder, "lento.json");
     public static string ColorFile { get; } = Path.Combine(DataFolder, "color.json");
+    public static string DisksFile { get; } = Path.Combine(DataFolder, "discos.json");
     public static string WidgetFile { get; } = Path.Combine(DataFolder, "fecha.json");
     /// <summary>La copia de la letra Anurati de este PC, si la tiene.</summary>
     public static string LogoFile { get; } = Path.Combine(DataFolder, "logo-barra");

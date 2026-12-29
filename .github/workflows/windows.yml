@@ -143,6 +143,13 @@ jobs:
             $image.Save("$PWD/capturas/$page.png")
             Stop-Process $p; $p.WaitForExit()
           }
+          # La salud de los discos: tiene que leerlos, saber cuál es el de Windows y no volver a preguntar.
+          $note = "$env:LOCALAPPDATA/Axentra/discos.json"; $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','rendimiento' -PassThru
+          $clock = [Diagnostics.Stopwatch]::StartNew(); while (-not (Test-Path $note) -and $clock.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Milliseconds 500 }
+          Start-Sleep 2; $lost = $p.HasExited; if (-not $lost) { Stop-Process $p; $p.WaitForExit() }
+          Write-Host "MEDIDA discos: $([int]$clock.Elapsed.TotalSeconds) s, $(Get-Content $note -Raw -ErrorAction SilentlyContinue)"
+          $disks = if (Test-Path $note) { @((Get-Content $note -Raw | ConvertFrom-Json).Disks) }
+          if ($lost -or -not ($disks | Where-Object { $_.Letters -like '*C*' -and $_.Size -gt 1GB -and $_.Name })) { Get-Content "$env:LOCALAPPDATA/Axentra/registro.txt" -Tail 10 -ErrorAction SilentlyContinue; throw 'No se ha leído la salud del disco de Windows' }
           # El cristal de la ventana enseña lo que tiene detrás: si cambia de color, cambia ella. Sin las transparencias de Windows, una copia del fondo.
           $sheet = [System.Windows.Forms.Form]@{ FormBorderStyle = 'None'; StartPosition = 'Manual'; Bounds = $area; BackColor = 'Red'; ShowInTaskbar = $false }
           function Get-Seen($name) {

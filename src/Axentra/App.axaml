@@ -41,6 +41,8 @@
           <SolidColorBrush x:Key="BannerRim" Color="#BFDFDD"/>
           <SolidColorBrush x:Key="Hover" Color="#F7F9FB"/>
           <SolidColorBrush x:Key="Off" Color="#D3D9E1"/>
+          <SolidColorBrush x:Key="Fine" Color="#1C6B45"/>
+          <SolidColorBrush x:Key="FineBg" Color="#DDF2E6"/>
           <SolidColorBrush x:Key="Warn" Color="#8A5200"/>
           <SolidColorBrush x:Key="WarnBg" Color="#FDF0DA"/>
           <Color x:Key="GlassTint">#F7F9FC</Color>
@@ -117,6 +119,8 @@
           <SolidColorBrush x:Key="BannerRim" Color="#1F3F42"/>
           <SolidColorBrush x:Key="Hover" Color="#1D222A"/>
           <SolidColorBrush x:Key="Off" Color="#3A434F"/>
+          <SolidColorBrush x:Key="Fine" Color="#7FDDAA"/>
+          <SolidColorBrush x:Key="FineBg" Color="#17332A"/>
           <SolidColorBrush x:Key="Warn" Color="#F5C06A"/>
           <SolidColorBrush x:Key="WarnBg" Color="#352812"/>
           <Color x:Key="GlassTint">#171C24</Color>
@@ -396,14 +400,17 @@
 
 
     <Style Selector="c|SlowChart"><Setter Property="Stroke" Value="{DynamicResource Accent}"/><Setter Property="GridBrush" Value="{DynamicResource Line}"/><Setter Property="TextBrush" Value="{DynamicResource Muted}"/><Setter Property="CpuBrush" Value="{DynamicResource Danger}"/><Setter Property="MemoryBrush" Value="{DynamicResource Violet}"/><Setter Property="DiskBrush" Value="{DynamicResource Amber}"/><Setter Property="Height" Value="146"/></Style>
+    <Style Selector="Arc.life"><Setter Property="Stroke" Value="{DynamicResource Fine}"/></Style>
+    <Style Selector="Arc.life.review"><Setter Property="Stroke" Value="{DynamicResource Warn}"/></Style>
+    <Style Selector="Arc.life.bad"><Setter Property="Stroke" Value="{DynamicResource Danger}"/></Style>
     <Style Selector="Border.state.cpu"><Setter Property="Background" Value="{DynamicResource DangerBg}"/></Style>
     <Style Selector="Border.state.cpu > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
     <Style Selector="Border.state.memory"><Setter Property="Background" Value="#266A3FC8"/></Style>
     <Style Selector="Border.state.memory > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Violet}"/></Style>
     <Style Selector="Border.state"><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="8,3"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
     <Style Selector="Border.state > TextBlock"><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-    <Style Selector="Border.state.good"><Setter Property="Background" Value="{DynamicResource Note}"/></Style>
-    <Style Selector="Border.state.good > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Style>
+    <Style Selector="Border.state.good"><Setter Property="Background" Value="{DynamicResource FineBg}"/></Style>
+    <Style Selector="Border.state.good > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Fine}"/></Style>
     <Style Selector="Border.state.review"><Setter Property="Background" Value="{DynamicResource WarnBg}"/></Style>
     <Style Selector="Border.state.review > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Warn}"/></Style>
     <Style Selector="Button.tile">

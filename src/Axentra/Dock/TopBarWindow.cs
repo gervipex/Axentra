@@ -541,9 +541,9 @@ public sealed class TopBarWindow : Window
     }
 
     /// <summary>Enseña una notificación recién llegada, salvo que su panel ya esté abierto.</summary>
-    public void ShowToast(Notice notice)
+    public void ShowToast(Notice notice, Action? open = null)
     {
-        if (_panel is not NoticesPanel) NoticeToast.Show(notice, _screen, _atBottom ? _settings.BarTall : null, PanelEdge);
+        if (_panel is not NoticesPanel) NoticeToast.Show(notice, _screen, _atBottom ? _settings.BarTall : null, PanelEdge, open);
     }
 
     private IReadOnlyList<TrayApp> Hidden => _tray.Where(a => !a.IsPromoted).ToList();

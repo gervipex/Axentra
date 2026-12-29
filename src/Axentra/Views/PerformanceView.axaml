@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls"
+             xmlns:vm="using:Axentra.ViewModels" xmlns:c="using:Axentra.Controls" xmlns:a="using:Axentra"
              x:Class="Axentra.Views.PerformanceView" x:DataType="vm:PerformanceViewModel">
   <ScrollViewer Classes="page" Padding="0,0,14,34">
     <StackPanel Spacing="18">
@@ -94,6 +94,36 @@
           </ItemsControl>
         </StackPanel>
       </Border>
+      <StackPanel Spacing="10" DataContext="{Binding Health}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+          <StackPanel Spacing="3"><TextBlock Classes="h2" Text="Salud de los discos"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Cuánta vida le queda a cada disco, para copiar tus cosas antes de que falle."/></StackPanel>
+          <Button Grid.Column="1" VerticalAlignment="Center" IsVisible="{Binding NeedsAdmin}" Command="{Binding AllowCommand}">Ver todo</Button>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding HasItems}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:DiskHealthItem">
+              <Border Classes="card">
+                <Grid ColumnDefinitions="76,*,118" ColumnSpacing="20">
+                  <Panel Width="76" Height="76" VerticalAlignment="Center">
+                    <Ellipse Stroke="{DynamicResource Line}" StrokeThickness="7"/>
+                    <Arc Classes="life" Classes.review="{Binding IsLook}" Classes.bad="{Binding IsBad}" IsVisible="{Binding HasLeft}" StrokeThickness="7" StrokeLineCap="Round" StartAngle="-90" SweepAngle="{Binding Sweep}"/>
+                    <TextBlock Classes="strong" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasLeft}" Text="{Binding Left}"/>
+                    <Path Classes="line" Width="26" Height="26" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoLeft}" Data="{x:Static a:Icons.Drive}"/>
+                  </Panel>
+                  <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Center">
+                    <StackPanel Spacing="3"><TextBlock Classes="strong" FontSize="16" Text="{Binding Title}"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Kind}"/></StackPanel>
+                    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12"><StackPanel Grid.Column="0" Spacing="2"><TextBlock Classes="muted" FontSize="12" Text="Vida usada"/><TextBlock Classes="strong" TextWrapping="Wrap" Text="{Binding Wear}"/></StackPanel><StackPanel Grid.Column="1" Spacing="2"><TextBlock Classes="muted" FontSize="12" Text="Temperatura"/><TextBlock Classes="strong" TextWrapping="Wrap" Text="{Binding Temperature}"/></StackPanel><StackPanel Grid.Column="2" Spacing="2"><TextBlock Classes="muted" FontSize="12" Text="Encendido"/><TextBlock Classes="strong" TextWrapping="Wrap" Text="{Binding Hours}"/></StackPanel><StackPanel Grid.Column="3" Spacing="2"><TextBlock Classes="muted" FontSize="12" Text="Errores"/><TextBlock Classes="strong" TextWrapping="Wrap" Text="{Binding Errors}"/></StackPanel></Grid>
+                    <TextBlock TextWrapping="Wrap" IsVisible="{Binding Advice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Text="{Binding Advice}"/>
+                  </StackPanel>
+                  <Border Grid.Column="2" Classes="state" HorizontalAlignment="Right" Classes.good="{Binding IsFine}" Classes.review="{Binding IsLook}" Classes.cpu="{Binding IsBad}"><TextBlock Text="{Binding State}"/></Border>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Note}"/>
+      </StackPanel>
       <StackPanel Spacing="10">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
           <StackPanel Spacing="3"><TextBlock Classes="h2" Text="Revisión del PC"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Busca cosas mal puestas que frenan el equipo. Solo mira: no cambia nada."/></StackPanel>

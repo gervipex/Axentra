@@ -51,7 +51,7 @@ public static class Accents
         }
         foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
             if (app.Resources.ThemeDictionaries.TryGetValue(theme, out var found) && found is ResourceDictionary colors)
-                foreach (var key in colors.Keys.ToList())
+                foreach (var key in colors.Keys.Where(k => k is not ("Fine" or "FineBg")).ToList()) // «Bien» es verde con cualquier color
                     if (colors.TryGetResource(key, theme, out var value)) AddBrush(value, theme == ThemeVariant.Dark);
         foreach (var key in new[] { "Brand", "BrandHover" })
             if (app.Resources.TryGetResource(key, null, out var value)) AddBrush(value, true);

@@ -531,6 +531,7 @@ public sealed class DockHost(Action shutdown)
         _date.Tick(SkyText);
         _cards.Tick();
         LookSlow();
+        LookDisks();
         if (_again && _turn.CurrentCount > 0) { _again = false; _ = ReloadAsync(); }
         if (_surfaces.Count == 0) return;
         // Se ha conectado, quitado o cambiado una pantalla.
@@ -583,6 +584,20 @@ public sealed class DockHost(Action shutdown)
         try { await Task.Run(() => _slow.Look(DateTime.Now)); }
         catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"Error al mirar qué pone lento el PC: {e.Message}"); }
         finally { _lookingSlow = false; }
+    }
+
+    // Los discos, con el PC ya tranquilo. Disks solo les pregunta una vez por semana.
+    private DateTime _disksDue = DateTime.UtcNow.AddMinutes(15);
+
+    private async void LookDisks()
+    {
+        if (IsPlaying || DateTime.UtcNow < _disksDue) return;
+        _disksDue = DateTime.UtcNow.AddHours(6);
+        try
+        {
+            if (await Task.Run(Disks.CheckAsync) is { } notice) _surfaces.FirstOrDefault(s => s.Bar?.IsShown == true)?.Bar?.ShowToast(notice, () => System.Diagnostics.Process.Start(Environment.ProcessPath!, "--page rendimiento")?.Dispose());
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { Services.Log.Write($"No se ha podido leer la salud de los discos: {e.Message}"); }
     }
 
     private bool _naming;

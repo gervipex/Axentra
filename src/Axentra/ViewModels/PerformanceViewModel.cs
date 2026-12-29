@@ -48,6 +48,7 @@ public partial class PerformanceViewModel : PageViewModel
     private int _ticks;
     public CalmViewModel Calm { get; } = new();
     public SlowViewModel Slow { get; }
+    public DiskHealthViewModel Health { get; } = new();
     public ObservableCollection<FindingItem> Findings { get; } = [];
     [ObservableProperty] public partial bool HasFindings { get; set; }
 
@@ -128,6 +129,7 @@ public partial class PerformanceViewModel : PageViewModel
         foreach (var drive in LocalDisks.All()) Disks.Add(new(drive));
         _timer.Start();
         _ = Slow.ReadAsync();
+        _ = Health.ReadAsync();
         await Update();
         _ = LoadHardware();
         _ = Calm.ReadAsync();
