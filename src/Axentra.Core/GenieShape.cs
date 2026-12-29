@@ -14,11 +14,8 @@ public static class GenieShape
         public bool IsSeen => Place.Width > 0 && Place.Height > 0;
     }
 
-    /// <param name="window">Dónde está la ventana.</param>
-    /// <param name="icon">Dónde está su icono en el dock.</param>
-    /// <param name="progress">0, en su sitio; 1, dentro del icono.</param>
-    /// <param name="slices">En cuántos trozos se corta.</param>
-    public static Slice[] At(ScreenRect window, ScreenRect icon, DockSide side, double progress, int slices)
+    /// <summary>La forma en un momento, sin cortarla en trozos.</summary>
+    public static GenieCurve Curve(ScreenRect window, ScreenRect icon, DockSide side, double progress)
     {
         var isUpright = side != DockSide.Bottom;
         var (first, length) = isUpright ? (window.Left, window.Width) : (window.Top, window.Height);
@@ -30,15 +27,27 @@ public static class GenieShape
         var reach = Math.Max(1, Math.Abs(end - start));
         // Se mueve desde el primer fotograma: si arranca despacio parece que la ventana se ha quedado parada.
         var bend = 1 - Math.Pow(1 - Math.Clamp(progress / 0.5, 0, 1), 2);
-        var slide = Math.Pow(Math.Clamp((progress - 0.06) / 0.94, 0, 1), 1.9) * reach;
+        var slide = Math.Pow(Math.Clamp((progress - 0.06) / 0.94, 0, 1), 1.9) * reach * (forward ? 1 : -1);
+        return new(first, length, from, to, narrowFrom, narrowTo, start, end, slide, bend, Opacity(progress), isUpright);
+    }
+
+    /// <param name="window">Dónde está la ventana.</param>
+    /// <param name="icon">Dónde está su icono en el dock.</param>
+    /// <param name="progress">0, en su sitio; 1, dentro del icono.</param>
+    /// <param name="slices">En cuántos trozos se corta.</param>
+    public static Slice[] At(ScreenRect window, ScreenRect icon, DockSide side, double progress, int slices)
+    {
+        var (first, length, from, to, narrowFrom, narrowTo, start, end, slide, bend, _, isUpright) = Curve(window, icon, side, progress);
+        var forward = end >= start;
+        var reach = Math.Max(1, Math.Abs(end - start));
         var made = new Slice[slices];
-        int Along(double part) => Math.Clamp((int)Math.Round(first + part * length + (forward ? slide : -slide)), Math.Min(first, end), Math.Max(first + length, end));
+        int Along(double part) => Math.Clamp((int)Math.Round(first + part * length + slide), (int)Math.Min(first, end), (int)Math.Max(first + length, end));
         for (var i = 0; i < slices; i++)
         {
             var (part, next) = ((double)i / slices, (i + 1.0) / slices);
             var (near, far) = (Along(part), Along(next));
             // Lo que ha pasado del icono ya está dentro.
-            if (forward) far = Math.Min(far, end); else near = Math.Max(near, end);
+            if (forward) far = Math.Min(far, (int)end); else near = Math.Max(near, (int)end);
             var narrow = Smooth(Math.Abs((near + far) / 2.0 - start) / reach) * bend;
             var (a, b) = ((int)Math.Round(from + (narrowFrom - from) * narrow), (int)Math.Round(to + (narrowTo - to) * narrow));
             made[i] = new(part, next, isUpright ? new() { Left = near, Right = far, Top = a, Bottom = b } : new() { Left = a, Right = b, Top = near, Bottom = far });
@@ -69,3 +78,12 @@ public static class GenieShape
     /// <summary>Se desvanece al final, ya dentro del dock.</summary>
     public static byte Opacity(double progress) => (byte)Math.Round(255 * Math.Clamp((1 - progress) / 0.12, 0, 1));
 }
+
+/// <summary>Una ventana doblándose hacia su icono: lo que se necesita para pintarla entera de una vez.</summary>
+/// <param name="First">Dónde empieza a lo largo del camino, y <paramref name="Length"/>, cuánto mide.</param>
+/// <param name="From">Un lado de la ventana, y <paramref name="To"/>, el otro.</param>
+/// <param name="NarrowFrom">Los mismos lados en el icono.</param>
+/// <param name="Start">Dónde empieza el embudo, y <paramref name="End"/>, dónde acaba.</param>
+/// <param name="Slide">Lo que ha resbalado por él.</param>
+/// <param name="Bend">Cuánto se ha formado, de 0 a 1.</param>
+public readonly record struct GenieCurve(double First, double Length, int From, int To, int NarrowFrom, int NarrowTo, double Start, double End, double Slide, double Bend, byte Opacity, bool IsUpright);

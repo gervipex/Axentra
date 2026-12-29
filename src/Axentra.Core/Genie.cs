@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -6,8 +5,8 @@ using System.Runtime.InteropServices;
 namespace Axentra.Core;
 
 /// <summary>
-/// Lleva una ventana al dock, o la trae, como el genio que entra en su lámpara. Lo que se mueve es la imagen que Windows guarda de cada ventana, cortada en tiras:
-/// la dibuja él, así que no hay que fotografiarla ni gasta casi nada. La ventana de verdad no se toca.
+/// Lleva una ventana al dock, o la trae, como el genio que entra en su lámpara. Lo que se mueve es su imagen, que dobla la tarjeta gráfica entera y de una vez;
+/// si no puede, la que guarda Windows, cortada en tiras. La ventana de verdad no se toca.
 /// </summary>
 public static class Genie
 {
@@ -87,32 +86,95 @@ public static class Genie
     }
 
     private const uint Everything = 1 | 2 | 4 | 8 | 16;
-    private static readonly ParallelOptions Hands = new() { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) };
 
-    private const int Fewest = 270;
-    private static int _most = 720, _slow;
+    [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint which);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window, out ScreenRect area);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(nint window);
+    [DllImport("user32.dll")] private static extern bool IsWindow(nint window);
+    [DllImport("user32.dll")] private static extern uint GetDpiForWindow(nint window);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
 
-    /// <summary>En un equipo que no llega, tiras más gruesas: mejor un borde algo menos fino que un movimiento a tirones.</summary>
-    private static void Learn(int frames, TimeSpan time, int strips)
+    /// <summary>Las imágenes de las que están en el dock.</summary>
+    private static readonly KeptPictures Kept = new();
+
+    /// <summary>Hay algo delante de esa ventana, aunque sea un trozo: el dock, por ejemplo.</summary>
+    private static bool IsCovered(nint window, ScreenRect area)
     {
-        const double slowest = 30; // ms por fotograma
-        if (frames < 4 || strips <= Fewest) return;
-        _slow = time.TotalMilliseconds / frames > slowest ? _slow + 1 : 0;
-        if (_slow < 2) return;
-        (_most, _slow) = (Math.Max(Fewest, Math.Min(_most, strips) / 2), 0);
+        const uint above = 3;
+        const int cloaked = 14, most = 500;
+        var next = GetWindow(window, above);
+        for (var i = 0; next != 0 && i < most; i++, next = GetWindow(next, above))
+            if (IsWindowVisible(next) && GetWindowRect(next, out var over) && over.Left < area.Right && over.Right > area.Left && over.Top < area.Bottom && over.Bottom > area.Top
+                && (DwmGetWindowAttribute(next, cloaked, out var hidden, 4) != 0 || hidden == 0)) return true;
+        return false;
+    }
+
+    /// <summary>La parte de la ventana que cabe en las pantallas, o null si una buena parte queda fuera: de eso no hay imagen.</summary>
+    public static ScreenRect? Inside(ScreenRect area, IReadOnlyList<ScreenRect> screens)
+    {
+        const int least = 16;
+        if (screens.Count == 0) return null;
+        var all = new ScreenRect { Left = Math.Max(area.Left, screens.Min(s => s.Left)), Top = Math.Max(area.Top, screens.Min(s => s.Top)), Right = Math.Min(area.Right, screens.Max(s => s.Right)), Bottom = Math.Min(area.Bottom, screens.Max(s => s.Bottom)) };
+        return all.Width > 1 && all.Height > 1 && area.Width - all.Width <= least && area.Height - all.Height <= least ? all : null;
+    }
+
+    private static double CornerOf(nint window) => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && !IsZoomed(window) ? 8 * Math.Max(96, GetDpiForWindow(window)) / 96.0 : 0;
+
+    private sealed record Shot(FullPicture Picture, GenieCanvas Canvas, ScreenRect Area);
+
+    private static Shot? Shoot(nint window, ScreenRect area)
+    {
+        if (Inside(area, [.. Monitor.All().Select(m => m.Area)]) is not { } seen || FullPicture.Take(window, seen) is not { } picture) return null;
+        return GenieCanvas.Of(picture) is { } canvas ? new(picture, canvas, seen) : null;
+    }
+
+    /// <summary>La ventana transparente en la que pinta la tarjeta gráfica.</summary>
+    private sealed class Sheet(nint handle, Shot shot, double corner) : IDisposable
+    {
+        public static Sheet? Open(Shot shot, ScreenRect all, double corner)
+        {
+            const uint noRedirection = 0x200000, layered = 0x80000, noActivate = 0x8000000, tool = 0x80, top = 8, through = 0x20, popup = 0x80000000;
+            var handle = CreateWindowExW(noRedirection | layered | noActivate | tool | through | top, Name, "Genio de Axentra", popup, all.Left, all.Top, all.Width, all.Height, 0, 0, GetModuleHandleW(null), 0);
+            if (handle != 0) SetLayeredWindowAttributes(handle, 0, 255, 2);
+            if (handle != 0 && shot.Canvas.Attach(handle, all)) return new(handle, shot, corner);
+            if (handle != 0) DestroyWindow(handle);
+            shot.Canvas.Dispose();
+            return null;
+        }
+
+        public FullPicture Picture => shot.Picture;
+
+        public void Draw(ScreenRect icon, DockSide side, double progress)
+        {
+            shot.Canvas.Draw(GenieShape.Curve(shot.Area, icon, side, progress), corner);
+            while (PeekMessageW(out var message, handle, 0, 0, 1)) DispatchMessageW(message);
+        }
+
+        public void Show() => ShowWindow(handle, 8);
+
+        public void Dispose()
+        {
+            ShowWindow(handle, 0);
+            shot.Canvas.Dispose();
+            DestroyWindow(handle);
+        }
     }
 
     /// <summary>La ventana transparente en la que se mueve la imagen, con sus tiras.</summary>
     private sealed class Stage : IDisposable
     {
-        // Más gruesas dejan los lados en escalones y las letras partidas, y se nota mucho: una ventana grande cambia de ancho casi un píxel por línea.
-        private const int Thinnest = 2;
+        // Solo cuando la tarjeta gráfica no puede: dejan escalones, y más finas llegarían a la pantalla en fotogramas distintos.
+        private const int Thinnest = 8, Most = 64;
         public required nint Window { get; init; }
         public required nint Handle { get; init; }
         public required ScreenRect All { get; init; }
         public ScreenRect Area { get; private set; }
         public Extent Size { get; private set; }
         public List<nint> Strips { get; } = [];
+        /// <summary>Su imagen entera, ya en la tarjeta gráfica. Quien la usa la quita de aquí.</summary>
+        public Task<Shot?>? Early { get; set; }
+
         /// <summary>Su foto, hecha antes de moverla.</summary>
         public Task<WindowPicture?>? Photo { get; set; }
 
@@ -148,11 +210,8 @@ public static class Genie
 
         public void Cut(DockSide side)
         {
-            var count = Math.Clamp((side == DockSide.Bottom ? Area.Height : Area.Width) / Thinnest, 1, _most);
-            if (count <= Strips.Count) return;
-            var made = new nint[count - Strips.Count];
-            Parallel.For(0, made.Length, Hands, i => { if (DwmRegisterThumbnail(Handle, Window, out var strip) == 0) made[i] = strip; });
-            Strips.AddRange(made.Where(s => s != 0));
+            var count = Math.Clamp((side == DockSide.Bottom ? Area.Height : Area.Width) / Thinnest, 1, Most);
+            while (Strips.Count < count && DwmRegisterThumbnail(Handle, Window, out var strip) == 0) Strips.Add(strip);
         }
 
         private Look[] _drawn = [];
@@ -163,9 +222,7 @@ public static class Genie
             var slices = GenieShape.At(Area, icon, side, progress, Strips.Count);
             var opacity = GenieShape.Opacity(progress);
             if (_drawn.Length != slices.Length) { _drawn = new Look[slices.Length]; Array.Fill(_drawn, new Look { IsVisible = -1 }); }
-            // Cada tira es una orden a Windows: entre varios hilos se dan en una fracción del tiempo.
-            Parallel.ForEach(Partitioner.Create(1, Math.Max(2, slices.Length), Math.Max(32, slices.Length / Hands.MaxDegreeOfParallelism + 1)), Hands, range => { for (var i = range.Item1; i < Math.Min(range.Item2, slices.Length); i++) Place(i); });
-            Place(0); // al empezar es la ventana entera, y encoge cuando ya están las demás
+            for (var i = slices.Length - 1; i >= 0; i--) Place(i); // la primera, que al empezar es la ventana entera, encoge cuando ya están las demás
             void Place(int i)
             {
                 var (from, to, place) = slices[i];
@@ -192,8 +249,8 @@ public static class Genie
 
         public void Dispose()
         {
-            ShowWindow(Handle, 0);
-            Parallel.ForEach(Strips, Hands, strip => DwmUnregisterThumbnail(strip));
+            Early?.ContinueWith(shot => { if (shot.IsCompletedSuccessfully) shot.Result?.Canvas.Dispose(); });
+            foreach (var strip in Strips) DwmUnregisterThumbnail(strip);
             DestroyWindow(Handle);
         }
     }
@@ -214,8 +271,9 @@ public static class Genie
         if (takesPhoto) stage.Photo = Photograph(stage.Area);
         stage.Whole();
         stage.Put(window);
-        stage.Cut(side);
         DwmFlush();
+        // Con algo delante saldría también en la imagen: entonces se hace al irse, cuando la suya pasa por encima de todo.
+        if (!IsCovered(window, stage.Area)) stage.Early = Task.Run(() => Shoot(window, stage.Area));
     }
 
     // Leer la pantalla hace esperar a la tarjeta gráfica: va por su lado.
@@ -252,6 +310,7 @@ public static class Genie
         var born = Stopwatch.StartNew();
         Late = null;
         Stage? stage = null;
+        Sheet? sheet = null;
         try
         {
             var wasReady = false;
@@ -270,25 +329,52 @@ public static class Genie
                 stage.Show();
             }
             var shown = born.ElapsedMilliseconds;
-            stage.Cut(side);
-            var cut = born.ElapsedMilliseconds - shown;
+            var corner = CornerOf(window);
             if (isBack)
             {
-                stage.Draw(guess, side, 1);
-                stage.Show();
+                if (Kept.Take(window) is { } old && GenieCanvas.Of(old) is { } canvas) sheet = Sheet.Open(new(old, canvas, stage.Area), stage.All, corner);
+            }
+            else
+            {
+                const int patience = 60;
+                var early = stage.Early;
+                Shot? shot = null;
+                if (early is not null && early.Wait(patience)) (shot, stage.Early) = (early.Result, null);
+                else if (early is null)
+                {
+                    // La suya ya está encima de todo y entera, aunque la de verdad se haya ido.
+                    DwmFlush();
+                    DwmFlush();
+                    shot = Shoot(window, stage.Area);
+                }
+                if (shot is not null) sheet = Sheet.Open(shot, stage.All, corner);
+            }
+            if (sheet is null) stage.Cut(side);
+            void Draw(ScreenRect icon, double progress) { if (sheet is null) stage.Draw(icon, side, progress); else sheet.Draw(icon, side, progress); }
+            if (isBack)
+            {
+                Draw(guess, 1);
+                if (sheet is null) stage.Show(); else sheet.Show();
                 DwmFlush();
             }
+            else if (sheet is not null)
+            {
+                sheet.Draw(guess, side, 0);
+                sheet.Show();
+                DwmFlush();
+                ShowWindow(stage.Handle, 0);
+            }
+            var cut = born.ElapsedMilliseconds - shown;
             // Si no estaba preparada se hace ahora: en los primeros fotogramas la ventana está casi entera.
-            else if (photo is not null) _ = (stage.Photo ?? Photograph(stage.Area)).ContinueWith(taken => { if (taken.IsCompletedSuccessfully) photo(taken.Result); }, System.Threading.Tasks.TaskScheduler.Default);
+            if (!isBack && photo is not null) _ = (stage.Photo ?? Photograph(stage.Area)).ContinueWith(taken => { if (taken.IsCompletedSuccessfully) photo(taken.Result); }, System.Threading.Tasks.TaskScheduler.Default);
             var clock = Stopwatch.StartNew();
             // Lo que ha tardado en salir ya cuenta: sigue por donde iría.
             var late = isBack || wasReady ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Math.Min(born.ElapsedMilliseconds, time.TotalMilliseconds * 0.12));
             var (known, from) = ((TimeSpan?)null, guess);
-            if (!isBack && born.ElapsedMilliseconds > 60) Late = $"{shown} ms hasta verse y {born.ElapsedMilliseconds} hasta moverse, {stage.Strips.Count} tiras{(wasReady ? ", preparada" : "")}";
+            if (!isBack && born.ElapsedMilliseconds > 60) Late = $"{shown} ms hasta verse y {born.ElapsedMilliseconds} hasta moverse, {(sheet is null ? "en tiras" : "entera")}{(wasReady ? ", preparada" : "")}";
             var icon = guess;
             const double held = 0.94, longest = 1.6; // aún se ve, y no espera para siempre
             var landed = Task.CompletedTask;
-            var frames = 0;
             for (double part; (part = (clock.Elapsed + late) / time) < (landed.IsCompleted ? 1 : longest);)
             {
                 if (aim.IsCompletedSuccessfully)
@@ -300,16 +386,19 @@ public static class Genie
                 }
                 var progress = isBack ? Math.Pow(1 - part, 1.5) : Math.Min(part, landed.IsCompleted ? 1 : held); // al volver frena al llegar
                 _pace.Begin();
-                stage.Draw(icon, side, progress);
+                Draw(icon, progress);
                 _pace.End();
                 if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : GenieShape.Opacity(progress) < 255)) { var going = near(); near = null; if (!isBack) landed = Settle(going); }
                 if (DwmFlush() != 0) Thread.Sleep(8);
-                frames++;
             }
-            Learn(frames, clock.Elapsed, stage.Strips.Count);
-            _cut = $"; {stage.Strips.Count} tiras, cortadas en {cut} ms";
-            if (!isBack) return true;
-            stage.Draw(icon, side, 0);
+            _cut = $"; {(sheet is null ? $"{stage.Strips.Count} tiras" : "entera")}, lista en {cut} ms{(GenieCanvas.Trouble is { } trouble ? $" ({trouble})" : "")}";
+            if (!isBack)
+            {
+                // Para cuando vuelva. Encogerla lleva un momento y ya no hay prisa.
+                if (sheet?.Picture is { } picture) _ = Task.Run(() => { Kept.Forget(w => !IsWindow(w)); Kept.Keep(window, picture); });
+                return true;
+            }
+            Draw(icon, 0);
             arrived?.Invoke();
             for (var i = 0; i < 40 && OpenWindows.IsMinimized(window); i++) Thread.Sleep(10);
             Thread.Sleep(60); // hasta que se ha pintado la de verdad
@@ -318,6 +407,7 @@ public static class Genie
         finally
         {
             Paced = _pace.Finish() is { } pace ? pace + _cut : null;
+            sheet?.Dispose();
             stage?.Dispose();
             Volatile.Write(ref _moving, 0);
             Volatile.Write(ref _busy, 0);

@@ -168,6 +168,7 @@ Write-Host "MEDIDA quieto 10 s: $rest ms, $memory MB; animación de Windows al s
 Get-Content $log -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "REGISTRO $_" }
 if ($quiet -ne 0) { $problems += 'La animación de Windows sigue encendida con el genio' }
 if ([D.Api]::Animates() -ne 1) { $problems += 'Windows se queda sin su animación' }
+if (Select-String -Path $log -Pattern 'RITMO genio.* tiras' -ErrorAction SilentlyContinue) { $problems += 'La ventana no la dibuja la tarjeta gráfica' }
 if ($rest -gt 900) { $problems += 'El dock gasta estando quieto' }
 if (Select-String -Path $log -Pattern 'Error' -CaseSensitive -ErrorAction SilentlyContinue) { $problems += 'Hay errores en el registro' }
 if ($problems) { throw ($problems -join '; ') }

@@ -1,0 +1,52 @@
+using Axentra.Core;
+using Xunit;
+
+public class GenieTests
+{
+    private static ScreenRect Rect(int left, int top, int right, int bottom) => new() { Left = left, Top = top, Right = right, Bottom = bottom };
+
+    [Theory]
+    [InlineData(DockSide.Bottom)]
+    [InlineData(DockSide.Left)]
+    [InlineData(DockSide.Right)]
+    public void The_whole_drawing_follows_the_same_shape_as_the_strips(DockSide side)
+    {
+        var window = Rect(200, 100, 1200, 800);
+        var icon = side switch { DockSide.Left => Rect(4, 400, 52, 448), DockSide.Right => Rect(1868, 400, 1916, 448), _ => Rect(900, 1020, 948, 1068) };
+        foreach (var progress in new[] { 0, 0.2, 0.5, 0.8 })
+        {
+            var curve = GenieShape.Curve(window, icon, side, progress);
+            var first = GenieShape.At(window, icon, side, progress, 700)[350].Place;
+            var (at, a, b) = side == DockSide.Bottom ? (first.Top, first.Left, first.Right) : (first.Left, first.Top, first.Bottom);
+            Assert.Equal(curve.First + curve.Length / 2 + curve.Slide, at, 1.5);
+            var near = Math.Clamp(Math.Abs(at - curve.Start) / Math.Abs(curve.End - curve.Start), 0, 1);
+            var narrow = near * near * (3 - 2 * near) * curve.Bend;
+            Assert.Equal(curve.From + (curve.NarrowFrom - curve.From) * narrow, a, 3.0);
+            Assert.Equal(curve.To + (curve.NarrowTo - curve.To) * narrow, b, 3.0);
+        }
+    }
+
+    [Fact]
+    public void A_window_half_out_of_the_screen_has_no_whole_picture()
+    {
+        ScreenRect[] screens = [Rect(0, 0, 1920, 1080), Rect(1920, 0, 3840, 1080)];
+        Assert.Equal(Rect(0, 0, 1920, 1040), Genie.Inside(Rect(-8, -8, 1920, 1040), screens));
+        Assert.Equal(Rect(1800, 10, 2500, 500), Genie.Inside(Rect(1800, 10, 2500, 500), screens));
+        Assert.Null(Genie.Inside(Rect(-300, 10, 500, 500), screens));
+        Assert.Null(Genie.Inside(Rect(0, 0, 100, 100), []));
+    }
+
+    [Fact]
+    public void Kept_pictures_come_back_once_and_the_oldest_leave()
+    {
+        static FullPicture Made(byte color) => new(4, 3, [.. Enumerable.Repeat(color, 48)]);
+        var kept = new KeptPictures(most: 2);
+        kept.Keep(1, Made(1)); kept.Keep(2, Made(2)); kept.Keep(2, Made(9)); kept.Keep(3, Made(3));
+        Assert.Null(kept.Take(1));
+        var back = kept.Take(2);
+        Assert.Equal((4, 3, (byte)9), (back!.Width, back.Height, back.Pixels[47]));
+        Assert.Null(kept.Take(2));
+        kept.Forget(w => w == 3);
+        Assert.Equal(0, kept.Count);
+    }
+}
