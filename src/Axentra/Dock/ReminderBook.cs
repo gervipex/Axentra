@@ -63,7 +63,7 @@ public sealed class ReminderList : StackPanel
 {
     private readonly StackPanel _items = new() { Spacing = 2 }, _more = new() { Spacing = 2, IsVisible = false };
     private readonly FineText _none = new() { Text = "Nada apuntado." };
-    private readonly TextBox _text = new() { PlaceholderText = "Recordarme…", MaxLength = Reminders.Longest };
+    private readonly TextBox _text = new() { PlaceholderText = "Recordarme…", MaxLength = Reminders.Longest, Classes = { "onglass" } };
     private readonly UnfoldRow _day = new("Día"), _hour = new("Hora");
     private readonly bool _hours24;
     private int _dayAt, _hourAt;

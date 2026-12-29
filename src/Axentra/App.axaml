@@ -301,6 +301,7 @@
     <Style Selector="TextBox.glass"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="White"/><Setter Property="PlaceholderForeground" Value="#CCFFFFFF"/><Setter Property="MinHeight" Value="44"/></Style>
     <Style Selector="TextBox.glass /template/ Border#PART_BorderElement"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="TextBox.glass:focus /template/ Border#PART_BorderElement"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
+    <Style Selector="TextBox.onglass:focus /template/ Border#PART_BorderElement"><Setter Property="Background" Value="#24808080"/></Style>
     <Style Selector="TextBox.glass:pointerover /template/ Border#PART_BorderElement"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style>
     <Style Selector="Border.launch"><Setter Property="Background" Value="Transparent"/><Setter Property="CornerRadius" Value="16"/><Setter Property="Margin" Value="3"/><Setter Property="Cursor" Value="Hand"/></Style>
     <Style Selector="Border.launch:pointerover"><Setter Property="Background" Value="#26FFFFFF"/></Style>

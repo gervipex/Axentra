@@ -159,7 +159,7 @@ public sealed class ClocksWidget : CenterWidget
     private readonly bool _hours24, _isEditing;
     private string _shown = "";
 
-    public ClocksWidget(bool hours24, bool isEditing) : base(CenterParts.Clocks)
+    public ClocksWidget(bool hours24, bool isEditing) : base(isEditing ? null : CenterParts.Clocks)
     {
         (_hours24, _isEditing) = (hours24, isEditing);
         Inside.Children.Add(_rows);
