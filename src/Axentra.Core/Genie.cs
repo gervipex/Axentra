@@ -52,6 +52,9 @@ public static class Genie
     /// <summary>La ventana que va o viene ahora mismo.</summary>
     public static nint Moving => Volatile.Read(ref _moving);
 
+    /// <summary>Lo que ha tardado la última en arrancar, si ha sido mucho.</summary>
+    public static string? Late { get; private set; }
+
     /// <summary>Dónde vuelve a salir una ventana minimizada.</summary>
     public static ScreenRect? RestoredArea(nint window)
     {
@@ -79,16 +82,19 @@ public static class Genie
     /// <summary>Se llama fuera del hilo de la ventana y vuelve al terminar.</summary>
     /// <param name="area">Dónde estaba la ventana, o dónde va a salir.</param>
     /// <param name="screen">La pantalla en la que está.</param>
-    /// <param name="aim">Dice su sitio en el dock; puede tardar, y mientras tanto la ventana se sigue viendo. null si no va a ningún sitio.</param>
+    /// <param name="guess">Más o menos dónde está su sitio en el dock: sale hacia ahí sin esperar.</param>
+    /// <param name="aim">Dice el sitio exacto; puede tardar, y la ventana corrige el rumbo por el camino. null si no va a ningún sitio.</param>
     /// <param name="isBack">Sale del dock, en vez de entrar.</param>
     /// <param name="arrived">Al volver: trae la ventana de verdad, que sale debajo de su imagen.</param>
     /// <param name="photo">Recibe una foto pequeña para su icono; null si no se deja.</param>
     /// <param name="near">Está encima del icono y medio transparente: es cuando el icono aparece o se va, para que no se vea el hueco.</param>
     /// <returns>false si Windows no presta la imagen de esa ventana.</returns>
-    public static bool Play(nint window, ScreenRect area, ScreenRect screen, Func<ScreenRect?> aim, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Action? near = null)
+    public static bool Play(nint window, ScreenRect area, ScreenRect screen, ScreenRect guess, Task<ScreenRect?> aim, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Action? near = null)
     {
         if (Interlocked.Exchange(ref _busy, 1) != 0) return false;
         Volatile.Write(ref _moving, window);
+        var (born, shown) = (Stopwatch.StartNew(), 0L);
+        Late = null;
         nint stage = 0;
         var strips = new List<nint>();
         try
@@ -113,11 +119,12 @@ public static class Genie
                     To = new() { Left = area.Left - all.Left, Top = area.Top - all.Top, Right = area.Right - all.Left, Bottom = area.Bottom - all.Top },
                 });
                 ShowWindow(stage, showQuietly);
+                shown = born.ElapsedMilliseconds;
             }
             var length = side == DockSide.Bottom ? area.Height : area.Width;
             var count = Math.Clamp(length / thinnest, 1, most);
             while (strips.Count < count && DwmRegisterThumbnail(stage, window, out var strip) == 0) strips.Add(strip);
-            if (aim() is not { } icon) return true;
+            var icon = guess;
             void Draw(double progress)
             {
                 var slices = GenieShape.At(area, icon, side, progress, strips.Count);
@@ -145,8 +152,17 @@ public static class Genie
             // Leer la pantalla hace esperar a la tarjeta gráfica: va por su lado, y en los primeros fotogramas la ventana está casi entera.
             else if (photo is not null) _ = Task.Run(() => photo(WindowPicture.Grab(area, 320, 320)()));
             var clock = Stopwatch.StartNew();
+            var (known, from) = ((TimeSpan?)null, guess);
+            if (!isBack && born.ElapsedMilliseconds > 60) Late = $"{shown} ms hasta verse y {born.ElapsedMilliseconds} hasta moverse, {strips.Count} tiras";
             for (double part; (part = clock.Elapsed / time) < 1;)
             {
+                if (aim.IsCompletedSuccessfully)
+                {
+                    if (aim.Result is not { } goal) return true;
+                    const double turn = 120;
+                    if (known is null) (known, from) = (clock.Elapsed, part < 0.05 ? goal : guess);
+                    icon = GenieShape.Between(from, goal, (clock.Elapsed - known.Value).TotalMilliseconds / turn);
+                }
                 var progress = isBack ? Math.Pow(1 - part, 1.5) : part; // al volver frena al llegar
                 Draw(progress);
                 if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : GenieShape.Opacity(progress) < 255)) { near(); near = null; }

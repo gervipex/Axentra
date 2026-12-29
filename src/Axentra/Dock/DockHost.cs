@@ -192,16 +192,20 @@ public sealed class DockHost(Action shutdown)
     private bool CanMove(nint window) => _isQuiet && !IsPlaying && _running is not null && !Games.IsGame(window);
 
     private MinimizeWatch? _minimizing;
+    private readonly Dictionary<ScreenRect, ScreenRect> _spots = []; // solo la usa el hilo del genio
 
     // En el hilo del genio. La imagen sale ya, y el sitio se le pregunta al dock mientras tanto.
     private void Swallow(nint window)
     {
-        if (Genie.IsBusy || !CanMove(window) || AreaOf(window) is not { } area || Core.Monitor.All() is not { Count: > 0 } screens) return;
+        if (Genie.IsBusy || !CanMove(window) || !OpenWindows.IsListed(window) || AreaOf(window) is not { } area || Core.Monitor.All() is not { Count: > 0 } screens) return;
         var screen = screens.FirstOrDefault(s => s.Holds(area)) ?? screens[0];
+        // La última vez fue hacia ahí; la primera, al centro del borde.
+        var guess = _spots.TryGetValue(screen.Area, out var last) ? last : GenieShape.Guess(screen.Area, _shown.Side, (int)Math.Round(_shown.ShownIcon * screen.Scale));
         var asked = Dispatcher.UIThread.InvokeAsync(() => Await(window), DispatcherPriority.Send).GetTask();
+        var aim = asked.ContinueWith(a => a.IsCompletedSuccessfully ? a.Result?.Spot : null, TaskContinuationOptions.ExecuteSynchronously);
         try
         {
-            Animate(window, area, screen.Area, () => asked.Wait(300) ? asked.Result?.Spot : null, _shown.Side, isBack: false, GoTime / _shown.SpeedScale, photo: taken => Dispatcher.UIThread.Post(() =>
+            Animate(window, area, screen.Area, guess, aim, _shown.Side, isBack: false, GoTime / _shown.SpeedScale, photo: taken => Dispatcher.UIThread.Post(() =>
             {
                 if (taken is null || !_shown.KeepsMinimized || OpenWindows.Find(window) is not { } found) return;
                 var photo = WindowsPanel.Draw(taken);
@@ -210,6 +214,7 @@ public sealed class DockHost(Action shutdown)
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or DllNotFoundException or EntryPointNotFoundException) { Services.Log.Write($"No se ha podido animar la ventana: {e.Message}"); }
         finally { Dispatcher.UIThread.Post(() => Land(window)); }
+        if (aim is { IsCompletedSuccessfully: true, Result: { } spot }) _spots[screen.Area] = spot;
     }
 
     private ScreenRect? AreaOf(nint window) => _watch?.PlaceOf(window) ?? Genie.RestoredArea(window);
@@ -241,14 +246,15 @@ public sealed class DockHost(Action shutdown)
         var isBack = false;
         Move(() =>
         {
-            Animate(window, area, both, () => spot, side, isBack: true, time, arrived: () => { isBack = true; OpenWindows.Activate(window); }, near: () => Dispatcher.UIThread.Post(() => dock.Leave(window)));
+            Animate(window, area, both, spot, Task.FromResult<ScreenRect?>(spot), side, isBack: true, time, arrived: () => { isBack = true; OpenWindows.Activate(window); }, near: () => Dispatcher.UIThread.Post(() => dock.Leave(window)));
             if (!isBack) OpenWindows.Activate(window);
         }, () => { dock.Land(window); OnWindows(true); });
     }
 
-    private static void Animate(nint window, ScreenRect area, ScreenRect screen, Func<ScreenRect?> aim, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Action? near = null)
+    private static void Animate(nint window, ScreenRect area, ScreenRect screen, ScreenRect guess, Task<ScreenRect?> aim, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Action? near = null)
     {
-        if (!Genie.Play(window, area, screen, aim, side, isBack, time, arrived, photo, near)) Services.Log.Write("Windows no ha prestado la imagen de la ventana: va al dock sin animación");
+        if (!Genie.Play(window, area, screen, guess, aim, side, isBack, time, arrived, photo, near)) Services.Log.Write("Windows no ha prestado la imagen de la ventana: va al dock sin animación");
+        else if (!isBack && Genie.Late is { } late) Services.Log.Write($"La ventana ha tardado en salir hacia el dock: {late}");
     }
 
     // Lleva su propio hilo: aunque el dock esté ocupado, no da tirones.

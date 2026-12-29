@@ -62,7 +62,7 @@ function Test-Genie($place) {
   foreach ($i in 0, ([int]($steps.Count * 0.18)), ([int]($steps.Count * 0.28))) { Save-Shot "genio-$place-$i" ([D.Api]::Shots[$i]) }
   Start-Sleep 2; $still = [D.Api]::Shot(); $photo = [D.Api]::Pink($still); $box = Dock-Box; Save-Shot "genio-$place-quieto" $still
   Write-Host "MEDIDA genio ${place}: $half fotos a medio camino de $($steps.Count); en el dock hay $($photo -join ','); dock en $($box -join ',')"
-  $still = 0; foreach ($s in $steps) { if ($s[1][0] -gt $before[0] * 0.97) { $still = $s[0] } }; Write-Host "MEDIDA quieta ${place}: hasta los $still ms"; if ($still -gt 220) { $script:problems += "La ventana se queda parada antes de moverse ($place)" }
+  $still = 0; foreach ($s in $steps) { if ($s[1][0] -gt $before[0] * 0.97) { $still = $s[0] } }; Write-Host "MEDIDA quieta ${place}: hasta los $still ms"; if ($still -gt 200) { $script:problems += "La ventana se queda parada antes de moverse ($place)" }
   if ($none -gt 2) { $script:problems += "La ventana desaparece un momento al irse ($place)" }
   if ($half -lt 3) { $script:problems += "La ventana no se mueve hacia el dock ($place)" }
   if ($photo[0] -lt 60 -or $photo[1] -lt $box[0] -or $photo[3] -gt $box[2] -or $photo[2] -lt $box[1] -or $photo[4] -gt $box[3]) { $script:problems += "La foto de la ventana no está en el dock ($place)"; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; return }
@@ -98,11 +98,11 @@ function Test-Bar {
 }
 # Los iconos del lanzador entran una vez: si la pantalla se acerca a como queda y luego se aleja, han parpadeado.
 function Test-Launcher {
-  [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Lanzador').Set() | Out-Null; [D.Api]::Film($window, -1, 1800); $end = [D.Api]::Shots[[D.Api]::Shots.Count - 1]
+  $box = Dock-Box; [D.Api]::SetCursorPos($box[0] + 18, $size.Height - 18) | Out-Null; Start-Sleep -Milliseconds 600; [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); [D.Api]::Film($window, -1, 1800); $end = [D.Api]::Shots[[D.Api]::Shots.Count - 1]
   $far = foreach ($shot in [D.Api]::Shots) { [D.Api]::Differs($end, $shot, 60, 120, $size.Width - 60, $size.Height - 100) }; Save-Shot 'lanzador' $end
   $least = [int]::MaxValue; $blink = 0; foreach ($f in $far) { if ($f -lt $least) { $least = $f }; if ($f - $least -gt $blink) { $blink = $f - $least } }
   Write-Host "MEDIDA lanzador, puntos que faltan: $($far -join ' '); parpadeo de $blink"; if ($blink -gt 4000) { $script:problems += 'Los iconos del lanzador parpadean al abrirlo' }
-  [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Lanzador').Set() | Out-Null; Start-Sleep 2
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 2
 }
 # Un programa que pide atención salta en el dock, con otro delante.
 Start-Process charmap; Start-Sleep 4; $box = Dock-Box; $calm = [D.Api]::Shot(); [D.Api]::Ask($window); [D.Api]::Film($window, -1, 1500)
@@ -116,7 +116,7 @@ foreach ($place in 'izquierda', 'derecha') {
   if ($box[3] - $box[1] -lt ($box[2] - $box[0]) * 2 -or ($place -eq 'izquierda' -and $box[0] -gt 4) -or ($place -eq 'derecha' -and $box[2] -lt $size.Width - 4)) { $problems += "El dock no está a la $place" }
   Test-Genie $place
 }
-Save-Dock 'abajo' @{ Style = 'barra' }; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 6; [D.Api]::SetForegroundWindow($window) | Out-Null; Start-Sleep 1
+Save-Dock 'abajo' @{ Style = 'barra'; WindowsKey = $true }; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 6; [D.Api]::SetForegroundWindow($window) | Out-Null; Start-Sleep 1
 Test-Bar
 Test-Launcher
 # Sin ventanas de por medio no gasta, y al irse Windows recupera su animación.

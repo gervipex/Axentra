@@ -664,6 +664,10 @@ public sealed class DockWindow : Window
         var recent = Recents.Note([.. wanted.Where(w => !w.Pinned).Select(w => new RecentApp(w.Key, w.Title, w.Path, w.Store))], pins);
         if (_settings.ShowsRecent) wanted.AddRange(RecentApps.Shown(recent, wanted.Select(w => w.Key).ToHashSet(StringComparer.OrdinalIgnoreCase)).Select(r => (r.Key, r.Store is { } store && PackageFamily.Of(store) is { } family && StoreNames.FirstOrDefault(n => PackageFamily.Of(n.Key) == family).Value is { } name ? name : r.Title, r.Path, r.Store, false)));
 
+        // Windows las da por orden de uso: cada una se queda donde está, y las nuevas van al final.
+        var places = _icons.Select((icon, i) => (icon.Key, i)).DistinctBy(p => p.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(p => p.Key, p => p.i, StringComparer.OrdinalIgnoreCase);
+        wanted = [.. wanted.Where(w => w.Pinned), .. wanted.Where(w => !w.Pinned).OrderBy(w => places.GetValueOrDefault(w.Key, int.MaxValue))];
+
         var changed = _icons.Count != wanted.Count || _icons.Where((icon, i) => icon.Key != wanted[i].Key || icon.IsPinned != wanted[i].Pinned).Any();
         if (changed)
         {

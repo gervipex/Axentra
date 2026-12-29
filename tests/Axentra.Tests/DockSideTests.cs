@@ -120,6 +120,19 @@ public class DockSideTests
         Assert.Equal(Window.Width, slices[0].Place.Width, 12.0);
     }
 
+    [Theory]
+    [InlineData(DockSide.Bottom)]
+    [InlineData(DockSide.Left)]
+    [InlineData(DockSide.Right)]
+    public void The_genie_can_leave_before_knowing_the_exact_place(DockSide side)
+    {
+        var screen = new ScreenRect { Left = -1920, Top = 100, Right = 0, Bottom = 1180 };
+        var guess = GenieShape.Guess(screen, side, 48);
+        Assert.True(guess.Left >= screen.Left && guess.Right <= screen.Right && guess.Top >= screen.Top && guess.Bottom <= screen.Bottom);
+        var goal = new ScreenRect { Left = -700, Top = 1100, Right = -652, Bottom = 1148 };
+        Assert.Equal((guess, goal, goal), (GenieShape.Between(guess, goal, 0), GenieShape.Between(guess, goal, 1), GenieShape.Between(guess, goal, 5)));
+    }
+
     [Fact]
     public void The_invisible_border_is_left_out()
     {

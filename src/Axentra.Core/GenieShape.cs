@@ -46,6 +46,26 @@ public static class GenieShape
         return made;
     }
 
+    /// <summary>A medio camino entre dos sitios: 0, el primero; 1, el segundo.</summary>
+    public static ScreenRect Between(ScreenRect from, ScreenRect to, double part)
+    {
+        var t = Smooth(part);
+        int Mix(int a, int b) => (int)Math.Round(a + (b - a) * t);
+        return new() { Left = Mix(from.Left, to.Left), Top = Mix(from.Top, to.Top), Right = Mix(from.Right, to.Right), Bottom = Mix(from.Bottom, to.Bottom) };
+    }
+
+    /// <summary>Donde suelen estar los iconos: el centro del borde del dock.</summary>
+    public static ScreenRect Guess(ScreenRect screen, DockSide side, int size)
+    {
+        var (x, y) = (screen.Left + screen.Width / 2, screen.Top + screen.Height / 2);
+        return side switch
+        {
+            DockSide.Left => new() { Left = screen.Left, Right = screen.Left + size, Top = y - size / 2, Bottom = y + size / 2 },
+            DockSide.Right => new() { Left = screen.Right - size, Right = screen.Right, Top = y - size / 2, Bottom = y + size / 2 },
+            _ => new() { Left = x - size / 2, Right = x + size / 2, Top = screen.Bottom - size, Bottom = screen.Bottom },
+        };
+    }
+
     /// <summary>Se desvanece al final, ya dentro del dock.</summary>
     public static byte Opacity(double progress) => (byte)Math.Round(255 * Math.Clamp((1 - progress) / 0.12, 0, 1));
 }

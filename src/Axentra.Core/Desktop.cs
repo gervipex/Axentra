@@ -419,14 +419,20 @@ public static class OpenWindows
     /// <summary>Lo que se sabe de una ventana suelta; null si no es de las que salen en la barra.</summary>
     public static OpenWindow? Find(nint window) => Describe(window);
 
-    private static OpenWindow? Describe(nint window)
+    /// <summary>Es de las que salen en la barra: ni un menú, ni un cuadro de otra ventana, ni una escondida.</summary>
+    public static bool IsListed(nint window)
     {
         const uint owner = 4;
         const long toolWindow = 0x80, appWindow = 0x40000;
-        if (!IsWindowVisible(window)) return null;
+        if (!IsWindowVisible(window)) return false;
         var style = (long)GetStyle(window, ExtendedStyle);
-        if ((style & appWindow) == 0 && ((style & toolWindow) != 0 || GetWindow(window, owner) != 0)) return null;
-        if (DwmGetWindowAttribute(window, Cloaked, out var hidden, 4) == 0 && hidden != 0) return null;
+        if ((style & appWindow) == 0 && ((style & toolWindow) != 0 || GetWindow(window, owner) != 0)) return false;
+        return DwmGetWindowAttribute(window, Cloaked, out var hidden, 4) != 0 || hidden == 0;
+    }
+
+    private static OpenWindow? Describe(nint window)
+    {
+        if (!IsListed(window)) return null;
         var title = Text(window);
         if (title.Length == 0 || IsDesktop(window)) return null;
         GetWindowThreadProcessId(window, out var id);
