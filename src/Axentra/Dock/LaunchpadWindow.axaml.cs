@@ -95,8 +95,11 @@ public partial class LaunchpadWindow : Window
         SearchBox.Focus();
         Shade.Opacity = 1;
         (Sheet.Opacity, Sheet.RenderTransform) = (1, TransformOperations.Parse("scale(1)"));
+        // Entran con la hoja, no después de repasar las apps: ya se estarían viendo y parpadearían.
+        var hadApps = _model.Apps.Count > 0;
+        if (Motion.IsEnabled && hadApps) Dispatcher.UIThread.Post(Arrive, DispatcherPriority.Loaded);
         await _model.LoadAsync();
-        if (Motion.IsEnabled) Dispatcher.UIThread.Post(Arrive, DispatcherPriority.Loaded);
+        if (Motion.IsEnabled && !hadApps) Dispatcher.UIThread.Post(Arrive, DispatcherPriority.Loaded);
     }
 
     // Los iconos entran del centro hacia fuera. Lo mueve el hilo que dibuja, así que da igual cuántos sean.

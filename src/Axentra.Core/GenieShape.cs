@@ -28,8 +28,9 @@ public static class GenieShape
         var start = forward ? first : first + length;
         var end = side switch { DockSide.Left => icon.Left, DockSide.Right => icon.Right, _ => icon.Bottom };
         var reach = Math.Max(1, Math.Abs(end - start));
-        var bend = Smooth(progress / 0.45);
-        var slide = Math.Pow(Math.Clamp((progress - 0.2) / 0.8, 0, 1), 1.7) * reach;
+        // Se mueve desde el primer fotograma: si arranca despacio parece que la ventana se ha quedado parada.
+        var bend = 1 - Math.Pow(1 - Math.Clamp(progress / 0.5, 0, 1), 2);
+        var slide = Math.Pow(Math.Clamp((progress - 0.06) / 0.94, 0, 1), 1.9) * reach;
         var made = new Slice[slices];
         int Along(double part) => Math.Clamp((int)Math.Round(first + part * length + (forward ? slide : -slide)), Math.Min(first, end), Math.Max(first + length, end));
         for (var i = 0; i < slices; i++)

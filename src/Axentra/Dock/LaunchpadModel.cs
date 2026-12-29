@@ -223,11 +223,10 @@ public partial class LaunchpadModel : ObservableObject
         if (Page >= count) { Page = count - 1; return; } // vuelve a entrar aquí con la página buena
         // Cambia solo lo que es distinto, para no repintar toda la cuadrícula al arrastrar.
         var wanted = _found.Skip(Page * PageSize).Take(PageSize).ToList();
-        if (!Apps.SequenceEqual(wanted))
-        {
-            Apps.Clear();
-            foreach (var app in wanted) Apps.Add(app);
-        }
+        while (Apps.Count > wanted.Count) Apps.RemoveAt(Apps.Count - 1);
+        for (var i = 0; i < wanted.Count; i++)
+            if (i == Apps.Count) Apps.Add(wanted[i]);
+            else if (Apps[i] != wanted[i]) Apps[i] = wanted[i];
         while (Dots.Count > count) Dots.RemoveAt(Dots.Count - 1);
         while (Dots.Count < count) Dots.Add(new(Dots.Count));
         foreach (var dot in Dots) dot.IsActive = dot.Page == Page;

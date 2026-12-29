@@ -57,9 +57,10 @@ public class DockSideTests
         Assert.Equal((DockSide.Bottom, GlassKind.All[0], 1.0, true), (old.Side, old.DockKind, old.SpeedScale, old.HasGenie));
         Assert.Equal(DockSide.Left, new DockSettings { DockPlace = DockSettings.AtLeft }.Side);
         Assert.Equal(DockSide.Bottom, new DockSettings { DockPlace = "otra cosa" }.Side);
-        // La barra de cristal va siempre abajo, y sin genio.
+        // La barra de cristal va siempre abajo, y sus ventanas entran en el icono de su programa.
         var bar = new DockSettings { Enabled = true, Style = DockSettings.GlassBar, DockPlace = DockSettings.AtLeft };
-        Assert.Equal((DockSide.Bottom, false), (bar.Side, bar.HasGenie));
+        Assert.Equal((DockSide.Bottom, true, false), (bar.Side, bar.HasGenie, bar.KeepsMinimized));
+        Assert.False(new DockSettings { Enabled = true, Genie = false }.HasGenie);
         Assert.True(new DockSettings { DockBlur = 90 }.DockKind.Blur > new DockSettings { DockBlur = 10 }.DockKind.Blur);
         Assert.Equal(2, new DockSettings { DockSpeed = 9000 }.SpeedScale);
     }
@@ -114,8 +115,8 @@ public class DockSideTests
     public void The_genie_narrows_near_the_icon_first()
     {
         var icon = new ScreenRect { Left = 900, Top = 1020, Right = 948, Bottom = 1052 };
-        var slices = GenieShape.At(Window, icon, DockSide.Bottom, 0.3, 60);
-        Assert.True(slices[^1].Place.Width < slices[0].Place.Width);
+        var slices = GenieShape.At(Window, icon, DockSide.Bottom, 0.12, 60);
+        Assert.True(slices[^1].Place.Width < slices[0].Place.Width * 0.9); // se nota desde el principio
         Assert.Equal(Window.Width, slices[0].Place.Width, 12.0);
     }
 

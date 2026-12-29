@@ -156,7 +156,14 @@ public partial class AppearanceViewModel : PageViewModel
     {
         Load();
         Scene = await Backdrop.PreviewAsync();
-        if (Scenes.Count == 0) Scenes = Artwork.Scenes.Select(s => new SceneItem(s, Artwork.Wallpaper(s, 320, 180))).ToList();
+        if (Scenes.Count > 0) return;
+        // De una en una, dejando que la pantalla siga entre dibujo y dibujo.
+        var made = new List<SceneItem>();
+        foreach (var scene in Artwork.Scenes)
+        {
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => made.Add(new(scene, Artwork.Wallpaper(scene, 320, 180))), Avalonia.Threading.DispatcherPriority.Background);
+        }
+        Scenes = made;
     }
 
     /// <summary>Windows guarda qué iconos están siempre junto al reloj y cuáles dentro de la flecha.</summary>
@@ -407,6 +414,7 @@ public partial class AppearanceViewModel : PageViewModel
         ChooseGlass(BarGlasses[0]);
         (BarSize, BarClear) = (normal.BarSize, normal.BarClear);
         LoadBar(normal);
+        (Zoom, ZoomSize, DockSpeed, ShowsRecent, Genie) = (normal.Zoom, normal.ZoomSize, normal.DockSpeed, normal.ShowsRecent, normal.Genie);
         Status = "La barra vuelve a ser la de siempre.";
     }
 

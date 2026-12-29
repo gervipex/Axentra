@@ -25,7 +25,10 @@ public sealed class RiseTransition : IPageTransition
         if (from is not null) from.IsVisible = false;
         if (to is null) return Task.CompletedTask;
         to.IsVisible = true;
-        if (Motion.IsEnabled) Avalonia.Threading.Dispatcher.UIThread.Post(() => Glide.Rise(to), Avalonia.Threading.DispatcherPriority.Loaded);
+        if (!Motion.IsEnabled) return Task.CompletedTask;
+        // Cuanto antes: si llega a pintarse una vez en su sitio, se ve un parpadeo.
+        if (ElementComposition.GetElementVisual(to) is not null) Glide.Rise(to);
+        else Avalonia.Threading.Dispatcher.UIThread.Post(() => Glide.Rise(to), Avalonia.Threading.DispatcherPriority.Loaded);
         return Task.CompletedTask;
     }
 }

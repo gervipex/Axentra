@@ -88,7 +88,9 @@ public sealed class DockSettings
     public bool ShowsMinimized { get; set; } = true;
     /// <summary>Al minimizar, la ventana se encoge hasta su sitio en el dock.</summary>
     public bool Genie { get; set; } = true;
-    [System.Text.Json.Serialization.JsonIgnore] public bool HasGenie => Enabled && !IsBar && ShowsMinimized && Genie;
+    /// <summary>La barra las guarda en el icono de su programa; el dock, junto a la papelera si se quiere.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool KeepsMinimized => !IsBar && ShowsMinimized;
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasGenie => Enabled && Genie;
     /// <summary>Carpetas propias, junto a Descargas y Documentos.</summary>
     public List<string> Folders { get; set; } = [];
     public bool ShowsDownloads { get; set; } = true;

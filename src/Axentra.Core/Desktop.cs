@@ -371,13 +371,13 @@ public static class OpenWindows
         }
 
         // Minimizada ya no se sabe dónde estaba, y si iba pegada a un lado Windows solo recuerda su sitio de antes.
-        private readonly Dictionary<nint, ScreenRect> _places = [];
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<nint, ScreenRect> _places = []; // también las pide el hilo del genio
 
         private void Remember(nint window)
         {
             const int most = 60;
             if (window == 0 || IsIconic(window) || !GetWindowRect(window, out var area) || area.Width <= 0) return;
-            if (_places.Count > most) foreach (var gone in _places.Keys.Where(w => !IsWindow(w)).ToList()) _places.Remove(gone);
+            if (_places.Count > most) foreach (var gone in _places.Keys.Where(w => !IsWindow(w)).ToList()) _places.TryRemove(gone, out _);
             _places[window] = area;
         }
 
