@@ -57,7 +57,7 @@ foreach ($style in 'mac', 'barra') {
   Press-Spotlight; $front = [B.Api]::Front(); Write-Host "MEDIDA Spotlight ($style): delante está '$front'"; Save-Shot "spotlight-$style"
   if ($front -ne 'Spotlight') { $problems += "Alt + Espacio no abre Spotlight ($style)" } else {
     $file = "$([Environment]::GetFolderPath('MyDocuments'))/presupuesto de axentra.txt"; New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null; Set-Content $file 'prueba'
-    foreach ($try in @('15{%} de 250000', '37\.500'), @('sonido', '^Sonido,'), @('charmap', 'Traer|Character Map|Mapa'), @('presupuesto axentra', '^presupuesto de axentra'), @('hoy', ' de 20\d\d')) {
+    foreach ($try in @('15{%} de 250000', '37\.500'), @('sonido', '^Sonido$'), @('charmap', 'Traer|Character Map|Mapa'), @('presupuesto axentra', '^presupuesto de axentra'), @('hoy', ' de 20\d\d')) {
       [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait($try[0]); $clock = [Diagnostics.Stopwatch]::StartNew(); $hit = $null
       while (-not $hit -and $clock.ElapsedMilliseconds -lt 7000) {
         Start-Sleep -Milliseconds 150; $pad = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, 'Spotlight')); if (-not $pad) { break }

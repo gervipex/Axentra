@@ -22,9 +22,24 @@ public static class WindowsIndex
     public static IReadOnlyList<FoundFile>? Find(string search, IReadOnlyList<string> folders, int most, CancellationToken stop)
     {
         if (_isOff || search.Trim().Length < 3 || folders.Count == 0) return _isOff ? null : [];
+        IReadOnlyList<FoundFile>? found = null;
+        // Lo que responde por Windows solo se deja abrir desde un hilo de los suyos.
+        var asking = new Thread(() => found = Ask(search, folders, most, stop)) { IsBackground = true, Name = "Índice de Windows" };
+        if (OperatingSystem.IsWindows()) asking.SetApartmentState(ApartmentState.STA);
+        asking.Start();
+        asking.Join();
+        return found;
+    }
+
+    // Con los servicios añadidos de Windows, y sin ellos si no los admite.
+    private static readonly string[] Ways = ["", ";OLE DB Services=0"];
+    private static int _way;
+
+    private static List<FoundFile>? Ask(string search, IReadOnlyList<string> folders, int most, CancellationToken stop)
+    {
         try
         {
-            using var index = new OleDbConnection("Provider=Search.CollatorDSO;Extended Properties='Application=Windows'");
+            using var index = new OleDbConnection("Provider=Search.CollatorDSO;Extended Properties='Application=Windows'" + Ways[_way]);
             index.Open();
             using var command = new OleDbCommand(QueryFor(search, folders, most), index) { CommandTimeout = 3 };
             using var rows = command.ExecuteReader();
@@ -36,6 +51,7 @@ public static class WindowsIndex
         }
         catch (Exception e) when (e is OleDbException or InvalidOperationException or COMException or PlatformNotSupportedException or NotSupportedException or InvalidCastException or TypeInitializationException or DllNotFoundException)
         {
+            if (_way + 1 < Ways.Length) { _way++; return Ask(search, folders, most, stop); }
             Trouble = e.Message;
             _isOff = true;
             return null;
@@ -46,7 +62,7 @@ public static class WindowsIndex
     public static string? Trouble { get; private set; }
 
     /// <summary>Vuelve a probar: el servicio de Windows puede haberse encendido.</summary>
-    public static void Retry() => _isOff = false;
+    public static void Retry() => (_isOff, _way) = (false, _isOff ? 0 : _way);
 
     public static string? PathOf(string address) => address.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && address.Length > 8 ? address[5..].TrimStart('/').Replace('/', '\\') : null;
 }
