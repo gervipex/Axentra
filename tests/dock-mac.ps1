@@ -30,6 +30,9 @@ Add-Type -Namespace D -Name Api -UsingNamespace System.Collections.Generic -Memb
   static bool IsPink(int c) { int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255; return r > 200 && b > 200 && g < 90; }
   // Cuánto rosa hay y dónde; las primeras tiras y las últimas dicen si se estrecha.
   public static int[] Pink(int[] p) { int n = 0, l = width, t = height, r = 0, b = 0; for (int i = 0; i < p.Length; i++) if (IsPink(p[i])) { int x = i % width, y = i / width; n++; if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; } return new int[] { n, l, t, r, b }; }
+  // El mayor salto del borde izquierdo entre una línea y la siguiente: si las tiras son gruesas, sale en escalones.
+  public static int Jump(int[] p, int t, int b) { int worst = 0, last = -1; for (int y = t + 4; y < b - 4; y++) { int l = -1; for (int x = 0; x < width - 8; x++) if (IsPink(p[y * width + x]) && IsPink(p[y * width + x + 7])) { l = x; break; } if (l >= 0 && last >= 0) worst = Math.Max(worst, Math.Abs(l - last)); last = l; } return worst; }
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int w, int h, bool paint);
   public static int Differs(int[] a, int[] b, int l, int t, int r, int d) { int n = 0; for (int y = t; y < d; y++) for (int x = l; x < r; x++) { int i = y * width + x; if (Math.Abs((a[i] & 255) - (b[i] & 255)) + Math.Abs(((a[i] >> 8) & 255) - ((b[i] >> 8) & 255)) > 40) n++; } return n; }
   public static List<long> Times = new List<long>(); public static List<int[]> Shots = new List<int[]>();
   // Primero se hace algo y luego se fotografía sin parar.
@@ -101,6 +104,19 @@ Test-Genie 'abajo'
 Test-Genie 'abajo' -button
 Test-Genie 'abajo' -button
 Test-Genie 'abajo' -button
+# Casi toda la pantalla: aquí se notan los escalones de los lados.
+[D.Api]::MoveWindow($window, 10, 40, 1000, 620, $true) | Out-Null; Start-Sleep 1; $full = [D.Api]::Pink([D.Api]::Shot())
+foreach ($way in 'al irse', 'al volver') {
+  if ($way -eq 'al irse') { [D.Api]::Film($window, 6, 1100) } else {
+    $spot = [D.Api]::Pink([D.Api]::Shot()); [D.Api]::SetCursorPos([int](($spot[1] + $spot[3]) / 2), [int](($spot[2] + $spot[4]) / 2)) | Out-Null; Start-Sleep 1; $spot = [D.Api]::Pink([D.Api]::Shot()); [D.Api]::SetCursorPos([int](($spot[1] + $spot[3]) / 2), [int](($spot[2] + $spot[4]) / 2)) | Out-Null; Start-Sleep -Milliseconds 500
+    [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); [D.Api]::Film($window, -1, 1100)
+  }
+  $jumps = @(); $shown = $false; foreach ($i in 0..([D.Api]::Shots.Count - 1)) { $p = [D.Api]::Pink([D.Api]::Shots[$i]); if ($p[0] -gt $full[0] * 0.15 -and $p[0] -lt $full[0] * 0.8) { $jumps += [D.Api]::Jump([D.Api]::Shots[$i], $p[2], $p[4]); if (-not $shown) { $shown = $true; Save-Shot "genio-grande-$($way -replace ' ')" ([D.Api]::Shots[$i]) } } }
+  $middle = ($jumps | Sort-Object)[[int][Math]::Floor($jumps.Count / 2)]; Write-Host "MEDIDA escalones ${way}: $($jumps -join ',') píxeles por línea, en medio $middle"
+  if ($jumps.Count -eq 0) { $problems += "No se ha visto la ventana grande moverse ($way)" } elseif ($middle -gt 5) { $problems += "Los lados de la ventana salen en escalones ($way)" }
+  Start-Sleep 2; [D.Api]::SetCursorPos(20, 60) | Out-Null; Start-Sleep 1
+}
+[D.Api]::ShowWindow($window, 9) | Out-Null; [D.Api]::MoveWindow($window, 150, 90, 620, 420, $true) | Out-Null; Start-Sleep 2; [D.Api]::SetForegroundWindow($window) | Out-Null; Start-Sleep 1
 # Apretar el botón y arrepentirse no deja nada puesto.
 $at = [int[]]::new(4); [D.Api]::GetWindowRect($window, $at) | Out-Null; [D.Api]::SetCursorPos($at[2] - 120, $at[1] + 16) | Out-Null; Start-Sleep -Milliseconds 300; [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150; [D.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep -Milliseconds 100; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
 $left = [D.Api]::FindWindowW([NullString]::Value, 'Genio de Axentra') -ne [IntPtr]::Zero; Write-Host "MEDIDA arrepentirse: queda la imagen $left, minimizada $([D.Api]::IsIconic($window))"; if ($left) { $problems += 'La imagen de la ventana se queda puesta' }

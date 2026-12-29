@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -57,6 +58,7 @@ public static class Genie
     public static string? Late { get; private set; }
 
     private static readonly Pace _pace = new("genio");
+    private static string _cut = "";
     /// <summary>Solo en las pruebas: cómo ha ido la última.</summary>
     public static string? Paced { get; private set; }
 
@@ -85,11 +87,26 @@ public static class Genie
     }
 
     private const uint Everything = 1 | 2 | 4 | 8 | 16;
+    private static readonly ParallelOptions Hands = new() { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) };
+
+    private const int Fewest = 270;
+    private static int _most = 720, _slow;
+
+    /// <summary>En un equipo que no llega, tiras más gruesas: mejor un borde algo menos fino que un movimiento a tirones.</summary>
+    private static void Learn(int frames, TimeSpan time, int strips)
+    {
+        const double slowest = 30; // ms por fotograma
+        if (frames < 4 || strips <= Fewest) return;
+        _slow = time.TotalMilliseconds / frames > slowest ? _slow + 1 : 0;
+        if (_slow < 2) return;
+        (_most, _slow) = (Math.Max(Fewest, Math.Min(_most, strips) / 2), 0);
+    }
 
     /// <summary>La ventana transparente en la que se mueve la imagen, con sus tiras.</summary>
     private sealed class Stage : IDisposable
     {
-        private const int Thinnest = 8, Most = 64; // cada tira es una orden a Windows en cada fotograma
+        // Más gruesas dejan los lados en escalones y las letras partidas, y se nota mucho: una ventana grande cambia de ancho casi un píxel por línea.
+        private const int Thinnest = 2;
         public required nint Window { get; init; }
         public required nint Handle { get; init; }
         public required ScreenRect All { get; init; }
@@ -131,8 +148,11 @@ public static class Genie
 
         public void Cut(DockSide side)
         {
-            var count = Math.Clamp((side == DockSide.Bottom ? Area.Height : Area.Width) / Thinnest, 1, Most);
-            while (Strips.Count < count && DwmRegisterThumbnail(Handle, Window, out var strip) == 0) Strips.Add(strip);
+            var count = Math.Clamp((side == DockSide.Bottom ? Area.Height : Area.Width) / Thinnest, 1, _most);
+            if (count <= Strips.Count) return;
+            var made = new nint[count - Strips.Count];
+            Parallel.For(0, made.Length, Hands, i => { if (DwmRegisterThumbnail(Handle, Window, out var strip) == 0) made[i] = strip; });
+            Strips.AddRange(made.Where(s => s != 0));
         }
 
         private Look[] _drawn = [];
@@ -143,7 +163,10 @@ public static class Genie
             var slices = GenieShape.At(Area, icon, side, progress, Strips.Count);
             var opacity = GenieShape.Opacity(progress);
             if (_drawn.Length != slices.Length) { _drawn = new Look[slices.Length]; Array.Fill(_drawn, new Look { IsVisible = -1 }); }
-            for (var i = slices.Length - 1; i >= 0; i--) // la primera, que al empezar es la ventana entera, encoge cuando ya están las demás
+            // Cada tira es una orden a Windows: entre varios hilos se dan en una fracción del tiempo.
+            Parallel.ForEach(Partitioner.Create(1, Math.Max(2, slices.Length), Math.Max(32, slices.Length / Hands.MaxDegreeOfParallelism + 1)), Hands, range => { for (var i = range.Item1; i < Math.Min(range.Item2, slices.Length); i++) Place(i); });
+            Place(0); // al empezar es la ventana entera, y encoge cuando ya están las demás
+            void Place(int i)
             {
                 var (from, to, place) = slices[i];
                 var (start, end) = side == DockSide.Bottom ? ((int)Math.Round(from * Size.Height), (int)Math.Round(to * Size.Height)) : ((int)Math.Round(from * Size.Width), (int)Math.Round(to * Size.Width));
@@ -155,7 +178,7 @@ public static class Genie
                     To = new() { Left = place.Left - All.Left, Top = place.Top - All.Top, Right = place.Right - All.Left, Bottom = place.Bottom - All.Top },
                 };
                 // Las que ya han entrado, o aún no se mueven, se quedan como estaban.
-                if (look.IsVisible == _drawn[i].IsVisible && (look.IsVisible == 0 || Same(look, _drawn[i]))) continue;
+                if (look.IsVisible == _drawn[i].IsVisible && (look.IsVisible == 0 || Same(look, _drawn[i]))) return;
                 _drawn[i] = look;
                 DwmUpdateThumbnailProperties(Strips[i], look);
             }
@@ -169,7 +192,8 @@ public static class Genie
 
         public void Dispose()
         {
-            foreach (var strip in Strips) DwmUnregisterThumbnail(strip);
+            ShowWindow(Handle, 0);
+            Parallel.ForEach(Strips, Hands, strip => DwmUnregisterThumbnail(strip));
             DestroyWindow(Handle);
         }
     }
@@ -240,6 +264,7 @@ public static class Genie
             }
             var shown = born.ElapsedMilliseconds;
             stage.Cut(side);
+            var cut = born.ElapsedMilliseconds - shown;
             if (isBack)
             {
                 stage.Draw(guess, side, 1);
@@ -256,6 +281,7 @@ public static class Genie
             var icon = guess;
             const double held = 0.94, longest = 1.6; // aún se ve, y no espera para siempre
             var landed = Task.CompletedTask;
+            var frames = 0;
             for (double part; (part = (clock.Elapsed + late) / time) < (landed.IsCompleted ? 1 : longest);)
             {
                 if (aim.IsCompletedSuccessfully)
@@ -271,7 +297,10 @@ public static class Genie
                 _pace.End();
                 if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : GenieShape.Opacity(progress) < 255)) { var going = near(); near = null; if (!isBack) landed = going; }
                 if (DwmFlush() != 0) Thread.Sleep(8);
+                frames++;
             }
+            Learn(frames, clock.Elapsed, stage.Strips.Count);
+            _cut = $"; {stage.Strips.Count} tiras, cortadas en {cut} ms";
             if (!isBack) return true;
             stage.Draw(icon, side, 0);
             arrived?.Invoke();
@@ -281,7 +310,7 @@ public static class Genie
         }
         finally
         {
-            Paced = _pace.Finish();
+            Paced = _pace.Finish() is { } pace ? pace + _cut : null;
             stage?.Dispose();
             Volatile.Write(ref _moving, 0);
             Volatile.Write(ref _busy, 0);
