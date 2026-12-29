@@ -121,6 +121,8 @@ public sealed class TopBarWindow : Window
         Topmost = true;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         Classes.Add("topbar");
+        // El nombre sale fuera de la barra: abajo no cabe debajo del ratón, y tapaba el icono y se quedaba con el clic.
+        Styles.Add(new Style(x => x.OfType<Button>()) { Setters = { new Setter(ToolTip.PlacementProperty, atBottom ? PlacementMode.Top : PlacementMode.Bottom), new Setter(ToolTip.VerticalOffsetProperty, atBottom ? -8.0 : 8.0) } });
         Background = Brushes.Transparent;
         // Tapa del todo lo que hay debajo: las ventanas maximizadas meten ahí unos píxeles y se verían.
         var glass = new LiquidGlass { FollowsWallpaper = true, SeesThrough = true, Reflects = true, Radius = 0, Rim = atBottom ? 1 : 0, IsStrip = atBottom, Strength = 0.22 };
@@ -159,7 +161,7 @@ public sealed class TopBarWindow : Window
         {
             // Cuelga de su icono, si está a la vista.
             var from = _indicators[name] is { IsVisible: true } own ? own : controls;
-            TogglePanel(from, name, () => name switch { "Red" => new WifiPanel(), "Bluetooth" => new BluetoothPanel(), _ => new VolumePanel(() => _music.IsEffectivelyVisible) });
+            TogglePanel(from, name, () => name switch { "Red" => new WifiPanel(), "Bluetooth" => new BluetoothPanel(), _ => new VolumePanel(() => _music.IsEffectivelyVisible, showsApps: true) });
         }, () => _music.IsEffectivelyVisible));
         _music.Opener.Click += (_, _) => TogglePanel(_music.Opener, SongPanel.PanelName, () => new SongPanel());
         var volume = PanelButton(_volume, "Volumen", () => new VolumePanel(() => _music.IsEffectivelyVisible));
@@ -739,7 +741,7 @@ public sealed class TopBarWindow : Window
         _music.Show(_settings is { IsBar: true, BarMusic: true } ? MusicFeed.ForBar : null);
         _network.Drawing = state.ShowsCable ? BarDrawing.Cable : BarDrawing.Wifi;
         _network.Opacity = state.HasNetwork ? 1 : 0.35;
-        Reveal("Bluetooth", state.Bluetooth);
+        Reveal("Bluetooth", state.Bluetooth || _panel is BluetoothPanel);
         _language.Text = state.Language?.Short;
         Reveal("Idioma del teclado", state.Language is not null);
         _news.IsVisible = state.HasNews && _panel is not NoticesPanel;

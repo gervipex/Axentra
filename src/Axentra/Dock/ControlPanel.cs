@@ -125,7 +125,7 @@ public sealed class ControlPanel : BarPanel
         _plane.Click += (_, _) => AskThen(!_plane.IsOn && _hasBluetooth == true, "Encender el modo avión", () => TurnPlane(!_plane.IsOn));
         _quiet.Click += (_, _) => TurnQuiet(!_quiet.IsOn);
         _saver.Click += (_, _) => TurnSaver();
-        Link(_share, "ms-settings:crossdevice");
+        Opens(_share, "ms-settings:crossdevice");
         _share.Show(false, "Cerca de ti");
         _captions.Click += (_, _) => { Desktop.ToggleLiveCaptions(); Close(); };
 
@@ -205,13 +205,6 @@ public sealed class ControlPanel : BarPanel
 
     private readonly Button _yes;
 
-    private static Border Card(Control content)
-    {
-        var card = new Border { CornerRadius = new(CardCorner), Padding = new(6), Child = content };
-        card.Bind(Border.BackgroundProperty, card.GetResourceObservable("Pressable"));
-        return card;
-    }
-
     private static TextBlock Title(string text)
     {
         var title = Text(text, "strong");
@@ -233,7 +226,7 @@ public sealed class ControlPanel : BarPanel
         return new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 8, Children = { icon, slider } };
     }
 
-    private void Link(ControlTile tile, string page) => tile.Click += (_, _) => { Desktop.OpenSettings(page); Close(); };
+    private void Opens(ControlTile tile, string page) => tile.Click += (_, _) => { Desktop.OpenSettings(page); Close(); };
 
     // Podría ser el teclado o el ratón con el que se está usando el PC.
     private async void AskThen(bool turnsOff, string yes, Action act)
@@ -246,7 +239,7 @@ public sealed class ControlPanel : BarPanel
         (_question.Text, _yes.Content, _sure, _confirm.IsVisible) = ($"Se desconectará: {string.Join(", ", devices)}.", yes, act, true);
     }
 
-    private static bool SetWifi(bool on)
+    internal static bool SetWifi(bool on)
     {
         try
         {
@@ -349,7 +342,7 @@ public sealed class ControlPanel : BarPanel
         if (!done) Desktop.OpenSettings(page);
     }
 
-    private static bool SetSaver(bool on)
+    internal static bool SetSaver(bool on)
     {
         var before = DockSettings.Load(Services.DockFile).SaverStart;
         if (on)

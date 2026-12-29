@@ -28,11 +28,29 @@ public sealed class OutputPicker : UniformGrid
         Fill();
     }
 
+    private async void Use(AudioOutput output)
+    {
+        if (output.IsCurrent) return;
+        // Si Windows no deja cambiarlo desde aquí, se elige en su página.
+        if (!await Task.Run(() => Volume.Use(output))) Desktop.OpenSettings("ms-settings:sound");
+        Refresh();
+    }
+
     private void Fill()
     {
         IsVisible = _shown.Count > 1;
         Children.Clear();
         var names = AudioOutput.ShortNames([.. _shown.Select(o => o.Name)]);
+        // Dos van juntas en una fila; con más, cada una en su botón.
+        Columns = _shown.Count == 2 ? 1 : 2;
+        if (_shown.Count == 2)
+        {
+            var pair = new ChoiceRow();
+            pair.Show(names, _shown.ToList().FindIndex(o => o.IsCurrent), [.. _shown.Select(o => o.Name)]);
+            pair.Chosen += i => Use(_shown[i]);
+            Children.Add(pair);
+            return;
+        }
         for (var i = 0; i < _shown.Count; i++)
         {
             var output = _shown[i];
@@ -45,13 +63,7 @@ public sealed class OutputPicker : UniformGrid
             AutomationProperties.SetName(button, output.Name);
             AutomationProperties.SetItemStatus(button, output.IsCurrent ? "Suena por aquí" : "");
             ToolTip.SetTip(button, output.Name);
-            button.Click += async (_, _) =>
-            {
-                if (output.IsCurrent) return;
-                // Si Windows no deja cambiarlo desde aquí, se elige en su página.
-                if (!await Task.Run(() => Volume.Use(output))) Desktop.OpenSettings("ms-settings:sound");
-                Refresh();
-            };
+            button.Click += (_, _) => Use(output);
             Children.Add(button);
         }
     }

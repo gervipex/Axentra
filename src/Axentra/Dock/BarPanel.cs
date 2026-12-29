@@ -56,7 +56,7 @@ public abstract class BarPanel : Window
         }
         _timer.Interval = refresh;
         _timer.Tick += (_, _) => Refresh();
-        Deactivated += (_, _) => { if (!Stays && !IsQuiet) Close(); };
+        Deactivated += (_, _) => { if (!Stays && !IsQuiet && !_isLeaving && !_isGone) Close(); }; // al cerrarse también pierde el foco: cerrarla otra vez dejaría la barra atascada
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
     }
 
@@ -82,7 +82,7 @@ public abstract class BarPanel : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
-        if (_isGone || !IsVisible || !Motion.IsEnabled || e.CloseReason is not (WindowCloseReason.WindowClosing or WindowCloseReason.Undefined)) return;
+        if (_isGone || !IsVisible || !Motion.IsEnabled || e.CloseReason is not (WindowCloseReason.WindowClosing or WindowCloseReason.Undefined)) { _isGone = true; return; }
         e.Cancel = true;
         if (_isLeaving) return;
         (_isLeaving, _card.IsHitTestVisible) = (true, false);
@@ -238,15 +238,78 @@ public abstract class BarPanel : Window
     }
 
     /// <summary>Abre la página de Configuración de Windows para lo que no cabe aquí.</summary>
-    protected Button SettingsLink(string text, string page)
+    protected Button SettingsLink(string text, string page) => Link(text, () => Process.Start(new ProcessStartInfo("explorer.exe", page))?.Dispose());
+
+    /// <summary>Una línea al final del panel que lleva a otro sitio y lo cierra.</summary>
+    protected Button Link(string text, Action open)
     {
-        var button = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
-        button.Click += (_, _) =>
-        {
-            Process.Start(new ProcessStartInfo("explorer.exe", page))?.Dispose();
-            Close();
-        };
+        var button = LineButton(new FineText { Text = text + "…", FontWeight = FontWeight.Medium }, text);
+        button.Click += (_, _) => { open(); Close(); };
         return button;
+    }
+
+    /// <summary>Un botón que ocupa todo el ancho, con lo suyo a la izquierda.</summary>
+    internal static Button LineButton(Control content, string name, double height = 32)
+    {
+        var button = new Button { Classes = { "flat" }, Content = content, Height = height, MinHeight = 0, Padding = new(8, 0), CornerRadius = new(ItemCorner), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        Avalonia.Automation.AutomationProperties.SetName(button, name);
+        return button;
+    }
+
+    /// <summary>El margen de los paneles hechos con tarjetas.</summary>
+    protected const double Around = 12;
+
+    /// <summary>El título del panel, con lo que lleve a la derecha, a la altura de lo que hay dentro de las tarjetas.</summary>
+    internal static Control Head(string title, Control? right = null)
+    {
+        Control head = Text(title, "h2");
+        if (right is not null) head = Row(head, right);
+        (head.Margin, head.MinHeight) = (new(8, 2, 8, 0), 24);
+        return head;
+    }
+
+    /// <summary>Cada grupo de cosas de un panel va en su tarjeta.</summary>
+    internal static Border Card(Control content, double padding = 6)
+    {
+        var card = new Border { CornerRadius = new(CardCorner), Padding = new(padding), Child = content };
+        card.Bind(Border.BackgroundProperty, card.GetResourceObservable("Pressable"));
+        return card;
+    }
+
+    /// <summary>Un icono en su círculo, relleno si eso está encendido o conectado.</summary>
+    internal static Border Round(string icon, bool isOn, IBrush? fill = null)
+    {
+        const double side = 34;
+        var drawing = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(icon), Width = 20, Height = 20, StrokeThickness = 1.5, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round };
+        var circle = new Border { Width = side, Height = side, CornerRadius = new(side / 2), Child = drawing };
+        if (fill is null) circle.Bind(Border.BackgroundProperty, circle.GetResourceObservable(isOn ? "Accent" : "Groove"));
+        else (circle.Background, drawing.Stroke) = (fill, Brushes.White);
+        if (fill is null) drawing.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, drawing.GetResourceObservable(isOn ? "PrimaryInk" : "Ink"));
+        return circle;
+    }
+
+    /// <summary>Círculo, nombre y estado, y algo a la derecha.</summary>
+    internal static Grid Item(Border circle, string name, string detail, Control? right = null)
+    {
+        var title = new FineText { Text = name, FontSize = 13, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        var state = new FineText { Text = detail, FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        state.Classes.Add("muted");
+        ToolTip.SetTip(title, name);
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { title, state } };
+        Grid.SetColumn(texts, 1);
+        var row = new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 10, Children = { circle, texts } };
+        if (right is null) return row;
+        right.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(right, 2);
+        row.Children.Add(right);
+        return row;
+    }
+
+    internal static TextBlock Small(string text)
+    {
+        var small = Text(text, "muted");
+        small.FontSize = 12;
+        return small;
     }
 
     internal static Grid Row(Control left, Control right)
@@ -275,239 +338,6 @@ public abstract class BarPanel : Window
         var path = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data) };
         path.Classes.Add("line");
         return path;
-    }
-}
-
-public sealed class VolumePanel : BarPanel
-{
-    private readonly SoundBar _level = new();
-    private readonly TextBlock _none = Text("No hay altavoces ni auriculares conectados.", "muted");
-    private readonly OutputPicker _outputs = new();
-    private readonly MusicCard _music = new();
-    private readonly AppVolumeList _apps = new();
-
-    private readonly Func<bool>? _songIsInBar;
-
-    /// <param name="songIsInBar">La canción ya está a la vista en la barra: aquí no se repite.</param>
-    public VolumePanel(Func<bool>? songIsInBar = null) : base("Volumen", 350, TimeSpan.FromSeconds(1))
-    {
-        _songIsInBar = songIsInBar;
-        Body.Children.AddRange([Text("Volumen", "h2"), _level, _none, _outputs, _music, _apps, SettingsLink("Ajustes de sonido", "ms-settings:sound")]);
-        _level.Moved += Volume.Set;
-        _level.MutePressed += () =>
-        {
-            if (Volume.Read() is { } now) Volume.Mute(!now.Muted);
-            Refresh();
-        };
-    }
-
-    protected override void Refresh()
-    {
-        var now = Volume.Read();
-        _outputs.Refresh();
-        if (_songIsInBar?.Invoke() == true) _music.IsVisible = false;
-        else _music.Refresh();
-        _apps.Refresh();
-        (_level.IsVisible, _none.IsVisible) = (now is not null, now is null);
-        if (now is { } read) _level.Show(read.Percent, read.Muted);
-    }
-}
-
-public sealed class BatteryPanel : BarPanel
-{
-    private readonly TextBlock _percent = Text("", "strong"), _detail = Text("", "muted");
-    private readonly ProgressBar _bar = new() { Maximum = 100 };
-    private readonly StackPanel _bright = new() { Spacing = 2 };
-    private readonly Slider _level = new() { Minimum = 0, Maximum = 100, TickFrequency = 5, IsSnapToTickEnabled = true };
-    private bool _reading;
-
-    public BatteryPanel() : base("Batería", 280, TimeSpan.FromSeconds(5))
-    {
-        Avalonia.Automation.AutomationProperties.SetName(_level, "Brillo");
-        _bright.Children.AddRange([Text("Brillo de la pantalla"), _level]);
-        Body.Children.AddRange([Row(Text("Batería", "h2"), _percent), _bar, _detail, _bright, SettingsLink("Ajustes de batería", "ms-settings:batterysaver")]);
-        _level.ValueChanged += (_, e) => { if (!_reading) Brightness.Set((int)e.NewValue); };
-    }
-
-    protected override void Refresh()
-    {
-        var battery = Desktop.Battery();
-        _bar.IsVisible = battery is not null;
-        _bar.Value = battery?.Percent ?? 0;
-        _percent.Text = battery is { } b ? $"{b.Percent} %" : "";
-        _detail.Text = battery switch
-        {
-            null => "Este PC no tiene batería.",
-            { Percent: 100, Charging: true } => "Cargada y enchufada.",
-            { Charging: true } => "Enchufada.",
-            _ => Desktop.BatteryLeft() is { } left ? $"Quedan unas {(int)left.TotalHours} h {left.Minutes} min." : "Con batería.",
-        };
-        var brightness = Brightness.Read();
-        _bright.IsVisible = brightness is not null;
-        _reading = true;
-        if (brightness is { } level && Math.Abs(_level.Value - level) > 5) _level.Value = level;
-        _reading = false;
-    }
-}
-
-public sealed class CalendarPanel : BarPanel
-{
-    private readonly TextBlock _time = Text("", "figure"), _date = Text("", "muted");
-
-    private readonly bool _hours24;
-
-    public CalendarPanel(bool hours24) : base("Calendario", 292, TimeSpan.FromSeconds(1))
-    {
-        _hours24 = hours24;
-        _date.TextAlignment = TextAlignment.Right;
-        Body.Children.AddRange([Row(_time, _date), new Calendar { Classes = { "small" }, HorizontalAlignment = HorizontalAlignment.Center, DisplayDate = DateTime.Today, SelectedDate = DateTime.Today }, Text("Recordatorios", "strong"), new ScrollViewer { MaxHeight = 260, Content = new ReminderList(hours24) }]);
-    }
-
-    protected override void Refresh()
-    {
-        // «p. m.» más pequeño: con una fecha larga al lado no cabría.
-        var time = Format.Time(DateTime.Now, _hours24).Split('\u00a0', 2);
-        _time.Inlines = [new Run(time[0])];
-        if (time.Length > 1) _time.Inlines.Add(new Run('\u00a0' + time[1]) { FontSize = 13 });
-        var date = DateTime.Now.ToString("dddd\nd 'de' MMMM");
-        _date.Text = char.ToUpper(date[0]) + date[1..];
-    }
-}
-
-public sealed class WifiPanel : BarPanel
-{
-    private readonly Wifi? _wifi = Wifi.Open();
-    private readonly ToggleSwitch _on = new();
-    private readonly TextBlock _message = Text("", "muted"), _cable = Text("");
-    private readonly StackPanel _list = new() { Spacing = 2 };
-    private readonly Button _location;
-    private IReadOnlyList<WifiNetwork> _shown = [];
-    private string? _asking;
-    private bool _reading, _busy;
-    private DateTime _messageUntil;
-
-    public WifiPanel() : base("Red", 320, TimeSpan.FromSeconds(3))
-    {
-        Avalonia.Automation.AutomationProperties.SetName(_on, "Wifi");
-        _location = SettingsLink("Dar permiso de ubicación", "ms-settings:privacy-location");
-        Body.Children.AddRange([Row(Text("Red", "h2"), _on), _cable, _message, _location, new ScrollViewer { MaxHeight = 340, Content = _list }, SettingsLink("Ajustes de red", "ms-settings:network")]);
-        _on.IsCheckedChanged += (_, _) =>
-        {
-            if (!_reading) Try(() => _wifi!.Turn(_on.IsChecked == true), _on.IsChecked == true ? "Encendiendo…" : "");
-        };
-        Try(() => _wifi?.Scan(), "");
-    }
-
-    protected override async void Refresh()
-    {
-        var cable = Wifi.Cable;
-        _cable.IsVisible = cable is not null;
-        if (cable is { } card) _cable.Text = $"Conectado por cable, {Wifi.SpeedText(card.Speed)}\n{card.Name}";
-        if (_wifi is null)
-        {
-            (_on.IsVisible, _location.IsVisible) = (false, false);
-            _message.IsVisible = true;
-            _message.Text = cable is null ? "El cable de red no está conectado y este PC no tiene wifi." : "Este PC no tiene wifi.";
-            return;
-        }
-        if (_busy) return;
-        _busy = true;
-        // Windows puede tardar en contestar y no debe parar el dock.
-        var (on, networks) = await Task.Run(() => (_wifi.IsOn, _wifi.List()));
-        _busy = false;
-        _reading = true;
-        _on.IsChecked = on;
-        _reading = false;
-        _location.IsVisible = on && networks is null;
-        if (DateTime.UtcNow > _messageUntil)
-            _message.Text = !on ? "El wifi está apagado." : networks is null ? "Windows no deja ver las redes sin permiso de ubicación. Axentra no usa tu ubicación."
-                : networks.Count == 0 ? "Buscando redes…" : "";
-        _message.IsVisible = _message.Text?.Length > 0;
-        var now = on ? networks ?? [] : [];
-        // Mientras se escribe la clave la lista no se mueve.
-        if (_asking is not null || now.SequenceEqual(_shown)) return;
-        _shown = now;
-        ShowList();
-    }
-
-    private void ShowList()
-    {
-        _list.Children.Clear();
-        foreach (var network in _shown)
-        {
-            _list.Children.Add(Item(network));
-            if (_asking == network.Name) _list.Children.Add(PasswordBox(network));
-        }
-    }
-
-    private Button Item(WifiNetwork network)
-    {
-        const string arcs = "M7.5,13.3 C9,12.2 11,12.2 12.5,13.3 M10,16 V16.3";
-        var signal = Line(network.Signal > 66 ? "M2.5,7.5 C7,3.5 13,3.5 17.5,7.5 M5,10.5 C8,8 12,8 15,10.5 " + arcs : network.Signal > 33 ? "M5,10.5 C8,8 12,8 15,10.5 " + arcs : arcs);
-        var detail = network.IsConnected ? "Conectada. Pulsa para desconectar." : network.IsKnown ? "Guardada" : network.Security == WifiSecurity.Open ? "Abierta, sin clave" : "Con clave";
-        var name = new FineText { Text = network.Name, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = network.IsConnected ? FontWeight.SemiBold : FontWeight.Normal };
-        var texts = new StackPanel { Children = { name, Text(detail, "muted") } };
-        Grid.SetColumn(texts, 1);
-        var button = new Button
-        {
-            Classes = { "flat" }, CornerRadius = new(ItemCorner), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new(10, 7),
-            Content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 12, Children = { signal, texts } },
-        };
-        Avalonia.Automation.AutomationProperties.SetName(button, network.Name);
-        button.Click += (_, _) =>
-        {
-            if (network.IsConnected) Try(_wifi!.Disconnect, "Desconectando…");
-            else if (network.IsKnown || network.Security == WifiSecurity.Open) Try(() => _wifi!.Connect(network), $"Conectando con {network.Name}…");
-            else if (network.Security == WifiSecurity.Password)
-            {
-                _asking = _asking == network.Name ? null : network.Name;
-                ShowList();
-            }
-            else Say("Esta red pide usuario u otros datos. Conéctate desde «Ajustes de red».");
-        };
-        return button;
-    }
-
-    private StackPanel PasswordBox(WifiNetwork network)
-    {
-        var box = new TextBox { PasswordChar = '•', PlaceholderText = "Clave de la red", MaxLength = 63 };
-        var connect = new Button { Content = "Conectar", IsEnabled = false };
-        connect.Classes.Add("primary");
-        box.TextChanged += (_, _) => connect.IsEnabled = Wifi.IsValidPassword(box.Text ?? "");
-        void Go()
-        {
-            if (!connect.IsEnabled) return;
-            _asking = null;
-            Try(() => _wifi!.Connect(network, box.Text), $"Conectando con {network.Name}… Si no conecta, revisa la clave.");
-            ShowList();
-        }
-        connect.Click += (_, _) => Go();
-        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Go(); };
-        box.AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() => box.Focus());
-        return new StackPanel { Margin = new(8, 0, 8, 8), Spacing = 8, Children = { box, connect } };
-    }
-
-    private void Say(string text)
-    {
-        (_message.Text, _message.IsVisible) = (text, text.Length > 0);
-        _messageUntil = text.Length > 0 ? DateTime.UtcNow.AddSeconds(8) : default;
-    }
-
-    private void Try(Action action, string text)
-    {
-        try
-        {
-            action();
-            Say(text);
-        }
-        catch (Win32Exception e) { Say($"Windows no lo ha permitido: {e.Message}"); }
-    }
-
-    protected override void OnClosed(EventArgs e)
-    {
-        base.OnClosed(e);
-        // Puede haber una lectura en marcha: se cierra cuando termine.
-        DispatcherTimer.RunOnce(() => _wifi?.Dispose(), TimeSpan.FromSeconds(10));
     }
 }
 
@@ -600,77 +430,24 @@ public sealed class TrayPanel : BarPanel
     });
 }
 
-public sealed class BluetoothPanel : BarPanel
-{
-    private readonly StackPanel _list = new() { Spacing = 4 };
-    private readonly TextBlock _message = Text("Buscando…", "muted");
-    private IReadOnlyList<BluetoothDevice>? _shown;
-    private (ulong Address, bool Connects, DateTime Until)? _waiting;
-    private bool _reading;
-
-    public BluetoothPanel() : base("Bluetooth", 300, TimeSpan.FromSeconds(1)) =>
-        Body.Children.AddRange([Row(Text("Bluetooth", "h2"), Text("Encendido", "muted")), _list, _message, SettingsLink("Ajustes de Bluetooth", "ms-settings:bluetooth")]);
-
-    protected override async void Refresh()
-    {
-        if (_reading) return;
-        _reading = true;
-        var devices = await Task.Run(Bluetooth.Devices);
-        _reading = false;
-        if (_waiting is { } asked)
-        {
-            if (devices.Any(d => d.Address == asked.Address && d.IsConnected == asked.Connects)) (_waiting, _message.Text, _shown) = (null, "", null);
-            else if (DateTime.UtcNow > asked.Until) (_waiting, _message.Text, _shown) = (null, asked.Connects ? "No contesta. Comprueba que está encendido y cerca." : "Sigue conectado. Prueba en los ajustes.", null);
-        }
-        else if (devices.Count == 0) _message.Text = "No hay nada conectado.";
-        else if (_shown is null || _shown.Count == 0) { if (_message.Text is "Buscando…" or "No hay nada conectado.") _message.Text = ""; }
-        _message.IsVisible = _message.Text?.Length > 0;
-        if (_shown is not null && devices.SequenceEqual(_shown)) return;
-        _shown = devices;
-        _list.Children.Clear();
-        foreach (var device in devices) _list.Children.Add(Item(device));
-        _list.IsVisible = devices.Count > 0;
-    }
-
-    private Border Item(BluetoothDevice device)
-    {
-        var name = Text(device.Name);
-        (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
-        ToolTip.SetTip(name, device.Name);
-        var busy = _waiting?.Address == device.Address;
-        var state = Text(busy ? device.IsConnected ? "Desconectando…" : "Conectando…" : device.IsConnected ? "Conectado" : "Sin conectar", "muted");
-        var button = new Button { Content = device.IsConnected ? "Desconectar" : "Conectar", MinWidth = 0, MinHeight = 0, Height = 28, Padding = new(10, 0), FontSize = 12, IsEnabled = _waiting is null };
-        Avalonia.Automation.AutomationProperties.SetName(button, $"{button.Content} {device.Name}");
-        button.Click += (_, _) => Switch(device);
-        var card = new Border { CornerRadius = new(CardCorner), Padding = new(12, 8, 8, 8), Child = Row(new StackPanel { Children = { name, state } }, button) };
-        card.Bind(Border.BackgroundProperty, card.GetResourceObservable("Pressable"));
-        return card;
-    }
-
-    private void Switch(BluetoothDevice device)
-    {
-        _waiting = (device.Address, !device.IsConnected, DateTime.UtcNow.AddSeconds(12));
-        (_shown, _message.Text) = (null, "");
-        Refresh();
-        _ = Task.Run(() => device.IsConnected ? BluetoothLink.Disconnect(device) : BluetoothLink.Connect(device));
-    }
-}
-
 public sealed class LanguagePanel : BarPanel
 {
     /// <param name="window">Ventana en la que se estaba escribiendo: el idioma se cambia en ella.</param>
     public LanguagePanel(nint window) : base("Idioma del teclado", 260, TimeSpan.FromMinutes(1))
     {
-        Body.Children.Add(Text("Idioma del teclado", "h2"));
         var current = InputLanguages.Current(window).Layout;
+        var list = new StackPanel { Spacing = 1 };
         foreach (var language in InputLanguages.All())
         {
-            var button = new Button { Content = language.Name, HorizontalAlignment = HorizontalAlignment.Stretch };
-            if (language.Layout == current) button.Classes.Add("primary");
+            var isNow = language.Layout == current;
+            var button = LineButton(Row(new FineText { Text = language.Name, FontWeight = isNow ? FontWeight.SemiBold : FontWeight.Normal, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis }, new FineText { Text = isNow ? "✓" : "" }), language.Name, 34);
             button.Click += (_, _) => { InputLanguages.Use(language, window); Close(); };
-            Body.Children.Add(button);
+            list.Children.Add(button);
         }
-        Body.Children.Add(Text("También con Windows + Espacio.", "muted"));
+        var hint = Small("También con Windows + Espacio.");
+        hint.Margin = new(8, 0, 8, 2);
+        Body.Margin = new(Around);
+        Body.Children.AddRange([Head("Idioma del teclado"), Card(list, 4), hint]);
     }
 
     protected override void Refresh() { }

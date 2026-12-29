@@ -541,7 +541,7 @@ public sealed class DockWindow : Window
             _icons.Clear();
         }
         _settings = settings;
-        foreach (var icon in _icons.Concat([_launchpad, _downloads, _documents, _trash, _search]).Concat(_minis).Concat(_folders)) (icon.HasDots, _) = (settings.IsBar || settings.ShowsDots, Fit(icon));
+        foreach (var icon in _icons.Concat([_launchpad, _downloads, _documents, _trash, _search]).Concat(_minis).Concat(_folders)) (icon.HasDots, _) = (settings.HasDots, Fit(icon));
         ReadLook();
         LoadFolders();
         if (redraws) DrawPlaces();
@@ -819,7 +819,7 @@ public sealed class DockWindow : Window
     private void Attach(DockIcon icon)
     {
         Fit(icon);
-        icon.HasDots = _settings.IsBar || _settings.ShowsDots;
+        icon.HasDots = _settings.HasDots;
         _canvas.Children.Insert(_canvas.Children.IndexOf(_line) + 1, icon);
     }
 
@@ -1639,7 +1639,7 @@ public sealed class DockWindow : Window
             _markSeen = at + _markSlip.At;
             Put(_mark, _markSeen - MarkWidth / 2, bottom + 3, MarkWidth, MarkHeight);
         }
-        (_marked, _mark.IsVisible) = (used, used is not null && (_settings.IsBar || _settings.ShowsDots));
+        (_marked, _mark.IsVisible) = (used, used is not null && _settings.HasDots);
         if (!_settings.IsBar) _windows?.Follow(PanelTop);
         // Al arrastrar, dice qué pasará si se suelta ahí.
         var drags = _isDragging && _dragged is { } held && (_isOut || !held.IsPinned && PinSpot(_dragAt) >= 0);

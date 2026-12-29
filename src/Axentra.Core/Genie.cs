@@ -56,9 +56,9 @@ public static class Genie
     /// <summary>Lo que ha tardado la última en arrancar, si ha sido mucho.</summary>
     public static string? Late { get; private set; }
 
-    private static readonly Pace _pace = new("genio");
+    private static readonly Pace _pace = new("genio", isAlways: true);
     private static string _cut = "";
-    /// <summary>Solo en las pruebas: cómo ha ido la última.</summary>
+    /// <summary>Cómo ha ido la última. En las pruebas, siempre; si no, solo cuando ha dado tirones.</summary>
     public static string? Paced { get; private set; }
 
     /// <summary>Dónde vuelve a salir una ventana minimizada.</summary>
@@ -98,6 +98,15 @@ public static class Genie
     /// <summary>Las imágenes de las que están en el dock.</summary>
     private static readonly KeptPictures Kept = new();
 
+    [DllImport("user32.dll")] private static extern int GetWindowLongW(nint window, int what);
+
+    /// <summary>Una capa transparente que lo tapa todo y deja pasar el ratón, como la de los programas de la tarjeta gráfica: delante, pero no se ve.</summary>
+    private static bool IsVeil(nint window, ScreenRect area)
+    {
+        const int look = -20, clear = 0x80000 | 0x20;
+        return (GetWindowLongW(window, look) & clear) == clear && GetWindowRect(window, out var over) && over.Left <= area.Left && over.Right >= area.Right && over.Top <= area.Top && over.Bottom >= area.Bottom;
+    }
+
     /// <summary>Hay algo delante de esa ventana, aunque sea un trozo: el dock, por ejemplo.</summary>
     private static bool IsCovered(nint window, ScreenRect area)
     {
@@ -105,7 +114,7 @@ public static class Genie
         const int cloaked = 14, most = 500;
         var next = GetWindow(window, above);
         for (var i = 0; next != 0 && i < most; i++, next = GetWindow(next, above))
-            if (IsWindowVisible(next) && GetWindowRect(next, out var over) && over.Left < area.Right && over.Right > area.Left && over.Top < area.Bottom && over.Bottom > area.Top
+            if (IsWindowVisible(next) && !IsVeil(next, area) && GetWindowRect(next, out var over) && over.Left < area.Right && over.Right > area.Left && over.Top < area.Bottom && over.Bottom > area.Top
                 && (DwmGetWindowAttribute(next, cloaked, out var hidden, 4) != 0 || hidden == 0)) return true;
         return false;
     }
@@ -232,7 +241,6 @@ public static class Genie
         public void Draw(ScreenRect icon, DockSide side, double progress)
         {
             var slices = GenieShape.At(Area, icon, side, progress, Strips.Count);
-            var opacity = GenieShape.Opacity(progress);
             if (_drawn.Length != slices.Length) { _drawn = new Look[slices.Length]; Array.Fill(_drawn, new Look { IsVisible = -1 }); }
             for (var i = slices.Length - 1; i >= 0; i--) Place(i); // la primera, que al empezar es la ventana entera, encoge cuando ya están las demás
             void Place(int i)
@@ -242,7 +250,7 @@ public static class Genie
                 var seen = slices[i].IsSeen && end > start;
                 var look = new Look
                 {
-                    What = Everything, Opacity = opacity, IsVisible = seen ? 1 : 0,
+                    What = Everything, Opacity = 255, IsVisible = seen ? 1 : 0,
                     From = side == DockSide.Bottom ? new() { Left = Skip, Right = Size.Width, Top = start, Bottom = end } : new() { Left = start, Right = end, Bottom = Size.Height },
                     To = new() { Left = place.Left - All.Left, Top = place.Top - All.Top, Right = place.Right - All.Left, Bottom = place.Bottom - All.Top },
                 };
@@ -386,7 +394,7 @@ public static class Genie
             var (known, from) = ((TimeSpan?)null, guess);
             if (!isBack && born.ElapsedMilliseconds > 60) Late = $"{shown} ms hasta verse y {born.ElapsedMilliseconds} hasta moverse, {(sheet is null ? "en tiras" : "entera")}{(wasReady ? ", preparada" : "")}";
             var icon = guess;
-            const double held = 0.94, longest = 1.6, close = 0.76; // aún se ve, y no espera para siempre
+            const double held = 0.94, longest = 1.6, close = 0.66, leaves = 0.85; // aún se ve, y no espera para siempre
             var landed = Task.CompletedTask;
             var drawn = 0;
             for (double part; (part = (clock.Elapsed + late) / time) < (landed.IsCompleted ? 1 : longest);)
@@ -398,11 +406,11 @@ public static class Genie
                     if (known is null) (known, from) = (clock.Elapsed, part < 0.05 ? goal : guess);
                     icon = GenieShape.Between(from, goal, (clock.Elapsed - known.Value).TotalMilliseconds / turn);
                 }
-                var progress = isBack ? Math.Pow(1 - part, 1.5) : Math.Min(part, landed.IsCompleted ? 1 : held); // al volver frena al llegar
+                var progress = isBack ? 1 - part : Math.Min(part, landed.IsCompleted ? 1 : held); // vuelve por el mismo camino
                 _pace.Begin();
                 Draw(icon, progress);
                 _pace.End();
-                if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : progress > close)) { var going = near(); near = null; if (!isBack) landed = Settle(going); }
+                if (near is not null && (isBack ? progress < leaves : progress > close)) { var going = near(); near = null; if (!isBack) landed = Settle(going); }
                 if (DwmFlush() != 0) Thread.Sleep(8);
                 // Hasta que la nueva no se ve seguro, la otra sigue debajo.
                 if (++drawn == 1 && sheet is not null) ShowWindow(stage.Handle, 0);

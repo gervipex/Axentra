@@ -22,10 +22,31 @@ public class GenieTests
             var (at, a, b) = side == DockSide.Bottom ? (first.Top, first.Left, first.Right) : (first.Left, first.Top, first.Bottom);
             Assert.Equal(curve.First + curve.Length / 2 + curve.Slide, at, 1.5);
             var near = Math.Clamp(Math.Abs(at - curve.Start) / Math.Abs(curve.End - curve.Start), 0, 1);
-            var narrow = near * near * (3 - 2 * near) * curve.Bend;
+            var narrow = (0.5 - 0.5 * Math.Cos(Math.PI * near)) * curve.Bend;
             Assert.Equal(curve.From + (curve.NarrowFrom - curve.From) * narrow, a, 3.0);
             Assert.Equal(curve.To + (curve.NarrowTo - curve.To) * narrow, b, 3.0);
         }
+    }
+
+    [Fact]
+    public void The_sides_finish_bending_when_the_window_reaches_its_place()
+    {
+        foreach (var (aside, gap, travel) in new[] { (380.0, 330.0, 830.0), (700, 8, 1000), (0, 200, 600), (900, 600, 700) })
+        {
+            Assert.Equal((0, 0), GenieShape.Phases(0, aside, gap, travel));
+            var reached = Enumerable.Range(0, 1001).First(i => GenieShape.Phases(i / 1000.0, aside, gap, travel).Slide * travel >= gap) / 1000.0;
+            Assert.InRange(GenieShape.Phases(reached, aside, gap, travel).Bend, 0.99, 1);
+            Assert.InRange(GenieShape.Phases(1, aside, gap, travel).Slide, 0.9999, 1.0001);
+        }
+    }
+
+    [Fact]
+    public void A_window_goes_in_through_the_edge_of_its_place_and_ends_inside()
+    {
+        var icon = Rect(900, 1020, 948, 1068);
+        Assert.Equal(1020, GenieShape.Curve(Rect(200, 100, 1200, 800), icon, DockSide.Bottom, 0.5).End);
+        Assert.Equal(1040, GenieShape.Curve(Rect(0, 0, 1920, 1040), icon, DockSide.Bottom, 0.5).End); // ya lo tapaba
+        Assert.DoesNotContain(GenieShape.At(Rect(200, 100, 1200, 800), icon, DockSide.Bottom, 1, 60), s => s.IsSeen);
     }
 
     [Fact]

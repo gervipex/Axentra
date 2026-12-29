@@ -173,6 +173,16 @@ public sealed class Wifi : IDisposable
         }
     }
 
+    /// <summary>A qué velocidad va el wifi. Vacío si no está conectado.</summary>
+    public static string AirSpeed
+    {
+        get
+        {
+            try { return NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n => n is { OperationalStatus: OperationalStatus.Up, NetworkInterfaceType: NetworkInterfaceType.Wireless80211 } && n.GetIPProperties().GatewayAddresses.Count > 0) is { Speed: > 0 } card ? SpeedText(card.Speed / 1_000_000) : ""; }
+            catch (NetworkInformationException) { return ""; }
+        }
+    }
+
     public static string SpeedText(long speed) => speed >= 1000 ? $"{speed / 1000.0:0.#} Gbps" : $"{speed} Mbps";
 
     private static void Check(int error) { if (error != 0) throw new Win32Exception(error); }

@@ -33,17 +33,15 @@ public abstract class CenterWidget : Border
 
 public sealed class CalendarWidget : CenterWidget
 {
-    private readonly Avalonia.Controls.Calendar _month = new() { Classes = { "small" }, HorizontalAlignment = HorizontalAlignment.Center, DisplayDate = DateTime.Today, SelectedDate = DateTime.Today };
-    private DateTime _day = DateTime.Today;
+    private readonly MonthGrid _month = new(canMove: false);
 
-    public CalendarWidget() : base(null) => Inside.Children.Add(_month);
-
-    public override void Update()
+    public CalendarWidget() : base(null)
     {
-        if (_day == DateTime.Today) return;
-        _month.DisplayDate = _day = DateTime.Today;
-        _month.SelectedDate = _day;
+        Padding = new(8);
+        Inside.Children.Add(_month);
     }
+
+    public override void Update() => _month.Update();
 }
 
 public sealed class SkyWidget : CenterWidget
@@ -229,7 +227,7 @@ public sealed class WidgetBoard : StackPanel
         var settings = DockSettings.Load(Services.DockFile);
         (_weather, _order, _hours24, Spacing) = (weather, CenterParts.Chosen(settings.CenterWidgets), settings.Hours24, 8);
         _edit.Click += (_, _) => { _isEditing = !_isEditing; Fill(); };
-        Children.AddRange([BarPanel.Row(BarPanel.Text("Widgets", "h2"), _edit), _place]);
+        Children.AddRange([BarPanel.Head("Widgets", _edit), _place]);
         Fill();
     }
 

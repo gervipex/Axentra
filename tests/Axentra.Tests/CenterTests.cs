@@ -63,3 +63,16 @@ public class CenterTests : TempFolder
         Assert.Equal(["Nueva York", "Madrid", "Tokio"], WorldClocks.Chosen(null).Select(c => c.Name));
     }
 }
+
+public class MonthsTests
+{
+    [Fact]
+    public void A_month_is_shown_in_whole_weeks()
+    {
+        var days = Months.Days(new(2026, 12, 29), DayOfWeek.Monday);
+        Assert.Equal((35, new DateTime(2026, 11, 30), new DateTime(2027, 1, 3)), (days.Count, days[0], days[^1]));
+        Assert.Equal(28, Months.Days(new(2027, 2, 1), DayOfWeek.Monday).Count); // empieza en lunes y cabe justo
+        Assert.Equal(42, Months.Days(new(2026, 8, 1), DayOfWeek.Monday).Count);
+        Assert.Equal(DayOfWeek.Sunday, Months.Days(new(2026, 12, 1), DayOfWeek.Sunday)[0].DayOfWeek);
+    }
+}

@@ -23,7 +23,9 @@ public sealed class CopiedPanel : BarPanel
         AutomationProperties.SetName(_clear, "Borrar todo lo copiado");
         _clear.Click += (_, _) => { Watch?.Clear(); Close(); };
         _hint.FontSize = 12;
-        Body.Children.AddRange([Row(Text(PanelName, "h2"), _clear), _none, new ScrollViewer { MaxHeight = 380, Content = _list }, _hint]);
+        Body.Margin = new(Around);
+        _hint.Margin = _none.Margin = new(8, 0, 8, 2);
+        Body.Children.AddRange([Head(PanelName, _clear), _none, new ScrollViewer { MaxHeight = 380, Content = _list }, _hint]);
     }
 
     protected override void Refresh()

@@ -186,7 +186,7 @@ public sealed unsafe class GenieCanvas : IDisposable
             float forward = end > start ? 1 : -1;
             float part = (along - first - slide) / length_;
             float near = saturate(abs(along - start) / max(1, abs(end - start)));
-            float narrow = near * near * (3 - 2 * near) * bend;
+            float narrow = (0.5 - 0.5 * cos(3.14159265 * near)) * bend;
             float a = lerp(from, narrowFrom, narrow), b = lerp(to, narrowTo, narrow);
             float2 uv = float2((across - a) / max(1, b - a), part);
             if (upright > 0.5) uv = uv.yx;
@@ -219,6 +219,8 @@ public sealed unsafe class GenieCanvas : IDisposable
             {
                 if (D3D11CreateDevice(0, hardware, 0, colors, 0, 0, 7, out Device, out _, out Context) < 0) Check(D3D11CreateDevice(0, warp, 0, colors, 0, 0, 7, out Device, out _, out Context), "Tarjeta gráfica");
                 Check(Marshal.QueryInterface(Device, DxgiDevice, out Dxgi), "DXGI");
+                // Con un fondo animado o un vídeo a la vez, que esto vaya primero. Si no deja, sigue igual.
+                ((delegate* unmanaged[Stdcall]<nint, int, int>)Slot(Dxgi, 10))(Dxgi, 7);
                 nint adapter, factory;
                 Check(((delegate* unmanaged[Stdcall]<nint, nint*, int>)Slot(Dxgi, 7))(Dxgi, &adapter), "Adaptador");
                 var wanted = DxgiFactory;
@@ -390,7 +392,7 @@ public sealed unsafe class GenieCanvas : IDisposable
         var numbers = new Numbers
         {
             First = (float)curve.First, Length = (float)curve.Length, From = curve.From, To = curve.To, NarrowFrom = curve.NarrowFrom, NarrowTo = curve.NarrowTo, Start = (float)curve.Start, End = (float)curve.End,
-            Slide = (float)curve.Slide, Bend = (float)curve.Bend, Opacity = curve.Opacity / 255f, Upright = curve.IsUpright ? 1 : 0, Corner = (float)corner, Width = _width, Height = _height, X = _all.Left, Y = _all.Top,
+            Slide = (float)curve.Slide, Bend = (float)curve.Bend, Opacity = 1, Upright = curve.IsUpright ? 1 : 0, Corner = (float)corner, Width = _width, Height = _height, X = _all.Left, Y = _all.Top,
         };
         lock (_own)
         {

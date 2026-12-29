@@ -18,7 +18,9 @@ public sealed class LightPanel : BarPanel
     {
         Avalonia.Automation.AutomationProperties.SetName(_level, "Brillo");
         Avalonia.Automation.AutomationProperties.SetName(_dark, "Modo oscuro");
-        Body.Children.AddRange([Text("Brillo", "h2"), _level, Row(Text("Modo oscuro"), _dark), SettingsLink("Ajustes de pantalla", "ms-settings:display")]);
+        _level.Margin = new(8, 0);
+        Body.Margin = new(Around);
+        Body.Children.AddRange([Head("Pantalla"), _level, Card(Row(Text("Modo oscuro"), _dark), 12), SettingsLink("Ajustes de pantalla", "ms-settings:display")]);
         _level.ValueChanged += (_, e) => { if (!_isReading) Brightness.Set((int)e.NewValue); };
         _dark.IsCheckedChanged += (_, _) =>
         {
@@ -58,7 +60,8 @@ public sealed class InUsePanel : BarPanel
     public InUsePanel(Func<IReadOnlyList<CaptureUse>> read) : base("Micrófono y cámara", 300, TimeSpan.FromSeconds(1))
     {
         _read = read;
-        Body.Children.AddRange([Text("En uso ahora", "h2"), _list, SettingsLink("Permisos del micrófono", "ms-settings:privacy-microphone"), SettingsLink("Permisos de la cámara", "ms-settings:privacy-webcam")]);
+        Body.Margin = new(Around);
+        Body.Children.AddRange([Head("En uso ahora"), _list, new StackPanel { Children = { SettingsLink("Permisos del micrófono", "ms-settings:privacy-microphone"), SettingsLink("Permisos de la cámara", "ms-settings:privacy-webcam") } }]);
     }
 
     /// <summary>«Micrófono en uso: Discord».</summary>
@@ -73,13 +76,12 @@ public sealed class InUsePanel : BarPanel
         if (_shown is not null && now.SequenceEqual(_shown)) return;
         _shown = now;
         _list.Children.Clear();
-        if (now.Count == 0) _list.Children.Add(Text("Ya no los usa ningún programa.", "muted"));
+        if (now.Count == 0) _list.Children.Add(Card(Text("Ya no los usa ningún programa.", "muted"), 12));
         foreach (var use in now)
         {
             var what = use.IsCamera ? "Cámara" : "Micrófono";
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new BarGlyph(use.IsCamera ? BarDrawing.Camera : BarDrawing.Microphone, Ink), new StackPanel { Children = {
-                Text(NameOf(use.Program), "strong"), Text($"{what}, desde las {Format.Time(use.Since, DockSettings.Load(Services.DockFile).Hours24)}", "muted") } } } };
-            _list.Children.Add(row);
+            var since = $"{what}, desde las {Format.Time(use.Since, DockSettings.Load(Services.DockFile).Hours24)}";
+            _list.Children.Add(Card(Item(Round(use.IsCamera ? Icons.Camera : Icons.Microphone, true, Ink), NameOf(use.Program), since), 10));
         }
     }
 }

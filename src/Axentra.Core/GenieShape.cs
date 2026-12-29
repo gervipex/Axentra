@@ -6,7 +6,24 @@ namespace Axentra.Core;
 /// </summary>
 public static class GenieShape
 {
-    private static double Smooth(double t) => Math.Clamp(t, 0, 1) is var c ? c * c * (3 - 2 * c) : 0;
+    private static double Smooth(double t) => 0.5 - 0.5 * Math.Cos(Math.PI * Math.Clamp(t, 0, 1));
+
+    /// <summary>
+    /// Cuánto se ha formado el embudo y cuánto ha resbalado la ventana por él, los dos de 0 a 1. El reparto es el que se ha medido en el dock del Mac:
+    /// los lados acaban de doblarse justo cuando el borde de la ventana llega a su sitio, y cada parte dura según lo que recorre.
+    /// </summary>
+    /// <param name="aside">Lo que se mueven los lados.</param>
+    /// <param name="gap">Lo que hay entre la ventana y su sitio.</param>
+    /// <param name="travel">Lo que resbala en total.</param>
+    public static (double Bend, double Slide) Phases(double progress, double aside, double gap, double travel)
+    {
+        static double Length(double far) => Math.Max(50, Math.Truncate(Math.Log(far / 2 + 1)) * 50);
+        var (bends, slides) = (Length(aside), Length(travel));
+        var reach = slides * Math.Acos(1 - 2 * Math.Clamp(gap / Math.Max(1, travel), 0, 1)) / Math.PI;
+        var lead = Math.Max(bends - reach, 0);
+        var along = (slides + lead) * Math.Clamp(progress, 0, 1);
+        return (Smooth(along / Math.Max(bends, reach)), Smooth((along - lead) / slides));
+    }
 
     /// <summary>Un trozo de la ventana: de dónde sale, en partes de su largo, y dónde se pinta.</summary>
     public readonly record struct Slice(double From, double To, ScreenRect Place)
@@ -23,12 +40,16 @@ public static class GenieShape
         var (narrowFrom, narrowTo) = isUpright ? (icon.Top, icon.Bottom) : (icon.Left, icon.Right);
         var forward = side != DockSide.Left; // hacia la izquierda se va al revés
         var start = forward ? first : first + length;
-        var end = side switch { DockSide.Left => icon.Left, DockSide.Right => icon.Right, _ => icon.Bottom };
+        // Entra por el borde de su sitio, como en el Mac. Si la ventana ya lo tapaba, por donde acaba ella: así no se le corta un trozo al empezar.
+        double end = side switch
+        {
+            DockSide.Left => Math.Clamp(window.Left, icon.Left, icon.Right),
+            DockSide.Right => Math.Clamp(window.Right, icon.Left, icon.Right),
+            _ => Math.Clamp(window.Bottom, icon.Top, icon.Bottom),
+        };
         var reach = Math.Max(1, Math.Abs(end - start));
-        // Se mueve desde el primer fotograma: si arranca despacio parece que la ventana se ha quedado parada.
-        var bend = 1 - Math.Pow(1 - Math.Clamp(progress / 0.5, 0, 1), 2);
-        var slide = Math.Pow(Math.Clamp((progress - 0.06) / 0.94, 0, 1), 1.9) * reach * (forward ? 1 : -1);
-        return new(first, length, from, to, narrowFrom, narrowTo, start, end, slide, bend, Opacity(progress), isUpright);
+        var (bend, slid) = Phases(progress, Math.Max(Math.Abs(narrowFrom - from), Math.Abs(narrowTo - to)), reach - length, reach);
+        return new(first, length, from, to, narrowFrom, narrowTo, start, end, slid * reach * (forward ? 1 : -1), bend, isUpright);
     }
 
     /// <param name="window">Dónde está la ventana.</param>
@@ -37,7 +58,7 @@ public static class GenieShape
     /// <param name="slices">En cuántos trozos se corta.</param>
     public static Slice[] At(ScreenRect window, ScreenRect icon, DockSide side, double progress, int slices)
     {
-        var (first, length, from, to, narrowFrom, narrowTo, start, end, slide, bend, _, isUpright) = Curve(window, icon, side, progress);
+        var (first, length, from, to, narrowFrom, narrowTo, start, end, slide, bend, isUpright) = Curve(window, icon, side, progress);
         var forward = end >= start;
         var reach = Math.Max(1, Math.Abs(end - start));
         var made = new Slice[slices];
@@ -74,9 +95,6 @@ public static class GenieShape
             _ => new() { Left = x - size / 2, Right = x + size / 2, Top = screen.Bottom - size, Bottom = screen.Bottom },
         };
     }
-
-    /// <summary>Se desvanece al final, ya dentro del dock.</summary>
-    public static byte Opacity(double progress) => (byte)Math.Round(255 * Math.Clamp((1 - progress) / 0.12, 0, 1));
 }
 
 /// <summary>Una ventana doblándose hacia su icono: lo que se necesita para pintarla entera de una vez.</summary>
@@ -86,4 +104,4 @@ public static class GenieShape
 /// <param name="Start">Dónde empieza el embudo, y <paramref name="End"/>, dónde acaba.</param>
 /// <param name="Slide">Lo que ha resbalado por él.</param>
 /// <param name="Bend">Cuánto se ha formado, de 0 a 1.</param>
-public readonly record struct GenieCurve(double First, double Length, int From, int To, int NarrowFrom, int NarrowTo, double Start, double End, double Slide, double Bend, byte Opacity, bool IsUpright);
+public readonly record struct GenieCurve(double First, double Length, int From, int To, int NarrowFrom, int NarrowTo, double Start, double End, double Slide, double Bend, bool IsUpright);

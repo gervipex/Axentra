@@ -141,8 +141,9 @@ public sealed class NoticesPanel : BarPanel
             _ = DockControl.ApplyAsync();
         };
         // El margen va dentro de lo que se desplaza: así la barra de desplazamiento no pisa las tarjetas.
-        var all = new StackPanel { Spacing = 10, Margin = new(16, 14, 16, 16), Children = { Row(Text(PanelName, "h2"), _clear), Row(Text("No molestar"), _quiet), _none, _list, _widgets, Row(Text("Mostrarlas al llegar"), _arrive), SettingsLink("Ajustes de notificaciones", "ms-settings:notifications") } };
+        var all = new StackPanel { Spacing = 10, Margin = new(Around), Children = { Head(PanelName, _clear), Card(Row(Text("No molestar"), _quiet), 12), _none, _list, _widgets, Card(Row(Text("Mostrarlas al llegar"), _arrive), 12), SettingsLink("Ajustes de notificaciones", "ms-settings:notifications") } };
         Body.Margin = new(0);
+        _none.Margin = new(8, 0);
         Body.Children.Add(new ScrollViewer { MaxHeight = tallest, Content = all });
         _ = Task.Run(NoticeBoard.MarkSeen);
     }

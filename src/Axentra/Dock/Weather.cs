@@ -73,9 +73,10 @@ public sealed class WeatherPanel : BarPanel
     private readonly TextBlock _degrees = Text("", "figure"), _city = Text("", "h2"), _detail = Text("", "muted"), _message = Text("", "muted");
     private readonly StackPanel _days = new() { Spacing = 8 }, _found = new() { Spacing = 2 }, _shown = new() { Spacing = 10 }, _search = new() { Spacing = 8 };
     private readonly TextBox _box = new() { PlaceholderText = "Escribe tu ciudad" };
-    private readonly Button _change = new() { Content = "Cambiar de ciudad", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+    private readonly Button _change = LineButton(new FineText { Text = "Cambiar de ciudad…", FontWeight = FontWeight.Medium }, "Cambiar de ciudad");
     private Cities? _cities;
     private bool _searching;
+    private readonly Border _card;
 
     public WeatherPanel(Weather weather) : base("El tiempo", 300, TimeSpan.FromSeconds(30))
     {
@@ -83,7 +84,12 @@ public sealed class WeatherPanel : BarPanel
         _searching = weather.City is null;
         Avalonia.Automation.AutomationProperties.SetName(_box, "Tu ciudad");
         _search.Children.AddRange([Text("¿De qué ciudad?", "h2"), _box, _found, Text("Se busca en tu PC. Después solo se pide a Open-Meteo el tiempo de la ciudad que elijas.", "muted")]);
-        _shown.Children.AddRange([_city, _degrees, _detail, _message, _days, _change, Text("Datos: Open-Meteo.com · Ciudades: GeoNames", "muted")]);
+        var source = Small("Datos: Open-Meteo.com · Ciudades: GeoNames");
+        source.Margin = new(8, 0, 8, 2);
+        _card = Card(_days, 12);
+        _shown.Children.AddRange([new StackPanel { Spacing = 2, Margin = new(8, 2, 8, 0), Children = { _city, _degrees, _detail, _message } }, _card, _change, source]);
+        Body.Margin = new(Around);
+        _search.Margin = new(4);
         Body.Children.AddRange([_search, _shown]);
         _box.TextChanged += (_, _) => Find();
         _change.Click += (_, _) => { _searching = true; Refresh(); };
@@ -116,7 +122,7 @@ public sealed class WeatherPanel : BarPanel
         if (_searching) { if (!wasSearching) _box.Focus(); return; }
         _city.Text = _weather.City?.Name;
         var now = _weather.Now;
-        _degrees.IsVisible = _detail.IsVisible = _days.IsVisible = now is not null;
+        _degrees.IsVisible = _detail.IsVisible = _card.IsVisible = now is not null;
         _message.IsVisible = now is null || _weather.HasFailed;
         _message.Text = _weather.HasFailed ? "No se ha podido leer. Se vuelve a intentar en unos minutos." : "Leyendo el tiempo…";
         if (now is null) return;

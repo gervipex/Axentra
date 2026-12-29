@@ -61,6 +61,18 @@ public class DockSideTests
         var bar = new DockSettings { Enabled = true, Style = DockSettings.GlassBar, DockPlace = DockSettings.AtLeft };
         Assert.Equal((DockSide.Bottom, true, false), (bar.Side, bar.HasGenie, bar.KeepsMinimized));
         Assert.False(new DockSettings { Enabled = true, Genie = false }.HasGenie);
+        // Cada estilo tiene su interruptor; el que ya estaba apagado sigue apagado en los dos.
+        Assert.False(new DockSettings { Enabled = true, Style = "barra", Genie = false }.HasGenie);
+        var both = new DockSettings { Enabled = true, Style = "barra", StyleGenie = false };
+        Assert.False(both.HasGenie);
+        both.Style = "mac";
+        Assert.True(both.HasGenie);
+        both.StyleGenie = false;
+        both.Style = "barra";
+        both.StyleGenie = true;
+        Assert.True(both.HasGenie);
+        both.Style = "mac";
+        Assert.False(both.HasGenie || both.HasDots != both.ShowsDots);
         Assert.True(new DockSettings { DockBlur = 90 }.DockKind.Blur > new DockSettings { DockBlur = 10 }.DockKind.Blur);
         Assert.Equal(2, new DockSettings { DockSpeed = 9000 }.SpeedScale);
     }
@@ -101,7 +113,6 @@ public class DockSideTests
         Assert.All(start, s => Assert.True(s.IsSeen));
         Assert.Equal(Window, new ScreenRect { Left = start.Min(s => s.Place.Left), Top = start.Min(s => s.Place.Top), Right = start.Max(s => s.Place.Right), Bottom = start.Max(s => s.Place.Bottom) });
         Assert.All(GenieShape.At(Window, icon, side, 1, 60), s => Assert.False(s.IsSeen));
-        Assert.Equal((255, 0), (GenieShape.Opacity(0), GenieShape.Opacity(1)));
         for (var progress = 0.0; progress <= 1; progress += 0.05)
         {
             var slices = GenieShape.At(Window, icon, side, progress, 60);
@@ -115,8 +126,8 @@ public class DockSideTests
     public void The_genie_narrows_near_the_icon_first()
     {
         var icon = new ScreenRect { Left = 900, Top = 1020, Right = 948, Bottom = 1052 };
-        var slices = GenieShape.At(Window, icon, DockSide.Bottom, 0.12, 60);
-        Assert.True(slices[^1].Place.Width < slices[0].Place.Width * 0.9); // se nota desde el principio
+        var slices = GenieShape.At(Window, icon, DockSide.Bottom, 0.25, 60);
+        Assert.True(slices[^1].Place.Width < slices[0].Place.Width * 0.9);
         Assert.Equal(Window.Width, slices[0].Place.Width, 12.0);
     }
 

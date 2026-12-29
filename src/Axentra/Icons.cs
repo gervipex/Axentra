@@ -65,6 +65,9 @@ public static class Icons
     public const string Bluetooth = "M5.5,6.5 L14,13.5 L10,17 V3 L14,6.5 L5.5,13.5";
     public const string Wifi = "M2.5,7.5 C7,3.5 13,3.5 17.5,7.5 M5,10.5 C8,8 12,8 15,10.5 M7.5,13.3 C9,12.2 11,12.2 12.5,13.3 M10,16 V16.3";
     public const string Cable = "M7.5,2.5 H12.5 V7 H7.5 Z M2.5,13 H7.5 V17.5 H2.5 Z M12.5,13 H17.5 V17.5 H12.5 Z M10,7 V10 M5,13 V10 H15 V13";
+    public const string Microphone = "M10,2.8 A2.6,2.6 0 0 1 12.6,5.4 V9.4 A2.6,2.6 0 0 1 7.4,9.4 V5.4 A2.6,2.6 0 0 1 10,2.8 Z M4.7,9.7 A5.3,5.3 0 0 0 15.3,9.700 M10,15 V17.5";
+    public const string Camera = "M4,5.5 H11 A1.7,1.7 0 0 1 12.7,7.2 V12.8 A1.7,1.7 0 0 1 11,14.5 H4 A1.7,1.7 0 0 1 2.3,12.8 V7.2 A1.7,1.7 0 0 1 4,5.5 Z M12.7,9 L17.5,6.2 V13.8 L12.7,11";
+    public const string Headphones = "M3,13.5 V10 A7,7 0 0 1 17,10 V13.5 M3,12 H5.5 V17 H4.5 A1.5,1.5 0 0 1 3,15.5 Z M17,12 H14.5 V17 H15.5 A1.5,1.5 0 0 0 17,15.5 Z";
     private const string Speaker = "M3,7.5 H6 L10,4 V16 L6,12.5 H3 Z";
     private const string Sun = "M10,6.8 A3.2,3.2 0 1 1 9.99,6.8 M10,2.5 V4 M10,16 V17.5 M2.5,10 H4 M16,10 H17.5 M4.7,4.7 L5.8,5.8 M14.2,14.2 L15.3,15.3 M4.7,15.3 L5.8,14.2 M14.2,5.8 L15.3,4.7";
 

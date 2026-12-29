@@ -241,7 +241,7 @@ public partial class AppearanceViewModel : PageViewModel
     partial void OnShowsDotsChanged(bool value) => Apply(s => s.ShowsDots = value);
     partial void OnShowsRecentChanged(bool value) => Apply(s => s.ShowsRecent = value);
     partial void OnShowsMinimizedChanged(bool value) => Apply(s => s.ShowsMinimized = value);
-    partial void OnGenieChanged(bool value) => Apply(s => s.Genie = value);
+    partial void OnGenieChanged(bool value) => Apply(s => s.StyleGenie = value);
 
     [RelayCommand]
     private void PlaceDock(string where)
@@ -439,7 +439,7 @@ public partial class AppearanceViewModel : PageViewModel
         (DockHides, DockColor, DockShadow, DockClear) = (settings.DockHiding, settings.DockColor, settings.DockShadow, settings.DockClear);
         (DockSpace, DockAir, DockRound, DockEdge, ZoomSize) = (settings.DockSpace, settings.ShownAir, settings.DockRound, settings.ShownEdge, settings.ZoomSize);
         (DockPlace, DockBlur, DockSpeed, ShowsDots) = (settings.DockPlace, settings.DockBlur, settings.DockSpeed, settings.ShowsDots);
-        (ShowsRecent, ShowsMinimized, Genie) = (settings.ShowsRecent, settings.ShowsMinimized, settings.Genie);
+        (ShowsRecent, ShowsMinimized, Genie) = (settings.ShowsRecent, settings.ShowsMinimized, settings.StyleGenie);
         LoadScreens(settings.DockScreen);
         LoadFolders(settings.Folders);
         (ShowsDownloads, ShowsDocuments, ShowsTrash) = (settings.ShowsDownloads, settings.ShowsDocuments, settings.ShowsTrash);
@@ -474,7 +474,7 @@ public partial class AppearanceViewModel : PageViewModel
         Apply(s =>
         {
             (s.IconSize, s.Zoom, s.ZoomSize, s.DockColor, s.DockShadow, s.DockClear) = (normal.IconSize, normal.Zoom, normal.ZoomSize, normal.DockColor, normal.DockShadow, normal.DockClear);
-            (s.DockPlace, s.DockBlur, s.DockSpeed, s.ShowsDots, s.ShowsRecent, s.ShowsMinimized, s.Genie) = (normal.DockPlace, normal.DockBlur, normal.DockSpeed, normal.ShowsDots, normal.ShowsRecent, normal.ShowsMinimized, normal.Genie);
+            (s.DockPlace, s.DockBlur, s.DockSpeed, s.ShowsDots, s.ShowsRecent, s.ShowsMinimized, s.StyleGenie) = (normal.DockPlace, normal.DockBlur, normal.DockSpeed, normal.ShowsDots, normal.ShowsRecent, normal.ShowsMinimized, normal.Genie);
             (s.DockSpace, s.DockAir, s.DockRound, s.DockEdge) = (normal.DockSpace, normal.DockAir, normal.DockRound, normal.DockEdge);
         });
         Load();

@@ -192,7 +192,7 @@ public sealed class DockHost(Action shutdown)
         WindowAnimation.Quiet(isQuiet, Services.Registry);
     }
 
-    private static readonly TimeSpan GoTime = TimeSpan.FromMilliseconds(420), BackTime = TimeSpan.FromMilliseconds(340);
+    private static readonly TimeSpan GoTime = TimeSpan.FromMilliseconds(500), BackTime = GoTime; // lo que tarda el Mac
 
     // Con un juego delante, o si la que se va es un juego, no se hace nada.
     private bool CanMove(nint window) => _isQuiet && !IsPlaying && _running is not null && !Games.IsGame(window);
@@ -309,7 +309,7 @@ public sealed class DockHost(Action shutdown)
         try { play(); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or DllNotFoundException or EntryPointNotFoundException) { Services.Log.Write($"No se ha podido animar la ventana: {e.Message}"); }
         finally { Dispatcher.UIThread.Post(ended); }
-    }) { IsBackground = true, Name = "Genio" }.Start();
+    }) { IsBackground = true, Name = "Genio", Priority = ThreadPriority.Highest }.Start();
 
     // Las pantallas que siguen igual conservan sus ventanas.
     private void Place(DockSettings settings)

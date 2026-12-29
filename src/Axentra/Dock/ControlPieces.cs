@@ -16,15 +16,17 @@ public sealed class ChoiceRow : Border
     private IReadOnlyList<string> _names = [];
 
     public event Action<int>? Chosen;
+    protected override Type StyleKeyOverride => typeof(Border);
 
     public ChoiceRow()
     {
-        Classes.Add("choices");
+        Classes.AddRange(["choices", "strong"]);
         Child = _row;
         IsVisible = false;
     }
 
-    public void Show(IReadOnlyList<string> names, int current)
+    /// <param name="tips">Los nombres enteros, si no caben.</param>
+    public void Show(IReadOnlyList<string> names, int current, IReadOnlyList<string>? tips = null)
     {
         IsVisible = names.Count > 1;
         if (!names.SequenceEqual(_names))
@@ -36,7 +38,8 @@ public sealed class ChoiceRow : Border
                 var at = i;
                 var name = new FineText { Text = names[i], FontSize = 12, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
                 var button = new Button { Classes = { "choice" }, Content = name, MinWidth = 0, MinHeight = 0, Height = 28, Padding = new(4, 0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
-                AutomationProperties.SetName(button, names[i]);
+                AutomationProperties.SetName(button, tips?[i] ?? names[i]);
+                ToolTip.SetTip(button, tips?[i]);
                 button.Click += (_, _) => { if (!button.Classes.Contains("active")) Chosen?.Invoke(at); };
                 _row.Children.Add(button);
             }
