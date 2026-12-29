@@ -72,6 +72,28 @@ public sealed class FullPicture(int width, int height, byte[] pixels)
         return this;
     }
 
+    /// <summary>La misma en pequeño, para su icono.</summary>
+    public WindowPicture Small(int most)
+    {
+        var step = Math.Max(1, Math.Max(Width, Height) / (double)most);
+        var (width, height) = (Math.Max(1, (int)(Width / step)), Math.Max(1, (int)(Height / step)));
+        var made = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+        {
+            var (top, bottom) = ((int)(y * step), Math.Min(Height, Math.Max((int)(y * step) + 1, (int)((y + 1) * step))));
+            for (var x = 0; x < width; x++)
+            {
+                var (left, right) = ((int)(x * step), Math.Min(Width, Math.Max((int)(x * step) + 1, (int)((x + 1) * step))));
+                int blue = 0, green = 0, red = 0, count = (right - left) * (bottom - top);
+                for (var row = top; row < bottom; row++)
+                    for (var at = (row * Width + left) * 4; at < (row * Width + right) * 4; at += 4) { blue += pixels[at]; green += pixels[at + 1]; red += pixels[at + 2]; }
+                var to = (y * width + x) * 4;
+                (made[to], made[to + 1], made[to + 2], made[to + 3]) = ((byte)(blue / count), (byte)(green / count), (byte)(red / count), 255);
+            }
+        }
+        return new(width, height, made);
+    }
+
     /// <summary>Encogida para guardarla mientras la ventana está en el dock.</summary>
     public byte[] Pack()
     {

@@ -62,4 +62,16 @@ public class GenieTests
                 if (x is >= 2 and < width - 2 && y is >= 2 and < height - 2) pixels.AsSpan((y * width + x) * 4, 4).Fill(7);
         Assert.All(new FullPicture(width, height, pixels).Trim(2).Pixels, p => Assert.Equal(7, p));
     }
+
+    [Fact]
+    public void The_small_picture_keeps_the_shape_and_the_colors()
+    {
+        var pixels = new byte[1000 * 620 * 4];
+        for (var i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 2]) = (255, 255);
+        var small = new FullPicture(1000, 620, pixels).Small(320);
+        Assert.Equal((320, 198), (small.Width, small.Height));
+        for (var i = 0; i < small.Pixels.Length; i += 4) Assert.Equal((255, 0, 255, 255), (small.Pixels[i], small.Pixels[i + 1], small.Pixels[i + 2], small.Pixels[i + 3]));
+        var tiny = new FullPicture(3, 2, new byte[24]).Small(320);
+        Assert.Equal((3, 2), (tiny.Width, tiny.Height));
+    }
 }

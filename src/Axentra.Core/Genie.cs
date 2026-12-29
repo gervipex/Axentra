@@ -172,6 +172,7 @@ public static class Genie
         public required nint Handle { get; init; }
         public required ScreenRect All { get; init; }
         public ScreenRect Area { get; private set; }
+        public int Skip { get; private set; }
         public Extent Size { get; private set; }
         public List<nint> Strips { get; } = [];
         /// <summary>Su imagen entera, ya en la tarjeta gráfica. Quien la usa la quita de aquí.</summary>
@@ -196,6 +197,8 @@ public static class Genie
                 if (DwmQueryThumbnailSourceSize(first, out var size) == 0 && size is { Width: > 1, Height: > 1 })
                 {
                     (stage.Size, stage.Area) = (size, WithoutBorder(area, size.Width, size.Height));
+                    // De una minimizada, Windows la da corrida: empieza en el borde invisible de la izquierda.
+                    if (OpenWindows.IsMinimized(window)) stage.Skip = stage.Area.Left - area.Left;
                     return stage;
                 }
             }
@@ -206,7 +209,7 @@ public static class Genie
         /// <summary>La primera tira hace de ventana entera.</summary>
         public void Whole() => DwmUpdateThumbnailProperties(Strips[0], new Look
         {
-            What = Everything, Opacity = 255, IsVisible = 1, From = new() { Right = Size.Width, Bottom = Size.Height },
+            What = Everything, Opacity = 255, IsVisible = 1, From = new() { Left = Skip, Right = Size.Width, Bottom = Size.Height },
             To = new() { Left = Area.Left - All.Left, Top = Area.Top - All.Top, Right = Area.Right - All.Left, Bottom = Area.Bottom - All.Top },
         });
 
@@ -228,12 +231,12 @@ public static class Genie
             void Place(int i)
             {
                 var (from, to, place) = slices[i];
-                var (start, end) = side == DockSide.Bottom ? ((int)Math.Round(from * Size.Height), (int)Math.Round(to * Size.Height)) : ((int)Math.Round(from * Size.Width), (int)Math.Round(to * Size.Width));
+                var (start, end) = side == DockSide.Bottom ? ((int)Math.Round(from * Size.Height), (int)Math.Round(to * Size.Height)) : (Skip + (int)Math.Round(from * (Size.Width - Skip)), Skip + (int)Math.Round(to * (Size.Width - Skip)));
                 var seen = slices[i].IsSeen && end > start;
                 var look = new Look
                 {
                     What = Everything, Opacity = opacity, IsVisible = seen ? 1 : 0,
-                    From = side == DockSide.Bottom ? new() { Right = Size.Width, Top = start, Bottom = end } : new() { Left = start, Right = end, Bottom = Size.Height },
+                    From = side == DockSide.Bottom ? new() { Left = Skip, Right = Size.Width, Top = start, Bottom = end } : new() { Left = start, Right = end, Bottom = Size.Height },
                     To = new() { Left = place.Left - All.Left, Top = place.Top - All.Top, Right = place.Right - All.Left, Bottom = place.Bottom - All.Top },
                 };
                 // Las que ya han entrado, o aún no se mueven, se quedan como estaban.
@@ -270,12 +273,12 @@ public static class Genie
         Disarm();
         if (Stage.Open(window, area, screen, isTop: false) is not { } stage) return;
         _armed = stage;
-        if (takesPhoto) stage.Photo = Photograph(stage.Area);
         stage.Whole();
         stage.Put(window);
         DwmFlush();
         // Con algo delante saldría también en la imagen: entonces se hace al irse, cuando la suya pasa por encima de todo.
         if (!IsCovered(window, stage.Area)) stage.Early = Task.Run(() => Shoot(window, stage.Area));
+        else if (takesPhoto) stage.Photo = Photograph(stage.Area);
     }
 
     // Leer la pantalla hace esperar a la tarjeta gráfica: va por su lado.
@@ -363,14 +366,10 @@ public static class Genie
             {
                 sheet.Draw(guess, side, 0);
                 sheet.Show();
-                // Hasta que no se ve seguro, la otra sigue debajo.
-                DwmFlush();
-                DwmFlush();
-                ShowWindow(stage.Handle, 0);
             }
             var cut = born.ElapsedMilliseconds - shown;
             // Si no estaba preparada se hace ahora: en los primeros fotogramas la ventana está casi entera.
-            if (!isBack && photo is not null) _ = (stage.Photo ?? Photograph(stage.Area)).ContinueWith(taken => { if (taken.IsCompletedSuccessfully) photo(taken.Result); }, System.Threading.Tasks.TaskScheduler.Default);
+            if (!isBack && photo is not null) _ = (sheet is { Picture: var whole } ? Task.Run(() => (WindowPicture?)whole.Small(320)) : stage.Photo ?? Photograph(stage.Area)).ContinueWith(taken => { if (taken.IsCompletedSuccessfully) photo(taken.Result); }, System.Threading.Tasks.TaskScheduler.Default);
             var clock = Stopwatch.StartNew();
             // Lo que ha tardado en salir ya cuenta: sigue por donde iría.
             var late = isBack || wasReady ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Math.Min(born.ElapsedMilliseconds, time.TotalMilliseconds * 0.12));
@@ -379,6 +378,7 @@ public static class Genie
             var icon = guess;
             const double held = 0.94, longest = 1.6, close = 0.76; // aún se ve, y no espera para siempre
             var landed = Task.CompletedTask;
+            var drawn = 0;
             for (double part; (part = (clock.Elapsed + late) / time) < (landed.IsCompleted ? 1 : longest);)
             {
                 if (aim.IsCompletedSuccessfully)
@@ -394,6 +394,8 @@ public static class Genie
                 _pace.End();
                 if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : progress > close)) { var going = near(); near = null; if (!isBack) landed = Settle(going); }
                 if (DwmFlush() != 0) Thread.Sleep(8);
+                // Hasta que la nueva no se ve seguro, la otra sigue debajo.
+                if (++drawn == 2 && sheet is not null) ShowWindow(stage.Handle, 0);
             }
             _cut = $"; {(sheet is null ? $"{stage.Strips.Count} tiras" : "entera")}, lista en {cut} ms{(GenieCanvas.Trouble is { } trouble ? $" ({trouble})" : "")}";
             if (!isBack)

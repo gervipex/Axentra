@@ -74,7 +74,8 @@ function Test-Genie($place, [switch]$button) {
   foreach ($i in 0, ([int]($steps.Count * 0.18)), ([int]($steps.Count * 0.28))) { Save-Shot "genio-$place-$i" ([D.Api]::Shots[$i]) }
   Start-Sleep 2; $still = [D.Api]::Shot(); $photo = [D.Api]::Pink($still); $box = Dock-Box; Save-Shot "genio-$place-quieto" $still
   Write-Host "MEDIDA genio ${place}: $half fotos a medio camino de $($steps.Count); en el dock hay $($photo -join ','); dock en $($box -join ',')"
-  $still = 0; foreach ($s in $steps) { if ($s[1][0] -gt $before[0] * 0.97 -and [Math]::Abs($s[1][1] - $before[1]) + [Math]::Abs($s[1][2] - $before[2]) + [Math]::Abs($s[1][3] - $before[3]) + [Math]::Abs($s[1][4] - $before[4]) -lt 20) { $still = $s[0] } }; Write-Host "MEDIDA quieta ${place}: hasta los $still ms"; if ($still -gt 200) { $script:problems += "La ventana se queda parada antes de moverse ($place)" }
+  $still = 0; foreach ($s in $steps) { if ($s[1][0] -gt $before[0] * 0.97 -and [Math]::Abs($s[1][1] - $before[1]) + [Math]::Abs($s[1][2] - $before[2]) + [Math]::Abs($s[1][3] - $before[3]) + [Math]::Abs($s[1][4] - $before[4]) -lt 20) { $still = $s[0] } }; Write-Host "MEDIDA quieta ${place}: hasta los $still ms"; # Con el teclado no hay aviso previo: la imagen se hace al irse, y aquí la tarjeta gráfica es de mentira.
+  if ($still -gt $(if ($button) { 200 } else { 300 })) { $script:problems += "La ventana se queda parada antes de moverse ($place)" }
   if ($button -and $none -gt 0) { $script:problems += "La ventana parpadea al pulsar minimizar ($place)" }
   if ($none -gt 2) { $script:problems += "La ventana desaparece un momento al irse ($place)" }
   if ($half -lt 3) { $script:problems += "La ventana no se mueve hacia el dock ($place)" }
