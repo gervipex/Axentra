@@ -188,11 +188,13 @@ public sealed class TopBarWindow : Window
         _corner = Button(edge, "Ver el escritorio", Taskbar.ToggleDesktop);
         (_corner.Width, _corner.MinWidth, _corner.Height, _corner.Padding, _corner.IsVisible) = (CornerWidth, 0, double.NaN, new(0), false);
         (_corner.HorizontalAlignment, _corner.VerticalAlignment, _corner.HorizontalContentAlignment, _corner.VerticalContentAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Stretch, HorizontalAlignment.Left, VerticalAlignment.Stretch);
-        _body = new Panel { Children = { glass, _scaled, _corner } };
+        _body = new Panel { Children = { glass, _light, _scaled, _corner } };
         Content = _root = new Panel { VerticalAlignment = VerticalAlignment.Top, Children = { _body } };
         if (atBottom)
         {
             PointerWheelChanged += (_, e) => TurnVolume(e.Delta.Y);
+            PointerMoved += (_, e) => Light(e.GetPosition(this).X, isOwn: true);
+            PointerExited += (_, _) => Light(null, isOwn: true);
             PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed) ToggleSound(); };
         }
         Arrange();
@@ -262,6 +264,8 @@ public sealed class TopBarWindow : Window
         }
         FollowTheme();
         (_glass.Strength, _glass.Look) = (_settings.BarStrength, _settings.BarKind.Look);
+        Classes.Set("aurora", IsAurora);
+        if (!IsAurora) _light.Move(null);
         // Con las apps a la izquierda, el tiempo pasa con lo demás.
         foreach (var part in new Control[] { _skyButton, _music }) { _lead.Children.Remove(part); _right.Children.Remove(part); }
         if (_settings.BarAtLeft) _right.Children.InsertRange(0, [_music, _skyButton]); else _lead.Children.AddRange([_skyButton, _music]);
@@ -288,6 +292,25 @@ public sealed class TopBarWindow : Window
         if (_isAway) Slide();
         else ShowArea(true);
     }
+
+    private readonly AuroraLight _light = new();
+    private bool IsAurora => _atBottom && Glass.IsLiquid && _settings.BarKind.Look == GlassLook.Aurora;
+
+    /// <summary>La luz de la barra Aurora va donde el ratón, también por encima de los iconos.</summary>
+    public void Light(double? x) => Light(x, isOwn: false);
+
+    // Al pasar de los botones a los iconos, uno avisa de que el ratón ha salido después de que el otro diga que ha entrado: solo la apaga el último que la encendió.
+    private void Light(double? x, bool isOwn)
+    {
+        if (!IsAurora || x is null && isOwn != _lightIsOwn) return;
+        _lightIsOwn = isOwn;
+        _light.Move(x);
+    }
+
+    private bool _lightIsOwn;
+
+    /// <summary>El destello de la barra Aurora sobre ese punto.</summary>
+    public void Flash(double x) { if (IsAurora && IsShown) AuroraFlash.Show(_screen, x, PanelEdge); }
 
     private const double CornerWidth = 12;
     private double _turned;

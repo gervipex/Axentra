@@ -69,4 +69,27 @@ public class WallpaperColorTests
         }
         finally { foreach (var f in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(file) + "*")) File.Delete(f); }
     }
+
+    [Fact]
+    public void The_edge_always_has_five_different_colors()
+    {
+        foreach (var picture in new[] { Picture((0x7B4FE0, 900)), Picture((0x7B4FE0, 500), (0xF08030, 400)), Picture((0x27CFC0, 200), (0xFFD257, 200), (0xE8395B, 200), (0x2F6FD0, 200), (0xA04BC0, 200), (0x30C040, 200)) })
+        {
+            var color = WallpaperColor.Of(picture, "a");
+            Assert.Equal(WallpaperColor.Most, color.Hues!.Count);
+            Assert.Equal(WallpaperColor.Most, color.ForEdge().Distinct().Count());
+        }
+        // Los del fondo están entre ellos.
+        var two = WallpaperColor.Of(Picture((0x7B4FE0, 500), (0xF08030, 400)), "a").Hues!;
+        Assert.All(new[] { 0x7B4FE0, 0xF08030 }, c => Assert.Contains(two, h => Apart(h, HueOf(c)) < 0.2));
+    }
+
+    [Fact]
+    public void A_gray_wallpaper_gives_a_silver_edge()
+    {
+        var gray = WallpaperColor.Of(Picture((0x404040, 100)), "a");
+        Assert.Equal(WallpaperColor.Most, gray.ForEdge().Count);
+        Assert.All(gray.ForEdge(), c => Assert.InRange(Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B)), 0, 45));
+        Assert.Equal(WallpaperColor.Most, new WallpaperColor().ForEdge().Count);
+    }
 }

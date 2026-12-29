@@ -75,14 +75,20 @@ public sealed class DockHost(Action shutdown)
         try
         {
             Services.ReloadLook();
-            Backdrop.Kind = DockSettings.Load(Services.DockFile) is { IsBar: true } bar ? bar.BarKind : GlassKind.All[0];
+            var saved = DockSettings.Load(Services.DockFile);
+            if (saved is { IsBar: true, Enabled: true, HasSeenAurora: false }) saved = DockSettings.Change(Services.DockFile, s => (s.BarGlass, s.HasSeenAurora) = (GlassKind.Aurora.Id, true));
+            Backdrop.Kind = saved.IsBar ? saved.BarKind : GlassKind.All[0];
             // Al entrar en Windows el dock no espera al fondo, que puede tardar: el cristal se pinta en cuanto se lee.
             if (atLogin) _ = ReadWallpaperAsync();
             else await ReadWallpaperAsync();
             Backdrop.Repaint();
             ViewModels.SettingsViewModel.ApplyTheme(Services.Settings.Theme);
             ViewModels.SettingsViewModel.ApplyFont();
-            if (WallpaperAccent.IsOn && !File.Exists(Services.ColorFile)) await WallpaperAccent.CheckAsync();
+            if (WallpaperAccent.IsNeeded)
+            {
+                if (!File.Exists(Services.ColorFile)) await WallpaperAccent.CheckAsync();
+                if (WallpaperAccent.Load()) Backdrop.Repaint();
+            }
             Accents.Apply(Services.Settings.Accent);
             ReadKeys();
             var settings = DockSettings.Load(Services.DockFile);
@@ -214,6 +220,7 @@ public sealed class DockHost(Action shutdown)
             dock.IsCalled = isCalled;
         };
         (dock.Wheeled, dock.WheelPressed) = (bar.TurnVolume, bar.ToggleSound);
+        (dock.Lit, dock.Flashed) = (bar.Light, bar.Flash);
     }
 
     /// <summary>Activa que se esconda sola y recuerda cómo estaba. Devuelve true si ha cambiado algo.</summary>
@@ -449,7 +456,7 @@ public sealed class DockHost(Action shutdown)
     private async Task FollowColorAsync()
     {
         await WallpaperAccent.CheckAsync();
-        if (WallpaperAccent.IsOn && WallpaperAccent.Load()) await ReloadAsync();
+        if (WallpaperAccent.IsNeeded && WallpaperAccent.Load()) await ReloadAsync();
     }
 
     /// <summary>Hay un juego delante en alguna pantalla.</summary>
@@ -515,7 +522,7 @@ public sealed class DockHost(Action shutdown)
         {
             _wallpaperRead = DateTime.UtcNow;
             _ = ReadWallpaperAsync();
-            if (WallpaperAccent.IsOn) _ = FollowColorAsync();
+            if (WallpaperAccent.IsNeeded) _ = FollowColorAsync();
         }
         if (IsPlaying && _surfaces.Count > 0 && KeepQuiet()) return;
         ReadKeys();

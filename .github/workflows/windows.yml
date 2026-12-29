@@ -98,7 +98,7 @@ jobs:
         run: |
           $data = "$env:LOCALAPPDATA/Axentra"; $exe = (Resolve-Path dist/Axentra/Axentra.exe).Path; $proof = "$env:PUBLIC\turno.txt"
           Add-Type -Namespace V -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
-          Set-Content "$data/dock.json" (@{ Enabled = $true; Style = 'barra'; AtLogin = $true } | ConvertTo-Json)
+          Set-Content "$data/dock.json" (@{ Enabled = $true; Style = 'barra'; HasSeenAurora = $true; AtLogin = $true } | ConvertTo-Json)
           $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; foreach ($key in $run, $approved) { if (-not (Test-Path $key)) { New-Item $key -Force | Out-Null } }
           Set-ItemProperty $run Turno "`"$env:windir\System32\cmd.exe`" /c echo hola > $proof"; Set-ItemProperty $approved Turno ([byte[]](3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) -Type Binary
           Set-Content "$data/turnos.json" (@{ Waiting = @('UserRun|Turno') } | ConvertTo-Json)
@@ -766,7 +766,7 @@ jobs:
           if (-not (Select-String -Path "$data/registro.txt" -Pattern 'ya no enseña mentira' -Quiet)) { throw 'La app desinstalada sigue en el dock' }
           Capture 'dock-sin-app'
           # La barra pequeña: de lado a lado abajo, con las apps en medio y los paneles por encima.
-          $settings = Get-Content "$data/dock.json" | ConvertFrom-Json; $settings | Add-Member Style 'barra' -Force; $settings | ConvertTo-Json | Set-Content "$data/dock.json"
+          $settings = Get-Content "$data/dock.json" | ConvertFrom-Json; $settings | Add-Member Style 'barra' -Force; $settings | Add-Member HasSeenAurora $true -Force; $settings | ConvertTo-Json | Set-Content "$data/dock.json"
           [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 5; Capture 'barra-pequena'
           Write-Host "MEDIDA barra pequeña: queda libre $([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea), apps $(Dock-Size)"
           foreach ($at in 200, $x, ($area.Width - 60)) { if ([W.Api]::At($at, $area.Height - 18) -ne $dock.Id) { throw "La barra pequeña no llega de lado a lado: falta en $at" } }
@@ -838,7 +838,7 @@ jobs:
             $main, $other = if ($color -eq 'DarkRed') { $glass[0], $glass[1] } else { $glass[1], $glass[0] }; if ($main - $other -lt 25) { throw 'El cristal de la barra no toma el color de la ventana' }; if ($away -gt 30) { throw 'El cristal de la barra no vuelve al fondo al quitar la ventana' }
           }
           # Cada estilo de cristal se pone al momento: el ahumado oscurece, el escarchado aclara y al volver queda como estaba.
-          $light = @{}; foreach ($style in 'liquido', 'transparente', 'ahumado', 'escarchado', 'esmerilado') { Set-Option BarGlass $style; $g = Get-Glass; $light[$style] = ($g | Measure-Object -Sum).Sum; Write-Host "MEDIDA estilo ${style}: $g"; Copy-Item capturas/barra-color.png "capturas/estilo-$style.png" }
+          $light = @{}; foreach ($style in 'liquido', 'transparente', 'ahumado', 'escarchado', 'aurora', 'esmerilado') { Set-Option BarGlass $style; $g = Get-Glass; $light[$style] = ($g | Measure-Object -Sum).Sum; Write-Host "MEDIDA estilo ${style}: $g"; Copy-Item capturas/barra-color.png "capturas/estilo-$style.png" }
           if ($dock.HasExited) { throw 'La barra se cierra al cambiar de cristal' }
           if ($light['escarchado'] - $light['ahumado'] -lt 150) { throw 'Los estilos de cristal no se distinguen' }
           if ([Math]::Abs($light['esmerilado'] - ($alone | Measure-Object -Sum).Sum) -gt 40) { throw 'El cristal de siempre no vuelve como estaba' }

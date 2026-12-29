@@ -1,7 +1,7 @@
 namespace Axentra.Core;
 
 /// <summary>Los cristales que se le pueden poner a la barra completa.</summary>
-public enum GlassLook { Frosted, Liquid, Clear, Smoked, Milky }
+public enum GlassLook { Frosted, Liquid, Clear, Smoked, Milky, Aurora }
 
 /// <param name="Id">Como se guarda.</param>
 /// <param name="Base">Lo que tapa aunque se pida toda la transparencia, de 0 a 1.</param>
@@ -17,7 +17,10 @@ public sealed record GlassKind(GlassLook Look, string Id, string Name, string De
         new(GlassLook.Clear, "transparente", "Transparente", "Tu fondo casi nítido", 0, 2, 0.9f),
         new(GlassLook.Smoked, "ahumado", "Ahumado", "Oscuro, el más legible", 0.52, 4, 5f, true),
         new(GlassLook.Milky, "escarchado", "Escarchado", "Blanco, letras oscuras", 0.52, 4, 5f, false),
+        new(GlassLook.Aurora, "aurora", "Aurora", "Borde de tus colores", 0.04, 4, 5f),
     ];
+
+    public static GlassKind Aurora => All[^1];
 
     public static GlassKind Of(string? id) => All.FirstOrDefault(k => k.Id == id) ?? All[0];
 

@@ -15,10 +15,13 @@ Add-Type -Namespace A -Name Api -UsingNamespace System.Text -MemberDefinition @'
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form; public short Pixels; public int Bits, Width, Height, Flags, Rate, I1, I2, I3, I4, I5, I6, I7, I8; }
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettingsW(ref Mode mode, int flags);
   public static int Resize(int width, int height) { var m = new Mode(); m.Size = (short)Marshal.SizeOf(m); m.Width = width; m.Height = height; m.Fields = 0x80000 | 0x100000; return ChangeDisplaySettingsW(ref m, 0); }
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+  public static void Click() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(70); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
   public static void Press(byte key) { keybd_event(key, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); keybd_event(key, 0, 2, UIntPtr.Zero); }
 '@
 $data = "$env:LOCALAPPDATA/Axentra"; $log = "$data/registro.txt"; New-Item -ItemType Directory -Force $data | Out-Null; Remove-Item $log -ErrorAction SilentlyContinue
-function Save-Bar($glass) { @{ Enabled = $true; Style = 'barra'; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); BarGlass = $glass; WindowsKey = $true } | ConvertTo-Json | Set-Content "$data/dock.json" }
+function Save-Bar($glass) { @{ Enabled = $true; Style = 'barra'; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); BarGlass = $glass; HasSeenAurora = $true; WindowsKey = $true } | ConvertTo-Json | Set-Content "$data/dock.json" }
 function Invoke-Bar($name) {
   $of = [System.Windows.Automation.AutomationElement]::NameProperty
   try {
@@ -40,13 +43,13 @@ function Read-Use($round) {
 }
 Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
 Save-Bar 'esmerilado'; $bar = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 15; Test-Bar 'al abrir'
-$opened = 0; $missed = 0; $glasses = 'liquido', 'transparente', 'ahumado', 'escarchado', 'esmerilado'; $size = [System.Windows.Forms.SystemInformation]::PrimaryMonitorSize; $first = $null
+$opened = 0; $missed = 0; $glasses = 'liquido', 'transparente', 'ahumado', 'escarchado', 'aurora', 'esmerilado'; $size = [System.Windows.Forms.SystemInformation]::PrimaryMonitorSize; $first = $null
 $reload = [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer')
 foreach ($round in 1..$rounds) {
   $app = Start-Process charmap -PassThru -WindowStyle $(if ($round % 3) { 'Normal' } else { 'Maximized' }); Start-Sleep -Milliseconds 900
   Invoke-Bar $(if ($round % 2) { 'Centro de control' } else { 'Volumen' }); Start-Sleep -Milliseconds 700; [A.Api]::Press(0x1B); Start-Sleep -Milliseconds 400
   Stop-Process $app -Force -ErrorAction SilentlyContinue
-  if ($round % 4 -eq 0) { Save-Bar $glasses[($round / 4) % 5]; $reload.Set() | Out-Null; Start-Sleep -Milliseconds 700 }
+  if ($round % 4 -eq 0) { Save-Bar $glasses[($round / 4) % 6]; $reload.Set() | Out-Null; Start-Sleep -Milliseconds 700 }
   if ($round % 5 -eq 0) { [A.Api]::Press(0x5B); Start-Sleep 1; [A.Api]::Press(0x1B); Start-Sleep -Milliseconds 700 }
   if ($round % 15 -eq 0) { $how = [A.Api]::Resize(1280, 720); Start-Sleep 4; if ($how -eq 0) { Test-Bar 'en otra resolución' }; [A.Api]::Resize($size.Width, $size.Height) | Out-Null; Start-Sleep 4; Test-Bar "de vuelta ($how)" }
   if ($round -eq 25) { Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 10; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 6 }; Test-Bar 'al reiniciarse el Explorador' }
@@ -72,6 +75,24 @@ foreach ($ink in @('violeta', 123, 79, 224, 5.1), @('naranja', 240, 128, 48, 0.9
   Write-Host "MEDIDA color del fondo $($ink[0]): tono $($color.Hue), viveza $($color.Chroma), a los $($clock.ElapsedMilliseconds) ms"
   if ($null -eq $color.Hue -or [Math]::Abs($color.Hue - $ink[4]) -ge 0.35) { throw "El color no sigue al fondo $($ink[0])" }
 }
+# La barra Aurora: el filo de arriba lleva varios colores vivos, la luz sigue al ratón y al abrir algo sale un destello que se va solo.
+Save-Bar 'aurora'; $reload.Set() | Out-Null; [A.Api]::SetCursorPos(300, 200) | Out-Null; Start-Sleep 4
+function Read-Row($y, $xs) { $shot = [System.Drawing.Bitmap]::new($size.Width, 60); $pen = [System.Drawing.Graphics]::FromImage($shot); $pen.CopyFromScreen(0, $size.Height - 60, 0, 0, $shot.Size); $pen.Dispose(); $xs | ForEach-Object { $shot.GetPixel($_, $y) }; $shot.Dispose() }
+$top = 60 - 36; $edge = @(Read-Row ($top + 1) (0..4 | ForEach-Object { [int](4 + ($size.Width - 9) * $_ / 4) }))
+$vivid = @($edge | Where-Object { [Math]::Max($_.R, [Math]::Max($_.G, $_.B)) - [Math]::Min($_.R, [Math]::Min($_.G, $_.B)) -gt 50 }).Count; $kinds = @($edge | ForEach-Object { "$([int]($_.R / 24)) $([int]($_.G / 24)) $([int]($_.B / 24))" } | Select-Object -Unique).Count
+$x = [int]($size.Width * 0.3); $dim = (Read-Row ($top + 8) $x); $bar.Refresh(); $before = $bar.TotalProcessorTime
+foreach ($i in 0..99) { [A.Api]::SetCursorPos([int]($size.Width * 0.2) + $i * 4, $size.Height - 16) | Out-Null; Start-Sleep -Milliseconds 30 }
+$bar.Refresh(); $moving = [int]($bar.TotalProcessorTime - $before).TotalMilliseconds; [A.Api]::SetCursorPos($x, $size.Height - 16) | Out-Null; Start-Sleep 1; $bright = (Read-Row ($top + 8) $x)
+$change = [Math]::Abs($bright.R - $dim.R) + [Math]::Abs($bright.G - $dim.G) + [Math]::Abs($bright.B - $dim.B)
+[A.Api]::SetCursorPos([int]($size.Width / 2) + 31, $size.Height - 16) | Out-Null; Start-Sleep 1; [A.Api]::Click(); $clock = [Diagnostics.Stopwatch]::StartNew(); $flash = $false
+while (-not $flash -and $clock.ElapsedMilliseconds -lt 4000) { $flash = [A.Api]::FindWindowW([NullString]::Value, 'Destello de Axentra') -ne [IntPtr]::Zero; Start-Sleep -Milliseconds 15 }
+$seen = $clock.ElapsedMilliseconds; Start-Sleep 3; $left = [A.Api]::FindWindowW([NullString]::Value, 'Destello de Axentra') -ne [IntPtr]::Zero
+$bar.Refresh(); $before = $bar.TotalProcessorTime; [A.Api]::SetCursorPos(300, 200) | Out-Null; Start-Sleep 10; $bar.Refresh(); $rest = [int]($bar.TotalProcessorTime - $before).TotalMilliseconds
+Write-Host "MEDIDA aurora: filo $($edge | ForEach-Object { "$($_.R),$($_.G),$($_.B)" }), vivos $vivid, distintos $kinds; la luz cambia $change; ratón moviéndose 3 s: $moving ms; destello $flash a los $seen ms, se queda $left; quieta 10 s: $rest ms"
+if ($vivid -lt 4 -or $kinds -lt 4) { throw 'El filo de la barra Aurora no lleva sus colores' }
+if ($change -lt 25) { throw 'La luz de la barra Aurora no sigue al ratón' }
+if (-not $flash -or $left) { throw 'El destello no sale o no se va' }
+if ($rest -gt 800) { throw 'La barra Aurora gasta estando quieta' }
 [A.Desk]::SystemParametersInfoW(0x14, 0, $own, 3) | Out-Null
 # Algo que gasta de más queda apuntado con su nombre, y lo de Windows a la vez no le echa la culpa a otro.
 $busy = 1..([Environment]::ProcessorCount) | ForEach-Object { Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'while ($true) { }' }

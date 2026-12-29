@@ -92,6 +92,8 @@ public sealed class DockSettings
     public int BarClear { get; set; } = 78;
     /// <summary>El cristal de la barra completa: uno de <see cref="GlassKind.All"/>.</summary>
     public string? BarGlass { get; set; }
+    /// <summary>La barra ya ha pasado una vez al cristal Aurora: después se respeta el que se elija.</summary>
+    public bool HasSeenAurora { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public GlassKind BarKind => GlassKind.Of(BarGlass);
     [System.Text.Json.Serialization.JsonIgnore] public double BarStrength => BarKind.Strength(1 - Math.Clamp(BarClear, 0, 100) / 100.0);
     /// <summary>Las apps a la izquierda, en vez de en el centro.</summary>

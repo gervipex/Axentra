@@ -63,6 +63,11 @@ public sealed class WallpaperColor
     /// <summary>Veces seguidas que ese color ya no estaba en el fondo animado.</summary>
     public int Missing { get; set; }
 
+    /// <summary>Tonos que lleva el borde de la barra Aurora.</summary>
+    public const int Most = 5;
+    /// <summary>Los tonos que más se ven, en el orden del arco iris. Null si aún no se han mirado; ninguno si el fondo es gris.</summary>
+    public List<double>? Hues { get; set; }
+
     private const int Parts = 36;
     private const double Dull = 0.035; // por debajo es un gris
 
@@ -90,7 +95,7 @@ public sealed class WallpaperColor
     public static WallpaperColor Of(ReadOnlySpan<byte> pixels, string source)
     {
         var (weights, chromas, share) = Weigh(pixels);
-        if (share < 0.04) return new() { Source = source };
+        if (share < 0.04) return new() { Source = source, Hues = [] };
         var best = Enumerable.Range(0, Parts).MaxBy(i => Around(weights, i));
         double x = 0, y = 0;
         for (var near = -2; near <= 2; near++)
@@ -99,7 +104,34 @@ public sealed class WallpaperColor
             (x, y) = (x + weights[part] * Math.Cos(angle), y + weights[part] * Math.Sin(angle));
         }
         var hue = Math.Atan2(y, x);
-        return new() { Source = source, Hue = hue < 0 ? hue + 2 * Math.PI : hue, Chroma = Around(chromas, best) / Around(weights, best) };
+        return new() { Source = source, Hue = hue < 0 ? hue + 2 * Math.PI : hue, Chroma = Around(chromas, best) / Around(weights, best), Hues = Several(weights) };
+    }
+
+    // Los tonos que destacan, bien separados. Si hay pocos se completan con vecinos del primero, para que el borde siempre cambie de color.
+    private static List<double> Several(double[] weights)
+    {
+        const int apart = 4;
+        static int Between(int a, int b) => Math.Min(Math.Abs(a - b), Parts - Math.Abs(a - b));
+        var ranked = Enumerable.Range(0, Parts).OrderByDescending(i => Around(weights, i)).ToList();
+        var least = Around(weights, ranked[0]) * 0.03;
+        List<int> found = [];
+        foreach (var part in ranked)
+            if (found.Count < Most && Around(weights, part) > least && found.All(f => Between(f, part) >= apart)) found.Add(part);
+        for (var step = 3; found.Count < Most; step++)
+            foreach (var part in new[] { (ranked[0] + step) % Parts, (ranked[0] - step + Parts) % Parts })
+                if (found.Count < Most && found.All(f => Between(f, part) >= 3)) found.Add(part);
+        // Se empieza después del hueco más grande: así dos vecinos nunca son contrarios si se puede evitar.
+        found.Sort();
+        var from = Enumerable.Range(0, found.Count).MaxBy(i => (found[i] - found[(i + found.Count - 1) % found.Count] + Parts) % Parts);
+        return [.. Enumerable.Range(0, found.Count).Select(i => (found[(from + i) % found.Count] + 0.5) * 2 * Math.PI / Parts)];
+    }
+
+    /// <summary>Los colores del borde, de izquierda a derecha. Con un fondo gris son plateados, y sin haberlo mirado, los del arco iris.</summary>
+    public IReadOnlyList<(byte R, byte G, byte B)> ForEdge()
+    {
+        double[] rainbow = [3.2, 1.5, 0.2, 5.3, 4.4];
+        var hues = Hues is { Count: Most } own ? [.. own] : rainbow;
+        return [.. hues.Select(h => new Tone(0.78, Hues is { Count: 0 } ? 0.03 : 0.16, h).Fit().ToBytes())];
     }
 
     /// <summary>Un fondo animado cambia de escena a cada rato: se queda el color de antes mientras siga saliendo, y hacen falta dos veces seguidas sin él para cambiarlo.</summary>
@@ -107,8 +139,8 @@ public sealed class WallpaperColor
     {
         var next = Of(pixels, Live);
         if (Source != Live) return next;
-        if (Hue is not { } hue ? next.Hue is null : IsThere(pixels, hue)) return Missing == 0 ? this : new() { Source = Live, Hue = Hue, Chroma = Chroma };
-        return Missing > 0 ? next : new() { Source = Live, Hue = Hue, Chroma = Chroma, Missing = 1 };
+        if (Hue is not { } hue ? next.Hue is null : IsThere(pixels, hue)) return Missing == 0 && Hues is not null ? this : new() { Source = Live, Hue = Hue, Chroma = Chroma, Hues = Hues ?? next.Hues };
+        return Missing > 0 ? next : new() { Source = Live, Hue = Hue, Chroma = Chroma, Hues = Hues, Missing = 1 };
     }
 
     private static bool IsThere(ReadOnlySpan<byte> pixels, double hue)

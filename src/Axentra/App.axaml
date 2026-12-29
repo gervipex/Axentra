@@ -281,6 +281,10 @@
     <Style Selector="Button.flat:pointerover /template/ Border#Shape, Button.nav:pointerover /template/ Border#Shape, Button.choice:pointerover /template/ Border#Shape"><Setter Property="Background" Value="{DynamicResource Pressable}"/></Style>
     <Style Selector="Button.head:pointerover /template/ Border#Shape"><Setter Property="Background" Value="Transparent"/></Style>
     <Style Selector="Button.flat, Button.head, Button.app"><Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/></Style>
+    <Style Selector="Window.aurora Button.flat:pointerover /template/ Border#Shape, Window.aurora Button.flat:pressed /template/ Border#Shape"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+    <Style Selector="Window.aurora Button.flat"><Setter Property="RenderTransform" Value="translateY(0px) scale(1)"/><Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut"/></Transitions></Setter></Style>
+    <Style Selector="Window.aurora Button.flat:pointerover"><Setter Property="RenderTransform" Value="translateY(-1.5px) scale(1.08)"/></Style>
+    <Style Selector="Window.aurora Button.flat:pressed"><Setter Property="RenderTransform" Value="translateY(0px) scale(0.92)"/></Style>
     <Style Selector="Button.app"><Setter Property="Foreground" Value="White"/><Setter Property="CornerRadius" Value="16"/></Style>
     <Style Selector="Button.app:pointerover /template/ Border#Shape"><Setter Property="Background" Value="#26FFFFFF"/></Style>
     <Style Selector="Button.view"><Setter Property="Foreground" Value="#C8FFFFFF"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="28"/><Setter Property="Padding" Value="14,0"/><Setter Property="FontSize" Value="13"/><Setter Property="CornerRadius" Value="7"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Center"/></Style>

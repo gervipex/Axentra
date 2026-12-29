@@ -126,6 +126,8 @@ public partial class AppearanceViewModel : PageViewModel
     public override async Task ShowAsync()
     {
         Load();
+        await WallpaperAccent.CheckAsync();
+        WallpaperAccent.Load(); // la muestra de Aurora lleva los colores de este fondo
         Scene = await Backdrop.PreviewAsync();
         if (Scenes.Count == 0) Scenes = Artwork.Scenes.Select(s => new SceneItem(s, Artwork.Wallpaper(s, 320, 180))).ToList();
     }
@@ -304,7 +306,7 @@ public partial class AppearanceViewModel : PageViewModel
     private void ChooseGlass(GlassItem item)
     {
         MarkGlass(item.Kind);
-        Apply(s => s.BarGlass = item.Kind.Id);
+        Apply(s => (s.BarGlass, s.HasSeenAurora) = (item.Kind.Id, true));
     }
 
     [RelayCommand]
