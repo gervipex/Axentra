@@ -268,13 +268,13 @@ public sealed class DockWindow : Window
     public Action<double?>? Lit { get; set; }
     // La marca del programa que se usa, que resbala de uno a otro.
     private const double MarkWidth = 18;
-    private readonly Border _mark = new() { Width = MarkWidth, Height = 3, CornerRadius = new(1.5), IsVisible = false, IsHitTestVisible = false, BoxShadow = BoxShadows.Parse("0 0 6 0 #80FFFFFF") };
+    private readonly Border _mark = new() { Width = MarkWidth, Height = 3, CornerRadius = new(1.5), IsVisible = false, IsHitTestVisible = false, Child = new SoftShadow { Radius = 1.5, Look = new(0, 6, 0, Avalonia.Media.Color.Parse("#80FFFFFF")) } };
     private readonly Core.Spring _markSlip = new(); // lo que le falta para estar debajo de su icono
     private double _markSeen;
     private DockIcon? _marked;
     private readonly Canvas _canvas = new();
     private readonly LiquidGlass _back = new() { Reflects = true, FollowsWallpaper = true, SeesThrough = true, Strength = 0.2 };
-    private readonly Border _shade = new() { IsHitTestVisible = false };
+    private readonly SoftShadow _shade = new();
     // Una entre lo fijado y lo que solo está abierto, y otra antes de los accesos rápidos.
     private readonly Border _split = new() { Width = Separator }, _line = new() { Width = Separator };
     private readonly Border _label = new() { CornerRadius = new(14), Padding = new(0, 5), BorderThickness = new(1), ClipToBounds = true, IsVisible = false, IsHitTestVisible = false };
@@ -520,7 +520,7 @@ public sealed class DockWindow : Window
     private void ReadLook()
     {
         _zoom = _settings.Zoom && Motion.IsEnabled ? _settings.ZoomScale : 1;
-        _shade.BoxShadow = BoxShadows.Parse(_settings.DockShadow switch { DockSettings.StrongShadow => "0 3 12 1 #73000000", DockSettings.SoftShadow => "0 1 7 0 #4D000000", _ => "0 0 0 0 #00000000" });
+        _shade.Look = _settings.DockShadow switch { DockSettings.StrongShadow => new(3, 12, 1, Avalonia.Media.Color.FromArgb(0x73, 0, 0, 0)), DockSettings.SoftShadow => new(1, 7, 0, Avalonia.Media.Color.FromArgb(0x4D, 0, 0, 0)), _ => default };
         (_back.HasOwnBlur, _back.Frosts) = (_settings.DockBlur != DockSettings.NormalBlur, _settings.DockBlur > DockSettings.NormalBlur);
         Color();
         _back.InvalidateVisual();
@@ -1624,7 +1624,7 @@ public sealed class DockWindow : Window
         var radius = Math.Min(BarHeight, roundest) * _settings.RoundScale;
         var wide = Math.Max(1, total + _stretch);
         _span = wide;
-        (_back.Radius, _shade.CornerRadius, _light.Corner) = (radius, new(radius), radius);
+        (_back.Radius, _shade.Radius, _light.Corner) = (radius, radius, radius);
         foreach (var part in new Control[] { _back, _shade, _light }) Put(part, middle - wide / 2, _tall - Edge - BarHeight, wide, BarHeight);
 
         foreach (var icon in row.OfType<DockIcon>())
