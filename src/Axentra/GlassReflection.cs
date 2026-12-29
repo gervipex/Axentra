@@ -41,20 +41,24 @@ public static class GlassReflection
             if (isClear) { Forget(screen, atTop); return; }
             if (now is not { } fresh) return;
             var before = _seen.GetValueOrDefault(place);
-            if (before is null || before.Size != fresh.Size || !Motion.IsEnabled) { Show(fresh.Pixels); return; }
+            if (before is null || before.Size != fresh.Size || !Motion.IsEnabled) { await Show(fresh.Pixels); return; }
             if (!Reflection.Differs(before.Pixels, fresh.Pixels)) return;
             // Cambia poco a poco: de golpe parpadearía al mover una página.
             for (var step = 1; step <= Steps; step++)
             {
-                Show(step == Steps ? fresh.Pixels : Reflection.Mix(before.Pixels, fresh.Pixels, step / (double)Steps));
+                await Show(step == Steps ? fresh.Pixels : Reflection.Mix(before.Pixels, fresh.Pixels, step / (double)Steps));
                 if (step < Steps) await Task.Delay(StepTime);
                 if (!_seen.ContainsKey(place)) return;
             }
 
-            void Show(byte[] pixels)
+            async Task Show(byte[] pixels)
             {
-                using var sharp = SKImage.FromPixelCopy(fresh.Size, pixels);
-                var picture = new Backdrop(Backdrop.Soften(sharp, kind.Blur), zone);
+                // El desenfoque, fuera del hilo que mueve los iconos.
+                var picture = await Task.Run(() =>
+                {
+                    using var sharp = SKImage.FromPixelCopy(fresh.Size, pixels);
+                    return new Backdrop(Backdrop.Soften(sharp, kind.Blur), zone);
+                });
                 _seen[place] = new(pixels, fresh.Size, picture, Reflection.IsDark(picture.Light, _seen.GetValueOrDefault(place)?.IsDark));
                 Changed?.Invoke();
             }

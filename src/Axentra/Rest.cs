@@ -14,7 +14,7 @@ public static class Rest
         if (_timer is null)
         {
             _timer = new() { Interval = TimeSpan.FromSeconds(12) };
-            _timer.Tick += (_, _) => { _timer.Stop(); Now(); };
+            _timer.Tick += (_, _) => { if (Dock.DockHost.IsMoving) return; _timer.Stop(); Now(); };
         }
         _timer.Stop();
         _timer.Start();

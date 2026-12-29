@@ -61,6 +61,7 @@ public sealed class DockHost(Action shutdown)
         await ReloadAsync(atLogin);
         _timer.Tick += (_, _) => Update();
         _timer.Start();
+        _host = this;
         _watch = new(OnWindows, OnFront, OnMinimized);
         NoticeBoard.Arrived += OnNotices;
         Update();
@@ -215,7 +216,7 @@ public sealed class DockHost(Action shutdown)
     private void Prepare(nint window)
     {
         if (!OpenWindows.IsListed(window) || OpenWindows.AreaOf(window) is not { } area || Core.Monitor.All() is not { Count: > 0 } screens) return;
-        try { Genie.Arm(window, area, (screens.FirstOrDefault(s => s.Holds(area)) ?? screens[0]).Area, _shown.Side); }
+        try { Genie.Arm(window, area, (screens.FirstOrDefault(s => s.Holds(area)) ?? screens[0]).Area, _shown.Side, takesPhoto: _shown.KeepsMinimized); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or DllNotFoundException or EntryPointNotFoundException) { Services.Log.Write($"No se ha podido preparar la ventana: {e.Message}"); }
     }
 
@@ -232,7 +233,7 @@ public sealed class DockHost(Action shutdown)
         var aim = asked.ContinueWith(a => a.IsCompletedSuccessfully ? a.Result?.Spot : null, TaskContinuationOptions.ExecuteSynchronously);
         try
         {
-            Animate(window, area, screen.Area, guess, aim, _shown.Side, isBack: false, GoTime / _shown.SpeedScale, photo: taken => Dispatcher.UIThread.Post(() =>
+            Animate(window, area, screen.Area, guess, aim, _shown.Side, isBack: false, GoTime / _shown.SpeedScale, photo: !_shown.KeepsMinimized ? null : taken => Dispatcher.UIThread.Post(() =>
             {
                 if (taken is null || !_shown.KeepsMinimized || OpenWindows.Find(window) is not { } found) return;
                 var photo = WindowsPanel.Draw(taken);
@@ -638,9 +639,29 @@ public sealed class DockHost(Action shutdown)
         }
     }
 
+    private static DockHost? _host;
+    private DateTime _heldSince;
+
+    /// <summary>El dock o una ventana se están moviendo: lo que pueda esperar, espera, para que no dé tirones.</summary>
+    public static bool IsMoving => Genie.IsBusy || _host is { } host && host._surfaces.Any(s => s.Dock.IsMoving);
+
+    // Aunque el ratón no pare quieto encima del dock, cada pocos segundos se deja pasar una vez.
+    private bool Holds()
+    {
+        const int most = 4;
+        if (!IsMoving) { _heldSince = default; return false; }
+        if (_heldSince == default) _heldSince = DateTime.UtcNow;
+        if (DateTime.UtcNow - _heldSince < TimeSpan.FromSeconds(most)) return true;
+        _heldSince = default;
+        return false;
+    }
+
     private async void Update()
     {
-        if (!IsPlaying && DateTime.UtcNow - _wallpaperRead > TimeSpan.FromSeconds(3))
+        // Una ventana tarda menos de medio segundo en ir o venir: después se pone todo al día.
+        if (Genie.IsBusy) { _windowsChanged = true; UpdateSoon(); return; }
+        var holds = Holds();
+        if (!holds && !IsPlaying && DateTime.UtcNow - _wallpaperRead > TimeSpan.FromSeconds(3))
         {
             _wallpaperRead = DateTime.UtcNow;
             _ = ReadWallpaperAsync();
@@ -650,10 +671,13 @@ public sealed class DockHost(Action shutdown)
         ReadKeys();
         WatchTaskbar();
         HideTaskbar();
-        _date.Tick(SkyText);
-        _cards.Tick();
-        LookSlow();
-        LookDisks();
+        if (!holds)
+        {
+            _date.Tick(SkyText);
+            _cards.Tick();
+            LookSlow();
+            LookDisks();
+        }
         if (_again && _turn.CurrentCount > 0) { _again = false; _ = ReloadAsync(); }
         if (_surfaces.Count == 0) return;
         // Se ha conectado, quitado o cambiado una pantalla.
@@ -679,8 +703,8 @@ public sealed class DockHost(Action shutdown)
             foreach (var window in windows) _firstSeen.TryAdd(window.Handle, Environment.TickCount64);
             if (_firstSeen.Count > 200) foreach (var gone in _firstSeen.Keys.Where(w => !OpenWindows.IsThere(w)).ToList()) _firstSeen.Remove(gone);
             if (_running is null) return;
-            Calm(windows);
-            if (DateTime.UtcNow - _pinsChecked > TimeSpan.FromSeconds(5)) await CheckPinsAsync();
+            if (!holds) Calm(windows);
+            if (!holds && DateTime.UtcNow - _pinsChecked > TimeSpan.FromSeconds(5)) await CheckPinsAsync();
             foreach (var surface in _surfaces)
             {
                 surface.Dock.Refresh(windows, state.Counts);
@@ -769,7 +793,12 @@ public sealed class DockHost(Action shutdown)
     {
         _windowsChanged = true;
         if (isNow) OnFront();
-        if (!isNow || _isSoon) return;
+        if (isNow) UpdateSoon();
+    }
+
+    private void UpdateSoon()
+    {
+        if (_isSoon) return;
         _isSoon = true;
         DispatcherTimer.RunOnce(() => { _isSoon = false; if (_running is not null && _windowsChanged) Update(); }, TimeSpan.FromMilliseconds(120));
     }
@@ -808,11 +837,20 @@ public sealed class DockHost(Action shutdown)
     }
 
     private int _ticks;
+    private bool _looksLater;
 
     // Con un juego delante no se lee la pantalla.
     private void LookBeside()
     {
         if (IsPlaying || _running is null) return;
+        // Leer la pantalla hace esperar a la tarjeta gráfica: en pleno movimiento se notaría.
+        if (IsMoving)
+        {
+            if (_looksLater) return;
+            _looksLater = true;
+            DispatcherTimer.RunOnce(() => { _looksLater = false; LookBeside(); }, TimeSpan.FromMilliseconds(400));
+            return;
+        }
         foreach (var surface in _surfaces.Where(s => s.Cover == 0))
         {
             surface.Bar?.LookBeside();

@@ -1577,8 +1577,14 @@ public sealed class DockWindow : Window
 
     private readonly Pace _pace = new("dock");
 
+    /// <summary>Se está pintando un movimiento.</summary>
+    public bool IsMoving => _animating;
+
     // Algún icono salta, se corre o está apareciendo.
     private bool IsSettling => _stretch != 0 || !_markSlip.IsStill || Row().OfType<DockIcon>().Any(i => i.BounceStart != 0 || i.Slip != 0 || i.Arrival < 1 || !i.Lift.IsStill);
+
+    private string? _measured;
+    private double _textWide;
 
     private void Arrange()
     {
@@ -1647,9 +1653,14 @@ public sealed class DockWindow : Window
         if (_isNamed)
         {
             _labelText.Text = drags ? _settings.IsBar ? _isOut ? "Quitar de la barra" : "Mantener en la barra" : _isOut ? "Quitar del dock" : "Mantener en el dock" : _note is not null ? _note : near!.Windows.Count > 1 ? $"{near.Title}, {near.Windows.Count} ventanas" : near.Title;
-            _labelText.InvalidateMeasure(); // si no, mide todavía el nombre anterior
-            _labelText.Measure(Size.Infinity);
-            (_nameGoal, _wideGoal) = (middle + nearAt.Center, Math.Ceiling(_labelText.DesiredSize.Width) + 30);
+            if (_measured != _labelText.Text)
+            {
+                _measured = _labelText.Text;
+                _labelText.InvalidateMeasure(); // si no, mide todavía el nombre anterior
+                _labelText.Measure(Size.Infinity);
+                _textWide = Math.Ceiling(_labelText.DesiredSize.Width) + 30;
+            }
+            (_nameGoal, _wideGoal) = (middle + nearAt.Center, _textWide);
             if (_named == 0 || !Motion.IsEnabled) (_nameAt, _wide) = (_nameGoal, _wideGoal);
         }
         if (!Motion.IsEnabled) _named = _isNamed ? 1 : 0;

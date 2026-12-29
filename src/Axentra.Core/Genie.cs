@@ -96,6 +96,8 @@ public static class Genie
         public ScreenRect Area { get; private set; }
         public Extent Size { get; private set; }
         public List<nint> Strips { get; } = [];
+        /// <summary>Su foto, hecha antes de moverla.</summary>
+        public Task<WindowPicture?>? Photo { get; set; }
 
         /// <returns>null si Windows no presta la imagen de esa ventana.</returns>
         public static Stage? Open(nint window, ScreenRect area, ScreenRect screen, bool isTop)
@@ -171,17 +173,21 @@ public static class Genie
     /// Se va a minimizar: pone ya su imagen justo detrás, donde no se ve. Cuando la de verdad desaparece, la imagen está en su sitio y no hay parpadeo.
     /// Se llama en el mismo hilo que luego la mueve.
     /// </summary>
-    public static void Arm(nint window, ScreenRect area, ScreenRect screen, DockSide side)
+    public static void Arm(nint window, ScreenRect area, ScreenRect screen, DockSide side, bool takesPhoto)
     {
         if (_armed?.Window == window || IsBusy) return;
         Disarm();
         if (Stage.Open(window, area, screen, isTop: false) is not { } stage) return;
         _armed = stage;
+        if (takesPhoto) stage.Photo = Photograph(stage.Area);
         stage.Whole();
         stage.Put(window);
         stage.Cut(side);
         DwmFlush();
     }
+
+    // Leer la pantalla hace esperar a la tarjeta gráfica: va por su lado.
+    private static Task<WindowPicture?> Photograph(ScreenRect area) => Task.Run(() => WindowPicture.Grab(area, 320, 320)());
 
     /// <summary>Al final no se ha minimizado.</summary>
     public static void Disarm()
@@ -232,8 +238,8 @@ public static class Genie
                 stage.Show();
                 DwmFlush();
             }
-            // Leer la pantalla hace esperar a la tarjeta gráfica: va por su lado, y en los primeros fotogramas la ventana está casi entera.
-            else if (photo is not null) { var seen = stage.Area; _ = Task.Run(() => photo(WindowPicture.Grab(seen, 320, 320)())); }
+            // Si no estaba preparada se hace ahora: en los primeros fotogramas la ventana está casi entera.
+            else if (photo is not null) _ = (stage.Photo ?? Photograph(stage.Area)).ContinueWith(taken => { if (taken.IsCompletedSuccessfully) photo(taken.Result); }, System.Threading.Tasks.TaskScheduler.Default);
             var clock = Stopwatch.StartNew();
             // Lo que ha tardado en salir ya cuenta: sigue por donde iría.
             var late = isBack || wasReady ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Math.Min(born.ElapsedMilliseconds, time.TotalMilliseconds * 0.12));
