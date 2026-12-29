@@ -12,6 +12,8 @@ Add-Type -Namespace B -Name Api -MemberDefinition @'
   public struct Spot { public int X, Y; }
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot at);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, System.Text.StringBuilder text, int size);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  public static string Front() { var text = new System.Text.StringBuilder(200); GetWindowTextW(GetForegroundWindow(), text, 200); return text.ToString(); }
   public static string TitleAt(int x, int y) { var text = new System.Text.StringBuilder(200); GetWindowTextW(WindowFromPoint(new Spot { X = x, Y = y }), text, 200); return text.ToString(); }
 '@
 [B.Api]::SetProcessDPIAware() | Out-Null
@@ -33,6 +35,7 @@ function Click-Button($button) {
 function Find-Row($window, $like) { @(Get-Buttons $window | Where-Object { $_.Current.Name -match $like })[0] }
 
 Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).MinimizeAll()
+Set-Service WSearch -StartupType Manual -ErrorAction SilentlyContinue; Start-Service WSearch -ErrorAction SilentlyContinue; Write-Host "MEDIDA índice de Windows: $((Get-Service WSearch -ErrorAction SilentlyContinue).Status)"
 $use = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/CapabilityAccessManager/ConsentStore/microphone/NonPackaged/C:#Windows#System32#charmap.exe'
 foreach ($style in 'mac', 'barra') {
   @{ Enabled = $true; Style = $style; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); DateStyle = 'larga'; IndicatorOrder = @('Centro de control', 'Volumen', 'Red') } | ConvertTo-Json | Set-Content "$data/dock.json"
@@ -46,9 +49,25 @@ foreach ($style in 'mac', 'barra') {
   Press-Windows; $low = $size.Height - 20; $seen = @([B.Api]::TitleAt([int]($size.Width / 2), $low), [B.Api]::TitleAt($size.Width - 60, $low), [B.Api]::TitleAt([int]($size.Width / 2), [int]($size.Height / 2)))
   Save-Shot "lanzador-con-dock-$style"; Write-Host "MEDIDA lanzador con dock ($style): $($seen -join ' | ')"
   if ($seen[2] -ne 'Todas las apps') { $problems += "El lanzador no se abre ($style)" }
-  if ($seen[0] -ne 'Dock de Axentra' -or $style -eq 'barra' -and $seen[1] -ne 'Barra de Axentra') { $problems += "El dock no se queda a la vista con el lanzador ($style)" }
+  if ($(if ($style -eq 'mac') { $seen[0] -ne 'Dock de Axentra' } else { $seen[1] -ne 'Barra de Axentra' })) { $problems += "El dock no se queda a la vista con el lanzador ($style)" }
   Press-Windows; if ([B.Api]::TitleAt([int]($size.Width / 2), [int]($size.Height / 2)) -eq 'Todas las apps') { $problems += "El lanzador no se cierra ($style)" }
   $map = Start-Process charmap -PassThru; Start-Sleep 3
+  # Spotlight, con otro programa delante: Alt + Espacio lo abre listo para escribir y Escape lo cierra.
+  function Press-Spotlight { [B.Api]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [B.Api]::keybd_event(0x20, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [B.Api]::keybd_event(0x20, 0, 2, [UIntPtr]::Zero); [B.Api]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 1500 }
+  Press-Spotlight; $front = [B.Api]::Front(); Write-Host "MEDIDA Spotlight ($style): delante está '$front'"; Save-Shot "spotlight-$style"
+  if ($front -ne 'Spotlight') { $problems += "Alt + Espacio no abre Spotlight ($style)" } else {
+    $file = "$([Environment]::GetFolderPath('MyDocuments'))/presupuesto de axentra.txt"; New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null; Set-Content $file 'prueba'
+    foreach ($try in @('15{%} de 250000', '37\.500'), @('sonido', '^Sonido,'), @('charmap', 'Traer|Character Map|Mapa'), @('presupuesto axentra', '^presupuesto de axentra'), @('hoy', ' de 20\d\d')) {
+      [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait($try[0]); $clock = [Diagnostics.Stopwatch]::StartNew(); $hit = $null
+      while (-not $hit -and $clock.ElapsedMilliseconds -lt 7000) {
+        Start-Sleep -Milliseconds 150; $pad = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, 'Spotlight')); if (-not $pad) { break }
+        $hit = @($pad.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match $try[1] })[0]
+      }
+      Write-Host "MEDIDA Spotlight busca '$($try[0])' ($style): '$hit' a los $($clock.ElapsedMilliseconds) ms"; Save-Shot "spotlight-$style-$($try[0] -replace '\W', '')"; if (-not $hit) { $problems += "Spotlight no encuentra $($try[0]) ($style)" }
+    }
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; if ([B.Api]::Front() -eq 'Spotlight') { $problems += "Escape no cierra Spotlight ($style)" }; Remove-Item $file
+    Write-Host "MEDIDA Spotlight archivos: $(Select-String -Path $log -Pattern 'Spotlight' | Select-Object -Last 1 | ForEach-Object Line)"
+  }
   $names = @(Get-Buttons 'Barra de Axentra' | ForEach-Object { $_.Current.Name }); Write-Host "MEDIDA barra ($style): $($names -join ' | ')"; Save-Shot "barra-$style"
   $control = [Array]::FindIndex($names, [Predicate[object]] { $args[0] -match '^Centro de control' }); $net = [Array]::FindIndex($names, [Predicate[object]] { $args[0] -match '^(Red|Wifi|Wi-Fi|Cable|Sin conexión|Conectad)' })
   if ($control -lt 0 -or $net -ge 0 -and $net -lt $control) { $problems += "Los iconos no siguen el orden elegido ($style): control $control, red $net" }

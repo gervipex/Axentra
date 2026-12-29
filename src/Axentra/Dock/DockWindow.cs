@@ -354,7 +354,7 @@ public sealed class DockWindow : Window
 
         var isBar = settings.IsBar;
         _launchpad = new DockIcon("launchpad", "Todas las apps", null, isBar ? null : Artwork.Launchpad()) { Custom = openApps };
-        _search = new DockIcon("search", "Buscar una app", null, null) { Custom = search };
+        _search = new DockIcon("search", "Spotlight", null, null) { Custom = search };
         if (isBar)
         {
             _launchpad.Draw(BarDrawing.Start, "Accent");
@@ -503,7 +503,7 @@ public sealed class DockWindow : Window
     /// <summary>Sin el lanzador, sus botones abren el menú Inicio y el buscador de Windows.</summary>
     public bool HasLauncher
     {
-        set => (_launchpad.Title, _search.Title) = value ? ("Todas las apps", "Buscar una app") : ("Menú Inicio", "Buscar en Windows");
+        set => _launchpad.Title = value ? "Todas las apps" : "Menú Inicio";
     }
 
     /// <summary>Lo que ocupa abajo; nada si está a un lado.</summary>

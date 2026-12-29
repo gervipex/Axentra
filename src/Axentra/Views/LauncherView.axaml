@@ -40,6 +40,37 @@
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowsFiles}" AutomationProperties.Name="Ver un archivo con la barra espaciadora"/></Grid></Border>
         </StackPanel>
       </Border>
+      <TextBlock Classes="group" Margin="0,8,0,0" Text="Spotlight"/>
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Spotlight.ShortcutText}"/>
+      <Border Classes="list">
+        <StackPanel>
+          <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Archivos y carpetas"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Usa el índice que Windows ya tiene. Si está apagado, mira tus carpetas al buscar."/></StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Spotlight.FindsFiles}" AutomationProperties.Name="Archivos y carpetas"/></Grid></Border>
+          <Border Classes="row" IsVisible="{Binding Spotlight.FindsFiles}"><StackPanel Spacing="10">
+            <DockPanel><Button DockPanel.Dock="Right" Command="{Binding Spotlight.AddPlaceCommand}">Añadir carpeta</Button>
+              <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Dónde busca"/><TextBlock Classes="muted" Text="Solo en estas carpetas y en lo que hay dentro."/></StackPanel></DockPanel>
+            <ItemsControl ItemsSource="{Binding Spotlight.Places}"><ItemsControl.ItemTemplate><DataTemplate DataType="vm:SpotlightPlace">
+              <DockPanel Margin="0,2"><Button DockPanel.Dock="Right" Classes="flat square" ToolTip.Tip="Quitar" AutomationProperties.Name="{Binding RemoveText}" Command="{Binding $parent[UserControl].((vm:LauncherViewModel)DataContext).Spotlight.RemovePlaceCommand}" CommandParameter="{Binding}"><Path Classes="line" Data="{x:Static a:Icons.Close}"/></Button>
+                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" Text="{Binding Name}"/></DockPanel>
+            </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          </StackPanel></Border>
+          <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Ventanas abiertas"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Al elegir una, pasa al frente."/></StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Spotlight.FindsWindows}" AutomationProperties.Name="Ventanas abiertas"/></Grid></Border>
+          <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Páginas de Configuración"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Sonido, pantalla, Bluetooth y las demás de Windows."/></StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Spotlight.FindsPages}" AutomationProperties.Name="Páginas de Configuración"/></Grid></Border>
+          <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Buscar en internet"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Abre tu navegador con lo que hayas escrito. Hasta que lo eliges no se envía nada."/></StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Spotlight.FindsWeb}" AutomationProperties.Name="Buscar en internet"/></Grid></Border>
+          <Border Classes="row" IsVisible="{Binding Spotlight.FindsWeb}"><DockPanel>
+            <Border DockPanel.Dock="Right" Classes="choices"><StackPanel Orientation="Horizontal">
+              <Button Classes="choice" Classes.active="{Binding Spotlight.Engine, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=google}" Command="{Binding Spotlight.UseEngineCommand}" CommandParameter="google">Google</Button>
+              <Button Classes="choice" Classes.active="{Binding Spotlight.Engine, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=bing}" Command="{Binding Spotlight.UseEngineCommand}" CommandParameter="bing">Bing</Button>
+              <Button Classes="choice" Classes.active="{Binding Spotlight.Engine, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=duckduckgo}" Command="{Binding Spotlight.UseEngineCommand}" CommandParameter="duckduckgo">DuckDuckGo</Button>
+            </StackPanel></Border><TextBlock Classes="strong" VerticalAlignment="Center" Text="Buscador"/></DockPanel></Border>
+          <Border Classes="row"><Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Recordar lo que abro"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Spotlight.HistoryText}"/></StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Center" IsVisible="{Binding Spotlight.HasHistory}" Command="{Binding Spotlight.ClearHistoryCommand}">Borrar</Button>
+            <ToggleSwitch Grid.Column="2" IsChecked="{Binding Spotlight.KeepsHistory}" AutomationProperties.Name="Recordar lo que abro"/></Grid></Border>
+        </StackPanel>
+      </Border>
       <DockPanel>
         <UniformGrid DockPanel.Dock="Right" Rows="1" ColumnSpacing="10">
           <Button Command="{Binding AddFileCommand}">Añadir archivo</Button>

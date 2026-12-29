@@ -96,7 +96,8 @@ public sealed class DockHost(Action shutdown)
             var launcher = SharedFile.Load<LauncherSettings>(Services.LauncherFile);
             _peek.IsOn = launcher.ShowsFiles;
             _router.WindowsKeyOpensLauncher = launcher.Enabled || settings is { Enabled: true, WindowsKey: true };
-            SetHook(_router.Keys.Enabled || _router.WindowsKeyOpensLauncher || _peek.IsOn);
+            _shortcuts = SharedFile.Load<ShortcutSettings>(Services.ShortcutsFile);
+            SetHook(_shortcuts.IsAny || _router.Keys.Enabled || _router.WindowsKeyOpensLauncher || _peek.IsOn);
             WatchStart(_router.WindowsKeyOpensLauncher);
             var widgets = WidgetSettings.Load(Services.WidgetFile);
             _date.Apply(widgets, SkyText);
@@ -552,6 +553,7 @@ public sealed class DockHost(Action shutdown)
     private bool OnKey(int key, bool down, string name)
     {
         if (_peek.Handle(key, down)) return true;
+        if (OnShortcut(key, down)) return true;
         var (outcome, action) = _router.Handle(key, down, KeyHook.AnyModifier, KeyHook.CtrlAlt);
         if (key is 0x5B or 0x5C)
         {
@@ -584,6 +586,50 @@ public sealed class DockHost(Action shutdown)
                 break;
         }
         return true;
+    }
+
+    private ShortcutSettings _shortcuts = new();
+    private int _shortcutKey;
+
+    // Los atajos de las pantallas de Axentra. La tecla no llega al programa que está delante, ni al pulsarla ni al soltarla.
+    private bool OnShortcut(int key, bool down)
+    {
+        if (!down)
+        {
+            if (key != _shortcutKey) return false;
+            _shortcutKey = 0;
+            return true;
+        }
+        if (key == _shortcutKey) return true; // la repetición de mantenerla pulsada
+        var pressed = new Chord(key, KeyHook.IsDown(0x11), KeyHook.IsDown(0x12), KeyHook.IsDown(0x10), KeyHook.IsDown(0x5B) || KeyHook.IsDown(0x5C));
+        if (_shortcuts.Find(pressed) is not { } id) return false;
+        _shortcutKey = key;
+        // Alt o Windows, pulsadas solas, abrirían el menú del programa o el menú Inicio al soltarlas.
+        if (pressed.Alt || pressed.Win) Task.Run(KeySender.MuteWindowsKey);
+        Dispatcher.UIThread.Post(() => RunShortcut(id));
+        return true;
+    }
+
+    private void RunShortcut(string id)
+    {
+        if (IsPlaying) return;
+        if (id == ShortcutSettings.Spotlight) ToggleSpotlight();
+        else if (id == ShortcutSettings.Launchpad) ToggleLaunchpad();
+    }
+
+    private SpotlightWindow? _spotlight;
+
+    /// <summary>En la pantalla donde está el ratón.</summary>
+    private void ToggleSpotlight()
+    {
+        if (_spotlight is not null) { _spotlight.Leave(); return; }
+        _launchpad?.Leave();
+        var (x, y, _) = Core.Monitor.Pointer;
+        var screens = Core.Monitor.All();
+        _spotlight = new SpotlightWindow(screens.FirstOrDefault(m => m.Area is var a && x >= a.Left && x < a.Right && y >= a.Top && y < a.Bottom) ?? screens.FirstOrDefault(m => m.IsPrimary));
+        _spotlight.Closed += (_, _) => { _spotlight = null; Rest.Soon(); };
+        _spotlight.Show();
+        _spotlight.Activate();
     }
 
     private static Task ReadWallpaperAsync()
@@ -986,7 +1032,7 @@ public sealed class DockHost(Action shutdown)
 
     // Con el lanzador desactivado, los botones abren lo de Windows, como su tecla.
     private void OpenApps() => OpenLauncherOr(0x5B);
-    private void SearchApps() => OpenLauncherOr(0x5B, (byte)'S');
+    private void SearchApps() => ToggleSpotlight();
 
     private void OpenLauncherOr(params byte[] keys)
     {
@@ -997,6 +1043,7 @@ public sealed class DockHost(Action shutdown)
     private void ToggleLaunchpad()
     {
         if (_launchpad is not null) { _launchpad.Leave(); return; }
+        _spotlight?.Leave();
         var screen = Core.Monitor.All().FirstOrDefault(m => m.IsPrimary); // siempre en la principal, esté donde esté el ratón
         _launchpad = new LaunchpadWindow(_surfaces.Count > 0, screen);
         // El lanzador se queda con la pantalla entera: el dock se baja y vuelve igual al cerrarlo.
@@ -1038,6 +1085,7 @@ public sealed class DockHost(Action shutdown)
         _date.Apply(new(), null);
         _cards.Apply(new(), _weather);
         _launchpad?.Close();
+        _spotlight?.Close();
         CloseSurfaces();
         QuietWindows(false);
         Remember(null);

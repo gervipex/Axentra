@@ -23,7 +23,9 @@ public partial class LaunchTile(LaunchItem item, bool pinned, bool likeMac) : Ob
 public partial class LauncherViewModel : PageViewModel
 {
     public override string Title => "Lanzador";
-    public override string Subtitle => "Todas tus apps en una pantalla, y tus favoritos a mano.";
+    public override string Subtitle => "Todas tus apps en una pantalla, y Spotlight para encontrar lo que sea.";
+
+    public SpotlightOptions Spotlight { get; } = new();
 
     private LauncherApps? _apps;
     private bool _likeMac = true;
@@ -136,6 +138,7 @@ public partial class LauncherViewModel : PageViewModel
     public override Task ShowAsync() => RunAsync("", async () =>
     {
         LoadState();
+        Spotlight.Load();
         if (DockSettings.Load(Services.DockFile).MacIcons is var likeMac && likeMac != _likeMac) (_likeMac, _tiles, _all) = (likeMac, [], []);
         ShowPins();
         if (_apps is not null) await ShowListAsync(); // sale al momento, y después se mira si hay apps nuevas

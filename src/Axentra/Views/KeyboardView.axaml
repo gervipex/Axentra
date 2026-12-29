@@ -91,6 +91,19 @@
           </StackPanel></Border></Grid></Border>
       </StackPanel></Border>
       <TextBlock Classes="muted" Text="En ventanas abiertas como administrador, Windows no deja cambiar las teclas."/>
+      <TextBlock Classes="group" Margin="0,8,0,0" Text="Atajos de Axentra"/>
+      <Border Classes="list"><ItemsControl ItemsSource="{Binding Shortcuts}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:ShortcutItem">
+            <Border Classes="row"><Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
+              <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="{Binding Name}"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Detail}"/></StackPanel>
+              <Button Grid.Column="1" Width="170" HorizontalContentAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}" Command="{Binding ChangeCommand}" Content="{Binding KeysText}"/>
+              <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsOn}" AutomationProperties.Name="{Binding Name}"/>
+            </Grid></Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl></Border>
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="Pulsa el botón y después las teclas nuevas. Con un juego a pantalla completa no hacen nada."/>
       <DockPanel>
         <Button DockPanel.Dock="Right" Command="{Binding ResetKeysCommand}">Restablecer teclas</Button>
         <TextBlock Classes="group" VerticalAlignment="Center" Text="Para todo Windows, al reiniciar el PC"/>

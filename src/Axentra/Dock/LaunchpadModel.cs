@@ -129,6 +129,20 @@ public partial class LaunchpadModel : ObservableObject
     public int PageCount => Math.Max(1, (_found.Count + PageSize - 1) / PageSize);
     private int PageSize => Columns * ShownRows;
 
+    // ---- Para Spotlight, que busca en las mismas apps
+
+    /// <param name="search">Ya pasada por <see cref="AppSearch.Plain"/>.</param>
+    public static IReadOnlyList<(LaunchpadApp App, int Score)> Find(string search, int most)
+    {
+        var place = _used.Select((item, i) => (item, i)).ToDictionary(p => p.item, p => p.i);
+        return _all.Select(a => (App: a, Score: AppSearch.Score(a.Item, search, _facts.GetValueOrDefault(a.Item).File ?? "", _facts.GetValueOrDefault(a.Item).Kind ?? "") - (_extras.Contains(a.Item) ? 30 : 0)))
+            .Where(a => a.Score > 0).OrderByDescending(a => a.Score / 20).ThenBy(a => place.GetValueOrDefault(a.App.Item, int.MaxValue)).ThenByDescending(a => a.Score).Take(most).ToList();
+    }
+
+    public static LaunchpadApp? Find(string path) => _all.FirstOrDefault(a => a.Item.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+    public static IEnumerable<LaunchpadApp> MostUsed(int most) => _used.Take(most).Select(i => _all.FirstOrDefault(a => a.Item == i)).OfType<LaunchpadApp>();
+    public static string KindFor(LaunchItem item) => _facts.GetValueOrDefault(item).Kind ?? "";
+
     public LaunchpadModel()
     {
         if (!_settings.HasMacGrid) Save(s => s.UseMacGrid());

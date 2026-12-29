@@ -392,8 +392,12 @@ public partial class KeyboardViewModel : PageViewModel
         Selected = null;
     }
 
+    /// <summary>Los atajos de las pantallas de Axentra.</summary>
+    [ObservableProperty] public partial IReadOnlyList<ShortcutItem> Shortcuts { get; set; } = [];
+
     public override async Task ShowAsync()
     {
+        Shortcuts = ShortcutItem.All();
         LoadActions();
         LoadKeys();
         Listen();
