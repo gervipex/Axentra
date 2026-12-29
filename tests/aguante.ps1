@@ -87,7 +87,7 @@ foreach ($i in 0..99) { [A.Api]::SetCursorPos([int]($size.Width * 0.2) + $i * 4,
 $bar.Refresh(); $moving = [int]($bar.TotalProcessorTime - $before).TotalMilliseconds; [A.Api]::SetCursorPos($x, $size.Height - 16) | Out-Null; Start-Sleep 1; $bright = (Read-Row ($top + 8) $x)
 $change = [Math]::Abs($bright.R - $dim.R) + [Math]::Abs($bright.G - $dim.G) + [Math]::Abs($bright.B - $dim.B)
 $names = [System.Windows.Automation.AutomationElement]::NameProperty; $spot = $null
-$dock = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($names, 'Dock de Axentra'))
+$dock = [System.Windows.Automation.AutomationElement]::FromHandle([A.Api]::FindWindowW([NullString]::Value, 'Dock de Axentra'))
 foreach ($name in 'File Explorer', 'Explorador de archivos') { if (-not $spot -and $dock) { $spot = $dock.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($names, $name)) } }
 if (-not $spot) { Write-Host "AVISO iconos: $(@($dock.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' / ')"; throw 'No se encuentra el Explorador en la barra Aurora' }
 # Con una ventana ya delante, pulsar la escondería.

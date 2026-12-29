@@ -10,7 +10,7 @@ public sealed class TwinsTests : IDisposable
 
     private string Make(string name, int seed, int bytes = 3 << 20, int change = -1)
     {
-        var path = Path.Combine(_root, name);
+        var path = Path.GetFullPath(Path.Combine(_root, name));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var data = new byte[bytes];
         new Random(seed).NextBytes(data);
