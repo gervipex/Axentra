@@ -77,7 +77,7 @@ foreach ($ink in @('violeta', 123, 79, 224, 5.1), @('naranja', 240, 128, 48, 0.9
   Write-Host "MEDIDA color del fondo $($ink[0]): tono $($color.Hue), viveza $($color.Chroma), a los $($clock.ElapsedMilliseconds) ms"
   if ($null -eq $color.Hue -or [Math]::Abs($color.Hue - $ink[4]) -ge 0.35) { throw "El color no sigue al fondo $($ink[0])" }
 }
-# La barra Aurora: el filo de arriba ya no lleva colores, la luz sigue al ratón y al abrir algo sale un destello que se va solo.
+# La barra Aurora: el filo de arriba ya no lleva colores, la luz sigue al ratón y al abrir algo no sale ningún resplandor.
 Save-Bar 'aurora'; $reload.Set() | Out-Null; [A.Api]::SetCursorPos(300, 200) | Out-Null; Start-Sleep 4
 function Read-Row($y, $xs) { $shot = [System.Drawing.Bitmap]::new($size.Width, 60); $pen = [System.Drawing.Graphics]::FromImage($shot); $pen.CopyFromScreen(0, $size.Height - 60, 0, 0, $shot.Size); $pen.Dispose(); $xs | ForEach-Object { $shot.GetPixel($_, $y) }; $shot.Dispose() }
 $top = 60 - 36; $edge = @(Read-Row ($top + 1) (0..4 | ForEach-Object { [int](4 + ($size.Width - 9) * $_ / 4) }))
@@ -88,17 +88,17 @@ $bar.Refresh(); $moving = [int]($bar.TotalProcessorTime - $before).TotalMillisec
 $change = [Math]::Abs($bright.R - $dim.R) + [Math]::Abs($bright.G - $dim.G) + [Math]::Abs($bright.B - $dim.B)
 # Los iconos no dicen dónde están: se pulsa desde la derecha, donde están los programas, hasta dar con uno. Sin ventanas delante, que al pulsar se esconderían.
 Get-Process charmap -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }; Start-Sleep 3
-$flash = $false; $spot = 150
-while (-not $flash -and $spot -gt -40) {
-  $spot -= 14; [A.Api]::SetCursorPos([int]($size.Width / 2) + $spot, $size.Height - 16) | Out-Null; Start-Sleep -Milliseconds 250; [A.Api]::Click(); $clock = [Diagnostics.Stopwatch]::StartNew()
-  while (-not $flash -and $clock.ElapsedMilliseconds -lt 900) { $flash = [A.Api]::IsWindowVisible([A.Api]::FindWindowW([NullString]::Value, 'Destello de Axentra')); Start-Sleep -Milliseconds 15 }
+$flash = $false
+foreach ($spot in 60, 32, 4) {
+  [A.Api]::SetCursorPos([int]($size.Width / 2) + $spot, $size.Height - 16) | Out-Null; Start-Sleep -Milliseconds 250; [A.Api]::Click(); $clock = [Diagnostics.Stopwatch]::StartNew()
+  while ($clock.ElapsedMilliseconds -lt 700) { if ([A.Api]::FindWindowW([NullString]::Value, 'Destello de Axentra') -ne [IntPtr]::Zero) { $flash = $true }; Start-Sleep -Milliseconds 15 }
 }
-$seen = $clock.ElapsedMilliseconds; Start-Sleep 3; $left = [A.Api]::IsWindowVisible([A.Api]::FindWindowW([NullString]::Value, 'Destello de Axentra'))
+Start-Sleep 2
 $bar.Refresh(); $before = $bar.TotalProcessorTime; [A.Api]::SetCursorPos(300, 200) | Out-Null; Start-Sleep 10; $bar.Refresh(); $rest = [int]($bar.TotalProcessorTime - $before).TotalMilliseconds
-Write-Host "MEDIDA aurora: filo $($edge | ForEach-Object { "$($_.R),$($_.G),$($_.B)" }), vivos $vivid, distintos $kinds; la luz cambia $change; ratón moviéndose 3 s: $moving ms; destello $flash a $spot puntos del centro, a los $seen ms, se queda $left; quieta 10 s: $rest ms"
+Write-Host "MEDIDA aurora: filo $($edge | ForEach-Object { "$($_.R),$($_.G),$($_.B)" }), vivos $vivid, distintos $kinds; la luz cambia $change; ratón moviéndose 3 s: $moving ms; resplandor al abrir $flash; quieta 10 s: $rest ms"
 if ($kinds -gt 2) { throw 'El filo de la barra Aurora sigue llevando colores' }
 if ($change -lt 15) { throw 'La luz de la barra Aurora no sigue al ratón' }
-if (-not $flash -or $left) { throw 'El destello no sale o no se va' }
+if ($flash) { throw 'Al abrir algo sale un resplandor' }
 if ($rest -gt 800) { throw 'La barra Aurora gasta estando quieta' }
 [A.Desk]::SystemParametersInfoW(0x14, 0, $own, 3) | Out-Null
 # Algo que gasta de más queda apuntado con su nombre, y lo de Windows a la vez no le echa la culpa a otro.

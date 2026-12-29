@@ -54,8 +54,15 @@ $quiet = [D.Api]::Animates(); Write-Host "MEDIDA animación de Windows con el do
 $form = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.Text = 'Prueba del genio'; `$f.BackColor = 'Magenta'; `$f.StartPosition = 'Manual'; `$f.SetBounds(150, 90, 620, 420); `$f.ShowDialog()"
 Start-Sleep 6; $window = [D.Api]::FindWindowW([NullString]::Value, 'Prueba del genio'); [D.Api]::ShowWindow($window, 5) | Out-Null; [D.Api]::SetForegroundWindow($window) | Out-Null; [D.Api]::SetCursorPos(20, 60) | Out-Null; Start-Sleep 2
 $problems = @()
-function Test-Genie($place) {
-  $before = [D.Api]::Pink([D.Api]::Shot()); [D.Api]::Film($window, 6, 1100); $steps = foreach ($i in 0..([D.Api]::Shots.Count - 1)) { , @([D.Api]::Times[$i], [D.Api]::Pink([D.Api]::Shots[$i])) }
+function Test-Genie($place, [switch]$button) {
+  $before = [D.Api]::Pink([D.Api]::Shot())
+  if ($button) {
+    # Con el ratón de verdad, en el botón de minimizar: la imagen ya tiene que estar detrás cuando la ventana se va.
+    $at = [int[]]::new(4); [D.Api]::GetWindowRect($window, $at) | Out-Null; [D.Api]::SetCursorPos($at[2] - 120, $at[1] + 16) | Out-Null; Start-Sleep -Milliseconds 500
+    [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 110; $held = [D.Api]::FindWindowW([NullString]::Value, 'Genio de Axentra') -ne [IntPtr]::Zero; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); [D.Api]::Film($window, -1, 1100)
+    Write-Host "MEDIDA botón de minimizar ${place}: imagen preparada $held, minimizada $([D.Api]::IsIconic($window))"; if (-not $held) { $script:problems += "La imagen no se prepara al apretar el botón ($place)" }
+  } else { [D.Api]::Film($window, 6, 1100) }
+  $steps = foreach ($i in 0..([D.Api]::Shots.Count - 1)) { , @([D.Api]::Times[$i], [D.Api]::Pink([D.Api]::Shots[$i])) }
   Write-Host "MEDIDA genio $place, antes $($before -join ','): $(($steps | ForEach-Object { "$($_[0]) ms $($_[1] -join ',')" }) -join ' | ')"
   $none = @($steps | Where-Object { $_[1][0] -eq 0 }).Count; Write-Host "MEDIDA hueco ${place}: $none fotos sin la ventana ni su icono"
   $half = @($steps | Where-Object { $_[1][0] -gt $before[0] * 0.05 -and $_[1][0] -lt $before[0] * 0.8 }).Count
@@ -63,6 +70,7 @@ function Test-Genie($place) {
   Start-Sleep 2; $still = [D.Api]::Shot(); $photo = [D.Api]::Pink($still); $box = Dock-Box; Save-Shot "genio-$place-quieto" $still
   Write-Host "MEDIDA genio ${place}: $half fotos a medio camino de $($steps.Count); en el dock hay $($photo -join ','); dock en $($box -join ',')"
   $still = 0; foreach ($s in $steps) { if ($s[1][0] -gt $before[0] * 0.97) { $still = $s[0] } }; Write-Host "MEDIDA quieta ${place}: hasta los $still ms"; if ($still -gt 200) { $script:problems += "La ventana se queda parada antes de moverse ($place)" }
+  if ($button -and $none -gt 0) { $script:problems += "La ventana parpadea al pulsar minimizar ($place)" }
   if ($none -gt 2) { $script:problems += "La ventana desaparece un momento al irse ($place)" }
   if ($half -lt 3) { $script:problems += "La ventana no se mueve hacia el dock ($place)" }
   if ($photo[0] -lt 60 -or $photo[1] -lt $box[0] -or $photo[3] -gt $box[2] -or $photo[2] -lt $box[1] -or $photo[4] -gt $box[3]) { $script:problems += "La foto de la ventana no está en el dock ($place)"; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; return }
@@ -79,6 +87,11 @@ function Test-Genie($place) {
   if ($gap -gt 0) { $script:problems += "La ventana parpadea al volver ($place)" }
 }
 Test-Genie 'abajo'
+Test-Genie 'abajo' -button
+Test-Genie 'abajo' -button
+# Apretar el botón y arrepentirse no deja nada puesto.
+$at = [int[]]::new(4); [D.Api]::GetWindowRect($window, $at) | Out-Null; [D.Api]::SetCursorPos($at[2] - 120, $at[1] + 16) | Out-Null; Start-Sleep -Milliseconds 300; [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150; [D.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep -Milliseconds 100; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
+$left = [D.Api]::FindWindowW([NullString]::Value, 'Genio de Axentra') -ne [IntPtr]::Zero; Write-Host "MEDIDA arrepentirse: queda la imagen $left, minimizada $([D.Api]::IsIconic($window))"; if ($left) { $problems += 'La imagen de la ventana se queda puesta' }
 # En la barra de cristal entra en el icono de su programa, y al pulsarlo vuelve. Aquí no queda foto: se mira por dónde desaparece.
 function Test-Bar {
   $before = [D.Api]::Pink([D.Api]::Shot()); [D.Api]::Film($window, 6, 900); $steps = foreach ($i in 0..([D.Api]::Shots.Count - 1)) { , @([D.Api]::Times[$i], [D.Api]::Pink([D.Api]::Shots[$i])) }

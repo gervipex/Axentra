@@ -182,7 +182,8 @@ public sealed class DockHost(Action shutdown)
         if (isQuiet == _isQuiet) return;
         _isQuiet = isQuiet;
         _minimizing?.Dispose();
-        _minimizing = isQuiet ? new(Swallow) : null;
+        _minimizing = isQuiet ? new(Swallow, Press, Genie.Disarm) : null;
+        _active = _minimizing is { } watch ? (watch, this) : null;
         WindowAnimation.Quiet(isQuiet, Services.Registry);
     }
 
@@ -192,6 +193,32 @@ public sealed class DockHost(Action shutdown)
     private bool CanMove(nint window) => _isQuiet && !IsPlaying && _running is not null && !Games.IsGame(window);
 
     private MinimizeWatch? _minimizing;
+    private static (MinimizeWatch Watch, DockHost Host)? _active;
+
+    /// <summary>Minimiza una ventana con su imagen ya puesta detrás.</summary>
+    public static void Minimize(nint window)
+    {
+        if (_active is not var (watch, host) || !host.CanMove(window) || OpenWindows.IsMinimized(window)) { OpenWindows.Minimize(window); return; }
+        watch.Run(() => { host.Prepare(window); OpenWindows.Minimize(window); });
+    }
+
+    // Donde Windows pone el botón de minimizar, el tercero desde la derecha. Si al final no se minimiza, la imagen se quita sin haberse visto.
+    private void Press(nint window)
+    {
+        const int near = 60, far = 175, tall = 50;
+        var (x, y, _) = Core.Monitor.Pointer;
+        if (!CanMove(window) || OpenWindows.AreaOf(window) is not { } area || Core.Monitor.All().FirstOrDefault(s => x >= s.Area.Left && x < s.Area.Right && y >= s.Area.Top && y < s.Area.Bottom) is not { } screen) return;
+        var (right, top) = (Math.Min(area.Right, screen.Area.Right) - x, y - Math.Max(area.Top, screen.Area.Top));
+        if (right > near * screen.Scale && right < far * screen.Scale && top >= 0 && top < tall * screen.Scale) Prepare(window);
+    }
+
+    private void Prepare(nint window)
+    {
+        if (!OpenWindows.IsListed(window) || OpenWindows.AreaOf(window) is not { } area || Core.Monitor.All() is not { Count: > 0 } screens) return;
+        try { Genie.Arm(window, area, (screens.FirstOrDefault(s => s.Holds(area)) ?? screens[0]).Area, _shown.Side); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or DllNotFoundException or EntryPointNotFoundException) { Services.Log.Write($"No se ha podido preparar la ventana: {e.Message}"); }
+    }
+
     private readonly Dictionary<ScreenRect, ScreenRect> _spots = []; // solo la usa el hilo del genio
 
     // En el hilo del genio. La imagen sale ya, y el sitio se le pregunta al dock mientras tanto.
@@ -313,7 +340,7 @@ public sealed class DockHost(Action shutdown)
             dock.IsCalled = isCalled;
         };
         (dock.Wheeled, dock.WheelPressed) = (bar.TurnVolume, bar.ToggleSound);
-        (dock.Lit, dock.Flashed) = (bar.Light, bar.Flash);
+        dock.Lit = bar.Light;
     }
 
     /// <summary>Activa que se esconda sola y recuerda cómo estaba. Devuelve true si ha cambiado algo.</summary>

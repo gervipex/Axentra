@@ -266,8 +266,6 @@ public sealed class DockWindow : Window
     public Action? WheelPressed { get; set; }
     /// <summary>El ratón va por encima de los iconos, o ya no.</summary>
     public Action<double?>? Lit { get; set; }
-    /// <summary>Se ha abierto algo o ha llegado un aviso en ese punto.</summary>
-    public Action<double>? Flashed { get; set; }
     // La marca del programa que se usa, que resbala de uno a otro.
     private const double MarkWidth = 18;
     private readonly Border _mark = new() { Width = MarkWidth, Height = 3, CornerRadius = new(1.5), IsVisible = false, IsHitTestVisible = false, BoxShadow = BoxShadows.Parse("0 0 6 0 #80FFFFFF") };
@@ -717,7 +715,7 @@ public sealed class DockWindow : Window
             }
             else if (DateTime.UtcNow - icon.Noticed < TimeSpan.FromSeconds(3)) count = 0; // la cuenta se lee cada segundo: puede ser la de antes
             changed |= icon.Count != count;
-            if (count > icon.Count && _hasCounted) { icon.PopCount(); Flash(icon); }
+            if (count > icon.Count && _hasCounted) icon.PopCount();
             icon.Count = count;
         }
         _hasCounted |= shows;
@@ -1079,8 +1077,8 @@ public sealed class DockWindow : Window
         if (icon.Windows.Count == 0) { Launch(icon); return; }
         // Con varias ventanas se elige cuál; con una, pulsar otra vez la esconde.
         if (icon.Windows.Count > 1) { ChooseWindow(icon); return; }
-        if (icon.Windows[0].Handle == OpenWindows.Foreground) OpenWindows.Minimize(icon.Windows[0].Handle);
-        else { Bring(icon.Windows[0].Handle); Flash(icon); }
+        if (icon.Windows[0].Handle == OpenWindows.Foreground) DockHost.Minimize(icon.Windows[0].Handle);
+        else Bring(icon.Windows[0].Handle);
     }
 
     private WindowsPanel? _windows;
@@ -1169,19 +1167,11 @@ public sealed class DockWindow : Window
         }
     }
 
-    // En la barra lo hace ella; el dock lo saca por encima de su borde.
-    private void Flash(DockIcon icon)
-    {
-        if (Flashed is { } flashed) flashed(icon.Middle);
-        else if (!_isDown && !IsUpright) ClickFlash.Show(_screen, icon.Middle, ScreenArea.Bottom - (int)Math.Round((Edge + BarHeight) * _screen.Scale));
-    }
-
     // El dock lleva su propia luz; en la barra es la de ella.
     private void Shine(double? x)
     {
         if (Lit is { } lit) { lit(x); return; }
         if (x is null || !_back.IsVisible || IsUpright) { _light.Move(null); return; }
-        Dispatcher.UIThread.Post(() => ClickFlash.Prepare(_screen), DispatcherPriority.Background);
         _light.Move(x - (Middle - _span / 2));
     }
 
@@ -1193,7 +1183,6 @@ public sealed class DockWindow : Window
         // Su ventana puede ser de otro programa, como la de Terminal: al abrirlo desde aquí también cuenta.
         if (icon.Count > 0) Notice(icon);
         if (Motion.IsEnabled) { (icon.BounceStart, icon.Hops, icon.Jumps) = (Stopwatch.GetTimestamp(), true, 1); Animate(); }
-        Flash(icon);
         var path = Openable(icon);
         _ = Task.Run(() =>
         {

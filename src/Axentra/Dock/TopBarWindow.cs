@@ -301,15 +301,11 @@ public sealed class TopBarWindow : Window
     private void Light(double? x, bool isOwn)
     {
         if (!_atBottom || x is null && isOwn != _lightIsOwn) return;
-        if (x is not null) Avalonia.Threading.Dispatcher.UIThread.Post(() => ClickFlash.Prepare(_screen), Avalonia.Threading.DispatcherPriority.Background);
         _lightIsOwn = isOwn;
         _light.Move(x);
     }
 
     private bool _lightIsOwn;
-
-    /// <summary>El destello de la barra sobre ese punto.</summary>
-    public void Flash(double x) { if (_atBottom && IsShown) ClickFlash.Show(_screen, x, PanelEdge); }
 
     private const double CornerWidth = 12;
     private double _turned;

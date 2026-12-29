@@ -49,7 +49,7 @@ public static class AppMenus
         if (app.Kind == AppKind.Desktop) return Go(app);
         List<MenuEntry> entries = [];
         if (app.OpenAnother is { } open) entries.Add(new("Abrir otra ventana", open));
-        entries.Add(new($"Ocultar {app.Name}", () => { foreach (var w in app.Windows) OpenWindows.Minimize(w.Handle); }));
+        entries.Add(new($"Ocultar {app.Name}", () => { foreach (var w in app.Windows) DockHost.Minimize(w.Handle); }));
         entries.Add(new("Ocultar los demás", () => { foreach (var w in OpenWindows.List().Where(w => w.ProcessId != Environment.ProcessId && app.Windows.All(own => own.Handle != w.Handle))) OpenWindows.Minimize(w.Handle); }));
         entries.Add(MenuEntry.Line);
         entries.Add(new($"Cerrar {app.Name}", () => { foreach (var w in app.Windows) OpenWindows.Close(w.Handle); }));
@@ -158,7 +158,7 @@ public static class AppMenus
         var screens = Core.Monitor.All();
         List<MenuEntry> entries =
         [
-            new("Minimizar", () => OpenWindows.Minimize(app.Window)),
+            new("Minimizar", () => DockHost.Minimize(app.Window)),
             new(isMaximized ? "Volver a su tamaño" : "Maximizar", () => OpenWindows.Zoom(app.Window, !isMaximized)),
             MenuEntry.Line,
             new("Mitad izquierda", () => OpenWindows.PlaceInHalf(app.Window, isLeft: true)),

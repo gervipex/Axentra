@@ -23,6 +23,7 @@ public static class Genie
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern nint CreateWindowExW(uint extended, string kind, string title, uint style, int x, int y, int width, int height, nint parent, nint menu, nint module, nint param);
     [DllImport("user32.dll")] private static extern nint DefWindowProcW(nint window, uint message, nint w, nint l);
     [DllImport("user32.dll")] private static extern bool DestroyWindow(nint window);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint how);
     [DllImport("user32.dll")] private static extern bool ShowWindow(nint window, int how);
     [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(nint window, uint color, byte alpha, uint flags);
     [DllImport("user32.dll")] private static extern bool PeekMessageW(out Message message, nint window, uint first, uint last, uint remove);
@@ -79,6 +80,112 @@ public static class Genie
         return x is > 0 and < thickest && y is >= 0 and < thickest ? new() { Left = area.Left + x / 2, Right = area.Right - (x - x / 2), Top = area.Top, Bottom = area.Bottom - y } : area;
     }
 
+    private const uint Everything = 1 | 2 | 4 | 8 | 16;
+
+    /// <summary>La ventana transparente en la que se mueve la imagen, con sus tiras.</summary>
+    private sealed class Stage : IDisposable
+    {
+        private const int Thinnest = 6, Most = 120;
+        public required nint Window { get; init; }
+        public required nint Handle { get; init; }
+        public required ScreenRect All { get; init; }
+        public ScreenRect Area { get; private set; }
+        public Extent Size { get; private set; }
+        public List<nint> Strips { get; } = [];
+
+        /// <returns>null si Windows no presta la imagen de esa ventana.</returns>
+        public static Stage? Open(nint window, ScreenRect area, ScreenRect screen, bool isTop)
+        {
+            const uint noRedirection = 0x200000, layered = 0x80000, noActivate = 0x8000000, tool = 0x80, top = 8, through = 0x20, popup = 0x80000000;
+            if (!Registered.Value) throw new Win32Exception();
+            var all = new ScreenRect { Left = Math.Min(area.Left, screen.Left), Top = Math.Min(area.Top, screen.Top), Right = Math.Max(area.Right, screen.Right), Bottom = Math.Max(area.Bottom, screen.Bottom) };
+            var handle = CreateWindowExW(noRedirection | layered | noActivate | tool | through | (isTop ? top : 0), Name, "Genio de Axentra", popup, all.Left, all.Top, all.Width, all.Height, 0, 0, GetModuleHandleW(null), 0);
+            if (handle == 0) throw new Win32Exception();
+            SetLayeredWindowAttributes(handle, 0, 255, 2);
+            var stage = new Stage { Window = window, Handle = handle, All = all };
+            if (DwmRegisterThumbnail(handle, window, out var first) == 0)
+            {
+                stage.Strips.Add(first);
+                if (DwmQueryThumbnailSourceSize(first, out var size) == 0 && size is { Width: > 1, Height: > 1 })
+                {
+                    (stage.Size, stage.Area) = (size, WithoutBorder(area, size.Width, size.Height));
+                    return stage;
+                }
+            }
+            stage.Dispose();
+            return null;
+        }
+
+        /// <summary>La primera tira hace de ventana entera.</summary>
+        public void Whole() => DwmUpdateThumbnailProperties(Strips[0], new Look
+        {
+            What = Everything, Opacity = 255, IsVisible = 1, From = new() { Right = Size.Width, Bottom = Size.Height },
+            To = new() { Left = Area.Left - All.Left, Top = Area.Top - All.Top, Right = Area.Right - All.Left, Bottom = Area.Bottom - All.Top },
+        });
+
+        public void Cut(DockSide side)
+        {
+            var count = Math.Clamp((side == DockSide.Bottom ? Area.Height : Area.Width) / Thinnest, 1, Most);
+            while (Strips.Count < count && DwmRegisterThumbnail(Handle, Window, out var strip) == 0) Strips.Add(strip);
+        }
+
+        public void Draw(ScreenRect icon, DockSide side, double progress)
+        {
+            var slices = GenieShape.At(Area, icon, side, progress, Strips.Count);
+            var opacity = GenieShape.Opacity(progress);
+            for (var i = slices.Length - 1; i >= 0; i--) // la primera, que al empezar es la ventana entera, encoge cuando ya están las demás
+            {
+                var (from, to, place) = slices[i];
+                var (start, end) = side == DockSide.Bottom ? ((int)Math.Round(from * Size.Height), (int)Math.Round(to * Size.Height)) : ((int)Math.Round(from * Size.Width), (int)Math.Round(to * Size.Width));
+                var seen = slices[i].IsSeen && end > start;
+                DwmUpdateThumbnailProperties(Strips[i], new Look
+                {
+                    What = Everything, Opacity = opacity, IsVisible = seen ? 1 : 0,
+                    From = side == DockSide.Bottom ? new() { Right = Size.Width, Top = start, Bottom = end } : new() { Left = start, Right = end, Bottom = Size.Height },
+                    To = new() { Left = place.Left - All.Left, Top = place.Top - All.Top, Right = place.Right - All.Left, Bottom = place.Bottom - All.Top },
+                });
+            }
+            while (PeekMessageW(out var message, Handle, 0, 0, 1)) DispatchMessageW(message);
+        }
+
+        public void Show() => ShowWindow(Handle, 8);
+
+        /// <summary>Justo debajo de la suya, o por encima de todas.</summary>
+        public void Put(nint below) => SetWindowPos(Handle, below, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40);
+
+        public void Dispose()
+        {
+            foreach (var strip in Strips) DwmUnregisterThumbnail(strip);
+            DestroyWindow(Handle);
+        }
+    }
+
+    // Solo la toca el hilo del genio.
+    private static Stage? _armed;
+
+    /// <summary>
+    /// Se va a minimizar: pone ya su imagen justo detrás, donde no se ve. Cuando la de verdad desaparece, la imagen está en su sitio y no hay parpadeo.
+    /// Se llama en el mismo hilo que luego la mueve.
+    /// </summary>
+    public static void Arm(nint window, ScreenRect area, ScreenRect screen, DockSide side)
+    {
+        if (_armed?.Window == window || IsBusy) return;
+        Disarm();
+        if (Stage.Open(window, area, screen, isTop: false) is not { } stage) return;
+        _armed = stage;
+        stage.Whole();
+        stage.Put(window);
+        stage.Cut(side);
+        DwmFlush();
+    }
+
+    /// <summary>Al final no se ha minimizado.</summary>
+    public static void Disarm()
+    {
+        _armed?.Dispose();
+        _armed = null;
+    }
+
     /// <summary>Se llama fuera del hilo de la ventana y vuelve al terminar.</summary>
     /// <param name="area">Dónde estaba la ventana, o dónde va a salir.</param>
     /// <param name="screen">La pantalla en la que está.</param>
@@ -93,68 +200,43 @@ public static class Genie
     {
         if (Interlocked.Exchange(ref _busy, 1) != 0) return false;
         Volatile.Write(ref _moving, window);
-        var (born, shown) = (Stopwatch.StartNew(), 0L);
+        var born = Stopwatch.StartNew();
         Late = null;
-        nint stage = 0;
-        var strips = new List<nint>();
+        Stage? stage = null;
         try
         {
-            const uint noRedirection = 0x200000, layered = 0x80000, noActivate = 0x8000000, tool = 0x80, top = 8, through = 0x20, popup = 0x80000000, everything = 1 | 2 | 4 | 8 | 16;
-            const int showQuietly = 8, thinnest = 6, most = 120;
-            if (!Registered.Value) throw new Win32Exception();
-            var all = new ScreenRect { Left = Math.Min(area.Left, screen.Left), Top = Math.Min(area.Top, screen.Top), Right = Math.Max(area.Right, screen.Right), Bottom = Math.Max(area.Bottom, screen.Bottom) };
-            stage = CreateWindowExW(noRedirection | layered | noActivate | tool | top | through, Name, "Genio de Axentra", popup, all.Left, all.Top, all.Width, all.Height, 0, 0, GetModuleHandleW(null), 0);
-            if (stage == 0) throw new Win32Exception();
-            SetLayeredWindowAttributes(stage, 0, 255, 2);
-            if (DwmRegisterThumbnail(stage, window, out var first) != 0) return false;
-            strips.Add(first);
-            if (DwmQueryThumbnailSourceSize(first, out var size) != 0 || size.Width < 2 || size.Height < 2) return false;
-            area = WithoutBorder(area, size.Width, size.Height);
+            var wasReady = false;
             if (!isBack)
             {
-                // Entera y cuanto antes: la de verdad ya no se ve, y lo demás lleva un momento.
-                DwmUpdateThumbnailProperties(first, new Look
-                {
-                    What = everything, Opacity = 255, IsVisible = 1, From = new() { Right = size.Width, Bottom = size.Height },
-                    To = new() { Left = area.Left - all.Left, Top = area.Top - all.Top, Right = area.Right - all.Left, Bottom = area.Bottom - all.Top },
-                });
-                ShowWindow(stage, showQuietly);
-                shown = born.ElapsedMilliseconds;
+                if (_armed?.Window == window) (stage, _armed, wasReady) = (_armed, null, true);
+                else Disarm();
             }
-            var length = side == DockSide.Bottom ? area.Height : area.Width;
-            var count = Math.Clamp(length / thinnest, 1, most);
-            while (strips.Count < count && DwmRegisterThumbnail(stage, window, out var strip) == 0) strips.Add(strip);
-            var icon = guess;
-            void Draw(double progress)
+            const nint topmost = -1;
+            if (wasReady) stage!.Put(topmost);
+            else if ((stage = Stage.Open(window, area, screen, isTop: true)) is null) return false;
+            if (!wasReady && !isBack)
             {
-                var slices = GenieShape.At(area, icon, side, progress, strips.Count);
-                var opacity = GenieShape.Opacity(progress);
-                for (var i = slices.Length - 1; i >= 0; i--) // la primera, que al empezar es la ventana entera, encoge cuando ya están las demás
-                {
-                    var (from, to, place) = slices[i];
-                    var (start, end) = side == DockSide.Bottom ? ((int)Math.Round(from * size.Height), (int)Math.Round(to * size.Height)) : ((int)Math.Round(from * size.Width), (int)Math.Round(to * size.Width));
-                    var seen = slices[i].IsSeen && end > start;
-                    DwmUpdateThumbnailProperties(strips[i], new Look
-                    {
-                        What = everything, Opacity = opacity, IsVisible = seen ? 1 : 0,
-                        From = side == DockSide.Bottom ? new() { Right = size.Width, Top = start, Bottom = end } : new() { Left = start, Right = end, Bottom = size.Height },
-                        To = new() { Left = place.Left - all.Left, Top = place.Top - all.Top, Right = place.Right - all.Left, Bottom = place.Bottom - all.Top },
-                    });
-                }
-                while (PeekMessageW(out var message, stage, 0, 0, 1)) DispatchMessageW(message);
+                // Entera y cuanto antes: la de verdad ya no se ve, y cortarla lleva un momento.
+                stage.Whole();
+                stage.Show();
             }
+            var shown = born.ElapsedMilliseconds;
+            stage.Cut(side);
             if (isBack)
             {
-                Draw(1);
-                ShowWindow(stage, showQuietly);
+                stage.Draw(guess, side, 1);
+                stage.Show();
                 DwmFlush();
             }
             // Leer la pantalla hace esperar a la tarjeta gráfica: va por su lado, y en los primeros fotogramas la ventana está casi entera.
-            else if (photo is not null) _ = Task.Run(() => photo(WindowPicture.Grab(area, 320, 320)()));
+            else if (photo is not null) { var seen = stage.Area; _ = Task.Run(() => photo(WindowPicture.Grab(seen, 320, 320)())); }
             var clock = Stopwatch.StartNew();
+            // Lo que ha tardado en salir ya cuenta: sigue por donde iría.
+            var late = isBack || wasReady ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Math.Min(born.ElapsedMilliseconds, time.TotalMilliseconds * 0.12));
             var (known, from) = ((TimeSpan?)null, guess);
-            if (!isBack && born.ElapsedMilliseconds > 60) Late = $"{shown} ms hasta verse y {born.ElapsedMilliseconds} hasta moverse, {strips.Count} tiras";
-            for (double part; (part = clock.Elapsed / time) < 1;)
+            if (!isBack && born.ElapsedMilliseconds > 60) Late = $"{shown} ms hasta verse y {born.ElapsedMilliseconds} hasta moverse, {stage.Strips.Count} tiras{(wasReady ? ", preparada" : "")}";
+            var icon = guess;
+            for (double part; (part = (clock.Elapsed + late) / time) < 1;)
             {
                 if (aim.IsCompletedSuccessfully)
                 {
@@ -164,12 +246,12 @@ public static class Genie
                     icon = GenieShape.Between(from, goal, (clock.Elapsed - known.Value).TotalMilliseconds / turn);
                 }
                 var progress = isBack ? Math.Pow(1 - part, 1.5) : part; // al volver frena al llegar
-                Draw(progress);
+                stage.Draw(icon, side, progress);
                 if (near is not null && (isBack ? GenieShape.Opacity(progress) == 255 : GenieShape.Opacity(progress) < 255)) { near(); near = null; }
                 if (DwmFlush() != 0) Thread.Sleep(8);
             }
             if (!isBack) return true;
-            Draw(0);
+            stage.Draw(icon, side, 0);
             arrived?.Invoke();
             for (var i = 0; i < 40 && OpenWindows.IsMinimized(window); i++) Thread.Sleep(10);
             Thread.Sleep(60); // hasta que se ha pintado la de verdad
@@ -177,8 +259,7 @@ public static class Genie
         }
         finally
         {
-            foreach (var strip in strips) DwmUnregisterThumbnail(strip);
-            if (stage != 0) DestroyWindow(stage);
+            stage?.Dispose();
             Volatile.Write(ref _moving, 0);
             Volatile.Write(ref _busy, 0);
         }
@@ -187,7 +268,7 @@ public static class Genie
 
 /// <summary>
 /// Avisa en cuanto se minimiza una ventana, en su propio hilo: el del dock puede estar pintando, y cada fotograma que se pierde es un parpadeo.
-/// Lo que se haga con el aviso ocupa ese hilo.
+/// Lo que se haga con los avisos ocupa ese hilo. Antes avisa de que se ha apretado algo en una ventana, que puede ser su botón de minimizar.
 /// </summary>
 public sealed class MinimizeWatch : IDisposable
 {
@@ -200,11 +281,28 @@ public sealed class MinimizeWatch : IDisposable
     [DllImport("user32.dll")] private static extern bool PostThreadMessageW(uint thread, uint message, nint w, nint l);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
 
-    private uint _thread;
+    [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint which);
+    [DllImport("user32.dll")] private static extern nint SetTimer(nint window, nint id, uint time, Ring? ring);
+    [DllImport("user32.dll")] private static extern bool KillTimer(nint window, nint id);
+    private delegate void Ring(nint window, uint message, nint id, uint time);
 
-    public MinimizeWatch(Action<nint> minimized)
+    private uint _thread;
+    private const uint Asked = 0x8001;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _asked = [];
+
+    /// <summary>Hace algo en el hilo de los avisos.</summary>
+    public void Run(Action action)
     {
-        const uint started = 0x16;
+        _asked.Enqueue(action);
+        PostThreadMessageW(_thread, Asked, 0, 0);
+    }
+
+    /// <param name="minimized">Se acaba de minimizar.</param>
+    /// <param name="pressed">Se ha apretado el ratón en esa ventana.</param>
+    /// <param name="released">Se ha soltado hace un momento, o se está moviendo la ventana: si no se ha minimizado, ya no va a hacerlo.</param>
+    public MinimizeWatch(Action<nint> minimized, Action<nint> pressed, Action released)
+    {
+        const uint started = 0x16, held = 8, freed = 9, moves = 10, root = 2, patience = 350;
         const int stale = 200; // ha esperado detrás de otra: ya no se ve, y animarla ahora sería tarde
         var ready = new ManualResetEventSlim();
         new Thread(() =>
@@ -213,12 +311,28 @@ public sealed class MinimizeWatch : IDisposable
             {
                 if (window != 0 && part == 0 && child == 0 && unchecked(Environment.TickCount - (int)time) < stale) minimized(window);
             };
+            nint timer = 0;
+            Ring late = (_, _, id, _) => { KillTimer(0, id); timer = 0; released(); };
+            Heard touched = (_, what, window, _, _, _, _) =>
+            {
+                if (timer != 0) { KillTimer(0, timer); timer = 0; }
+                if (what == held) { if (window != 0) pressed(GetAncestor(window, root)); }
+                else if (what == freed) timer = SetTimer(0, 0, patience, late); // primero se suelta y luego se minimiza
+                else released();
+            };
             var hook = SetWinEventHook(started, started, 0, heard, 0, 0, 2); // las propias no
+            var hands = SetWinEventHook(held, moves, 0, touched, 0, 0, 2);
             _thread = GetCurrentThreadId();
             ready.Set();
-            while (GetMessageW(out var message, 0, 0, 0) > 0) DispatchMessageW(message);
+            while (GetMessageW(out var message, 0, 0, 0) > 0)
+            {
+                if (message is { Window: 0, What: Asked }) { while (_asked.TryDequeue(out var action)) action(); }
+                else DispatchMessageW(message);
+            }
             UnhookWinEvent(hook);
-            GC.KeepAlive(heard);
+            UnhookWinEvent(hands);
+            released();
+            GC.KeepAlive((heard, touched, late));
         }) { IsBackground = true, Name = "Genio", Priority = ThreadPriority.AboveNormal }.Start();
         ready.Wait();
     }
