@@ -117,8 +117,14 @@ public static class Notices
         catch (XmlException) { return null; }
     }
 
-    /// <summary>La persona no ha apagado los avisos de ese programa en Windows.</summary>
-    public static bool MayShow(string app) => new WindowsRegistryStore().Get(Hive.User, $@"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\{app}", "ShowBanner") is not 0;
+    /// <summary>Todos los programas que pueden mandar notificaciones.</summary>
+    public static IReadOnlyList<string> Apps() => Ask("SELECT DISTINCT PrimaryId FROM NotificationHandler", query => Text(query, 0)) ?? [];
+
+    /// <summary>Los que han mandado una llamada o una alarma, entre las que hay ahora.</summary>
+    public static IReadOnlyList<string> Calls() => Ask("""
+        SELECT DISTINCT h.PrimaryId FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId
+        WHERE n.Type = 'toast' AND (CAST(n.Payload AS TEXT) LIKE '%scenario="incomingCall"%' OR CAST(n.Payload AS TEXT) LIKE '%scenario="alarm"%')
+        """, query => Text(query, 0)) ?? [];
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindowExW(nint parent, nint after, string type, string? title);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);

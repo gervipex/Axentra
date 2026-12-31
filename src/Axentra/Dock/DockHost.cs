@@ -55,7 +55,7 @@ public sealed class DockHost(Action shutdown)
         var quit = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.QuitName);
         ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => Dispatcher.UIThread.Post(Quit), null, Timeout.Infinite, true);
         // Al apagar el PC también se devuelve la barra de Windows.
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => { _calm.Dispose(); QuietWindows(false); DockControl.LeaveTaskbar(); };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { _calm.Dispose(); QuietWindows(false); Banners.GiveBack(); DockControl.LeaveTaskbar(); };
 
         var reload = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.ReloadName);
         ThreadPool.RegisterWaitForSingleObject(reload, (_, _) => Dispatcher.UIThread.Post(() => _ = ReloadAsync()), null, Timeout.Infinite, false);
@@ -119,6 +119,7 @@ public sealed class DockHost(Action shutdown)
             QuietWindows(settings.HasGenie && Motion.IsEnabled);
             _failed = 0;
             Remember(settings);
+            Banners.Follow(HasNotices(settings));
             _taskbar = Taskbar.Handle;
             ListenTaskbar();
             HideTaskbar();
@@ -504,6 +505,7 @@ public sealed class DockHost(Action shutdown)
     {
         CloseSurfaces();
         QuietWindows(false);
+        Banners.Follow(false);
         Remember(null);
         ShowWeather(null);
         _hidesTaskbar = false;
@@ -895,10 +897,14 @@ public sealed class DockHost(Action shutdown)
         DispatcherTimer.RunOnce(() => { _isSoon = false; if (_running is not null && _windowsChanged) Update(); }, TimeSpan.FromMilliseconds(120));
     }
 
+    // Sin ninguna de las dos barras no hay dónde enseñarlos.
+    private static bool HasNotices(DockSettings settings) => settings is { ShowsNotices: true } && (settings.TopBar || settings.IsBar);
+
     // Windows tarda un instante en sacar la suya. Si la saca, o hay un juego o un vídeo delante, la de Axentra sobra.
     private async void OnNotices(IReadOnlyList<Notice> arrived)
     {
         await Task.Delay(500);
+        Banners.Follow(HasNotices(DockSettings.Load(Services.DockFile))); // por si es el primero que manda ese programa, o es una llamada
         var isShown = await Task.Run(Notices.IsWindowsShowing);
         Dispatcher.UIThread.Post(() =>
         {
@@ -1120,6 +1126,7 @@ public sealed class DockHost(Action shutdown)
         _mission?.Drop();
         CloseSurfaces();
         QuietWindows(false);
+        Banners.Follow(false);
         Remember(null);
         DockControl.RestoreTaskbar();
         _calm.Dispose();

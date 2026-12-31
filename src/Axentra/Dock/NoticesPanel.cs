@@ -10,6 +10,34 @@ using Axentra.Core;
 
 namespace Axentra.Dock;
 
+/// <summary>Con los avisos de Axentra, Windows no enseña los suyos.</summary>
+public static class Banners
+{
+    private static readonly Lock Turn = new();
+    private static bool _isOver;
+
+    /// <param name="isOurs">Los enseña Axentra.</param>
+    public static void Follow(bool isOurs) => Task.Run(() =>
+    {
+        lock (Turn)
+            try
+            {
+                if (_isOver) return;
+                if (isOurs) WindowsBanners.Quiet(Notices.Apps(), Notices.Calls(), Services.BannersFile, Services.Registry);
+                else WindowsBanners.Restore(Services.BannersFile, Services.Registry);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException) { Services.Log.Write($"Error en los avisos de Windows: {e.Message}"); }
+    });
+
+    /// <summary>Axentra se cierra: todo como estaba.</summary>
+    public static void GiveBack()
+    {
+        lock (Turn)
+            try { _isOver = true; WindowsBanners.Restore(Services.BannersFile, Services.Registry); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException) { Services.Log.Write($"Error al devolver los avisos de Windows: {e.Message}"); }
+    }
+}
+
 /// <summary>Las notificaciones que hay ahora, sin las que ya se han quitado. Se leen fuera del hilo que dibuja.</summary>
 public static class NoticeBoard
 {
@@ -27,7 +55,7 @@ public static class NoticeBoard
 
     private static void Tell(IReadOnlyList<Notice> all)
     {
-        var fresh = _known is null ? [] : all.Where(n => !_known.Contains(n.Id) && DateTime.Now - n.At < TimeSpan.FromMinutes(1) && Notices.MayShow(n.App)).Reverse().ToList();
+        var fresh = _known is null || SharedFile.Load<BannerNotes>(Services.BannersFile) is not { } banners ? [] : all.Where(n => !_known.Contains(n.Id) && DateTime.Now - n.At < TimeSpan.FromMinutes(1) && WindowsBanners.MayShow(n.App, banners, Services.Registry)).Reverse().ToList();
         _known = all.Select(n => n.Id).ToHashSet();
         if (fresh.Count > 0) Arrived?.Invoke(fresh);
     }
@@ -129,11 +157,11 @@ public sealed class NoticesPanel : BarPanel
         _widgets = new(weather);
         var settings = DockSettings.Load(Services.DockFile);
         Avalonia.Automation.AutomationProperties.SetName(_clear, "Borrar todas las notificaciones");
-        Avalonia.Automation.AutomationProperties.SetName(_arrive, "Mostrarlas al llegar");
+        Avalonia.Automation.AutomationProperties.SetName(_arrive, "Avisos con el diseño de Axentra");
         Avalonia.Automation.AutomationProperties.SetName(_quiet, "No molestar");
         _clear.Click += (_, _) => Drop(NoticeBoard.Now ?? []);
         (_arrive.IsChecked, _quiet.IsChecked) = (settings.ShowsNotices, settings.Silent);
-        _arrive.IsCheckedChanged += (_, _) => { var on = _arrive.IsChecked == true; _ = Task.Run(() => DockSettings.Change(Services.DockFile, s => s.ShowsNotices = on)); };
+        _arrive.IsCheckedChanged += (_, _) => { var on = _arrive.IsChecked == true; _ = Task.Run(() => DockSettings.Change(Services.DockFile, s => s.ShowsNotices = on)); Banners.Follow(on); };
         _quiet.IsCheckedChanged += async (_, _) =>
         {
             var on = _quiet.IsChecked == true;
@@ -141,7 +169,7 @@ public sealed class NoticesPanel : BarPanel
             _ = DockControl.ApplyAsync();
         };
         // El margen va dentro de lo que se desplaza: así la barra de desplazamiento no pisa las tarjetas.
-        var all = new StackPanel { Spacing = 10, Margin = new(Around), Children = { Head(PanelName, _clear), Card(Row(Text("No molestar"), _quiet), 12), _none, _list, _widgets, Card(Row(Text("Mostrarlas al llegar"), _arrive), 12), SettingsLink("Ajustes de notificaciones", "ms-settings:notifications") } };
+        var all = new StackPanel { Spacing = 10, Margin = new(Around), Children = { Head(PanelName, _clear), Card(Row(Text("No molestar"), _quiet), 12), _none, _list, _widgets, Card(Row(Text("Avisos con el diseño de Axentra"), _arrive), 12), SettingsLink("Ajustes de notificaciones", "ms-settings:notifications") } };
         Body.Margin = new(0);
         _none.Margin = new(8, 0);
         Body.Children.Add(new ScrollViewer { MaxHeight = tallest, Content = all });

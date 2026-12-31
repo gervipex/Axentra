@@ -119,6 +119,7 @@ public static class DockControl
             using (quit) quit.Set();
         for (var i = 0; i < 50 && IsRunning; i++) await Task.Delay(100);
         if (IsRunning) throw new InvalidOperationException("El dock no se ha cerrado. Cierra «Axentra» desde el Administrador de tareas.");
+        WindowsBanners.Restore(Services.BannersFile, Services.Registry);
         RestoreTaskbar();
     }
 

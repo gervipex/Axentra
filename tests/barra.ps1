@@ -168,6 +168,25 @@ foreach ($style in 'mac', 'barra') {
   [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Salir').Set() | Out-Null; Start-Sleep 5
 }
 Remove-Item -LiteralPath "Registry::HKEY_CURRENT_USER\$($use.Substring(6).Replace('/', '\'))" -ErrorAction SilentlyContinue
+# Los avisos los enseña uno solo. Primero se mira si este Windows saca los suyos y si apagarle el cartel a un programa vale al momento; después, con Axentra abierta.
+Set-Content aviso.ps1 @'
+param($text)
+[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
+$app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'; $xml = [Windows.Data.Xml.Dom.XmlDocument]::new(); $xml.LoadXml("<toast><visual><binding template=`"ToastGeneric`"><text>$text</text><text>Prueba.</text></binding></visual></toast>")
+$maker = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app); $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); $toast.Tag = $text; $maker.Show($toast); Start-Sleep 1
+"$($maker.Setting), guardados $(@([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($app) | ForEach-Object { $_ }).Count)"
+'@
+$banner = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+function Get-Corner { $image = [System.Drawing.Bitmap]::new(380, 330); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($size.Width - 390, $size.Height - 390, 0, 0, $image.Size); $dots = for ($y = 5; $y -lt 330; $y += 10) { for ($x = 5; $x -lt 380; $x += 10) { $c = $image.GetPixel($x, $y); $c.R + $c.G + $c.B } }; $image.Dispose(); , $dots }
+function Get-Banner { (Get-ItemProperty -LiteralPath $banner -ErrorAction SilentlyContinue).ShowBanner }
+function Test-Toast($text) { $old = Get-Corner; $said = powershell -NoProfile -ExecutionPolicy Bypass -File aviso.ps1 $text; Start-Sleep 1; $new = Get-Corner; $moved = @(0..($old.Count - 1) | Where-Object { [Math]::Abs($old[$_] - $new[$_]) -gt 40 }).Count; $ours = [B.Api]::FindWindowW([NullString]::Value, 'Notificación de Axentra') -ne [IntPtr]::Zero
+  Save-Shot "aviso-$text"; Write-Host "MEDIDA aviso ${text}: $said, cartel $(Get-Banner), cambia $moved de $($old.Count), de Axentra $ours"; Start-Sleep 8; [pscustomobject]@{ Moved = $moved; Ours = $ours } }
+New-Item $banner -Force | Out-Null; [B.Api]::SetCursorPos(200, 200) | Out-Null
+$on = Test-Toast 'encendido'; Set-ItemProperty -LiteralPath $banner ShowBanner 0; $off = Test-Toast 'apagado'; Remove-ItemProperty -LiteralPath $banner ShowBanner
+$dock = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 12; $muted = Get-Banner; $own = Test-Toast 'con-axentra'
+[Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Salir').Set() | Out-Null; Start-Sleep 5; $back = Get-Banner; Write-Host "MEDIDA avisos: Windows los enseña $($on.Moved -gt 60), apagado $($off.Moved -gt 60), cartel con Axentra $muted y al cerrarla '$back'"
+if ($muted -ne 0) { $problems += 'Axentra no apaga el cartel de Windows' }; if (-not $own.Ours) { $problems += 'Con el cartel apagado no sale el aviso de Axentra' }; if ($null -ne $back) { $problems += 'Al cerrar Axentra no vuelve el cartel de Windows' }
+if ($on.Moved -gt 60 -and $off.Moved -gt 60) { $problems += 'Apagar el cartel no vale al momento' }
 Get-Content $log -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "REGISTRO $_" }
 if (Select-String -Path $log -Pattern 'Error' -CaseSensitive -ErrorAction SilentlyContinue) { $problems += 'Hay errores en el registro' }
 if ($problems) { throw ($problems -join '; ') }
