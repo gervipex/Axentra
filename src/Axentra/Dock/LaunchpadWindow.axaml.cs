@@ -539,7 +539,7 @@ public partial class LaunchpadWindow : Window
         if (!fromStore) Add(Icons.Eye, "Mostrar ubicación", () => { Task.Run(() => Shell.ShowInExplorer(File.Exists(target) ? target : path)); Leave(); });
         Add(Icons.Info, "Información", () => { Leave(); if (fromStore) Desktop.OpenSettings("ms-settings:appsfeatures"); else OpenWindows.ShowProperties(File.Exists(target) ? target : path); });
         menu.Items.Add(new Separator());
-        Add(Icons.Close, "Eliminar de Launchpad", () => _model.Hide(app));
+        Add(Icons.Close, "Quitar de aquí", () => _model.Hide(app));
         if (canUninstall) Add(Icons.Trash, "Desinstalar…", () => Uninstall(app));
         menu.Open(over);
     }

@@ -23,7 +23,7 @@ public partial class LaunchTile(LaunchItem item, bool pinned, bool likeMac) : Ob
 public partial class LauncherViewModel : PageViewModel
 {
     public override string Title => "Lanzador";
-    public override string Subtitle => "Todas tus apps en una pantalla, Spotlight para encontrar lo que sea y Mission Control para ver todas las ventanas.";
+    public override string Subtitle => "Todas tus apps en una pantalla, un buscador para encontrar lo que sea y una vista con todas las ventanas y escritorios.";
 
     public SpotlightOptions Spotlight { get; } = new();
     [ObservableProperty] public partial bool MissionShowsMinimized { get; set; } = true;

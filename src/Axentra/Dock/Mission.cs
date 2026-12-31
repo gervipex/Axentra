@@ -153,7 +153,7 @@ public sealed class Mission
             var isDone = await Task.Run(work);
             var now = await Task.Run(() => MissionState.Read(Settings.ShowsMinimized));
             Take(now);
-            if (!isDone) { Services.Log.Write($"Mission Control: {trouble}"); Tell(trouble, offersTasks); }
+            if (!isDone) { Services.Log.Write($"Ventanas y escritorios: {trouble}"); Tell(trouble, offersTasks); }
             _ = FrontKeeper.TakeFrontAsync(Main, () => _hasEnded);
             await Task.Delay(400); // Windows aún puede dar el foco a una de ese escritorio
             if (!_hasEnded && !_windows.Any(w => w.IsActive)) await FrontKeeper.TakeFrontAsync(Main, () => _hasEnded);
@@ -169,7 +169,7 @@ public sealed class Mission
     public Task MoveAsync(MissionItem item, Guid desktop) => DoAsync(() =>
     {
         var isDone = VirtualDesktops.Move(item.Window.Handle, desktop);
-        Services.Log.Write($"Mission Control, pasar {item.App}: {VirtualDesktops.LastMove}");
+        Services.Log.Write($"Ventanas y escritorios, pasar {item.App}: {VirtualDesktops.LastMove}");
         return isDone;
     }, $"Windows no deja mover {item.App} desde aquí.", offersTasks: true);
 

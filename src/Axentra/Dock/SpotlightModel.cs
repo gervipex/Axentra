@@ -79,7 +79,7 @@ public sealed class SpotlightModel
         if (!_hasTold)
         {
             _hasTold = true;
-            Services.Log.Write(quick is null ? $"Spotlight mira las carpetas: el índice de Windows no responde ({WindowsIndex.Trouble})" : "Spotlight usa el índice de Windows");
+            Services.Log.Write(quick is null ? $"El buscador mira las carpetas: el índice de Windows no responde ({WindowsIndex.Trouble})" : "El buscador usa el índice de Windows");
         }
         if (quick is { Count: > 0 }) { _files = quick; Show(); }
         // El índice puede no cubrir todas las carpetas: si trae poco, se miran.
@@ -104,7 +104,7 @@ public sealed class SpotlightModel
     private void Note(string name, string path) => Task.Run(() =>
     {
         try { SharedFile.Change<SpotlightSettings>(Services.SpotlightFile, s => s.Note(name, path)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Services.Log.Write($"No se ha podido guardar lo abierto desde Spotlight: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Services.Log.Write($"No se ha podido guardar lo abierto desde el buscador: {e.Message}"); }
     });
 
     private SpotlightHit App(LaunchpadApp app, string section, int score) => new(section, app.Name, LaunchpadModel.KindFor(app.Item) is { Length: > 0 } kind ? $"Aplicación · {kind}" : "Aplicación", "Abrir", () =>

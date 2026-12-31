@@ -354,8 +354,8 @@ public sealed class DockWindow : Window
 
         var isBar = settings.IsBar;
         _launchpad = new DockIcon("launchpad", "Todas las apps", null, isBar ? null : Artwork.Launchpad()) { Custom = openApps };
-        _search = new DockIcon("search", "Spotlight", null, isBar ? null : Artwork.Spotlight()) { Custom = search };
-        _mission = new DockIcon("mission", "Mission Control", null, isBar ? null : Artwork.Mission()) { Custom = openMission };
+        _search = new DockIcon("search", "Buscador", null, isBar ? null : Artwork.Spotlight()) { Custom = search };
+        _mission = new DockIcon("mission", "Ventanas y escritorios", null, isBar ? null : Artwork.Mission()) { Custom = openMission };
         if (isBar)
         {
             _launchpad.Draw(BarDrawing.Start, "Accent");

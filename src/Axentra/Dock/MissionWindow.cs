@@ -58,7 +58,7 @@ public sealed class MissionWindow : Window
     public MissionWindow(Mission mission, Mission.Place place)
     {
         (_mission, _place, Screen) = (mission, place, place.Screen);
-        Title = "Mission Control";
+        Title = "Ventanas y escritorios";
         WindowDecorations = WindowDecorations.None;
         (CanResize, ShowInTaskbar, Topmost) = (false, false, true);
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];

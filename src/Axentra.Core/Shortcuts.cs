@@ -47,10 +47,10 @@ public sealed class ShortcutSettings
 
     public static IReadOnlyList<ShortcutInfo> All { get; } =
     [
-        new(Spotlight, "Spotlight", "Busca programas, archivos y ajustes, y hace cuentas.", new(0x20, Alt: true), true),
-        new(Launchpad, "Launchpad", "Todas tus apps, además de con la tecla Windows.", new(0x73), false),
-        new(Mission, "Mission Control", "Todas las ventanas a la vez y tus escritorios.", new(0x26, Ctrl: true), true),
-        new(MissionToo, "Mission Control, otra tecla", "Por si prefieres una sola, como en el Mac.", new(0x72), false),
+        new(Spotlight, "Buscador", "Busca programas, archivos y ajustes, y hace cuentas.", new(0x20, Alt: true), true),
+        new(Launchpad, "Todas las apps", "Se abre con esto, además de con la tecla Windows.", new(0x73), false),
+        new(Mission, "Ventanas y escritorios", "Todas las ventanas a la vez y tus escritorios.", new(0x26, Ctrl: true), true),
+        new(MissionToo, "Ventanas y escritorios, otra tecla", "Por si prefieres una sola, como en el Mac.", new(0x72), false),
         new(DesktopLeft, "Escritorio de la izquierda", "Pasa al escritorio de Windows de al lado.", new(0x25, Ctrl: true), false),
         new(DesktopRight, "Escritorio de la derecha", "En los textos, Ctrl + flecha salta de palabra: por eso viene apagado.", new(0x27, Ctrl: true), false),
     ];

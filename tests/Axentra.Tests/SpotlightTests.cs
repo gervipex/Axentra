@@ -27,7 +27,7 @@ public sealed class SpotlightTests
         Assert.Null(settings.Set(spotlight, new('J', Ctrl: true), true));
         Assert.Equal(ShortcutSettings.Spotlight, settings.Find(new('J', Ctrl: true)));
         Assert.Null(settings.Find(new(0x20, Alt: true)));
-        Assert.Contains("Spotlight", settings.Set(launchpad, new('J', Ctrl: true), true));
+        Assert.Contains("Buscador", settings.Set(launchpad, new('J', Ctrl: true), true));
         Assert.Null(settings.Set(spotlight, new('J', Ctrl: true), false));
         Assert.Null(settings.Find(new('J', Ctrl: true)));
         Assert.Null(settings.Set(launchpad, new('J', Ctrl: true), true)); // ya está libre

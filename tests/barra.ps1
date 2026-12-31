@@ -44,7 +44,7 @@ function Find-Row($window, $like) { @(Get-Buttons $window | Where-Object { $_.Cu
 # Mission Control: las ventanas en vivo, los escritorios de Windows, pasar una ventana a otro y elegir.
 function Get-Desks { $k = Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Explorer/VirtualDesktops' -ErrorAction SilentlyContinue; $all = @(); $ids = $k.VirtualDesktopIDs; for ($i = 0; $ids -and $i -lt $ids.Length; $i += 16) { $all += [Guid]::new([byte[]]$ids[$i..($i + 15)]) }; [pscustomobject]@{ All = $all; Now = $(if ($k.CurrentVirtualDesktop) { [Guid]::new([byte[]]$k.CurrentVirtualDesktop) } else { [Guid]::Empty }) } }
 function Press-Mission { foreach ($k in 0xA2, 0x26) { [B.Api]::keybd_event($k, 0, $(if ($k -eq 0x26) { 1 } else { 0 }), [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }; foreach ($k in 0x26, 0xA2) { [B.Api]::keybd_event($k, 0, $(if ($k -eq 0x26) { 3 } else { 2 }), [UIntPtr]::Zero) }; Start-Sleep 2 }
-function Get-Parts { $w = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, 'Mission Control')); if ($w) { @($w.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) } else { @() } }
+function Get-Parts { $w = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, 'Ventanas y escritorios')); if ($w) { @($w.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) } else { @() } }
 function Get-Magenta { $image = [System.Drawing.Bitmap]::new($size.Width, $size.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $l = 99999; $t = 99999; $r = 0; $b = 0; $n = 0
   for ($y = 0; $y -lt $size.Height; $y += 6) { for ($x = 0; $x -lt $size.Width; $x += 6) { $c = $image.GetPixel($x, $y); if ($c.R -gt 230 -and $c.G -lt 40 -and $c.B -gt 230) { $n++; $l = [Math]::Min($l, $x); $r = [Math]::Max($r, $x); $t = [Math]::Min($t, $y); $b = [Math]::Max($b, $y) } } }; $image.Dispose(); [pscustomobject]@{ Count = $n; X = [int](($l + $r) / 2); Y = [int](($t + $b) / 2); Box = "$l,$t,$r,$b" } }
 function Test-Mission($style) {
@@ -52,7 +52,7 @@ function Test-Mission($style) {
   foreach ($i in 1..40) { Start-Sleep -Milliseconds 500; $pink = [B.Api]::FindWindowW([NullString]::Value, 'Ventana magenta'); if ($pink -ne [IntPtr]::Zero) { break } }; Start-Sleep 1; [B.Api]::ShowWindow($pink, 5) | Out-Null; [B.Api]::SetForegroundWindow($pink) | Out-Null; Start-Sleep 2; $before = Get-Magenta
   $clock = [Diagnostics.Stopwatch]::StartNew(); Press-Mission; $front = [B.Api]::Front(); Save-Shot "mission-$style"; $live = Get-Magenta; $first = Get-Desks
   Write-Host "MEDIDA Mission Control ($style): delante '$front'; magenta $($before.Count) en $($before.Box) pasa a $($live.Count) en $($live.Box); escritorios $($first.All.Count)"
-  if ($front -ne 'Mission Control') { $script:problems += "Ctrl + flecha arriba no abre Mission Control ($style)"; Stop-Process $form; return }
+  if ($front -ne 'Ventanas y escritorios') { $script:problems += "Ctrl + flecha arriba no abre Mission Control ($style)"; Stop-Process $form; return }
   if ($live.Count -lt 40) { $script:problems += "Mission Control no enseña la ventana en vivo ($style)" }
   # Crear un escritorio, sin salirse del que se ve.
   $plus = @(Get-Parts | Where-Object { $_.Current.Name -eq 'Crear escritorio' })[0]; if ($plus) { Click-Button $plus }; Start-Sleep 3; $two = Get-Desks; Save-Shot "mission-dos-$style"
@@ -101,19 +101,19 @@ foreach ($style in 'mac', 'barra') {
   # Spotlight, con otro programa delante: Alt + Espacio lo abre listo para escribir y Escape lo cierra.
   function Press-Spotlight { [B.Api]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [B.Api]::keybd_event(0x20, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [B.Api]::keybd_event(0x20, 0, 2, [UIntPtr]::Zero); [B.Api]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 1500 }
   Press-Spotlight; $front = [B.Api]::Front(); Write-Host "MEDIDA Spotlight ($style): delante está '$front'"; Save-Shot "spotlight-$style"
-  if ($front -ne 'Spotlight') { $problems += "Alt + Espacio no abre Spotlight ($style)" } else {
+  if ($front -ne 'Buscador') { $problems += "Alt + Espacio no abre Spotlight ($style)" } else {
     $file = "$([Environment]::GetFolderPath('MyDocuments'))/presupuesto de axentra.txt"; New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null; Set-Content $file 'prueba'
     foreach ($try in @('15{%} de 250000', '37\.500'), @('sonido', '^Sonido$'), @('charmap', 'Traer|Character Map|Mapa'), @('presupuesto axentra', '^presupuesto de axentra'), @('hoy', ' de 20\d\d')) {
       [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait($try[0]); $clock = [Diagnostics.Stopwatch]::StartNew(); $hit = $null
       while (-not $hit -and $clock.ElapsedMilliseconds -lt 7000) {
-        Start-Sleep -Milliseconds 150; $pad = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, 'Spotlight')); if (-not $pad) { break }
+        Start-Sleep -Milliseconds 150; $pad = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, 'Buscador')); if (-not $pad) { break }
         # La lista se rehace mientras se lee: entonces falla, y se vuelve a leer.
         try { $hit = @($pad.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match $try[1] })[0] } catch { }
       }
       Write-Host "MEDIDA Spotlight busca '$($try[0])' ($style): '$hit' a los $($clock.ElapsedMilliseconds) ms"; Save-Shot "spotlight-$style-$($try[0] -replace '\W', '')"; if (-not $hit) { $problems += "Spotlight no encuentra $($try[0]) ($style)" }
     }
-    [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; if ([B.Api]::Front() -eq 'Spotlight') { $problems += "Escape no cierra Spotlight ($style)" }; Remove-Item $file
-    Write-Host "MEDIDA Spotlight archivos: $(Select-String -Path $log -Pattern 'Spotlight' | Select-Object -Last 1 | ForEach-Object Line)"
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; if ([B.Api]::Front() -eq 'Buscador') { $problems += "Escape no cierra Spotlight ($style)" }; Remove-Item $file
+    Write-Host "MEDIDA Spotlight archivos: $(Select-String -Path $log -Pattern 'El buscador' | Select-Object -Last 1 | ForEach-Object Line)"
   }
   Test-Mission $style
   $names = @(Get-Buttons 'Barra de Axentra' | ForEach-Object { $_.Current.Name }); Write-Host "MEDIDA barra ($style): $($names -join ' | ')"; Save-Shot "barra-$style"

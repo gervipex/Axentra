@@ -25,6 +25,13 @@ public static class WindowsNames
         ["Windows Defender Firewall with Advanced Security"] = "Firewall de Windows con seguridad avanzada", ["Security Configuration Management"] = "Administración de la configuración de seguridad",
         ["Memory Diagnostics Tool"] = "Diagnóstico de memoria", ["Windows Memory Diagnostic"] = "Diagnóstico de memoria", ["RecoveryDrive"] = "Unidad de recuperación", ["Recovery Drive"] = "Unidad de recuperación",
         ["dfrgui"] = "Desfragmentar y optimizar unidades", ["Speech Recognition"] = "Reconocimiento de voz", ["Windows Speech Recognition"] = "Reconocimiento de voz",
+        // Ventanas sueltas de Windows, que salen en el dock mientras están abiertas.
+        ["File Picker UI Host"] = "Elegir un archivo", ["Pick an app"] = "Elegir una app", ["Open With"] = "Abrir con", ["Credential Manager UI Host"] = "Credenciales de Windows",
+        ["Windows host process (Rundll32)"] = "Herramienta de Windows", ["Microsoft Management Console"] = "Consola de administración", ["Windows Problem Reporting"] = "Informe de errores de Windows",
+        ["Windows® installer"] = "Instalador de Windows", ["Windows Installer"] = "Instalador de Windows", ["Print Queue"] = "Cola de impresión",
+        ["Windows Control Panel"] = "Panel de control", ["Consent UI for administrative applications"] = "Permiso de administrador", ["System Settings"] = "Configuración",
+        ["Change Computer Performance Settings"] = "Opciones de rendimiento", ["Advanced User Accounts Control Panel"] = "Cuentas de usuario", ["Color Control Panel"] = "Administración del color",
+        ["Windows Mobility Center"] = "Centro de movilidad", ["Device Pairing Application"] = "Emparejar un dispositivo", ["Device Eject"] = "Quitar hardware con seguridad",
         ["Xbox Game Bar"] = "Barra de juegos de Xbox", ["Game Bar"] = "Barra de juegos", ["Solitaire & Casual Games"] = "Solitario y juegos casuales",
     };
 
@@ -36,7 +43,7 @@ public static class WindowsNames
     {
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         var isWindows = windows.Length > 0 && path.StartsWith(windows + @"\", StringComparison.OrdinalIgnoreCase) || path.Contains(@"\WindowsApps\Microsoft", StringComparison.OrdinalIgnoreCase);
-        return isWindows && Spanish.TryGetValue(name, out var spanish) ? spanish : name;
+        return isWindows && Spanish.TryGetValue(name.Trim(), out var spanish) ? spanish : name;
     }
 
     /// <summary>La búsqueda la encuentra por su nombre en español o en inglés, con acentos o sin ellos.</summary>

@@ -35,7 +35,7 @@ public sealed class SpotlightWindow : Window
 
     public SpotlightWindow(Core.Monitor? screen)
     {
-        Title = "Spotlight";
+        Title = "Buscador";
         WindowDecorations = WindowDecorations.None;
         (CanResize, ShowInTaskbar, Topmost) = (false, false, true);
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
@@ -49,12 +49,12 @@ public sealed class SpotlightWindow : Window
         _box.Classes.Add("glass");
         _box.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
         _box.Bind(TextBox.PlaceholderForegroundProperty, this.GetResourceObservable("Muted"));
-        AutomationProperties.SetName(_box, "Buscar en Spotlight");
+        AutomationProperties.SetName(_box, "Buscar en este PC");
 
         var glass = BarPanel.Line(Icons.Search);
         (glass.VerticalAlignment, glass.RenderTransform) = (VerticalAlignment.Center, new ScaleTransform(1.15, 1.15));
         var gear = new Button();
-        BarPanel.MakeSign(gear, Icons.Gear, "Ajustes de Spotlight");
+        BarPanel.MakeSign(gear, Icons.Gear, "Ajustes del buscador");
         gear.Click += (_, _) => { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--page lanzador") { UseShellExecute = false })?.Dispose(); Leave(); };
         var top = new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 14, Margin = new(20, 0, 16, 0), Height = 60 };
         Grid.SetColumn(_box, 1);
