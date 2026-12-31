@@ -416,12 +416,16 @@ public static class Genie
                 _pace.End();
                 if (near is not null && (isBack ? progress < leaves : progress > close)) { var going = near(); near = null; if (!isBack) landed = Settle(going); }
                 beat.Wait();
-                // Hasta que la nueva no se ve seguro, la otra sigue debajo.
-                if (++drawn == 1 && sheet is not null) ShowWindow(stage.Handle, 0);
+                if (++drawn > 1 || sheet is null) continue;
+                // Hasta que la nueva no se ve seguro, la otra sigue debajo. Que la pantalla empiece un fotograma no dice que Windows ya la haya puesto.
+                DwmFlush();
+                DwmFlush();
+                ShowWindow(stage.Handle, 0);
             }
             _cut = $"; {(sheet is null ? $"{stage.Strips.Count} tiras" : "entera")}, {(beat.IsOwn ? "al paso de su pantalla" : "al paso de Windows")}, lista en {cut} ms{(GenieCanvas.Trouble is { } trouble ? $" ({trouble})" : "")}";
             if (!isBack)
             {
+                DwmFlush(); // el icono ya pintado, a la vista antes de quitar la imagen
                 // Para cuando vuelva. Encogerla lleva un momento y ya no hay prisa.
                 if (sheet?.Picture is { } picture) _ = Task.Run(() => { Kept.Forget(w => !IsWindow(w)); Kept.Keep(window, picture); });
                 return true;
