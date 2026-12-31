@@ -71,6 +71,14 @@
             <ToggleSwitch Grid.Column="2" IsChecked="{Binding Spotlight.KeepsHistory}" AutomationProperties.Name="Recordar lo que abro"/></Grid></Border>
         </StackPanel>
       </Border>
+      <TextBlock Classes="group" Margin="0,8,0,0" Text="Mission Control"/>
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding MissionText}"/>
+      <Border Classes="list">
+        <StackPanel>
+          <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Ventanas minimizadas"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Salen con su icono, y un clic las devuelve."/></StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding MissionShowsMinimized}" AutomationProperties.Name="Ventanas minimizadas en Mission Control"/></Grid></Border>
+        </StackPanel>
+      </Border>
       <DockPanel>
         <UniformGrid DockPanel.Dock="Right" Rows="1" ColumnSpacing="10">
           <Button Command="{Binding AddFileCommand}">Añadir archivo</Button>

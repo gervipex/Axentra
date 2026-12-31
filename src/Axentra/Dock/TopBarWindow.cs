@@ -600,6 +600,8 @@ public sealed class TopBarWindow : Window
     // Las ventanas maximizadas llegan hasta la barra pegada: al separarse no se mueven.
     private int Kept => (int)Math.Round(BarHeight * _screen.Scale);
     private void ReserveSpace() => Taskbar.Reserve(_handle, _atBottom ? Taskbar.Bottom : Taskbar.Top, Taken);
+    /// <summary>Lo que ocupa de alto.</summary>
+    public double Space => BarHeight;
     private ScreenRect Taken => _atBottom ? _screen.Area with { Top = _screen.Area.Bottom - Kept } : _screen.Area with { Bottom = _screen.Area.Top + Kept };
 
     /// <summary>Windows pone su barra encima al cerrar un juego, y aunque no se vea se queda con los clics.</summary>

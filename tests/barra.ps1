@@ -14,6 +14,12 @@ Add-Type -Namespace B -Name Api -MemberDefinition @'
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, System.Text.StringBuilder text, int size);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   public static string Front() { var text = new System.Text.StringBuilder(200); GetWindowTextW(GetForegroundWindow(), text, 200); return text.ToString(); }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string kind, string title);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+  [ComImport, Guid("aa509086-5ca9-4c25-8f95-589d3c07b48a")] class Desks { }
+  [ComImport, Guid("a5cd92ff-29be-454c-8d04-d82879fb3f1b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IDesks { [PreserveSig] int IsHere(IntPtr window, out bool here); [PreserveSig] int DeskOf(IntPtr window, out Guid desk); }
+  public static Guid DeskOf(IntPtr window) { Guid id; ((IDesks)new Desks()).DeskOf(window, out id); return id; }
   public static string TitleAt(int x, int y) { var text = new System.Text.StringBuilder(200); GetWindowTextW(WindowFromPoint(new Spot { X = x, Y = y }), text, 200); return text.ToString(); }
 '@
 [B.Api]::SetProcessDPIAware() | Out-Null
@@ -33,6 +39,45 @@ function Click-Button($button) {
   [B.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [B.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 1500
 }
 function Find-Row($window, $like) { @(Get-Buttons $window | Where-Object { $_.Current.Name -match $like })[0] }
+
+# Mission Control: las ventanas en vivo, los escritorios de Windows, pasar una ventana a otro y elegir.
+function Get-Desks { $k = Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Explorer/VirtualDesktops' -ErrorAction SilentlyContinue; $all = @(); $ids = $k.VirtualDesktopIDs; for ($i = 0; $ids -and $i -lt $ids.Length; $i += 16) { $all += [Guid]::new([byte[]]$ids[$i..($i + 15)]) }; [pscustomobject]@{ All = $all; Now = $(if ($k.CurrentVirtualDesktop) { [Guid]::new([byte[]]$k.CurrentVirtualDesktop) } else { [Guid]::Empty }) } }
+function Press-Mission { foreach ($k in 0xA2, 0x26) { [B.Api]::keybd_event($k, 0, $(if ($k -eq 0x26) { 1 } else { 0 }), [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }; foreach ($k in 0x26, 0xA2) { [B.Api]::keybd_event($k, 0, $(if ($k -eq 0x26) { 3 } else { 2 }), [UIntPtr]::Zero) }; Start-Sleep 2 }
+function Get-Parts { $w = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, 'Mission Control')); if ($w) { @($w.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) } else { @() } }
+function Get-Magenta { $image = [System.Drawing.Bitmap]::new($size.Width, $size.Height); [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $l = 99999; $t = 99999; $r = 0; $b = 0; $n = 0
+  for ($y = 0; $y -lt $size.Height; $y += 6) { for ($x = 0; $x -lt $size.Width; $x += 6) { $c = $image.GetPixel($x, $y); if ($c.R -gt 230 -and $c.G -lt 40 -and $c.B -gt 230) { $n++; $l = [Math]::Min($l, $x); $r = [Math]::Max($r, $x); $t = [Math]::Min($t, $y); $b = [Math]::Max($b, $y) } } }; $image.Dispose(); [pscustomobject]@{ Count = $n; X = [int](($l + $r) / 2); Y = [int](($t + $b) / 2); Box = "$l,$t,$r,$b" } }
+function Test-Mission($style) {
+  $form = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.Text = 'Ventana magenta'; `$f.BackColor = 'Magenta'; `$f.StartPosition = 'Manual'; `$f.SetBounds(200, 160, 620, 420); `$f.ShowDialog()"
+  foreach ($i in 1..40) { Start-Sleep -Milliseconds 500; $pink = [B.Api]::FindWindowW([NullString]::Value, 'Ventana magenta'); if ($pink -ne [IntPtr]::Zero) { break } }; Start-Sleep 2; $before = Get-Magenta
+  $clock = [Diagnostics.Stopwatch]::StartNew(); Press-Mission; $front = [B.Api]::Front(); Save-Shot "mission-$style"; $live = Get-Magenta; $first = Get-Desks
+  Write-Host "MEDIDA Mission Control ($style): delante '$front'; magenta $($before.Count) en $($before.Box) pasa a $($live.Count) en $($live.Box); escritorios $($first.All.Count)"
+  if ($front -ne 'Mission Control') { $script:problems += "Ctrl + flecha arriba no abre Mission Control ($style)"; Stop-Process $form; return }
+  if ($live.Count -lt 40) { $script:problems += "Mission Control no enseña la ventana en vivo ($style)" }
+  # Crear un escritorio, sin salirse del que se ve.
+  $plus = @(Get-Parts | Where-Object { $_.Current.Name -eq 'Crear escritorio' })[0]; if ($plus) { Click-Button $plus }; Start-Sleep 3; $two = Get-Desks; Save-Shot "mission-dos-$style"
+  Write-Host "MEDIDA crear escritorio ($style): $($first.All.Count) pasan a $($two.All.Count); se ve el $([Array]::IndexOf($two.All, $two.Now) + 1); delante '$([B.Api]::Front())'"
+  if ($two.All.Count -ne [Math]::Max(1, $first.All.Count) + 1) { $script:problems += "No se crea el escritorio ($style)" }
+  else {
+    # Arrastrar la ventana hasta él.
+    $spot = Get-Magenta; $target = @(Get-Parts | Where-Object { $_.Current.ClassName -eq 'TextBox' -and $_.Current.BoundingRectangle.Width -gt 0 } | Sort-Object { $_.Current.BoundingRectangle.X })[-1]; $r = $target.Current.BoundingRectangle; $to = @([int]($r.X + $r.Width / 2), [int]($r.Y - 25))
+    [B.Api]::SetCursorPos($spot.X, $spot.Y) | Out-Null; Start-Sleep -Milliseconds 400; [B.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); foreach ($i in 1..12) { [B.Api]::SetCursorPos([int]($spot.X + ($to[0] - $spot.X) * $i / 12), [int]($spot.Y + ($to[1] - $spot.Y) * $i / 12)) | Out-Null; Start-Sleep -Milliseconds 40 }
+    Start-Sleep -Milliseconds 300; Save-Shot "mission-arrastrar-$style"; [B.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 5; $desk = [B.Api]::DeskOf($pink); $now = Get-Desks; Save-Shot "mission-pasada-$style"
+    Write-Host "MEDIDA pasar la ventana ($style): del $([Array]::IndexOf($two.All, $two.Now) + 1) al $([Array]::IndexOf($two.All, $desk) + 1); a la vista $([B.Api]::IsWindowVisible($pink)); se ve el $([Array]::IndexOf($now.All, $now.Now) + 1); delante '$([B.Api]::Front())'"
+    if ($desk -ne $two.All[-1]) { $script:problems += "La ventana no pasa al otro escritorio ($style)" }; if (-not [B.Api]::IsWindowVisible($pink)) { $script:problems += "La ventana se queda escondida ($style)" }
+    # Ir a ese escritorio: Mission Control sigue puesto y enseña lo que hay allí.
+    [B.Api]::SetCursorPos($to[0], $to[1]) | Out-Null; Start-Sleep -Milliseconds 300; [B.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [B.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 4; $there = Get-Desks; $seen = Get-Magenta; Save-Shot "mission-otro-$style"
+    Write-Host "MEDIDA ir al otro ($style): se ve el $([Array]::IndexOf($there.All, $there.Now) + 1); magenta $($seen.Count); delante '$([B.Api]::Front())'"
+    if ($there.Now -ne $there.All[-1]) { $script:problems += "No se pasa al otro escritorio ($style)" }; if ($seen.Count -lt 40) { $script:problems += "En el otro escritorio no sale su ventana ($style)" }
+    # Quitarlo: la ventana vuelve al de al lado.
+    [B.Api]::SetCursorPos($to[0], $to[1]) | Out-Null; Start-Sleep -Milliseconds 500; $remove = @(Get-Parts | Where-Object { $_.Current.Name -like 'Quitar *' } | Sort-Object { $_.Current.BoundingRectangle.X })[-1]; if ($remove) { Click-Button $remove }; Start-Sleep 4; $end = Get-Desks
+    Write-Host "MEDIDA quitar escritorio ($style): quedan $($end.All.Count); la ventana está en el $([Array]::IndexOf($end.All, [B.Api]::DeskOf($pink)) + 1); delante '$([B.Api]::Front())'"; if ($end.All.Count -ne $two.All.Count - 1) { $script:problems += "No se quita el escritorio ($style)" }
+  }
+  # Un clic en la ventana la trae delante y la deja donde estaba.
+  $spot = Get-Magenta; if ($spot.Count -gt 0) { [B.Api]::SetCursorPos($spot.X, $spot.Y) | Out-Null; Start-Sleep -Milliseconds 400; [B.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [B.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2 }; $after = Get-Magenta; Save-Shot "mission-elegida-$style"
+  Write-Host "MEDIDA elegir ($style): delante '$([B.Api]::Front())'; magenta $($after.Count) en $($after.Box)"; if ([B.Api]::Front() -ne 'Ventana magenta') { $script:problems += "Elegir una ventana no la trae delante ($style)" }; if ($after.Box -ne $before.Box) { $script:problems += "La ventana no vuelve a su sitio ($style)" }
+  Press-Mission; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; $front = [B.Api]::Front(); Write-Host "MEDIDA Escape ($style): delante '$front'"; if ($front -ne 'Ventana magenta') { $script:problems += "Escape no cierra Mission Control ($style)" }
+  Stop-Process $form -Force; Start-Sleep 1; if ($map) { [B.Api]::SetForegroundWindow($map.MainWindowHandle) | Out-Null }
+}
 
 Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).MinimizeAll()
 Set-Service WSearch -StartupType Manual -ErrorAction SilentlyContinue; Start-Service WSearch -ErrorAction SilentlyContinue; Write-Host "MEDIDA índice de Windows: $((Get-Service WSearch -ErrorAction SilentlyContinue).Status)"
@@ -71,6 +116,7 @@ foreach ($style in 'mac', 'barra') {
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; if ([B.Api]::Front() -eq 'Spotlight') { $problems += "Escape no cierra Spotlight ($style)" }; Remove-Item $file
     Write-Host "MEDIDA Spotlight archivos: $(Select-String -Path $log -Pattern 'Spotlight' | Select-Object -Last 1 | ForEach-Object Line)"
   }
+  Test-Mission $style
   $names = @(Get-Buttons 'Barra de Axentra' | ForEach-Object { $_.Current.Name }); Write-Host "MEDIDA barra ($style): $($names -join ' | ')"; Save-Shot "barra-$style"
   $control = [Array]::FindIndex($names, [Predicate[object]] { $args[0] -match '^Centro de control' }); $net = [Array]::FindIndex($names, [Predicate[object]] { $args[0] -match '^(Red|Wifi|Wi-Fi|Cable|Sin conexión|Conectad)' })
   if ($control -lt 0 -or $net -ge 0 -and $net -lt $control) { $problems += "Los iconos no siguen el orden elegido ($style): control $control, red $net" }

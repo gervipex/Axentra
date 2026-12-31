@@ -123,6 +123,9 @@ public sealed class DockSettings
     public bool ShowsDownloads { get; set; } = true;
     public bool ShowsDocuments { get; set; } = true;
     public bool ShowsTrash { get; set; } = true;
+    /// <summary>Los botones de Spotlight y Mission Control, junto al del lanzador, en el dock y en la barra.</summary>
+    public bool ShowsFinder { get; set; } = true;
+    public bool ShowsMission { get; set; } = true;
     /// <summary>Ciudad del tiempo de la barra; null si no se ha elegido.</summary>
     public City? City { get; set; }
     public bool HideTaskbar { get; set; } = true;

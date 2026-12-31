@@ -405,12 +405,13 @@ public static class OpenWindows
         return false;
     }
 
-    public static IReadOnlyList<OpenWindow> List()
+    /// <param name="everywhere">También las de los otros escritorios de Windows.</param>
+    public static IReadOnlyList<OpenWindow> List(bool everywhere = false)
     {
         var windows = new List<OpenWindow>();
         EnumWindows((window, _) =>
         {
-            if (Describe(window) is { } found) windows.Add(found);
+            if (Describe(window, everywhere) is { } found) windows.Add(found);
             return true;
         }, 0);
         return windows;
@@ -420,19 +421,20 @@ public static class OpenWindows
     public static OpenWindow? Find(nint window) => Describe(window);
 
     /// <summary>Es de las que salen en la barra: ni un menú, ni un cuadro de otra ventana, ni una escondida.</summary>
-    public static bool IsListed(nint window)
+    public static bool IsListed(nint window, bool everywhere = false)
     {
         const uint owner = 4;
         const long toolWindow = 0x80, appWindow = 0x40000;
         if (!IsWindowVisible(window)) return false;
         var style = (long)GetStyle(window, ExtendedStyle);
         if ((style & appWindow) == 0 && ((style & toolWindow) != 0 || GetWindow(window, owner) != 0)) return false;
-        return DwmGetWindowAttribute(window, Cloaked, out var hidden, 4) != 0 || hidden == 0;
+        const int byShell = 2;
+        return DwmGetWindowAttribute(window, Cloaked, out var hidden, 4) != 0 || hidden == 0 || everywhere && (hidden & byShell) != 0 && VirtualDesktops.IsElsewhere(window);
     }
 
-    private static OpenWindow? Describe(nint window)
+    private static OpenWindow? Describe(nint window, bool everywhere = false)
     {
-        if (!IsListed(window)) return null;
+        if (!IsListed(window, everywhere)) return null;
         var title = Text(window);
         if (title.Length == 0 || IsDesktop(window)) return null;
         GetWindowThreadProcessId(window, out var id);
@@ -746,6 +748,13 @@ public static class OpenWindows
     {
         SetStyle(window, ExtendedStyle, (nint)((long)GetStyle(window, ExtendedStyle) | ClickThrough));
         SetLayeredWindowAttributes(window, 0, 255, 2);
+    }
+
+    /// <summary>No sale en Alt+Tab, y Windows la deja en todos los escritorios.</summary>
+    public static void MakeTool(nint window)
+    {
+        const long toolWindow = 0x80, appWindow = 0x40000;
+        SetStyle(window, ExtendedStyle, (nint)((long)GetStyle(window, ExtendedStyle) & ~appWindow | toolWindow));
     }
 
     /// <summary>La ventana no roba el foco ni sale en Alt+Tab.</summary>

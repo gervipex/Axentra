@@ -453,7 +453,7 @@ jobs:
           Stop-Process $page; $page.WaitForExit(); Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1 # al abrir la ventana vuelven las teclas, y con ellas el dock sería el segundo
           # Sin recientes, que lo ensanchan según lo que se cierra: se prueban en dock-mac. Una app de mentira anclada, para desinstalarla más tarde.
           $fake = "$env:LOCALAPPDATA\Programs\De mentira"; New-Item -ItemType Directory -Force $fake | Out-Null; Copy-Item C:/Windows/System32/charmap.exe "$fake/mentira.exe"
-          @{ Enabled = $true; ShowsRecent = $false; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe', "$fake\mentira.exe"); City = @{ Name = 'Medellín'; Country = 'CO'; Latitude = 6.25; Longitude = -75.56 } } | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"
+          @{ Enabled = $true; ShowsFinder = $false; ShowsMission = $false; ShowsRecent = $false; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe', "$fake\mentira.exe"); City = @{ Name = 'Medellín'; Country = 'CO'; Latitude = 6.25; Longitude = -75.56 } } | ConvertTo-Json -Depth 4 | Set-Content "$data/dock.json"
           Set-Content "$data/teclado.json" '{ "Enabled": true, "Functions": { "120": { "Id": "app", "Path": "C:\\Windows\\System32\\charmap.exe" } } }'
           $before = [W.Api]::Hidden()
           Add-Type -Namespace W -Name Motion -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint action, uint size, IntPtr value, uint how);'

@@ -23,9 +23,20 @@ public partial class LaunchTile(LaunchItem item, bool pinned, bool likeMac) : Ob
 public partial class LauncherViewModel : PageViewModel
 {
     public override string Title => "Lanzador";
-    public override string Subtitle => "Todas tus apps en una pantalla, y Spotlight para encontrar lo que sea.";
+    public override string Subtitle => "Todas tus apps en una pantalla, Spotlight para encontrar lo que sea y Mission Control para ver todas las ventanas.";
 
     public SpotlightOptions Spotlight { get; } = new();
+    [ObservableProperty] public partial bool MissionShowsMinimized { get; set; } = true;
+    [ObservableProperty] public partial string MissionText { get; set; } = "";
+    partial void OnMissionShowsMinimizedChanged(bool value) { if (SharedFile.Load<MissionSettings>(Services.MissionFile).ShowsMinimized != value) SharedFile.Change<MissionSettings>(Services.MissionFile, s => s.ShowsMinimized = value); }
+
+    private void LoadMission()
+    {
+        MissionShowsMinimized = SharedFile.Load<MissionSettings>(Services.MissionFile).ShowsMinimized;
+        var saved = SharedFile.Load<ShortcutSettings>(Services.ShortcutsFile);
+        var keys = ShortcutSettings.All.Where(i => i.Id is ShortcutSettings.Mission or ShortcutSettings.MissionToo && saved.IsOn(i)).Select(i => saved.KeysOf(i).Name).ToList();
+        MissionText = $"Todas las ventanas a la vez y tus escritorios. Se abre {(keys.Count > 0 ? $"con {string.Join(" o ", keys)}, o " : "")}con su botón. Los nombres que pongas a los escritorios solo se ven aquí.";
+    }
 
     private LauncherApps? _apps;
     private bool _likeMac = true;
@@ -139,6 +150,7 @@ public partial class LauncherViewModel : PageViewModel
     {
         LoadState();
         Spotlight.Load();
+        LoadMission();
         if (DockSettings.Load(Services.DockFile).MacIcons is var likeMac && likeMac != _likeMac) (_likeMac, _tiles, _all) = (likeMac, [], []);
         ShowPins();
         if (_apps is not null) await ShowListAsync(); // sale al momento, y después se mira si hay apps nuevas

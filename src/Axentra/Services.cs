@@ -23,6 +23,7 @@ public static class Services
     public static string RecentFile { get; } = Path.Combine(DataFolder, "recientes.json");
     public static string LauncherFile { get; } = Path.Combine(DataFolder, "lanzador.json");
     public static string ShortcutsFile { get; } = Path.Combine(DataFolder, "atajos.json");
+    public static string MissionFile { get; } = Path.Combine(DataFolder, "mission.json");
     public static string SpotlightFile { get; } = Path.Combine(DataFolder, "spotlight.json");
     public static string KeysFile { get; } = Path.Combine(DataFolder, "teclado.json");
     public static string LoginFile { get; } = Path.Combine(DataFolder, "arranque.json");

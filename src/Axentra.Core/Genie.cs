@@ -45,6 +45,9 @@ public static class Genie
     };
     private static readonly Lazy<bool> Registered = new(() => RegisterClassExW(new Kind { Size = Marshal.SizeOf<Kind>(), Procedure = Marshal.GetFunctionPointerForDelegate(Answer), Module = GetModuleHandleW(null), Name = Name }) != 0);
 
+    /// <summary>Una ventana transparente y vacía que ocupa esa zona, delante de todo y que el ratón atraviesa. 0 si no se puede.</summary>
+    internal static nint BlankSheet(ScreenRect all) => Registered.Value ? Sheet.Blank(all) : 0;
+
     private static int _busy;
     /// <summary>Ya hay una moviéndose. Las demás van sin animación: al bajar todas a la vez serían demasiadas.</summary>
     public static bool IsBusy => Volatile.Read(ref _busy) != 0;

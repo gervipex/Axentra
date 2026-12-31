@@ -31,6 +31,26 @@ public static class Artwork
             context.DrawRectangle(Brush.Parse(colors[i]), null, new Rect(54 + i % 3 * 52, 54 + i / 3 * 52, 42, 42), 12, 12);
     });
 
+    /// <summary>Una lupa sobre cristal.</summary>
+    public static Bitmap Spotlight() => Draw(256, 256, context =>
+    {
+        Tile(context, Gradient("#5C6BC8", "#2E3A86", vertical: true));
+        var glass = new RadialGradientBrush { Center = new(0.4, 0.35, RelativeUnit.Relative), GradientStops = { new(Color.Parse("#E6FFFFFF"), 0), new(Color.Parse("#59BFD4FF"), 1) } };
+        context.DrawLine(new Pen(Brushes.White, 20, lineCap: PenLineCap.Round), new(151, 151), new(184, 184));
+        context.DrawEllipse(glass, new Pen(Brushes.White, 13), new Point(116, 116), 45, 45);
+    });
+
+    /// <summary>Varias ventanas repartidas.</summary>
+    public static Bitmap Mission() => Draw(256, 256, context =>
+    {
+        Tile(context, Gradient("#2C3646", "#151B26", vertical: true));
+        foreach (var (x, y, w, h, color) in new[] { (56, 62, 82, 58, "#7FB3FF"), (150, 62, 50, 58, "#F2C66D"), (56, 134, 50, 60, "#F48BA8"), (118, 134, 82, 60, "#66D1B6") })
+        {
+            context.DrawRectangle(Brush.Parse(color), null, new Rect(x, y, w, h), 9, 9);
+            context.DrawRectangle(Brush.Parse("#73FFFFFF"), null, new Rect(x + 8, y + 8, w - 16, 7), 3, 3);
+        }
+    });
+
     /// <summary>Lo que ocupa de alto la foto de una ventana minimizada, en partes de su icono.</summary>
     public const double MiniTall = 0.66;
 

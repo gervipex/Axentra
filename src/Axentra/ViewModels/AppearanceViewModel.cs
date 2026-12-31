@@ -95,6 +95,8 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty] public partial bool ShowsDownloads { get; set; }
     [ObservableProperty] public partial bool ShowsDocuments { get; set; }
     [ObservableProperty] public partial bool ShowsTrash { get; set; }
+    [ObservableProperty] public partial bool ShowsFinder { get; set; }
+    [ObservableProperty] public partial bool ShowsMission { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HidesInFullScreen), nameof(HidesWhenMaximized), nameof(HidesAlways), nameof(HidesNever))] public partial string BarHides { get; set; } = DockSettings.InFullScreen;
     public bool HidesInFullScreen => BarHides == DockSettings.InFullScreen;
     public bool HidesWhenMaximized => BarHides == DockSettings.WhenMaximized;
@@ -304,6 +306,8 @@ public partial class AppearanceViewModel : PageViewModel
     partial void OnShowsDownloadsChanged(bool value) => Apply(s => s.ShowsDownloads = value);
     partial void OnShowsDocumentsChanged(bool value) => Apply(s => s.ShowsDocuments = value);
     partial void OnShowsTrashChanged(bool value) => Apply(s => s.ShowsTrash = value);
+    partial void OnShowsFinderChanged(bool value) => Apply(s => s.ShowsFinder = value);
+    partial void OnShowsMissionChanged(bool value) => Apply(s => s.ShowsMission = value);
     partial void OnHideTaskbarChanged(bool value) => Apply(s => s.HideTaskbar = value);
     partial void OnZoomChanged(bool value) => Apply(s => s.Zoom = value);
     partial void OnMacIconsChanged(bool value) => Apply(s => s.MacIcons = value);
@@ -442,6 +446,7 @@ public partial class AppearanceViewModel : PageViewModel
         (ShowsRecent, ShowsMinimized, Genie) = (settings.ShowsRecent, settings.ShowsMinimized, settings.StyleGenie);
         LoadScreens(settings.DockScreen);
         LoadFolders(settings.Folders);
+        (ShowsFinder, ShowsMission) = (settings.ShowsFinder, settings.ShowsMission);
         (ShowsDownloads, ShowsDocuments, ShowsTrash) = (settings.ShowsDownloads, settings.ShowsDocuments, settings.ShowsTrash);
     }
 

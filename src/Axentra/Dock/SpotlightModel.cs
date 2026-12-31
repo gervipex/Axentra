@@ -19,9 +19,10 @@ public sealed record SpotlightHit(string Section, string Name, string Detail, st
 /// <summary>Lo que se busca y en qué orden sale. Las apps son las mismas del lanzador: no se buscan dos veces.</summary>
 public sealed class SpotlightModel
 {
-    public const string Best = "Mejor resultado", Apps = "Aplicaciones", OpenNow = "Ventanas abiertas", Documents = "Documentos", Folders = "Carpetas", Pages = "Configuración", Others = "Otros resultados", Math = "Calculadora", Dates = "Fecha y hora", Recent = "Abierto hace poco", Suggested = "Sugerencias";
+    public const string Best = "Mejor resultado", Apps = "Aplicaciones", OpenNow = "Ventanas abiertas", Documents = "Documentos", Folders = "Carpetas", Pages = "Configuración", Others = "Otros resultados", Math = "Calculadora", Dates = "Fecha y hora", Recent = "Abierto hace poco", Suggested = "Sugerencias", Places = "Escritorios";
     private readonly SpotlightSettings _settings = SharedFile.Load<SpotlightSettings>(Services.SpotlightFile);
     private IReadOnlyList<(OpenWindow Window, string App)> _windows = [];
+    private IReadOnlyList<(Guid Id, string Name)> _desktops = [];
     private readonly Dictionary<string, LazyIcon> _icons = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _finding;
     private IReadOnlyList<FoundFile> _files = [];
@@ -40,11 +41,19 @@ public sealed class SpotlightModel
     {
         WindowsIndex.Retry();
         Show();
-        var windows = _settings.FindsWindows ? Task.Run(() => (IReadOnlyList<(OpenWindow, string)>)OpenWindows.List().Where(w => w.ProcessId != Environment.ProcessId).Select(w => (w, TrayApps.NameOf(w.Path))).ToList()) : Task.FromResult(_windows);
+        var windows = _settings.FindsWindows ? Task.Run(() => (IReadOnlyList<(OpenWindow, string)>)OpenWindows.List(everywhere: true).Where(w => w.ProcessId != Environment.ProcessId).Select(w => (w, TrayApps.NameOf(w.Path))).ToList()) : Task.FromResult(_windows);
         var apps = LaunchpadModel.PreloadAsync();
         _windows = await windows;
+        if (_settings.FindsWindows) _desktops = await Task.Run(ReadDesktops);
         Show();
         if (await apps) Show();
+    }
+
+    // Con uno solo no hay a dónde ir.
+    private static IReadOnlyList<(Guid, string)> ReadDesktops()
+    {
+        var (all, names) = (VirtualDesktops.All(), SharedFile.Load<MissionSettings>(Services.MissionFile));
+        return all.Count < 2 ? [] : [.. all.Select((d, i) => (d.Id, names.NameOf(all, i)))];
     }
 
     public void Stop() => _finding?.Cancel();
@@ -138,6 +147,8 @@ public sealed class SpotlightModel
         rest.AddRange(LaunchpadModel.Find(plain, apps + 1).Select(a => App(a.App, Apps, a.Score)));
         rest.AddRange(_windows.Select(w => (w.Window, w.App, Score: System.Math.Max(AppSearch.Score(new(w.Window.Title, ""), plain), AppSearch.Score(new(w.App, ""), plain) - 1))).Where(w => w.Score > 0).OrderByDescending(w => w.Score).Take(windows)
             .Select(w => new SpotlightHit(OpenNow, w.Window.Title, w.App, "Traer al frente", () => OpenWindows.Activate(w.Window.Handle)) { Key = "ventana " + w.Window.Handle, Icon = IconOf(w.Window.Path), Score = w.Score - 5 }));
+        rest.AddRange(_desktops.Select(d => (d.Id, d.Name, Score: AppSearch.Score(new(d.Name, ""), plain))).Where(d => d.Score > 0).Take(windows)
+            .Select(d => new SpotlightHit(Places, d.Name, "Escritorio de Windows", "Ir", () => Task.Run(() => VirtualDesktops.GoTo(d.Id))) { Key = "escritorio " + d.Id, Drawing = Icons.Windows, Score = d.Score - 5 }));
         if (_settings.FindsFiles)
         {
             rest.AddRange(_files.Where(f => !f.IsFolder).Take(files).Select(f => File(f, Documents)));

@@ -43,12 +43,16 @@ public sealed class SavedShortcut
 /// <summary>Los atajos de las pantallas de Axentra, todos juntos. Solo se guarda lo que se cambia.</summary>
 public sealed class ShortcutSettings
 {
-    public const string Spotlight = "spotlight", Launchpad = "launchpad";
+    public const string Spotlight = "spotlight", Launchpad = "launchpad", Mission = "mission", MissionToo = "mission2", DesktopLeft = "izquierda", DesktopRight = "derecha";
 
     public static IReadOnlyList<ShortcutInfo> All { get; } =
     [
         new(Spotlight, "Spotlight", "Busca programas, archivos y ajustes, y hace cuentas.", new(0x20, Alt: true), true),
         new(Launchpad, "Launchpad", "Todas tus apps, además de con la tecla Windows.", new(0x73), false),
+        new(Mission, "Mission Control", "Todas las ventanas a la vez y tus escritorios.", new(0x26, Ctrl: true), true),
+        new(MissionToo, "Mission Control, otra tecla", "Por si prefieres una sola, como en el Mac.", new(0x72), false),
+        new(DesktopLeft, "Escritorio de la izquierda", "Pasa al escritorio de Windows de al lado.", new(0x25, Ctrl: true), false),
+        new(DesktopRight, "Escritorio de la derecha", "En los textos, Ctrl + flecha salta de palabra: por eso viene apagado.", new(0x27, Ctrl: true), false),
     ];
 
     public Dictionary<string, SavedShortcut> Items { get; set; } = [];

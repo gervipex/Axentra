@@ -309,7 +309,7 @@ public sealed class DockWindow : Window
     private readonly FineText _labelText = new() { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = LongestName - 30 };
     private const double LongestName = 340, LabelTall = 30;
     private readonly List<DockIcon> _icons = [];
-    private readonly DockIcon _launchpad, _downloads, _documents, _trash, _search;
+    private readonly DockIcon _launchpad, _downloads, _documents, _trash, _search, _mission;
     private double _zoom, _size;
     private double _pointer, _aim, _amount, _goal;
     private bool _isLow, _isCalled, _isDown, _isSliding;
@@ -328,7 +328,7 @@ public sealed class DockWindow : Window
     private readonly Core.Monitor _screen;
     private ScreenRect ScreenArea => _screen.Area;
 
-    public DockWindow(DockSettings settings, Core.Monitor screen, Action openApps, Action search)
+    public DockWindow(DockSettings settings, Core.Monitor screen, Action openApps, Action search, Action openMission)
     {
         (_settings, _screen) = (settings, screen);
         _size = settings.ShownIcon;
@@ -354,16 +354,18 @@ public sealed class DockWindow : Window
 
         var isBar = settings.IsBar;
         _launchpad = new DockIcon("launchpad", "Todas las apps", null, isBar ? null : Artwork.Launchpad()) { Custom = openApps };
-        _search = new DockIcon("search", "Spotlight", null, null) { Custom = search };
+        _search = new DockIcon("search", "Spotlight", null, isBar ? null : Artwork.Spotlight()) { Custom = search };
+        _mission = new DockIcon("mission", "Mission Control", null, isBar ? null : Artwork.Mission()) { Custom = openMission };
         if (isBar)
         {
             _launchpad.Draw(BarDrawing.Start, "Accent");
             _search.Draw(BarDrawing.Search, "Ink");
+            _mission.Draw(BarDrawing.Mission, "Ink");
         }
         _downloads = new DockIcon("downloads", "Descargas", null, null) { Custom = () => OpenPlace("shell:Downloads") };
         _documents = new DockIcon("documents", "Documentos", null, null) { Custom = () => OpenPlace("shell:Personal") };
         _trash = new DockIcon("trash", "Papelera", null, null) { Custom = () => OpenPlace("shell:RecycleBinFolder") };
-        foreach (var icon in isBar ? new[] { _launchpad, _search } : [_launchpad, _downloads, _documents, _trash]) Attach(icon);
+        foreach (var icon in isBar ? new[] { _launchpad, _search, _mission } : [_launchpad, _search, _mission, _downloads, _documents, _trash]) Attach(icon);
         _back.IsVisible = _shade.IsVisible = !isBar; // la barra pone el cristal
         DrawPlaces();
         LoadFolders();
@@ -571,7 +573,7 @@ public sealed class DockWindow : Window
             _icons.Clear();
         }
         _settings = settings;
-        foreach (var icon in _icons.Concat([_launchpad, _downloads, _documents, _trash, _search]).Concat(_minis).Concat(_folders)) (icon.HasDots, _) = (settings.HasDots, Fit(icon));
+        foreach (var icon in _icons.Concat([_launchpad, _downloads, _documents, _trash, _search, _mission]).Concat(_minis).Concat(_folders)) (icon.HasDots, _) = (settings.HasDots, Fit(icon));
         ReadLook();
         LoadFolders();
         if (redraws) DrawPlaces();
@@ -603,9 +605,9 @@ public sealed class DockWindow : Window
     private double Inset => _settings.IsBar ? (_settings.BarTall - _settings.ShownIcon) / 2.0 : InsetFor(_size) + _settings.ShownAir;
     private double Gap => _settings.IsBar ? BarGap : Math.Clamp(Math.Clamp(_size * 0.19, 4, 9) * _settings.SpaceScale, 1, Math.Max(1, MostGap));
     // Con muchas apps se juntan antes de salirse de la pantalla.
-    private double MostGap => Length is > 0 ? (Length - 2 * Inset - 24 - (_icons.Count + Quick.Count() + 1) * _size) / (_icons.Count + Quick.Count() + 2) : double.MaxValue;
+    private double MostGap => Length is > 0 ? (Length - 2 * Inset - 24 - (_icons.Count + Quick.Count() + Starts.Count) * _size) / (_icons.Count + Quick.Count() + Starts.Count + 1) : double.MaxValue;
     // Se juntan si no caben entre el tiempo y los botones de la derecha.
-    private double BarGap => Math.Clamp((_room.Right - _room.Left - 2 * Inset) / (_icons.Count + 2) - _size, 3, Math.Round(_settings.BarTall * 0.31));
+    private double BarGap => Math.Clamp((_room.Right - _room.Left - 2 * Inset) / (_icons.Count + Starts.Count) - _size, 3, Math.Round(_settings.BarTall * 0.31));
 
     private (double Left, double Right) _room = (0, double.PositiveInfinity);
     /// <summary>Sitio que deja la barra de cristal para los iconos, desde el borde de la pantalla.</summary>
@@ -935,13 +937,18 @@ public sealed class DockWindow : Window
         }
     }
 
+    /// <summary>Los botones de Axentra que van delante de los programas.</summary>
+    private List<DockIcon> Starts => [_launchpad, .. _settings.ShowsFinder ? new[] { _search } : [], .. _settings.ShowsMission ? new[] { _mission } : []];
+    private bool IsStart(DockIcon icon) => icon == _launchpad || icon == _search || icon == _mission;
+
     // Tres grupos: lo fijado, lo que solo está abierto y los accesos rápidos.
     private List<Control> Row()
     {
-        if (_settings.IsBar) return [_launchpad, _search, .. _icons];
-        List<Control> row = [_launchpad, .. _icons];
+        var starts = Starts;
+        if (_settings.IsBar) return [.. starts, .. _icons];
+        List<Control> row = [.. starts, .. _icons];
         var pinned = _icons.Count(i => i.IsPinned);
-        if (pinned > 0 && pinned < _icons.Count) row.Insert(1 + pinned, _split);
+        if (pinned > 0 && pinned < _icons.Count) row.Insert(starts.Count + pinned, _split);
         if (Quick.Any()) row.AddRange([_line, .. Quick]);
         return row;
     }
@@ -951,7 +958,7 @@ public sealed class DockWindow : Window
     {
         var pinned = _icons.Count(i => i.IsPinned);
         var step = _size + Gap;
-        var start = Middle + RestPlaces()[0].Center + step / 2;
+        var start = Middle + RestPlaces()[Starts.Count - 1].Center + step / 2;
         return x > start + (pinned + 0.5) * step ? -1 : Math.Clamp((int)Math.Round((x - start) / step), 0, pinned);
     }
 
@@ -1285,8 +1292,9 @@ public sealed class DockWindow : Window
             ShowMenu(menu, icon);
             return;
         }
-        menu.Add(icon == _launchpad ? Icons.Grid : icon == _search ? Icons.Search : icon == _trash ? Icons.Trash : Icons.Folder, icon == _launchpad || icon == _search ? icon.Title : "Abrir", icon.Custom!);
-        if (icon == _launchpad || icon == _search) menu.Add(Icons.Gear, _settings.IsBar ? "Ajustes de la barra" : "Ajustes del dock", () => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--page apariencia") { UseShellExecute = false })?.Dispose());
+        menu.Add(icon == _launchpad ? Icons.Grid : icon == _search ? Icons.Search : icon == _mission ? Icons.Windows : icon == _trash ? Icons.Trash : Icons.Folder, IsStart(icon) ? icon.Title : "Abrir", icon.Custom!);
+        if (icon == _search || icon == _mission) menu.Add(Icons.Unpin, _settings.IsBar ? "Quitar de la barra" : "Quitar del dock", () => Hide(icon));
+        if (IsStart(icon)) menu.Add(Icons.Gear, _settings.IsBar ? "Ajustes de la barra" : "Ajustes del dock", () => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--page apariencia") { UseShellExecute = false })?.Dispose());
         else menu.Add(Icons.Unpin, "Quitar del dock", () => Hide(icon));
         if (icon == _trash && await Task.Run(RecycleBin.Query) is { Items: > 0 } held) menu.Add(Icons.Trash, "Vaciar la Papelera", () => AskToEmpty(held.Items, held.Bytes), isLast: true);
         ShowMenu(menu, icon);
@@ -1445,6 +1453,8 @@ public sealed class DockWindow : Window
         {
             if (icon == _downloads) s.ShowsDownloads = false;
             else if (icon == _documents) s.ShowsDocuments = false;
+            else if (icon == _search) s.ShowsFinder = false;
+            else if (icon == _mission) s.ShowsMission = false;
             else s.ShowsTrash = false;
         });
         _ = DockControl.ApplyAsync(); // en todas las pantallas

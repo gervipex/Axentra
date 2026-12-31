@@ -96,22 +96,8 @@ public sealed class SpotlightWindow : Window
         base.OnOpened(e);
         (_card.Opacity, _card.RenderTransform) = (1, TransformOperations.Parse("scale(1)"));
         _box.Focus();
-        TakeFront();
+        _ = FrontKeeper.TakeFrontAsync(this, () => _isLeaving);
         await _model.LoadAsync();
-    }
-
-    // Windows no siempre deja ponerse delante a un programa que está en segundo plano.
-    private async void TakeFront()
-    {
-        const int tries = 5, pause = 60;
-        for (var i = 0; i < tries && !_isLeaving; i++)
-        {
-            await Task.Delay(pause);
-            if (KeyHook.OwnWindowIsActive) return;
-            KeySender.MuteWindowsKey(); // quien manda una tecla puede pasar delante
-            if (TryGetPlatformHandle()?.Handle is { } own) OpenWindows.Activate(own);
-            Activate();
-        }
     }
 
     public async void Leave()

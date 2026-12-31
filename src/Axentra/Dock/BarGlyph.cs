@@ -22,6 +22,7 @@ public sealed record BarDrawing(string Lines, string Solids = "")
     public static BarDrawing Controls { get; } = new("M4,2.3 H12 A2.2,2.2 0 0 1 12,6.7 H4 A2.2,2.2 0 0 1 4,2.3 Z", "F0 M4.2,3.2 A1.3,1.3 0 1 1 4.19,3.2 Z M4,8.7 H12 A2.8,2.8 0 0 1 12,14.3 H4 A2.8,2.8 0 0 1 4,8.7 Z M11.8,10.1 A1.4,1.4 0 1 0 11.81,10.1 Z");
     public static BarDrawing Search { get; } = new("M6.8,2 A4.8,4.8 0 1 1 6.79,2 Z M10.4,10.4 L14,14");
     public static BarDrawing Start { get; } = new("M1,1", "M2.4,1.4 H7.4 V7.4 H1.4 V2.4 A1,1 0 0 1 2.4,1.4 Z M8.6,1.4 H13.6 A1,1 0 0 1 14.6,2.4 V7.4 H8.6 Z M1.4,8.6 H7.4 V14.6 H2.4 A1,1 0 0 1 1.4,13.6 Z M8.6,8.6 H14.6 V13.6 A1,1 0 0 1 13.6,14.6 H8.6 Z");
+    public static BarDrawing Mission { get; } = new("M2.8,2.2 H8.4 A1.2,1.2 0 0 1 9.6,3.4 V7 A1.2,1.2 0 0 1 8.4,8.2 H2.8 A1.2,1.2 0 0 1 1.6,7 V3.4 A1.2,1.2 0 0 1 2.8,2.2 Z M12.4,4.4 H13.4 A1.2,1.2 0 0 1 14.6,5.6 V7 A1.2,1.2 0 0 1 13.4,8.2 H12.4 M2.8,11 H5.6 V13.8 H2.8 A1.2,1.2 0 0 1 1.6,12.6 V11 M8.6,11 H13.4 A1.2,1.2 0 0 1 14.6,12.2 V12.6 A1.2,1.2 0 0 1 13.4,13.8 H8.6 Z");
     public static BarDrawing Axentra { get; } = new("M2.8,13.4 L8,2.6 L13.2,13.4", "M8,9.4 A1.5,1.5 0 1 1 7.99,9.4 Z");
     public static BarDrawing Power { get; } = new("M8,2 V7.4 M4.8,4.1 A5.4,5.4 0 1 0 11.2,4.1");
     public static BarDrawing Bell { get; } = new("M3.2,11.4 C4.4,10.2 4.2,8.6 4.4,6.6 A3.6,3.6 0 0 1 11.6,6.6 C11.8,8.6 11.6,10.2 12.8,11.4 Z M8,1.8 V3 M6.6,13.6 A1.6,1.6 0 0 0 9.4,13.6");

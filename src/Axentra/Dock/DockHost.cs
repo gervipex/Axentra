@@ -332,7 +332,7 @@ public sealed class DockHost(Action shutdown)
             if (surface is not null) surface.Dock.Apply(settings);
             else
             {
-                _surfaces.Add(surface = new(screen, new DockWindow(settings, screen, OpenApps, SearchApps)));
+                _surfaces.Add(surface = new(screen, new DockWindow(settings, screen, OpenApps, SearchApps, ToggleMission)));
                 var dock = surface.Dock;
                 dock.Restoring = (window, spot, side) => Restore(dock, window, spot, side);
                 dock.Show();
@@ -615,6 +615,35 @@ public sealed class DockHost(Action shutdown)
         if (IsPlaying) return;
         if (id == ShortcutSettings.Spotlight) ToggleSpotlight();
         else if (id == ShortcutSettings.Launchpad) ToggleLaunchpad();
+        else if (id is ShortcutSettings.Mission or ShortcutSettings.MissionToo) ToggleMission();
+        else if (id is ShortcutSettings.DesktopLeft or ShortcutSettings.DesktopRight && _mission is null) Task.Run(() => VirtualDesktops.Step(id == ShortcutSettings.DesktopRight));
+    }
+
+    private Mission? _mission;
+
+    /// <summary>En todas las pantallas a la vez, con el dock y la barra a la vista.</summary>
+    private void ToggleMission()
+    {
+        if (_mission is not null) { _mission.Cancel(); return; }
+        if (_launchpad is not null || IsPlaying) return;
+        _spotlight?.Leave();
+        var places = Core.Monitor.All().Select(m =>
+        {
+            var surface = _surfaces.Find(s => s.Screen == m);
+            if (surface is null) return new Mission.Place(m, 0, 0);
+            var isBar = _style == DockSettings.GlassBar;
+            return new Mission.Place(m, !isBar && surface.Bar?.IsShown == true ? surface.Bar.Space : 0, surface.Dock.IsLow ? 0 : surface.Dock.SpaceBelow);
+        }).ToList();
+        void Settle() { foreach (var surface in _surfaces.Where(s => s.Cover == 0)) Raise(surface); }
+        MissionWindow.Raised += Settle;
+        var mission = _mission = new Mission();
+        mission.Closed += () =>
+        {
+            MissionWindow.Raised -= Settle;
+            _mission = null;
+            Rest.Soon();
+        };
+        _ = mission.OpenAsync(places);
     }
 
     private SpotlightWindow? _spotlight;
@@ -623,6 +652,7 @@ public sealed class DockHost(Action shutdown)
     private void ToggleSpotlight()
     {
         if (_spotlight is not null) { _spotlight.Leave(); return; }
+        _mission?.Cancel();
         _launchpad?.Leave();
         var (x, y, _) = Core.Monitor.Pointer;
         var screens = Core.Monitor.All();
@@ -1044,6 +1074,7 @@ public sealed class DockHost(Action shutdown)
     {
         if (_launchpad is not null) { _launchpad.Leave(); return; }
         _spotlight?.Leave();
+        _mission?.Cancel();
         var screen = Core.Monitor.All().FirstOrDefault(m => m.IsPrimary); // siempre en la principal, esté donde esté el ratón
         _launchpad = new LaunchpadWindow(_surfaces.Count > 0, screen);
         // El lanzador se queda con la pantalla entera: el dock se baja y vuelve igual al cerrarlo.
@@ -1086,6 +1117,7 @@ public sealed class DockHost(Action shutdown)
         _cards.Apply(new(), _weather);
         _launchpad?.Close();
         _spotlight?.Close();
+        _mission?.Drop();
         CloseSurfaces();
         QuietWindows(false);
         Remember(null);
