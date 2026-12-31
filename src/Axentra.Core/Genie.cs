@@ -359,7 +359,7 @@ public static class Genie
             }
             else
             {
-                const int patience = 60;
+                const int patience = 110; // la ventana sigue a la vista, y en tiras se vería peor que un poco más tarde
                 var early = stage.Early;
                 Shot? shot = null;
                 var blank = Sheet.Blank(stage.All);
@@ -400,6 +400,7 @@ public static class Genie
             const double held = 0.94, longest = 1.6, close = 0.66, leaves = 0.85; // aún se ve, y no espera para siempre
             var landed = Task.CompletedTask;
             var drawn = 0;
+            using var beat = new ScreenBeat(area);
             for (double part; (part = (clock.Elapsed + late) / time) < (landed.IsCompleted ? 1 : longest);)
             {
                 if (aim.IsCompletedSuccessfully)
@@ -414,11 +415,11 @@ public static class Genie
                 Draw(icon, progress);
                 _pace.End();
                 if (near is not null && (isBack ? progress < leaves : progress > close)) { var going = near(); near = null; if (!isBack) landed = Settle(going); }
-                if (DwmFlush() != 0) Thread.Sleep(8);
+                beat.Wait();
                 // Hasta que la nueva no se ve seguro, la otra sigue debajo.
                 if (++drawn == 1 && sheet is not null) ShowWindow(stage.Handle, 0);
             }
-            _cut = $"; {(sheet is null ? $"{stage.Strips.Count} tiras" : "entera")}, lista en {cut} ms{(GenieCanvas.Trouble is { } trouble ? $" ({trouble})" : "")}";
+            _cut = $"; {(sheet is null ? $"{stage.Strips.Count} tiras" : "entera")}, {(beat.IsOwn ? "al paso de su pantalla" : "al paso de Windows")}, lista en {cut} ms{(GenieCanvas.Trouble is { } trouble ? $" ({trouble})" : "")}";
             if (!isBack)
             {
                 // Para cuando vuelva. Encogerla lleva un momento y ya no hay prisa.
@@ -509,7 +510,7 @@ public sealed class MinimizeWatch : IDisposable
             UnhookWinEvent(hands);
             released();
             GC.KeepAlive((heard, touched, late));
-        }) { IsBackground = true, Name = "Genio", Priority = ThreadPriority.AboveNormal }.Start();
+        }) { IsBackground = true, Name = "Genio", Priority = ThreadPriority.Highest }.Start();
         ready.Wait();
     }
 
