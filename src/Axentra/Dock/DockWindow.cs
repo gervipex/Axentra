@@ -607,7 +607,7 @@ public sealed class DockWindow : Window
     // Con muchas apps se juntan antes de salirse de la pantalla.
     private double MostGap => Length is > 0 ? (Length - 2 * Inset - 24 - (_icons.Count + Quick.Count() + Starts.Count) * _size) / (_icons.Count + Quick.Count() + Starts.Count + 1) : double.MaxValue;
     // Se juntan si no caben entre el tiempo y los botones de la derecha.
-    private double BarGap => Math.Clamp((_room.Right - _room.Left - 2 * Inset) / (_icons.Count + Starts.Count) - _size, 3, Math.Round(_settings.BarTall * 0.31));
+    private double BarGap => BarRow.Gap(_icons.Count + Starts.Count, _size, Inset, _room.Left, _room.Right, Math.Round(_settings.BarTall * 0.31));
 
     private (double Left, double Right) _room = (0, double.PositiveInfinity);
     /// <summary>Sitio que deja la barra de cristal para los iconos, desde el borde de la pantalla.</summary>
@@ -628,8 +628,8 @@ public sealed class DockWindow : Window
         get
         {
             if (!_settings.IsBar) return Length / 2;
-            var half = ((_icons.Count + 2) * _size + (_icons.Count + 1) * Gap + 2 * Inset) / 2;
-            return _settings.BarAtLeft ? 6 + half : Math.Max(_room.Left + half, Math.Min(Width / 2, _room.Right - half));
+            var count = _icons.Count + Starts.Count;
+            return _settings.BarAtLeft ? 6 + BarRow.Half(count, _size, Gap, Inset) : BarRow.Middle(count, _size, Gap, Inset, _room.Left, _room.Right, Width / 2);
         }
     }
     private double Reach => Math.Max(50, _size * 1.9);

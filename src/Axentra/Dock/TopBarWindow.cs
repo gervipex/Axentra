@@ -239,7 +239,7 @@ public sealed class TopBarWindow : Window
     {
         get
         {
-            const double air = 10;
+            const double air = BarRow.Apart;
             var left = _settings.BarAtLeft ? 0 : _lead.TranslatePoint(new(_lead.Bounds.Width, 0), this)?.X + air ?? 0;
             return (left, _right.Bounds.Width > 0 && _right.TranslatePoint(default, this) is { } start ? start.X - air : double.PositiveInfinity);
         }
