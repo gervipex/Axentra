@@ -1751,7 +1751,9 @@ public sealed class DockWindow : Window
             Clip(zone, isStill && (_isNamed || _named > 0) ? new ScreenRect { Left = Pixels(Math.Max(0, middle - side - LabelTall)), Right = Pixels(Math.Min(Length, middle + side + LabelTall)), Top = Pixels(Math.Max(0, _tall - reach - LongestName)), Bottom = zone.Top } : null);
             return;
         }
-        Clip(zone, isStill && (_isNamed || _named > 0) ? new ScreenRect { Left = Pixels(Math.Max(0, middle - side - LongestName / 2)), Right = Pixels(Math.Min(Length, middle + side + LongestName / 2)), Top = Pixels(nameTop) - 2, Bottom = zone.Top } : null);
+        // En la barra también mientras el icono está ampliado: el nombre del primero y el del último sobresalen de la fila.
+        var isNamed = (isStill || _settings.IsBar) && (_isNamed || _named > 0);
+        Clip(zone, isNamed ? new ScreenRect { Left = Pixels(Math.Max(0, middle - side - LongestName / 2)), Right = Pixels(Math.Min(Length, middle + side + LongestName / 2)), Top = isStill ? Pixels(nameTop) - 2 : 0, Bottom = Pixels(_tall - Edge - BarHeight - 1 - (isStill ? ShadowReach : 0)) } : null);
     }
 
     private void Clip(ScreenRect row, ScreenRect? label = null)
