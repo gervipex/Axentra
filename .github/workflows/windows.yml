@@ -1102,7 +1102,9 @@ jobs:
             [W.Api]::Press(0x5B); Start-Sleep 3; Capture "sin-lanzador-tecla-$style"; Test-Start "la tecla y $style"
             if ($style -eq 'barra') {
               Click-At ($center - $half + 19) ($area.Height - 18); Capture 'sin-lanzador-inicio-barra'; Test-Start 'el botón de la barra'
-              Click-At ($center - $half + 50) ($area.Height - 18); Capture 'sin-lanzador-buscar-barra'; Test-Start 'la lupa de la barra'
+              Click-At ($center - $half + 50) ($area.Height - 18); Capture 'sin-lanzador-buscar-barra'
+              # La lupa abre Spotlight, que no depende del lanzador.
+              if ([W.Api]::FindWindowW([NullString]::Value, 'Spotlight') -eq 0) { throw 'La lupa de la barra no abre Spotlight' }; [W.Api]::Press(0x1B); Start-Sleep 2
             } else { Click-At ($center - $half + 50) ($area.Height - 60); Capture 'sin-lanzador-inicio-mac'; Test-Start 'el botón del dock' }
             if ($style -eq 'mac') { Test-Windows 'mac' 240 ($area.Height - 60) 72; Test-Another 'mac' 240 ($area.Height - 60); Test-Peek; Test-Dock }
             [W.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep 1

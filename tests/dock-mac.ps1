@@ -71,7 +71,7 @@ function Test-Genie($place, [switch]$button, [switch]$again) {
   Write-Host "MEDIDA genio $place, antes $($before -join ','): $(($steps | ForEach-Object { "$($_[0]) ms $($_[1] -join ',')" }) -join ' | ')"
   # Si la cámara se ha quedado parada no se sabe qué ha pasado: se graba otra vez, una sola.
   $gap = (1..($steps.Count - 1) | ForEach-Object { $steps[$_][0] - $steps[$_ - 1][0] } | Measure-Object -Maximum).Maximum
-  if ($gap -gt 150 -and -not $again) { Write-Host "MEDIDA cámara parada $gap ms ($place): se repite"; Start-Sleep 2; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; Test-Genie $place -button:$button -again; return }
+  if ($gap -gt 120 -and -not $again) { Write-Host "MEDIDA cámara parada $gap ms ($place): se repite"; Start-Sleep 2; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; Test-Genie $place -button:$button -again; return }
   $none = @($steps | Where-Object { $_[1][0] -eq 0 }).Count; Write-Host "MEDIDA hueco ${place}: $none fotos sin la ventana ni su icono"; $blank = 0; foreach ($i in 0..($steps.Count - 1)) { if ($steps[$i][1][0] -eq 0 -and $blank++ -lt 2) { Save-Shot "genio-hueco-$place-$i" ([D.Api]::Shots[$i]) } }
   $half = @($steps | Where-Object { $_[1][0] -gt $before[0] * 0.05 -and $_[1][0] -lt $before[0] * 0.8 }).Count
   foreach ($i in 0, ([int]($steps.Count * 0.18)), ([int]($steps.Count * 0.28))) { Save-Shot "genio-$place-$i" ([D.Api]::Shots[$i]) }
@@ -89,6 +89,8 @@ function Test-Genie($place, [switch]$button, [switch]$again) {
   $spot = [D.Api]::Pink([D.Api]::Shot()); [D.Api]::SetCursorPos([int](($spot[1] + $spot[3]) / 2), [int](($spot[2] + $spot[4]) / 2)) | Out-Null; Start-Sleep -Milliseconds 500
   [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); [D.Api]::Film($window, -1, 1100)
   $back = foreach ($i in 0..([D.Api]::Shots.Count - 1)) { , @([D.Api]::Times[$i], [D.Api]::Pink([D.Api]::Shots[$i])) }
+  $pause = (1..($back.Count - 1) | ForEach-Object { $back[$_][0] - $back[$_ - 1][0] } | Measure-Object -Maximum).Maximum
+  if ($pause -gt 120 -and -not $again) { Write-Host "MEDIDA cámara parada $pause ms al volver ($place): se repite"; [D.Api]::SetCursorPos($size.Width - 20, 60) | Out-Null; Start-Sleep 2; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; Test-Genie $place -button:$button -again; return }
   $half = @($back | Where-Object { $_[1][0] -gt $before[0] * 0.05 -and $_[1][0] -lt $before[0] * 0.8 }).Count; $hole = @($back | Where-Object { $_[1][0] -eq 0 }).Count; $gap = 0; $seen = $false; foreach ($s in $back) { if ($s[1][0] -gt $before[0] * 0.95) { $seen = $true } elseif ($seen) { $gap++ } }
   Write-Host "MEDIDA vuelta ${place}: $(($back | ForEach-Object { "$($_[0]) ms $($_[1][0])" }) -join ' | '); $half a medio camino, huecos $hole, parpadeos $gap, minimizada $([D.Api]::IsIconic($window))"
   [D.Api]::SetCursorPos($size.Width - 20, 60) | Out-Null; Start-Sleep 2; $after = [D.Api]::Pink([D.Api]::Shot()); Save-Shot "genio-$place-vuelta" ([D.Api]::Shot()); Write-Host "MEDIDA al volver ${place}: $($after -join ',')"
@@ -127,9 +129,11 @@ foreach ($way in 'al irse', 'al volver') {
 $at = [int[]]::new(4); [D.Api]::GetWindowRect($window, $at) | Out-Null; [D.Api]::SetCursorPos($at[2] - 120, $at[1] + 16) | Out-Null; Start-Sleep -Milliseconds 300; [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150; [D.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep -Milliseconds 100; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
 $left = [D.Api]::FindWindowW([NullString]::Value, 'Genio de Axentra') -ne [IntPtr]::Zero; Write-Host "MEDIDA arrepentirse: queda la imagen $left, minimizada $([D.Api]::IsIconic($window))"; if ($left) { $problems += 'La imagen de la ventana se queda puesta' }
 # En la barra de cristal entra en el icono de su programa, y al pulsarlo vuelve. Aquí no queda foto: se mira por dónde desaparece.
-function Test-Bar {
+function Test-Bar([switch]$again) {
   $before = [D.Api]::Pink([D.Api]::Shot()); [D.Api]::Film($window, 6, 900); $steps = foreach ($i in 0..([D.Api]::Shots.Count - 1)) { , @([D.Api]::Times[$i], [D.Api]::Pink([D.Api]::Shots[$i])) }
   Write-Host "MEDIDA genio barra: $(($steps | ForEach-Object { "$($_[0]) ms $($_[1] -join ',')" }) -join ' | ')"
+  $gap = (1..($steps.Count - 1) | ForEach-Object { $steps[$_][0] - $steps[$_ - 1][0] } | Measure-Object -Maximum).Maximum
+  if ($gap -gt 120 -and -not $again) { Write-Host "MEDIDA cámara parada $gap ms (barra): se repite"; Start-Sleep 2; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; Test-Bar -again; return }
   $some = @($steps | Where-Object { $_[1][0] -gt 0 }); $last = $some[-1][1]; $half = @($some | Where-Object { $_[1][0] -lt $before[0] * 0.8 }).Count; $box = Dock-Box; $x = [int](($last[1] + $last[3]) / 2)
   foreach ($i in ([int]($steps.Count * 0.15)), ([int]($steps.Count * 0.3))) { Save-Shot "genio-barra-$i" ([D.Api]::Shots[$i]) }
   Write-Host "MEDIDA genio barra: $half fotos a medio camino; acaba en $($last -join ','); iconos en $($box -join ',')"

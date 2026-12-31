@@ -36,6 +36,8 @@ function Find-Row($window, $like) { @(Get-Buttons $window | Where-Object { $_.Cu
 
 Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).MinimizeAll()
 Set-Service WSearch -StartupType Manual -ErrorAction SilentlyContinue; Start-Service WSearch -ErrorAction SilentlyContinue; Write-Host "MEDIDA índice de Windows: $((Get-Service WSearch -ErrorAction SilentlyContinue).Status)"
+  # Si a Axentra no le responde el índice, aquí se ve si le responde a otro programa de este mismo equipo.
+  foreach ($way in '', ';OLE DB Services=0') { try { $ado = New-Object -ComObject ADODB.Connection; $ado.Open("Provider=Search.CollatorDSO;Extended Properties='Application=Windows'$way"); $rows = $ado.Execute("SELECT TOP 3 System.ItemUrl FROM SystemIndex"); Write-Host "MEDIDA índice desde fuera$way`: responde, vacío $($rows.EOF)"; $ado.Close() } catch { Write-Host "MEDIDA índice desde fuera$way`: $($_.Exception.Message -replace '\s+', ' ')" } }
 $use = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/CapabilityAccessManager/ConsentStore/microphone/NonPackaged/C:#Windows#System32#charmap.exe'
 foreach ($style in 'mac', 'barra') {
   @{ Enabled = $true; Style = $style; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); DateStyle = 'larga'; IndicatorOrder = @('Centro de control', 'Volumen', 'Red') } | ConvertTo-Json | Set-Content "$data/dock.json"
@@ -61,7 +63,8 @@ foreach ($style in 'mac', 'barra') {
       [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait($try[0]); $clock = [Diagnostics.Stopwatch]::StartNew(); $hit = $null
       while (-not $hit -and $clock.ElapsedMilliseconds -lt 7000) {
         Start-Sleep -Milliseconds 150; $pad = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, 'Spotlight')); if (-not $pad) { break }
-        $hit = @($pad.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match $try[1] })[0]
+        # La lista se rehace mientras se lee: entonces falla, y se vuelve a leer.
+        try { $hit = @($pad.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match $try[1] })[0] } catch { }
       }
       Write-Host "MEDIDA Spotlight busca '$($try[0])' ($style): '$hit' a los $($clock.ElapsedMilliseconds) ms"; Save-Shot "spotlight-$style-$($try[0] -replace '\W', '')"; if (-not $hit) { $problems += "Spotlight no encuentra $($try[0]) ($style)" }
     }
