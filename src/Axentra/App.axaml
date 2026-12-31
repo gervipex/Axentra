@@ -285,6 +285,7 @@
     <Style Selector="Button.flat:pointerover /template/ Border#Shape, Button.nav:pointerover /template/ Border#Shape, Button.choice:pointerover /template/ Border#Shape"><Setter Property="Background" Value="{DynamicResource Pressable}"/></Style>
     <Style Selector="Button.head:pointerover /template/ Border#Shape"><Setter Property="Background" Value="Transparent"/></Style>
     <Style Selector="Button.flat, Button.head, Button.app"><Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/></Style>
+    <Style Selector="Button.bare:pointerover /template/ Border#Shape, Button.bare:pressed /template/ Border#Shape"><Setter Property="Background" Value="Transparent"/></Style>
     <Style Selector="Window.lively Button.flat:pointerover /template/ Border#Shape, Window.lively Button.flat:pressed /template/ Border#Shape"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
     <Style Selector="Window.lively Button.flat"><Setter Property="RenderTransform" Value="translateY(0px) scale(1)"/><Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22"><TransformOperationsTransition.Easing><a:SpringEasing/></TransformOperationsTransition.Easing></TransformOperationsTransition></Transitions></Setter></Style>
     <Style Selector="Window.lively Button.flat:pointerover"><Setter Property="RenderTransform" Value="translateY(-2px) scale(1.1)"/></Style>

@@ -163,6 +163,8 @@
         <Button Grid.Column="1" Command="{Binding ChooseIconsCommand}">Elegir</Button></Grid></Border>
       <Border Classes="card" Padding="16,12" IsVisible="{Binding IsOn}"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Tamaño de «Programas activos»"/><TextBlock Classes="muted" Text="Los iconos que salen al pulsar la flecha."/></StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14"><Slider Width="220" Minimum="20" Maximum="48" TickFrequency="4" IsSnapToTickEnabled="True" Value="{Binding TraySize}" AutomationProperties.Name="Tamaño de los programas activos"/><TextBlock Width="44" VerticalAlignment="Center" Text="{Binding TraySize}"/></StackPanel></Grid></Border>
+      <Border Classes="card" Padding="16,12" IsVisible="{Binding IsOn}"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Velocidad de las animaciones"/><TextBlock x:Name="SpeedText" Classes="muted" TextWrapping="Wrap" Text="Mide a cuántas imágenes por segundo se mueven en tus pantallas. Tarda dos segundos."/></StackPanel>
+        <Button x:Name="SpeedButton" Grid.Column="1" Click="OnMeasure">Medir</Button></Grid></Border>
       <TextBlock Classes="group" Margin="0,6,0,0" Text="Colores y fondo de Windows"/>
       <Border Classes="list"><StackPanel>
         <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20"><StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="strong" Text="Barra de Windows e Inicio"/><TextBlock Classes="muted" Text="También los paneles de Windows."/></StackPanel>

@@ -65,6 +65,32 @@ public static class Glide
         visual.StartAnimation("Translation", move);
     }
 
+    /// <summary>Lo que tarda en entrar o en irse por un lado.</summary>
+    public static TimeSpan SlideTime(bool leaves) => TimeSpan.FromMilliseconds(leaves ? 260 : 460);
+
+    /// <summary>Entra desde un lado, o se va por él.</summary>
+    public static void Slide(Visual what, double x, bool leaves)
+    {
+        if (ElementComposition.GetElementVisual(what) is not { } visual) return;
+        var move = visual.Compositor.CreateVector3DKeyFrameAnimation();
+        if (leaves) move.InsertExpressionKeyFrame(0, "this.StartingValue");
+        else move.InsertKeyFrame(0, new Vector3D(x, 0, 0));
+        move.InsertKeyFrame(1, leaves ? new Vector3D(x, 0, 0) : default, leaves ? Leaving : Coming);
+        move.Duration = SlideTime(leaves);
+        visual.StartAnimation("Translation", move);
+    }
+
+    /// <summary>Ya está en su sitio nuevo: llega a él desde donde estaba.</summary>
+    public static void Shift(Visual what, double from)
+    {
+        if (ElementComposition.GetElementVisual(what) is not { } visual) return;
+        var move = visual.Compositor.CreateVector3DKeyFrameAnimation();
+        move.InsertKeyFrame(0, new Vector3D(0, from, 0));
+        move.InsertKeyFrame(1, default, Coming);
+        move.Duration = TimeSpan.FromMilliseconds(300);
+        visual.StartAnimation("Translation", move);
+    }
+
     private static readonly Easing Settling = new SpringEasing();
 
     /// <summary>Entra subiendo un poco.</summary>

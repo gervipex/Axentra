@@ -67,6 +67,7 @@ public sealed class DockHost(Action shutdown)
         _watch = new(OnWindows, OnFront, OnMinimized);
         NoticeBoard.Arrived += OnNotices;
         ReminderBook.Due += OnReminders;
+        NoticeToast.Later = OnLater;
         await ReminderBook.OpenAsync();
         Update();
         await LaunchpadModel.PreloadAsync();
@@ -909,9 +910,17 @@ public sealed class DockHost(Action shutdown)
         Dispatcher.UIThread.Post(() =>
         {
             if (isShown || _running is null || _surfaces.FirstOrDefault(s => s.Screen.IsPrimary) is not { Bar: { } bar, Cover: 0 } || DockSettings.Load(Services.DockFile) is not { ShowsNotices: true, Silent: false }) return;
-            foreach (var notice in arrived.TakeLast(3)) bar.ShowToast(notice);
+            foreach (var notice in arrived.TakeLast(4)) bar.ShowToast(notice);
         });
     }
+
+    // Vuelve a salir pasado un rato, si entre tanto no se ha leído ni quitado.
+    private void OnLater(Notice notice) => DispatcherTimer.RunOnce(() =>
+    {
+        if (_running is null || notice.Id != Notice.Own && NoticeBoard.Now?.Any(n => n.Id == notice.Id) != true) return;
+        if (IsPlaying) { OnLater(notice); return; }
+        (_surfaces.FirstOrDefault(s => s.Screen.IsPrimary) ?? _surfaces.FirstOrDefault())?.Bar?.ShowToast(notice);
+    }, TimeSpan.FromMinutes(10));
 
     // Los recordatorios los ha pedido la persona: salen también con No molestar. Con un juego delante esperan a que acabe.
     private void OnReminders(IReadOnlyList<Reminder> due)

@@ -305,18 +305,85 @@ public static class NoticeCard
         open.Click += (_, _) =>
         {
             opened();
-            if (notice.Id == Notice.Own) return;
-            _ = Task.Run(() =>
-            {
-                try { Notices.Open(notice); }
-                catch (Exception e) when (e is IOException or Win32Exception or InvalidOperationException) { Services.Log.Write($"Error al abrir una notificación de {notice.AppName}: {e.Message}"); }
-                NoticeBoard.Remove([notice]);
-            });
+            Open(notice);
         };
         var close = new Button { Margin = new(0, 5, 6, 0), VerticalAlignment = VerticalAlignment.Top };
         BarPanel.MakeCross(close, $"Quitar {notice.Title}", "Quitar");
         close.Click += (_, _) => dropped();
         return (new Panel { Children = { open, close } }, ago);
+    }
+
+    /// <summary>Abre lo suyo en su programa y la quita. Las de Axentra las abre quien las enseña.</summary>
+    public static void Open(Notice notice)
+    {
+        if (notice.Id == Notice.Own) return;
+        _ = Task.Run(() =>
+        {
+            try { Notices.Open(notice); }
+            catch (Exception e) when (e is IOException or Win32Exception or InvalidOperationException) { Services.Log.Write($"Error al abrir una notificación de {notice.AppName}: {e.Message}"); }
+            NoticeBoard.Remove([notice]);
+        });
+    }
+
+    /// <summary>La recién llegada: el mismo margen por los cuatro lados, el icono centrado, y la cruz y los botones solo con el ratón encima.</summary>
+    /// <param name="count">Cuántas hay en su montón.</param>
+    /// <param name="later">Verla más tarde; null si no se ofrece.</param>
+    /// <param name="resized">Cambia lo que ocupa.</param>
+    public static Panel MakeToast(Notice notice, int count, double scale, Action pressed, Action dropped, Action? later, Action<Action> resized, double corner)
+    {
+        const double margin = 14, side = 40;
+        var (title, ago) = (BarPanel.Text(notice.Title.Length > 0 ? notice.Title : notice.AppName, "strong"), BarPanel.Text(count > 1 ? $"{count} avisos" : "ahora", "muted"));
+        (title.TextWrapping, ago.FontSize, ago.Margin) = (TextWrapping.NoWrap, 12, new(10, 0, 0, 0));
+        var words = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { BarPanel.Row(Cut(title, 1), ago) } };
+        if (notice.Text.Length > 0) words.Children.Add(Cut(BarPanel.Text(notice.Text), 2));
+        var picture = Picture(notice.App, scale, side);
+        picture.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(words, 1);
+        var open = new Button
+        {
+            Classes = { "flat", "bare" }, Content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 12, Children = { picture, words } },
+            Padding = new(margin), CornerRadius = new(corner), Height = double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(open, count > 1 ? $"{notice.AppName}: {count} avisos" : $"{notice.AppName}: {notice.Title}");
+        ToolTip.SetTip(ago, notice.AppName);
+        open.Click += (_, _) => pressed();
+        var rows = new StackPanel { Children = { open } };
+        if (count == 1)
+        {
+            Button Choice(string text, Action act)
+            {
+                var button = new Button { Content = new FineText { Text = text, FontSize = 13, FontWeight = FontWeight.SemiBold }, Height = 32, MinHeight = 0, MinWidth = 0, Padding = new(8, 0), CornerRadius = new(10), HorizontalAlignment = HorizontalAlignment.Stretch };
+                button.Click += (_, _) => act();
+                return button;
+            }
+            var choices = new Grid { ColumnDefinitions = new(later is null ? "*" : "*,*"), ColumnSpacing = 8, Margin = new(margin, 0, margin, margin), IsVisible = false, Children = { Choice("Abrir", pressed) } };
+            if (later is not null)
+            {
+                var wait = Choice("Más tarde", later);
+                ToolTip.SetTip(wait, "Vuelve a salir en diez minutos");
+                Grid.SetColumn(wait, 1);
+                choices.Children.Add(wait);
+            }
+            rows.Children.Add(choices);
+            // Al salir los botones la tarjeta crece: se espera un poco, para no mover lo que se iba a pulsar.
+            rows.PointerEntered += (_, _) => Avalonia.Threading.DispatcherTimer.RunOnce(() => { if (rows.IsPointerOver && !choices.IsVisible) resized(() => choices.IsVisible = true); }, TimeSpan.FromMilliseconds(450));
+            rows.PointerExited += (_, _) => { if (choices.IsVisible) resized(() => choices.IsVisible = false); };
+        }
+        var close = new Button { Margin = new(-7, -7, 0, 0), VerticalAlignment = VerticalAlignment.Top, Opacity = 0 };
+        BarPanel.MakeCross(close, count > 1 ? $"Quitar los {count} de {notice.AppName}" : $"Quitar {notice.Title}", "Quitar");
+        close.Classes.Add("bare");
+        close.Content = new Border
+        {
+            Width = 22, Height = 22, CornerRadius = new(11), Background = new SolidColorBrush(Color.Parse("#F4F6F8")), BoxShadow = BoxShadows.Parse("0 1 4 0 #50000000"),
+            Child = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0,0 L7,7 M7,0 L0,7"), Stroke = new SolidColorBrush(Color.Parse("#1B2733")), StrokeThickness = 1.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+        };
+        (close.HorizontalAlignment, close.Width, close.Height, close.CornerRadius) = (HorizontalAlignment.Left, 22, 22, new(11));
+        close.Click += (_, _) => dropped();
+        if (Motion.IsEnabled) close.Transitions = [new DoubleTransition { Property = Visual.OpacityProperty, Duration = TimeSpan.FromMilliseconds(120) }];
+        var all = new Panel { Children = { rows, close } };
+        all.PointerEntered += (_, _) => close.Opacity = 1;
+        all.PointerExited += (_, _) => close.Opacity = 0;
+        return all;
     }
 
     private static TextBlock Cut(TextBlock text, int lines)
@@ -325,9 +392,9 @@ public static class NoticeCard
         return text;
     }
 
-    private static Control Picture(string app, double scale)
+    private static Control Picture(string app, double scale, double side = PictureSide)
     {
-        var pixels = (int)Math.Round(PictureSide * scale);
+        var pixels = (int)Math.Round(side * scale);
         var image = new Image { Width = pixels / scale, Height = pixels / scale };
         RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
         var stand = new BarGlyph(BarDrawing.Bell) { HorizontalAlignment = HorizontalAlignment.Center };
@@ -335,6 +402,6 @@ public static class NoticeCard
         void Put() => (image.Source, stand.IsVisible) = (lazy.Image, lazy.IsMissing);
         Put();
         if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => Put();
-        return new Panel { Width = PictureSide, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 2, 0, 0), Children = { stand, image } };
+        return new Panel { Width = side, VerticalAlignment = VerticalAlignment.Center, Children = { stand, image } };
     }
 }
