@@ -466,7 +466,7 @@ public static class OpenWindows
         return text.ToString();
     }
 
-    internal static string ClassOf(nint window)
+    private static string ClassOf(nint window)
     {
         var text = new StringBuilder(64);
         GetClassNameW(window, text, text.Capacity);
