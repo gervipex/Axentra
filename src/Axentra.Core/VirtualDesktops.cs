@@ -137,7 +137,9 @@ public static class VirtualDesktops
     public static bool Move(nint window, Guid to)
     {
         if (Ask(m => m.MoveWindowToDesktop(window, to), -1) == 0) return true;
-        if (OpenWindows.IsProtected(window) || Games.IsGame(window)) return false;
+        // A las que tienen permiso de administrador solo las mueve Axentra si también lo tiene.
+        if (!Shell.IsAdmin && OpenWindows.IsProtected(window)) { LastMove = "tiene permiso de administrador"; return false; }
+        if (Games.IsGame(window)) { LastMove = "es un juego"; return false; }
         var from = Current;
         try { return Carry(window, to, asTool: false) || Carry(window, to, asTool: true); }
         finally { GoTo(from); }
