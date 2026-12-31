@@ -7,6 +7,14 @@ public static class BarRow
     public const double Apart = 18;
     private const double Least = 3;
 
+    /// <summary>Tamaño de los iconos: el pedido, o menor en una pantalla pequeña en la que no caben ni juntándolos.</summary>
+    public static double Size(int count, double wanted, double inset, double left, double right)
+    {
+        const double smallest = 14;
+        var fits = Math.Floor((right - left - 2 * inset - (count - 1) * Least) / Math.Max(1, count));
+        return Math.Min(wanted, Math.Max(smallest, fits));
+    }
+
     /// <summary>Hueco entre dos iconos: el que se pide, o menos si no caben.</summary>
     public static double Gap(int count, double size, double inset, double left, double right, double most) =>
         count < 2 ? most : Math.Clamp((right - left - 2 * inset - count * size) / (count - 1), Least, Math.Max(Least, most));
