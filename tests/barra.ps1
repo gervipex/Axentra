@@ -17,6 +17,7 @@ Add-Type -Namespace B -Name Api -MemberDefinition @'
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string kind, string title);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
   [ComImport, Guid("aa509086-5ca9-4c25-8f95-589d3c07b48a")] class Desks { }
   [ComImport, Guid("a5cd92ff-29be-454c-8d04-d82879fb3f1b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IDesks { [PreserveSig] int IsHere(IntPtr window, out bool here); [PreserveSig] int DeskOf(IntPtr window, out Guid desk); }
   public static Guid DeskOf(IntPtr window) { Guid id; ((IDesks)new Desks()).DeskOf(window, out id); return id; }
@@ -48,7 +49,7 @@ function Get-Magenta { $image = [System.Drawing.Bitmap]::new($size.Width, $size.
   for ($y = 0; $y -lt $size.Height; $y += 6) { for ($x = 0; $x -lt $size.Width; $x += 6) { $c = $image.GetPixel($x, $y); if ($c.R -gt 230 -and $c.G -lt 40 -and $c.B -gt 230) { $n++; $l = [Math]::Min($l, $x); $r = [Math]::Max($r, $x); $t = [Math]::Min($t, $y); $b = [Math]::Max($b, $y) } } }; $image.Dispose(); [pscustomobject]@{ Count = $n; X = [int](($l + $r) / 2); Y = [int](($t + $b) / 2); Box = "$l,$t,$r,$b" } }
 function Test-Mission($style) {
   $form = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.Text = 'Ventana magenta'; `$f.BackColor = 'Magenta'; `$f.StartPosition = 'Manual'; `$f.SetBounds(200, 160, 620, 420); `$f.ShowDialog()"
-  foreach ($i in 1..40) { Start-Sleep -Milliseconds 500; $pink = [B.Api]::FindWindowW([NullString]::Value, 'Ventana magenta'); if ($pink -ne [IntPtr]::Zero) { break } }; Start-Sleep 2; $before = Get-Magenta
+  foreach ($i in 1..40) { Start-Sleep -Milliseconds 500; $pink = [B.Api]::FindWindowW([NullString]::Value, 'Ventana magenta'); if ($pink -ne [IntPtr]::Zero) { break } }; Start-Sleep 1; [B.Api]::ShowWindow($pink, 5) | Out-Null; [B.Api]::SetForegroundWindow($pink) | Out-Null; Start-Sleep 2; $before = Get-Magenta
   $clock = [Diagnostics.Stopwatch]::StartNew(); Press-Mission; $front = [B.Api]::Front(); Save-Shot "mission-$style"; $live = Get-Magenta; $first = Get-Desks
   Write-Host "MEDIDA Mission Control ($style): delante '$front'; magenta $($before.Count) en $($before.Box) pasa a $($live.Count) en $($live.Box); escritorios $($first.All.Count)"
   if ($front -ne 'Mission Control') { $script:problems += "Ctrl + flecha arriba no abre Mission Control ($style)"; Stop-Process $form; return }
@@ -81,14 +82,12 @@ function Test-Mission($style) {
 
 Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).MinimizeAll()
 Set-Service WSearch -StartupType Manual -ErrorAction SilentlyContinue; Start-Service WSearch -ErrorAction SilentlyContinue; Write-Host "MEDIDA índice de Windows: $((Get-Service WSearch -ErrorAction SilentlyContinue).Status)"
-  # Si a Axentra no le responde el índice, aquí se ve si le responde a otro programa de este mismo equipo.
-  foreach ($way in '', ';OLE DB Services=0') { try { $ado = New-Object -ComObject ADODB.Connection; $ado.Open("Provider=Search.CollatorDSO;Extended Properties='Application=Windows'$way"); $rows = $ado.Execute("SELECT TOP 3 System.ItemUrl FROM SystemIndex"); Write-Host "MEDIDA índice desde fuera$way`: responde, vacío $($rows.EOF)"; $ado.Close() } catch { Write-Host "MEDIDA índice desde fuera$way`: $($_.Exception.Message -replace '\s+', ' ')" } }
 $use = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/CapabilityAccessManager/ConsentStore/microphone/NonPackaged/C:#Windows#System32#charmap.exe'
 foreach ($style in 'mac', 'barra') {
   @{ Enabled = $true; Style = $style; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); DateStyle = 'larga'; IndicatorOrder = @('Centro de control', 'Volumen', 'Red') } | ConvertTo-Json | Set-Content "$data/dock.json"
   ConvertTo-Json @{ Items = @(@{ Id = 1; Text = 'Prueba de aviso'; At = (Get-Date).AddSeconds(14).ToString('o'); HasTold = $false }) } -Depth 4 | Set-Content "$data/recordatorios.json"
   @{ Enabled = $true; Shows = 'todas'; IsByName = $true; HasMacGrid = $true; KeepsDock = $true } | ConvertTo-Json | Set-Content "$data/lanzador.json"
-  $dock = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 12; $told = $false
+  $env:AXENTRA_RITMO = '1'; $dock = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 12; $told = $false
   foreach ($i in 1..24) { if ([System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($byName, 'Notificación de Axentra'))) { $told = $true; Save-Shot "recordatorio-$style"; break }; Start-Sleep -Milliseconds 300 }
   Write-Host "MEDIDA recordatorio ($style): avisa $told"; if (-not $told) { $problems += "El recordatorio no avisa a su hora ($style)" }
   # El lanzador con el dock a la vista: queda por encima de él, y en la barra de cristal, la barra entera.

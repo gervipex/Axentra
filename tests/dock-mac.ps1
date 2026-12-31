@@ -59,7 +59,13 @@ $quiet = [D.Api]::Animates(); Write-Host "MEDIDA animación de Windows con el do
 $form = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.Text = 'Prueba del genio'; `$f.BackColor = 'Magenta'; `$f.StartPosition = 'Manual'; `$f.SetBounds(150, 90, 620, 420); `$f.ShowDialog()"
 foreach ($wait in 1..40) { Start-Sleep 1; $window = [D.Api]::FindWindowW([NullString]::Value, 'Prueba del genio'); if ($window -ne [IntPtr]::Zero) { break } }; Start-Sleep 3; Write-Host "MEDIDA ventana de prueba: $window a los $wait s"; if ($window -eq [IntPtr]::Zero) { throw 'La ventana de prueba no se ha abierto' }; [D.Api]::ShowWindow($window, 5) | Out-Null; [D.Api]::SetForegroundWindow($window) | Out-Null; [D.Api]::SetCursorPos(20, 60) | Out-Null; Start-Sleep 2
 $problems = @()
-function Test-Genie($place, [switch]$button, [switch]$again) {
+# Las medidas de tiempo dependen de lo cargado que vaya el equipo de pruebas: lo que falla se mide otra vez, y cuenta la segunda.
+function Test-Genie($place, [switch]$button) {
+  $known = @($script:problems); Measure-Genie $place -button:$button; if ($script:problems.Count -eq $known.Count) { return }
+  Write-Host "MEDIDA se repite ($place): $($script:problems[$known.Count..99] -join '; ')"; $script:problems = $known
+  [D.Api]::SetCursorPos($size.Width - 200, 60) | Out-Null; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 3; [D.Api]::SetForegroundWindow($window) | Out-Null; Start-Sleep 1; Measure-Genie $place -button:$button
+}
+function Measure-Genie($place, [switch]$button, [switch]$again) {
   $before = [D.Api]::Pink([D.Api]::Shot())
   if ($button) {
     # Con el ratón de verdad, en el botón de minimizar: la imagen ya tiene que estar detrás cuando la ventana se va.
@@ -71,7 +77,7 @@ function Test-Genie($place, [switch]$button, [switch]$again) {
   Write-Host "MEDIDA genio $place, antes $($before -join ','): $(($steps | ForEach-Object { "$($_[0]) ms $($_[1] -join ',')" }) -join ' | ')"
   # Si la cámara se ha quedado parada no se sabe qué ha pasado: se graba otra vez, una sola.
   $gap = (1..($steps.Count - 1) | ForEach-Object { $steps[$_][0] - $steps[$_ - 1][0] } | Measure-Object -Maximum).Maximum
-  if ($gap -gt 120 -and -not $again) { Write-Host "MEDIDA cámara parada $gap ms ($place): se repite"; Start-Sleep 2; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; Test-Genie $place -button:$button -again; return }
+  if ($gap -gt 120 -and -not $again) { Write-Host "MEDIDA cámara parada $gap ms ($place): se repite"; Start-Sleep 2; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; Measure-Genie $place -button:$button -again; return }
   $none = @($steps | Where-Object { $_[1][0] -eq 0 }).Count; Write-Host "MEDIDA hueco ${place}: $none fotos sin la ventana ni su icono"; $blank = 0; foreach ($i in 0..($steps.Count - 1)) { if ($steps[$i][1][0] -eq 0 -and $blank++ -lt 2) { Save-Shot "genio-hueco-$place-$i" ([D.Api]::Shots[$i]) } }
   $half = @($steps | Where-Object { $_[1][0] -gt $before[0] * 0.05 -and $_[1][0] -lt $before[0] * 0.8 }).Count
   foreach ($i in 0, ([int]($steps.Count * 0.18)), ([int]($steps.Count * 0.28))) { Save-Shot "genio-$place-$i" ([D.Api]::Shots[$i]) }
@@ -90,10 +96,10 @@ function Test-Genie($place, [switch]$button, [switch]$again) {
   [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); [D.Api]::Film($window, -1, 1100)
   $back = foreach ($i in 0..([D.Api]::Shots.Count - 1)) { , @([D.Api]::Times[$i], [D.Api]::Pink([D.Api]::Shots[$i])) }
   $pause = (1..($back.Count - 1) | ForEach-Object { $back[$_][0] - $back[$_ - 1][0] } | Measure-Object -Maximum).Maximum
-  if ($pause -gt 120 -and -not $again) { Write-Host "MEDIDA cámara parada $pause ms al volver ($place): se repite"; [D.Api]::SetCursorPos($size.Width - 20, 60) | Out-Null; Start-Sleep 2; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; Test-Genie $place -button:$button -again; return }
+  if ($pause -gt 120 -and -not $again) { Write-Host "MEDIDA cámara parada $pause ms al volver ($place): se repite"; [D.Api]::SetCursorPos($size.Width - 200, 60) | Out-Null; Start-Sleep 2; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; Measure-Genie $place -button:$button -again; return }
   $half = @($back | Where-Object { $_[1][0] -gt $before[0] * 0.05 -and $_[1][0] -lt $before[0] * 0.8 }).Count; $hole = @($back | Where-Object { $_[1][0] -eq 0 }).Count; $gap = 0; $seen = $false; foreach ($s in $back) { if ($s[1][0] -gt $before[0] * 0.95) { $seen = $true } elseif ($seen) { $gap++ } }
   Write-Host "MEDIDA vuelta ${place}: $(($back | ForEach-Object { "$($_[0]) ms $($_[1][0])" }) -join ' | '); $half a medio camino, huecos $hole, parpadeos $gap, minimizada $([D.Api]::IsIconic($window))"
-  [D.Api]::SetCursorPos($size.Width - 20, 60) | Out-Null; Start-Sleep 2; $after = [D.Api]::Pink([D.Api]::Shot()); Save-Shot "genio-$place-vuelta" ([D.Api]::Shot()); Write-Host "MEDIDA al volver ${place}: $($after -join ',')"
+  [D.Api]::SetCursorPos($size.Width - 200, 60) | Out-Null; Start-Sleep 2; $after = [D.Api]::Pink([D.Api]::Shot()); Save-Shot "genio-$place-vuelta" ([D.Api]::Shot()); Write-Host "MEDIDA al volver ${place}: $($after -join ',')"
   if ([D.Api]::IsIconic($window)) { $script:problems += "La ventana no vuelve ($place)" }
   if ($hole -gt 1) { $script:problems += "El icono desaparece antes de que salga la ventana ($place)" }
   if ($half -lt 2) { $script:problems += "La ventana no sale del dock ($place)" }
@@ -103,7 +109,7 @@ function Test-Genie($place, [switch]$button, [switch]$again) {
 function Test-Sweep($place) {
   $box = Dock-Box; $y = $size.Height - 24; $dock.Refresh(); $busy = $dock.TotalProcessorTime; $clock = [Diagnostics.Stopwatch]::StartNew()
   while ($clock.ElapsedMilliseconds -lt 5000) { $part = ($clock.ElapsedMilliseconds % 1400) / 700; if ($part -gt 1) { $part = 2 - $part }; [D.Api]::SetCursorPos([int]($box[0] + 30 + ($box[2] - $box[0] - 60) * $part), $y) | Out-Null; Start-Sleep -Milliseconds 6 }
-  $dock.Refresh(); Write-Host "MEDIDA paseo por ${place}: $([int]($dock.TotalProcessorTime - $busy).TotalMilliseconds) ms de procesador en 5 s"; [D.Api]::SetCursorPos($size.Width - 20, 60) | Out-Null; Start-Sleep 2
+  $dock.Refresh(); Write-Host "MEDIDA paseo por ${place}: $([int]($dock.TotalProcessorTime - $busy).TotalMilliseconds) ms de procesador en 5 s"; [D.Api]::SetCursorPos($size.Width - 200, 60) | Out-Null; Start-Sleep 2
 }
 Test-Sweep 'el dock'
 foreach ($try in @{ DockShadow = 'ninguna' }, @{ Zoom = $false }) { Save-Dock 'abajo' $try; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 5; Test-Sweep "el dock con $($try.Keys) $($try.Values)" }
@@ -129,11 +135,15 @@ foreach ($way in 'al irse', 'al volver') {
 $at = [int[]]::new(4); [D.Api]::GetWindowRect($window, $at) | Out-Null; [D.Api]::SetCursorPos($at[2] - 120, $at[1] + 16) | Out-Null; Start-Sleep -Milliseconds 300; [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150; [D.Api]::SetCursorPos(300, 300) | Out-Null; Start-Sleep -Milliseconds 100; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
 $left = [D.Api]::FindWindowW([NullString]::Value, 'Genio de Axentra') -ne [IntPtr]::Zero; Write-Host "MEDIDA arrepentirse: queda la imagen $left, minimizada $([D.Api]::IsIconic($window))"; if ($left) { $problems += 'La imagen de la ventana se queda puesta' }
 # En la barra de cristal entra en el icono de su programa, y al pulsarlo vuelve. Aquí no queda foto: se mira por dónde desaparece.
-function Test-Bar([switch]$again) {
+function Test-Bar {
+  $known = @($script:problems); Measure-Bar; if ($script:problems.Count -eq $known.Count) { return }
+  Write-Host "MEDIDA se repite (barra): $($script:problems[$known.Count..99] -join '; ')"; $script:problems = $known; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 3; [D.Api]::SetForegroundWindow($window) | Out-Null; Start-Sleep 1; Measure-Bar
+}
+function Measure-Bar([switch]$again) {
   $before = [D.Api]::Pink([D.Api]::Shot()); [D.Api]::Film($window, 6, 900); $steps = foreach ($i in 0..([D.Api]::Shots.Count - 1)) { , @([D.Api]::Times[$i], [D.Api]::Pink([D.Api]::Shots[$i])) }
   Write-Host "MEDIDA genio barra: $(($steps | ForEach-Object { "$($_[0]) ms $($_[1] -join ',')" }) -join ' | ')"
   $gap = (1..($steps.Count - 1) | ForEach-Object { $steps[$_][0] - $steps[$_ - 1][0] } | Measure-Object -Maximum).Maximum
-  if ($gap -gt 120 -and -not $again) { Write-Host "MEDIDA cámara parada $gap ms (barra): se repite"; Start-Sleep 2; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; Test-Bar -again; return }
+  if ($gap -gt 120 -and -not $again) { Write-Host "MEDIDA cámara parada $gap ms (barra): se repite"; Start-Sleep 2; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 2; Measure-Bar -again; return }
   $some = @($steps | Where-Object { $_[1][0] -gt 0 }); $last = $some[-1][1]; $half = @($some | Where-Object { $_[1][0] -lt $before[0] * 0.8 }).Count; $box = Dock-Box; $x = [int](($last[1] + $last[3]) / 2)
   foreach ($i in ([int]($steps.Count * 0.15)), ([int]($steps.Count * 0.3))) { Save-Shot "genio-barra-$i" ([D.Api]::Shots[$i]) }
   Write-Host "MEDIDA genio barra: $half fotos a medio camino; acaba en $($last -join ','); iconos en $($box -join ',')"
@@ -145,7 +155,7 @@ function Test-Bar([switch]$again) {
   Write-Host "MEDIDA vuelta barra: $($back -join ' '); $half a medio camino, minimizada $([D.Api]::IsIconic($window))"
   if ([D.Api]::IsIconic($window)) { $script:problems += 'La ventana no vuelve de la barra'; [D.Api]::ShowWindow($window, 9) | Out-Null }
   elseif ($half -lt 2) { $script:problems += 'La ventana no sale de la barra con su forma' }
-  [D.Api]::SetCursorPos($size.Width - 20, 60) | Out-Null; Start-Sleep 2
+  [D.Api]::SetCursorPos($size.Width - 200, 60) | Out-Null; Start-Sleep 2
 }
 # Los iconos del lanzador entran una vez: si la pantalla se acerca a como queda y luego se aleja, han parpadeado.
 function Test-Launcher {

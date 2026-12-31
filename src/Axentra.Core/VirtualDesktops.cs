@@ -80,14 +80,18 @@ public static class VirtualDesktops
     /// <summary>Pasa a ese, de uno en uno. Se llama fuera del hilo de la ventana.</summary>
     public static bool GoTo(Guid id)
     {
-        for (var steps = All().Count; steps >= 0; steps--)
+        const int tries = 4, soon = 500;
+        for (var (steps, failed) = (All().Count, 0); steps >= 0; steps--)
         {
             var (all, now) = (All().Select(d => d.Id).ToList(), Current);
             if (now == id) return true;
             var (from, to) = (all.IndexOf(now), all.IndexOf(id));
             if (from < 0 || to < 0) return false;
             Step(to > from);
-            if (!Wait(() => Current != now)) return false;
+            if (Wait(() => Current != now, soon)) continue;
+            // Mientras enseña uno recién hecho, Windows no atiende: se insiste.
+            if (++failed >= tries) return false;
+            steps++;
         }
         return Current == id;
     }
@@ -105,6 +109,8 @@ public static class VirtualDesktops
         // Con uno solo sin apuntar, al crear el segundo aparecen los dos: el nuevo es el último.
         if (!Wait(() => (made = All() is { Count: > 1 } all && all.LastOrDefault(d => !before.Contains(d.Id)) is { } found ? found.Id : default) != default)) return default;
         Wait(() => Current == made);
+        const int settles = 300;
+        Thread.Sleep(settles);
         GoTo(now != default ? now : All()[0].Id);
         return made;
     }

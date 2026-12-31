@@ -1,4 +1,3 @@
-using System.Data.OleDb;
 using System.Runtime.InteropServices;
 
 namespace Axentra.Core;
@@ -31,38 +30,46 @@ public static class WindowsIndex
         return found;
     }
 
-    // Con los servicios añadidos de Windows, y sin ellos si no los admite.
-    private static readonly string[] Ways = ["", ";OLE DB Services=0"];
-    private static int _way;
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Es un objeto de Windows, no una clase de Axentra")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Es un objeto de Windows, no una clase de Axentra")]
+    private static object? Call(object target, string name, System.Reflection.BindingFlags how, params object[] values) => target.GetType().InvokeMember(name, how, null, target, values, System.Globalization.CultureInfo.InvariantCulture);
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Es un objeto de Windows, no una clase de Axentra")]
     private static List<FoundFile>? Ask(string search, IReadOnlyList<string> folders, int most, CancellationToken stop)
     {
+        const System.Reflection.BindingFlags method = System.Reflection.BindingFlags.InvokeMethod, set = System.Reflection.BindingFlags.SetProperty, get = System.Reflection.BindingFlags.GetProperty;
+        const int seconds = 3;
+        object? index = null;
         try
         {
-            using var index = new OleDbConnection("Provider=Search.CollatorDSO;Extended Properties='Application=Windows'" + Ways[_way]);
-            index.Open();
-            using var command = new OleDbCommand(QueryFor(search, folders, most), index) { CommandTimeout = 3 };
-            using var rows = command.ExecuteReader();
+            // El acceso a datos que trae Windows.
+            if (!OperatingSystem.IsWindows() || Type.GetTypeFromProgID("ADODB.Connection") is not { } kind) throw new NotSupportedException("falta ADODB");
+            index = Activator.CreateInstance(kind)!;
+            Call(index, "ConnectionTimeout", set, seconds);
+            Call(index, "CommandTimeout", set, seconds);
+            Call(index, "Open", method, "Provider=Search.CollatorDSO;Extended Properties='Application=Windows'");
             var found = new List<FoundFile>();
-            while (!stop.IsCancellationRequested && rows.Read())
-                if (rows.GetValue(0) is string address && PathOf(address) is { } path)
-                    found.Add(new(path, rows.GetValue(2) is "Directory", rows.GetValue(1) is DateTime changed ? changed : default));
+            if (Call(index, "Execute", method, QueryFor(search, folders, most)) is not { } rows || Call(rows, "EOF", get) is true || stop.IsCancellationRequested) return found;
+            if (Call(rows, "GetRows", method, most) is not object?[,] all) return found;
+            for (var i = 0; i < all.GetLength(1); i++)
+                if (all[0, i] is string address && PathOf(address) is { } path)
+                    found.Add(new(path, all[2, i] is "Directory", all[1, i] is DateTime changed ? changed : default));
             return found;
         }
-        catch (Exception e) when (e is OleDbException or InvalidOperationException or COMException or PlatformNotSupportedException or NotSupportedException or InvalidCastException or TypeInitializationException or DllNotFoundException)
+        catch (Exception e) when ((e is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : e) is COMException or InvalidOperationException or NotSupportedException or InvalidCastException or MissingMethodException or ArgumentException or System.IO.FileNotFoundException)
         {
-            if (_way + 1 < Ways.Length) { _way++; return Ask(search, folders, most, stop); }
-            Trouble = e.Message;
+            Trouble = (e.InnerException ?? e).Message.ReplaceLineEndings(" ");
             _isOff = true;
             return null;
         }
+        finally { if (index is not null && OperatingSystem.IsWindows()) Marshal.FinalReleaseComObject(index); }
     }
 
     /// <summary>Por qué no se usa; null si va bien.</summary>
     public static string? Trouble { get; private set; }
 
     /// <summary>Vuelve a probar: el servicio de Windows puede haberse encendido.</summary>
-    public static void Retry() => (_isOff, _way) = (false, _isOff ? 0 : _way);
+    public static void Retry() => _isOff = false;
 
     public static string? PathOf(string address) => address.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && address.Length > 8 ? address[5..].TrimStart('/').Replace('/', '\\') : null;
 }

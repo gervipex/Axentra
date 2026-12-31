@@ -165,6 +165,7 @@ public sealed class MissionWindow : Window
         var tile = new Tile { Item = item, Frame = frame, Name = line };
         // Windows solo guarda la imagen de una minimizada en pequeño: se enseña su icono.
         tile.View = item.IsMinimized ? null : _live!.Add(item.Window.Handle, item.Area);
+        if (tile.View is { } view && Environment.GetEnvironmentVariable("AXENTRA_RITMO") is not null) Services.Log.Write($"Miniatura de {item.App}: {view.Note}");
         var real = Local(tile.View?.Area ?? item.Area);
         tile.Now = item.IsMinimized || _isReady ? new(real.Center.X - 40, real.Center.Y - 25, 80, 50) : real;
         if (tile.View is null)
