@@ -71,6 +71,9 @@ public static class VirtualDesktops
         return place?.GetValue(name);
     }
 
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern nint GetStyle(nint window, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern nint SetStyle(nint window, int index, nint value);
+
     private static bool Wait(Func<bool> isDone, int most = 1500)
     {
         for (var start = Environment.TickCount64; Environment.TickCount64 - start < most; Thread.Sleep(15)) if (isDone()) return true;
@@ -133,23 +136,46 @@ public static class VirtualDesktops
     /// </summary>
     public static bool Move(nint window, Guid to)
     {
-        const int hide = 0, showQuietly = 8, showMinimized = 7;
         if (Ask(m => m.MoveWindowToDesktop(window, to), -1) == 0) return true;
         if (OpenWindows.IsProtected(window) || Games.IsGame(window)) return false;
-        var (from, wasMinimized) = (Current, OpenWindows.IsMinimized(window));
-        var isThere = false;
+        var from = Current;
+        try { return Carry(window, to, asTool: false) || Carry(window, to, asTool: true); }
+        finally { GoTo(from); }
+    }
+
+    /// <summary>Lo que pasó la última vez, paso a paso, para el registro.</summary>
+    public static string LastMove { get; private set; } = "";
+
+    /// <param name="asTool">Mientras no se ve, se le dice a Windows que es una paleta: así olvida en qué escritorio estaba.</param>
+    private static bool Carry(nint window, Guid to, bool asTool)
+    {
+        const int hide = 0, showQuietly = 8, showMinimized = 7, extendedStyle = -20;
+        const long toolWindow = 0x80, appWindow = 0x40000;
+        var (wasMinimized, style) = (OpenWindows.IsMinimized(window), (long)GetStyle(window, extendedStyle));
+        var show = wasMinimized ? showMinimized : showQuietly;
+        bool isHidden = false, isAtPlace = false;
         try
         {
             ShowWindowAsync(window, hide);
-            if (Wait(() => !IsWindowVisible(window), 800)) isThere = GoTo(to);
+            isHidden = Wait(() => !IsWindowVisible(window), 800);
+            if (isHidden && asTool) SetStyle(window, extendedStyle, (nint)(style & ~appWindow | toolWindow));
+            isAtPlace = isHidden && GoTo(to);
+            if (isAtPlace && asTool)
+            {
+                ShowWindowAsync(window, show);
+                Wait(() => IsWindowVisible(window), 800);
+                ShowWindowAsync(window, hide);
+                Wait(() => !IsWindowVisible(window), 800);
+            }
         }
         finally
         {
-            ShowWindowAsync(window, wasMinimized ? showMinimized : showQuietly);
+            if (isHidden && asTool) SetStyle(window, extendedStyle, (nint)style);
+            ShowWindowAsync(window, show);
             Wait(() => IsWindowVisible(window), 800);
         }
-        isThere = isThere && Wait(() => Of(window) == to, 600);
-        GoTo(from);
+        var isThere = isAtPlace && Wait(() => Of(window) == to, 600);
+        LastMove = $"{(asTool ? LastMove + "; como paleta" : "a mano")}: escondida {isHidden}, en el otro escritorio {isAtPlace}, está en {All().ToList().FindIndex(d => d.Id == Of(window)) + 1}";
         return isThere;
     }
 }

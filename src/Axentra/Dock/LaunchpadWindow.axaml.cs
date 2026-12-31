@@ -220,8 +220,13 @@ public partial class LaunchpadWindow : Window
             {
                 _returned = true;
                 Services.Log.Write("El menú Inicio ha salido junto al lanzador y se ha cerrado");
-                KeySender.CloseStart();
-                await Task.Delay(150);
+                // Mientras se está abriendo no hace caso de Escape: se insiste hasta que se va.
+                const int tries = 15;
+                for (var i = 0; i < tries && !_leaving && KeySender.IsStartOpen; i++)
+                {
+                    KeySender.CloseStart();
+                    await Task.Delay(150);
+                }
                 if (!_leaving) Activate();
                 return;
             }

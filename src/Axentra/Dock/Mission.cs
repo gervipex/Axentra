@@ -166,7 +166,12 @@ public sealed class Mission
     public Task GoToAsync(Guid desktop) => DoAsync(() => VirtualDesktops.GoTo(desktop), "Windows no ha dejado cambiar de escritorio.");
     public Task CreateAsync() => DoAsync(() => VirtualDesktops.Create() != Guid.Empty, "Windows no ha creado el escritorio.");
     public Task RemoveAsync(Guid desktop) => DoAsync(() => VirtualDesktops.Remove(desktop), "Windows no ha quitado el escritorio.");
-    public Task MoveAsync(MissionItem item, Guid desktop) => DoAsync(() => VirtualDesktops.Move(item.Window.Handle, desktop), $"Windows no deja mover {item.App} desde aquí.", offersTasks: true);
+    public Task MoveAsync(MissionItem item, Guid desktop) => DoAsync(() =>
+    {
+        var isDone = VirtualDesktops.Move(item.Window.Handle, desktop);
+        Services.Log.Write($"Mission Control, pasar {item.App}: {VirtualDesktops.LastMove}");
+        return isDone;
+    }, $"Windows no deja mover {item.App} desde aquí.", offersTasks: true);
 
     public void Rename(Guid desktop, string name)
     {
