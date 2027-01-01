@@ -465,7 +465,10 @@ public static class Genie
             {
                 sheet.Draw(guess, side, 0);
                 sheet.Show();
+                // Las dos están en el mismo sitio hasta que la nueva se ve seguro, y solo entonces empieza a moverse: si no, se verían dos ventanas.
                 DwmFlush();
+                DwmFlush();
+                ShowWindow(stage.Handle, 0);
             }
             var cut = born.ElapsedMilliseconds - shown;
             // Si no estaba preparada se hace ahora: en los primeros fotogramas la ventana está casi entera.
@@ -479,7 +482,6 @@ public static class Genie
             const double held = 0.86, close = 0.5, leaves = 0.85; // mientras su icono no está pintado aún se ve un buen trozo
             var patient = time * 0.6; // y no espera para siempre
             var landed = Task.CompletedTask;
-            var drawn = 0;
             var wasAway = false;
             var (isInward, isInIcon, part, last) = (!isBack, isBack, isBack ? 1.0 : late / time, TimeSpan.Zero);
             using var beat = new ScreenBeat(area);
@@ -515,11 +517,6 @@ public static class Genie
                     if (isInward) landed = Settle(going);
                 }
                 beat.Wait();
-                if (++drawn > 1 || sheet is null) continue;
-                // Hasta que la nueva no se ve seguro, la otra sigue debajo. Que la pantalla empiece un fotograma no dice que Windows ya la haya puesto.
-                DwmFlush();
-                DwmFlush();
-                ShowWindow(stage.Handle, 0);
             }
             _cut = $"; {(sheet is null ? $"{stage.Strips.Count} tiras" : "entera")}, {(beat.IsOwn ? "al paso de su pantalla" : "al paso de Windows")}, lista en {cut} ms{(GenieCanvas.Trouble is { } trouble ? $" ({trouble})" : "")}";
             if (isInward)
