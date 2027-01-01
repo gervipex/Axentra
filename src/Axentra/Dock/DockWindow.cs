@@ -134,9 +134,17 @@ public sealed class DockIcon : Canvas
     /// <summary>Un dibujo del color del tema en lugar de una imagen.</summary>
     public void Draw(BarDrawing drawing, string color)
     {
+        Show(null);
         var glyph = new BarGlyph(drawing);
         glyph.Bind(BarGlyph.InkProperty, glyph.GetResourceObservable(color));
-        Children.Add(_drawing = new Viewbox { Child = glyph });
+        Children.Add(_drawing = new Viewbox { Child = glyph, Width = _size, Height = _size });
+    }
+
+    /// <summary>Una imagen en lugar del dibujo.</summary>
+    public void Show(Bitmap? image)
+    {
+        if (_drawing is not null) Children.Remove(_drawing);
+        (_drawing, Image) = (null, image);
     }
 
     /// <summary>Lo que le falta para llegar a su sitio, al ordenarlos o al salir otro a su lado.</summary>
@@ -362,12 +370,6 @@ public sealed class DockWindow : Window
         _launchpad = new DockIcon("launchpad", "Todas las apps", null, isBar ? null : Artwork.Launchpad()) { Custom = openApps };
         _search = new DockIcon("search", "Buscador", null, isBar ? null : Artwork.Spotlight()) { Custom = search };
         _mission = new DockIcon("mission", "Ventanas y escritorios", null, isBar ? null : Artwork.Mission()) { Custom = openMission };
-        if (isBar)
-        {
-            _launchpad.Draw(BarDrawing.Start, "Accent");
-            _search.Draw(BarDrawing.Search, "Ink");
-            _mission.Draw(BarDrawing.Mission, "Ink");
-        }
         _downloads = new DockIcon("downloads", "Descargas", null, null) { Custom = () => OpenPlace("shell:Downloads") };
         _documents = new DockIcon("documents", "Documentos", null, null) { Custom = () => OpenPlace("shell:Personal") };
         _trash = new DockIcon("trash", "Papelera", null, null) { Custom = () => OpenPlace("shell:RecycleBinFolder") };
@@ -571,8 +573,8 @@ public sealed class DockWindow : Window
     public void Apply(DockSettings settings)
     {
         var (tall, stepped) = (TakenHeight, _settings.StepsAside);
-        var redraws = settings.TilesIcons != _settings.TilesIcons || settings.MacIcons != _settings.MacIcons;
-        if (settings.TilesIcons != _settings.TilesIcons)
+        var redraws = settings.MacIcons != _settings.MacIcons;
+        if (redraws)
         {
             // Se vuelven a crear con la otra forma.
             foreach (var icon in _icons) _canvas.Children.Remove(icon);
@@ -716,7 +718,7 @@ public sealed class DockWindow : Window
             {
                 if (!old.Remove((w.Key, w.Pinned), out var icon))
                 {
-                    icon = new DockIcon(w.Key, w.Title, w.Path, Picture(w.Path, w.Store, _settings.TilesIcons)) { IsPinned = w.Pinned };
+                    icon = new DockIcon(w.Key, w.Title, w.Path, Picture(w.Path, w.Store, _settings.MacIcons)) { IsPinned = w.Pinned };
                     Attach(icon);
                 }
                 _icons.Add(icon);
@@ -849,7 +851,20 @@ public sealed class DockWindow : Window
     private void DrawPlaces()
     {
         const int size = 160;
-        if (_settings.IsBar) return;
+        if (_settings.IsBar)
+        {
+            if (_settings.MacIcons)
+            {
+                _launchpad.Show(WindowsArt.Start(size));
+                _search.Show(WindowsArt.Search(size));
+                _mission.Show(WindowsArt.Mission(size));
+                return;
+            }
+            _launchpad.Draw(BarDrawing.Start, "Accent");
+            _search.Draw(BarDrawing.Search, "Ink");
+            _mission.Draw(BarDrawing.Mission, "Ink");
+            return;
+        }
         _downloads.Image = _settings.MacIcons ? WindowsArt.Downloads(size) : LazyIcon.Convert(IconReader.ForShellItem("shell:Downloads", size)) ?? WindowsArt.Downloads(size);
         _documents.Image = _settings.MacIcons ? WindowsArt.Documents(size) : LazyIcon.Convert(IconReader.ForShellItem("shell:Personal", size)) ?? WindowsArt.Documents(size);
         (_trashFull, _trashRead) = (null, default);
@@ -1350,7 +1365,7 @@ public sealed class DockWindow : Window
         return mini;
     }
 
-    private Bitmap? AppPicture(OpenWindow window) => _icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == window.Handle))?.Image ?? Picture(window.Path, window.StoreFolder, _settings.TilesIcons);
+    private Bitmap? AppPicture(OpenWindow window) => _icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == window.Handle))?.Image ?? Picture(window.Path, window.StoreFolder, _settings.MacIcons);
 
     /// <summary>Guarda sitio para una ventana que se acaba de minimizar. Devuelve dónde, en píxeles de la pantalla.</summary>
     public ScreenRect? Await(OpenWindow window)

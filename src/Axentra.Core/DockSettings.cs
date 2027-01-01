@@ -140,10 +140,8 @@ public sealed class DockSettings
     /// <summary>Lo que apagó el modo avión, para volver a encenderlo.</summary>
     public List<string> PlaneTurnedOff { get; set; } = [];
     public bool Zoom { get; set; } = true;
-    /// <summary>Todos los iconos del dock y del lanzador con la misma forma redondeada.</summary>
+    /// <summary>Todos los iconos del dock, de la barra y del lanzador con la misma forma redondeada.</summary>
     public bool MacIcons { get; set; } = true;
-    /// <summary>En la barra de cristal cada app lleva su icono tal cual, como en la de Windows.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public bool TilesIcons => MacIcons && !IsBar;
     /// <summary>Con el estilo Mac, la tecla Windows abre el lanzador en vez del menú Inicio.</summary>
     public bool WindowsKey { get; set; } = true;
     public const int SmallestIcon = 20, LargestIcon = 96;
@@ -181,7 +179,9 @@ public sealed class DockSettings
     /// <summary>La hora de 0 a 23, en vez de a. m. y p. m.</summary>
     public bool Hours24 { get; set; }
     /// <summary>El tamaño que toca; el del dock no se pierde al usar la barra.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public int ShownIcon => IsBar ? (int)Math.Round(BarTall * 0.56) : IconSize;
+    [System.Text.Json.Serialization.JsonIgnore] public int ShownIcon => IsBar ? (int)Math.Round(BarTall * (MacIcons ? TilePart : 0.56)) : IconSize;
+    // La forma redondeada deja sitio alrededor para su sombra: un poco mayor, se ve del mismo tamaño que un icono suelto.
+    private const double TilePart = 0.66;
     /// <summary>La barra de cristal se queda a la vista, salvo que se elija otra cosa.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool StepsAside => IsBar ? BarStepsAside : DockHiding != Never;
     /// <summary>null hasta que se abre por primera vez y se elige qué poner.</summary>
