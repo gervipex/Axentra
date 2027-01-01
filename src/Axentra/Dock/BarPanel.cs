@@ -394,6 +394,9 @@ public sealed class TrayPanel : BarPanel
         var button = new Button { Content = image, Classes = { "flat" }, Width = _side + Air, Height = _side + Air, MinWidth = 0, Padding = new(0), CornerRadius = new(8), HorizontalContentAlignment = HorizontalAlignment.Center };
         Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
         ToolTip.SetTip(button, app.Name);
+        // Encima del icono: abajo no cabe, y si cae debajo del ratón se queda con el clic.
+        ToolTip.SetPlacement(button, PlacementMode.Top);
+        ToolTip.SetVerticalOffset(button, -4);
         button.Click += (_, _) => _ = PressAsync(app, false);
         button.PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Right) _ = PressAsync(app, true); };
         return button;
@@ -403,6 +406,7 @@ public sealed class TrayPanel : BarPanel
     private async Task PressAsync(TrayApp app, bool isRight)
     {
         if (Stays) return;
+        if (!isRight && TrayApps.IsAxentra(app)) { Close(); Presence.Open(); return; }
         Stays = true;
         if (await Task.Run(() => TrayApps.Press(app, isRight, _clicks, () => Dispatcher.UIThread.Post(Close)))) return;
         Services.Log.Write($"No se ha podido pulsar el icono de {app.Name} en Windows: {WindowsTray.Problem}");
@@ -425,6 +429,7 @@ public sealed class TrayPanel : BarPanel
 
     public static void Open(TrayApp app) => _ = Task.Run(() =>
     {
+        if (TrayApps.IsAxentra(app)) { Presence.Open(); return; }
         try { TrayApps.Open(app); }
         catch (Exception e) when (e is IOException or Win32Exception) { Services.Log.Write($"Error al abrir {app.Name} desde la barra: {e.Message}"); }
     });

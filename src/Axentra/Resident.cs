@@ -97,6 +97,16 @@ public sealed class Resident
         catch (InvalidOperationException e) { Services.Log.Write($"Error en las teclas: {e.Message}"); }
     }
 
+    /// <summary>La pone delante desde su icono. Si estaba escondida vuelve a leer lo que enseña; si no, se queda en la misma sección.</summary>
+    public static void Reveal(Window window, MainViewModel main)
+    {
+        var wasHidden = !window.IsVisible;
+        window.Show();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        if (wasHidden) main.Show(null);
+        window.Activate();
+    }
+
     private void Read()
     {
         string what;
@@ -109,7 +119,7 @@ public sealed class Resident
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
         Dispatcher.UIThread.Post(() =>
         {
-            if (what == Quits) Environment.Exit(0);
+            if (what == Quits) { Presence.End(); Environment.Exit(0); }
             if (what == HandsOver) { _ = HandOverAsync(); return; }
             _window.Show();
             if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
@@ -140,6 +150,7 @@ public sealed class Resident
         {
             File.Move(exe, UpdateService.OldFile(exe), overwrite: true); // al ver que no está, el instalador sigue
             Leave();
+            Presence.End();
             _window.Hide();
             var published = UpdateViewModel.Current.PublishedAsync();
             await DockControl.StopAsync();

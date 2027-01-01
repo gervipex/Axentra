@@ -60,6 +60,7 @@ public sealed class DockHost(Action shutdown)
         var reload = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.ReloadName);
         ThreadPool.RegisterWaitForSingleObject(reload, (_, _) => Dispatcher.UIThread.Post(() => _ = ReloadAsync()), null, Timeout.Infinite, false);
         if (atLogin) _ = OpenWaitingAsync();
+        Presence.Start(Quit);
         await ReloadAsync(atLogin);
         _timer.Tick += (_, _) => Update();
         _timer.Start();
@@ -1121,6 +1122,7 @@ public sealed class DockHost(Action shutdown)
     private void Quit()
     {
         if (_running is null) return;
+        Presence.End();
         _timer.Stop();
         _watch?.Dispose();
         _hidesTaskbar = false;
