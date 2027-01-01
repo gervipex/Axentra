@@ -28,20 +28,18 @@ public static class GenieShape
     public static double WhenAt(double way) => way <= 0 ? 0 : way >= 1 ? 1 : Solve(way, false, true);
 
     /// <summary>
-    /// Cuánto se ha formado el embudo y cuánto ha resbalado la ventana por él, los dos de 0 a 1. El reparto es el que se ha medido en el dock del Mac:
-    /// los lados acaban de doblarse justo cuando el borde de la ventana llega a su sitio, y cada parte dura según lo que recorre.
+    /// Cuánto se ha formado el embudo y cuánto ha resbalado la ventana por él, los dos de 0 a 1. Los lados acaban de doblarse
+    /// cuando el borde de la ventana llega a su sitio, o antes si está lejos.
     /// </summary>
-    /// <param name="aside">Lo que se mueven los lados.</param>
     /// <param name="gap">Lo que hay entre la ventana y su sitio.</param>
     /// <param name="travel">Lo que resbala en total.</param>
-    public static (double Bend, double Slide) Phases(double progress, double aside, double gap, double travel)
+    public static (double Bend, double Slide) Phases(double progress, double gap, double travel)
     {
-        static double Length(double far) => Math.Max(50, Math.Truncate(Math.Log(far / 2 + 1)) * 50);
-        var (bends, slides) = (Length(aside), Length(travel));
-        var reach = slides * WhenAt(gap / Math.Max(1, travel));
+        const double bends = 0.72; // de lo que tarda en resbalar; las dos cosas se solapan y no se ve una parada entre ellas
+        var reach = WhenAt(gap / Math.Max(1, travel));
         var lead = Math.Max(bends - reach, 0);
-        var along = (slides + lead) * Math.Clamp(progress, 0, 1);
-        return (Ease(along / Math.Max(bends, reach)), Ease((along - lead) / slides));
+        var along = (1 + lead) * Math.Clamp(progress, 0, 1);
+        return (Ease(along / Math.Max(bends, reach)), Ease(along - lead));
     }
 
     /// <summary>Un trozo de la ventana: de dónde sale, en partes de su largo, y dónde se pinta.</summary>
@@ -67,7 +65,7 @@ public static class GenieShape
             _ => Math.Clamp(window.Bottom, icon.Top, icon.Bottom),
         };
         var reach = Math.Max(1, Math.Abs(end - start));
-        var (bend, slid) = Phases(progress, Math.Max(Math.Abs(narrowFrom - from), Math.Abs(narrowTo - to)), reach - length, reach);
+        var (bend, slid) = Phases(progress, reach - length, reach);
         return new(first, length, from, to, narrowFrom, narrowTo, start, end, slid * reach * (forward ? 1 : -1), bend, isUpright);
     }
 

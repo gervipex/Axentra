@@ -53,7 +53,8 @@ function Save-Shot($name, $pixels) {
   Write-Host "IMAGEN $name $([Convert]::ToBase64String($stream.ToArray()))"; $image.Dispose(); $small.Dispose()
 }
 $data = "$env:LOCALAPPDATA/Axentra"; $log = "$data/registro.txt"; New-Item -ItemType Directory -Force $data | Out-Null; Remove-Item $log -ErrorAction SilentlyContinue
-function Save-Dock($place, $more = @{}) { $all = @{ Enabled = $true; Style = 'mac'; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); DockHides = 'nunca'; DockPlace = $place; HasSeenVivid = $true }; foreach ($name in $more.Keys) { $all[$name] = $more[$name] }; $all | ConvertTo-Json | Set-Content "$data/dock.json" }
+# Con la animación apagada en una versión anterior: la nueva se enciende una vez.
+function Save-Dock($place, $more = @{}) { $all = @{ Enabled = $true; Style = 'mac'; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe'); DockHides = 'nunca'; DockPlace = $place; HasSeenVivid = $true; Genie = $false }; foreach ($name in $more.Keys) { $all[$name] = $more[$name] }; $all | ConvertTo-Json | Set-Content "$data/dock.json" }
 function Dock-Box { $w = [D.Api]::FindWindowW([NullString]::Value, 'Dock de Axentra'); $at = [int[]]::new(4); $zone = [int[]]::new(4); [D.Api]::GetWindowRect($w, $at) | Out-Null; [D.Api]::GetWindowRgnBox($w, $zone) | Out-Null; ($at[0] + $zone[0]), ($at[1] + $zone[1]), ($at[0] + $zone[2]), ($at[1] + $zone[3]) }
 Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
 [D.Api]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 0) | Out-Null; Set-ItemProperty 'HKCU:/Control Panel/Desktop/WindowMetrics' MinAnimate '1'; [D.Api]::Animate(1)

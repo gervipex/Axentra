@@ -158,6 +158,9 @@ public sealed class DockSettings
     public int BarClear { get; set; } = NormalClear;
     /// <summary>La barra ya ha pasado una vez al aspecto de la muestra elegida.</summary>
     public bool HasSeenVivid { get; set; }
+    /// <summary>La animación nueva de las ventanas se ha encendido ya una vez; si luego se apaga, apagada se queda.</summary>
+    public bool HasSeenGenie { get; set; }
+    public void TakeGenie() => (Genie, BarGenie, HasSeenGenie) = (true, null, true);
     /// <summary>La muestra elegida: su alto, su transparencia y su movimiento.</summary>
     public void TakeVivid() => (BarClear, BarSize, Zoom, ZoomSize, DockSpeed, HasSeenVivid) = (NormalClear, Math.Max(BarSize, VividBar), true, NormalZoom, 100, true);
     private const int VividBar = 40, NormalClear = 78;

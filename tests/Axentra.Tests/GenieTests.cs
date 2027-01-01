@@ -31,12 +31,12 @@ public class GenieTests
     [Fact]
     public void The_sides_finish_bending_when_the_window_reaches_its_place()
     {
-        foreach (var (aside, gap, travel) in new[] { (380.0, 330.0, 830.0), (700, 8, 1000), (0, 200, 600), (900, 600, 700) })
+        foreach (var (gap, travel) in new[] { (330.0, 830.0), (8, 1000), (200, 600), (600, 700) })
         {
-            Assert.Equal((0, 0), GenieShape.Phases(0, aside, gap, travel));
-            var reached = Enumerable.Range(0, 1001).First(i => GenieShape.Phases(i / 1000.0, aside, gap, travel).Slide * travel >= gap) / 1000.0;
-            Assert.InRange(GenieShape.Phases(reached, aside, gap, travel).Bend, 0.99, 1);
-            Assert.InRange(GenieShape.Phases(1, aside, gap, travel).Slide, 0.9999, 1.0001);
+            Assert.Equal((0, 0), GenieShape.Phases(0, gap, travel));
+            var reached = Enumerable.Range(0, 1001).First(i => GenieShape.Phases(i / 1000.0, gap, travel).Slide * travel >= gap) / 1000.0;
+            Assert.InRange(GenieShape.Phases(reached, gap, travel).Bend, 0.99, 1);
+            Assert.InRange(GenieShape.Phases(1, gap, travel).Slide, 0.9999, 1.0001);
         }
     }
 

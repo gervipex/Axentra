@@ -85,6 +85,7 @@ public sealed class DockHost(Action shutdown)
             Services.ReloadLook();
             var saved = DockSettings.Load(Services.DockFile);
             if (saved is { IsBar: true, Enabled: true, HasSeenVivid: false }) saved = DockSettings.Change(Services.DockFile, s => s.TakeVivid());
+            if (saved is { Enabled: true, HasSeenGenie: false }) saved = DockSettings.Change(Services.DockFile, s => s.TakeGenie());
             Backdrop.Kind = saved.IsBar ? GlassKind.Bar : saved.DockKind;
             // Al entrar en Windows el dock no espera al fondo, que puede tardar: el cristal se pinta en cuanto se lee.
             if (atLogin) _ = ReadWallpaperAsync();
@@ -120,6 +121,7 @@ public sealed class DockHost(Action shutdown)
             HideTaskbar();
             Place(settings);
             QuietWindows(settings.HasGenie && Motion.IsEnabled);
+            Services.Log.Write($"Animación de las ventanas: {(_isQuiet ? "la de Axentra" : settings.HasGenie ? "apagada, porque Windows tiene apagadas las suyas" : "la de Windows")}");
             _failed = 0;
             Remember(settings);
             Banners.Follow(HasNotices(settings));

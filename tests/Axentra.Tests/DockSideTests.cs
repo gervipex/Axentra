@@ -71,7 +71,11 @@ public class DockSideTests
         both.Style = "barra";
         both.StyleGenie = true;
         Assert.True(both.HasGenie);
+        both.TakeGenie(); // la nueva se enciende una vez en los dos estilos
+        Assert.True(both.HasGenie && both.HasSeenGenie);
+        both.StyleGenie = false;
         both.Style = "mac";
+        both.StyleGenie = false;
         Assert.False(both.HasGenie || both.HasDots != both.ShowsDots);
         Assert.True(new DockSettings { DockBlur = 90 }.DockKind.Blur > new DockSettings { DockBlur = 10 }.DockKind.Blur);
         Assert.Equal(2, new DockSettings { DockSpeed = 9000 }.SpeedScale);
