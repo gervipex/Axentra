@@ -26,6 +26,30 @@ public static class WindowsArt
         for (var i = 0; i < 3; i++) Box(canvas, 34, 48 + i * 8, i == 2 ? 20 : 32, 3.6, 1.8, "#EE8A3A", "#E27A2C");
     });
 
+    // Los tres botones de la barra de cristal.
+    public static Bitmap Start(int size) => Paint(size, canvas =>
+    {
+        Base(canvas, "#5FD6C4", "#15877F");
+        for (var i = 0; i < 4; i++) Box(canvas, 24 + i % 2 * 28, 24 + i / 2 * 28, 24, 24, 6, "#FFFFFF", "#EEF4F8");
+    });
+
+    public static Bitmap Search(int size) => Paint(size, canvas =>
+    {
+        Base(canvas, "#A3ADBB", "#596474");
+        Dot(canvas, 45, 45, 19, "#59FFFFFF", "#59FFFFFF");
+        Ring(canvas, 45, 45, 19, 8, "#FFFFFF");
+        canvas.DrawGeometry(null, Line("#FFFFFF", 9), Geometry.Parse("M60,60 L75,75"));
+    });
+
+    public static Bitmap Mission(int size) => Paint(size, canvas =>
+    {
+        Base(canvas, "#8E8CF5", "#4B46C2");
+        Box(canvas, 19, 24, 37, 25, 5, "#FFFFFF", "#F1F1FF");
+        Box(canvas, 61, 24, 20, 25, 5, "#B3FFFFFF", "#99FFFFFF");
+        Box(canvas, 19, 54, 20, 23, 5, "#B3FFFFFF", "#99FFFFFF");
+        Box(canvas, 44, 54, 37, 23, 5, "#FFFFFF", "#F1F1FF");
+    });
+
     // La carpeta del Explorador con otro color, para no confundirlas.
     private static void PlaceFolder(DrawingContext canvas, string top, string bottom)
     {
