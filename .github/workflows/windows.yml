@@ -1177,6 +1177,19 @@ jobs:
             }
           }
           Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: La medida de las animaciones mueve algo de verdad
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $log = "$env:LOCALAPPDATA/Axentra/registro.txt"
+          Set-Content "$env:LOCALAPPDATA/Axentra/dock.json" '{ "Enabled": true, "Style": "barra", "HasTaskbarPins": true, "Pinned": ["C:\\Windows\\explorer.exe"] }'
+          $p = Start-Process dist/Axentra/Axentra.exe -ArgumentList '--page','apariencia' -PassThru; Start-Sleep 12; $p.Refresh()
+          $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $name = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Medir')
+          foreach ($i in 1..3) {
+            $root.FindFirst('Descendants', $name).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 5
+            $line = Select-String -Path $log -Pattern 'Velocidad de las animaciones' | Select-Object -Last 1; Write-Host "MEDIDA animaciones: $($line.Line)"
+          }
+          if ("$($line.Line)" -notmatch 'junta a (\d+) y .* se mueven a (\d+);') { Get-Content $log -Tail 10; throw 'No se ha medido la velocidad de las animaciones' }
+          Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force
   aguante:
     needs: build
     runs-on: windows-latest

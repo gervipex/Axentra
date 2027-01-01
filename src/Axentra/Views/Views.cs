@@ -22,9 +22,8 @@ public partial class AppearanceView : UserControl
 
     private async void OnMeasure(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (TopLevel.GetTopLevel(this) is not { } window) return;
         (SpeedButton.IsEnabled, SpeedText.Text) = (false, "Midiendo…");
-        SpeedText.Text = await FrameRate.MeasureAsync(window);
+        SpeedText.Text = await FrameRate.MeasureAsync();
         SpeedButton.IsEnabled = true;
     }
 }

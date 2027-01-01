@@ -56,8 +56,11 @@ public sealed class ScreenBeat : IDisposable
             if (isDone && _short < most) return;
             Dispose();
         }
-        if (DwmFlush() != 0) Thread.Sleep(8);
+        WaitWindows();
     }
+
+    /// <summary>Vuelve cuando Windows ha juntado otra imagen de todo lo que hay en la pantalla.</summary>
+    public static void WaitWindows() { if (DwmFlush() != 0) Thread.Sleep(8); }
 
     public void Dispose()
     {
