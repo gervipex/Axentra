@@ -394,6 +394,9 @@ public sealed class TrayPanel : BarPanel
         var button = new Button { Content = image, Classes = { "flat" }, Width = _side + Air, Height = _side + Air, MinWidth = 0, Padding = new(0), CornerRadius = new(8), HorizontalContentAlignment = HorizontalAlignment.Center };
         Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
         ToolTip.SetTip(button, app.Name);
+        // Encima del icono: abajo no cabe, y si cae debajo del ratón se queda con el clic.
+        ToolTip.SetPlacement(button, PlacementMode.Top);
+        ToolTip.SetVerticalOffset(button, -4);
         button.Click += (_, _) => _ = PressAsync(app, false);
         button.PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Right) _ = PressAsync(app, true); };
         return button;

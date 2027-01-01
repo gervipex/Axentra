@@ -18,7 +18,7 @@ function Save-Shot($name) {
 }
 $auto = [System.Windows.Automation.AutomationElement]; $every = [System.Windows.Automation.Condition]::TrueCondition
 function Click-Part($part, [switch]$right) {
-  $r = $part.Current.BoundingRectangle; [P.Api]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep -Milliseconds 400
+  $r = $part.Current.BoundingRectangle; [P.Api]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep -Milliseconds 900 # que salga su nombre, que no tiene que estorbar
   $press = if ($right) { 8, 16 } else { 2, 4 }; [P.Api]::mouse_event($press[0], 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [P.Api]::mouse_event($press[1], 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 1500
 }
 function Get-Parts($kind, $title) { $window = [P.Api]::FindWindowW($kind, $title); if ($window -eq [IntPtr]::Zero) { return @() }; @($auto::FromHandle($window).FindAll('Descendants', $every)) }

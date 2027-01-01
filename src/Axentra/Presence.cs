@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -41,13 +42,15 @@ public static class Presence
         using var picture = AssetLoader.Open(new("avares://Axentra/Assets/axentra.ico"));
         _icon = new() { Icon = new(picture), ToolTipText = "Axentra está activo", Menu = [Item("Abrir Axentra", open), new NativeMenuItemSeparator(), Item("Cerrar Axentra", quit)] };
         _icon.Clicked += (_, _) => open();
-        _icon.IsVisible = true;
+        TrayIcon.SetIcons(Application.Current!, [_icon]); // hasta aquí Windows no lo pone
     }
 
     /// <summary>Lo quita. Si no, Windows lo deja dibujado hasta que se pasa el ratón por encima.</summary>
     public static void Remove()
     {
-        _icon?.Dispose();
+        if (_icon is null) return;
+        TrayIcon.SetIcons(Application.Current!, null);
+        _icon.Dispose();
         _icon = null;
     }
 
