@@ -110,11 +110,12 @@ jobs:
           Start-Sleep 45; $app.Refresh(); $hidden = "$($app.PriorityClass)"; [V.Api]::ShowWindow($window, 9) | Out-Null; [V.Api]::SetForegroundWindow($window) | Out-Null
           Start-Sleep 7; $app.Refresh(); $back = "$($app.PriorityClass)"; Write-Host "MEDIDA calma: al nacer $born, a la vista $seen, minimizado $hidden, de vuelta $back; delante $([V.Api]::GetForegroundWindow() -eq $window); abiertas $((Get-Process | Where-Object MainWindowHandle -ne 0).Name -join ', ')"
           if ("$seen $hidden $back" -ne 'Normal BelowNormal Normal') { Get-Content "$data/registro.txt" -Tail 20; throw 'Un programa que no se ve no se calma, o no vuelve a su fuerza' }
-          [V.Api]::ShowWindow($window, 6) | Out-Null; $early = Test-Path $proof
+          [V.Api]::ShowWindow($window, 6) | Out-Null; $away = [Diagnostics.Stopwatch]::StartNew(); $early = Test-Path $proof
           while (-not (Test-Path $proof) -and $clock.Elapsed.TotalSeconds -lt 170) { Start-Sleep 1 }
           Write-Host "MEDIDA turnos: abierto a los $([int]$clock.Elapsed.TotalSeconds) s"; if ($early -or -not (Test-Path $proof)) { Get-Content "$data/registro.txt" -Tail 20; throw 'El programa que espera no se abre a su hora' }
           # Al salir Axentra, lo que estaba en calma se queda normal.
-          Start-Sleep 25; $app.Refresh(); $again = "$($app.PriorityClass)"; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Salir').Set() | Out-Null; Start-Sleep 5; $app.Refresh(); Write-Host "MEDIDA calma: otra vez $again, al salir $($app.PriorityClass)"
+          while ($away.Elapsed.TotalSeconds -lt 45) { Start-Sleep 1 } # Axentra espera 30 s sin verlo, y mira cada pocos segundos
+          $app.Refresh(); $again = "$($app.PriorityClass)"; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Salir').Set() | Out-Null; Start-Sleep 5; $app.Refresh(); Write-Host "MEDIDA calma: otra vez $again, al salir $($app.PriorityClass)"
           if ($again -ne 'BelowNormal' -or "$($app.PriorityClass)" -ne 'Normal') { throw 'Al salir Axentra deja programas en calma' }
           $app | Stop-Process -Force
   ventana:
