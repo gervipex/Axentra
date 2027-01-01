@@ -60,6 +60,16 @@ public class GenieTests
     }
 
     [Fact]
+    public void Una_maximizada_no_se_lleva_la_raya_de_la_pantalla_vecina_ni_la_de_la_barra()
+    {
+        var (screen, work) = (Rect(0, 0, 2560, 1440), Rect(0, 0, 2560, 1392));
+        Assert.Equal(work, Genie.WithoutOverhang(Rect(-8, -8, 2568, 1400), screen, work));
+        Assert.Equal(work, Genie.WithoutOverhang(work, screen, work));
+        Assert.Equal(screen, Genie.WithoutOverhang(Rect(-8, -8, 2568, 1448), screen, work)); // tapa la barra a propósito
+        Assert.Equal(Rect(2560, 0, 4480, 1040), Genie.WithoutOverhang(Rect(2552, -8, 4488, 1048), Rect(2560, 0, 4480, 1080), Rect(2560, 0, 4480, 1040)));
+    }
+
+    [Fact]
     public void Kept_pictures_come_back_once_and_the_oldest_leave()
     {
         static FullPicture Made(byte color) => new(4, 3, [.. Enumerable.Repeat(color, 48)]);

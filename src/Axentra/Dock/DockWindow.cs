@@ -1093,7 +1093,7 @@ public sealed class DockWindow : Window
         if (isSame) _hushed = icon;
         // Mientras sale la lista de ventanas, Windows puede perder que se ha vuelto a pulsar y avisar solo de que se suelta.
         var isLeft = button == MouseButton.Left && isSame || button == MouseButton.None;
-        if (isLeft && icon?.Path is not null && icon == _last.Icon && at - _last.At <= DoubleClick)
+        if (isLeft && icon?.Path is not null && icon == _last.Icon && at - _last.At <= (ulong)(_last.Hidden != 0 ? QuickDoubleClick : DoubleClick))
         {
             var hidden = _last.Hidden;
             _last = default;
@@ -1106,13 +1106,18 @@ public sealed class DockWindow : Window
         if (icon.Path is not null && (button == MouseButton.Middle || button == MouseButton.Left && isShifted)) Launch(icon);
         else if (button == MouseButton.Left)
         {
-            _last = icon.Windows.Count > 0 ? (icon, at, icon.Windows.Count == 1 && icon.Windows[0].Handle == OpenWindows.Foreground ? icon.Windows[0].Handle : 0) : default;
+            _last = icon.Windows.Count > 0 ? (icon, at, icon.Windows.Count == 1 && IsInFront(icon.Windows[0].Handle) ? icon.Windows[0].Handle : 0) : default;
             Press(icon);
         }
         else if (button == MouseButton.Right) OpenMenu(icon);
     }
 
-    private const int DoubleClick = 500;
+    // Si el primer clic la ha escondido, el segundo casi siempre es para que vuelva: solo cuenta como doble si es muy seguido.
+    private const int DoubleClick = 500, QuickDoubleClick = 250;
+
+    // Una recién minimizada puede seguir siendo para Windows la que se está usando, hasta que se pulsa en otro sitio.
+    private static bool IsInFront(nint window) => window == OpenWindows.Foreground && !OpenWindows.IsMinimized(window);
+
     private (DockIcon? Icon, ulong At, nint Hidden) _last; // la hora del clic y no la de ahora: sacar la lista puede tardar
 
     // Doble clic en un programa abierto: otra ventana. El primer clic ya ha escondido la que había o ha sacado la lista: se deshace.
@@ -1136,7 +1141,7 @@ public sealed class DockWindow : Window
         if (icon.Windows.Count == 0) { Launch(icon); return; }
         // Con varias ventanas se elige cuál; con una, pulsar otra vez la esconde.
         if (icon.Windows.Count > 1) { ChooseWindow(icon); return; }
-        if (icon.Windows[0].Handle == OpenWindows.Foreground) DockHost.Minimize(icon.Windows[0].Handle);
+        if (IsInFront(icon.Windows[0].Handle)) DockHost.Minimize(icon.Windows[0].Handle);
         else Bring(icon.Windows[0].Handle);
     }
 

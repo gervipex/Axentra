@@ -23,10 +23,31 @@ public sealed class FullPicture(int width, int height, byte[] pixels)
     public int Height => height;
     public byte[] Pixels => pixels;
 
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window, out ScreenRect area);
+    [DllImport("user32.dll")] private static extern bool PrintWindow(nint window, nint dc, uint how);
+    [DllImport("user32.dll")] private static extern bool IsHungAppWindow(nint window);
+    [DllImport("gdi32.dll")] private static extern bool SetViewportOrgEx(nint dc, int x, int y, nint old);
+
     /// <summary>Lo que se ve ahora en ese trozo de la pantalla. null si la ventana no se deja copiar.</summary>
-    public static FullPicture? Take(nint window, ScreenRect area)
+    public static FullPicture? Take(nint window, ScreenRect area) => Draw(window, area, (memory, screen) => BitBlt(memory, 0, 0, area.Width, area.Height, screen, area.Left, area.Top, 0xCC0020));
+
+    /// <summary>Lo mismo, pero se le pide a la ventana: sale ella aunque tenga algo delante. null si no se deja, o si la da en negro.</summary>
+    public static FullPicture? Ask(nint window, ScreenRect area)
     {
-        const uint copy = 0xCC0020;
+        const uint everything = 2;
+        if (IsHungAppWindow(window) || !GetWindowRect(window, out var whole)) return null;
+        var picture = Draw(window, area, (memory, _) => SetViewportOrgEx(memory, whole.Left - area.Left, whole.Top - area.Top, 0) && PrintWindow(window, memory, everything));
+        return picture is null || picture.IsBlack() ? null : picture;
+    }
+
+    private bool IsBlack()
+    {
+        foreach (var color in MemoryMarshal.Cast<byte, int>(pixels)) if ((color & 0xFFFFFF) != 0) return false;
+        return true;
+    }
+
+    private static FullPicture? Draw(nint window, ScreenRect area, Func<nint, nint, bool> draw)
+    {
         if (area is not { Width: > 1, Height: > 1 } || GetWindowDisplayAffinity(window, out var hidden) && hidden != 0) return null;
         var screen = GetDC(0);
         var memory = CreateCompatibleDC(screen);
@@ -35,7 +56,7 @@ public sealed class FullPicture(int width, int height, byte[] pixels)
         {
             if (sheet == 0) return null;
             var old = SelectObject(memory, sheet);
-            var isDone = BitBlt(memory, 0, 0, area.Width, area.Height, screen, area.Left, area.Top, copy);
+            var isDone = draw(memory, screen);
             SelectObject(memory, old);
             if (!isDone) return null;
             var pixels = GC.AllocateUninitializedArray<byte>(area.Width * area.Height * 4);

@@ -118,6 +118,14 @@ Test-Genie 'abajo'
 Test-Genie 'abajo' -button
 Test-Genie 'abajo' -button
 Test-Genie 'abajo' -button
+# Con otra ventana detrás, en el mismo sitio: la imagen que se mueve es la de la que se va, también si tiene algo delante.
+$other = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = [Windows.Forms.Form]::new(); `$f.Text = 'La de detrás'; `$f.BackColor = 'Lime'; `$f.StartPosition = 'Manual'; `$f.SetBounds(150, 90, 620, 420); `$c = [Windows.Forms.Form]::new(); `$c.Text = 'Algo delante'; `$c.BackColor = 'Black'; `$c.FormBorderStyle = 'None'; `$c.ShowInTaskbar = `$false; `$c.TopMost = `$true; `$c.StartPosition = 'Manual'; `$c.SetBounds(140, 480, 40, 40); `$t = [Windows.Forms.Timer]::new(); `$t.Interval = 300; `$t.Add_Tick({ if ((Test-Path '$env:TEMP/delante') -and -not `$c.Visible) { `$c.Show() } }); `$t.Start(); `$f.ShowDialog()"
+foreach ($wait in 1..30) { Start-Sleep 1; $back = [D.Api]::FindWindowW([NullString]::Value, 'La de detrás'); if ($back -ne [IntPtr]::Zero) { break } }; Start-Sleep 2; if ($back -eq [IntPtr]::Zero) { throw 'La ventana de detrás no se ha abierto' }
+foreach ($case in 'otra detrás', 'algo delante') {
+  if ($case -eq 'algo delante') { Set-Content "$env:TEMP/delante" 1; Start-Sleep 2 }
+  [D.Api]::ShowWindow($window, 9) | Out-Null; [D.Api]::SetForegroundWindow($window) | Out-Null; Start-Sleep 2; Write-Host "MEDIDA con ${case}:"; Test-Genie 'abajo' -button
+}
+Stop-Process $other -Force; Remove-Item "$env:TEMP/delante"; Start-Sleep 2; [D.Api]::ShowWindow($window, 9) | Out-Null; [D.Api]::SetForegroundWindow($window) | Out-Null; Start-Sleep 2
 # Casi toda la pantalla: aquí se notan los escalones de los lados.
 [D.Api]::MoveWindow($window, 10, 40, 1000, 620, $true) | Out-Null; Start-Sleep 1; $full = [D.Api]::Pink([D.Api]::Shot())
 foreach ($way in 'al irse', 'al volver') {
@@ -155,6 +163,12 @@ function Measure-Bar([switch]$again) {
   Write-Host "MEDIDA vuelta barra: $($back -join ' '); $half a medio camino, minimizada $([D.Api]::IsIconic($window))"
   if ([D.Api]::IsIconic($window)) { $script:problems += 'La ventana no vuelve de la barra'; [D.Api]::ShowWindow($window, 9) | Out-Null }
   elseif ($half -lt 2) { $script:problems += 'La ventana no sale de la barra con su forma' }
+  # Pulsar el mismo icono una y otra vez, sin apartar el ratón: se esconde y vuelve.
+  foreach ($turn in 1..3) {
+    [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds $(@(1500, 800, 450)[$turn - 1]); $gone = [D.Api]::IsIconic($window)
+    [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 1500; $there = -not [D.Api]::IsIconic($window)
+    Write-Host "MEDIDA clics seguidos en el icono, vuelta ${turn}: se esconde $gone, vuelve $there"; if (-not ($gone -and $there)) { $script:problems += "El segundo clic en el icono no devuelve la ventana ($turn)"; [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 1 }
+  }
   [D.Api]::SetCursorPos($size.Width - 200, 60) | Out-Null; Start-Sleep 2
 }
 # Los iconos del lanzador entran una vez: si la pantalla se acerca a como queda y luego se aleja, han parpadeado.

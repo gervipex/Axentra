@@ -207,7 +207,7 @@ public sealed class DockHost(Action shutdown)
     public static void Minimize(nint window)
     {
         if (_active is not var (watch, host) || !host.CanMove(window) || OpenWindows.IsMinimized(window)) { OpenWindows.Minimize(window); return; }
-        watch.Run(() => { host.Prepare(window); OpenWindows.Minimize(window); });
+        watch.Run(() => { host.Prepare(window); Genie.WaitPicture(); OpenWindows.Minimize(window); });
     }
 
     // Donde Windows pone el botón de minimizar, el tercero desde la derecha. Si al final no se minimiza, la imagen se quita sin haberse visto.

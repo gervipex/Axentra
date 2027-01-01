@@ -88,6 +88,30 @@ public static class Genie
         return x is > 0 and < thickest && y is >= 0 and < thickest ? new() { Left = area.Left + x / 2, Right = area.Right - (x - x / 2), Top = area.Top, Bottom = area.Bottom - y } : area;
     }
 
+    /// <summary>
+    /// Lo que se ve de una maximizada: sobresale unos puntos por cada lado, y ahí lo que hay es de la barra o de la pantalla vecina. En la imagen saldría como una raya.
+    /// </summary>
+    public static ScreenRect WithoutOverhang(ScreenRect area, ScreenRect screen, ScreenRect work)
+    {
+        const int thickest = 24;
+        // Si tapa también la barra es que el programa lo quiere así: entonces solo cuenta la pantalla.
+        static int Edge(int own, int work, int screen, int way) => (own - work) * way is > 0 and <= thickest ? work : (own - screen) * way > 0 ? screen : own;
+        return new() { Left = Edge(area.Left, work.Left, screen.Left, -1), Top = Edge(area.Top, work.Top, screen.Top, -1), Right = Edge(area.Right, work.Right, screen.Right, 1), Bottom = Edge(area.Bottom, work.Bottom, screen.Bottom, 1) };
+    }
+
+    /// <summary>Maximizada, o minimizada desde así.</summary>
+    private static bool IsLarge(nint window)
+    {
+        const int maximizes = 2;
+        var place = new Placement { Size = Marshal.SizeOf<Placement>() };
+        return IsZoomed(window) || OpenWindows.IsMinimized(window) && GetWindowPlacement(window, ref place) && (place.Flags & maximizes) != 0;
+    }
+
+    private static ScreenRect Seen(nint window, ScreenRect area)
+    {
+        return IsLarge(window) && Monitor.All().FirstOrDefault(s => s.Holds(area)) is { } screen ? WithoutOverhang(area, screen.Area, screen.Work) : area;
+    }
+
     private const uint Everything = 1 | 2 | 4 | 8 | 16;
 
     [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint which);
@@ -131,13 +155,15 @@ public static class Genie
         return all.Width > 1 && all.Height > 1 && area.Width - all.Width <= least && area.Height - all.Height <= least ? all : null;
     }
 
-    private static double CornerOf(nint window) => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && !IsZoomed(window) ? 8 * Math.Max(96, GetDpiForWindow(window)) / 96.0 : 0;
+    private static double CornerOf(nint window) => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && !IsLarge(window) ? 8 * Math.Max(96, GetDpiForWindow(window)) / 96.0 : 0;
 
     private sealed record Shot(FullPicture Picture, GenieCanvas Canvas, ScreenRect Area);
 
-    private static Shot? Shoot(nint window, ScreenRect area)
+    /// <param name="isThere">Aún está la ventana de verdad: si hay algo delante se le pide a ella, y si se va a mitad, la foto sería de lo de detrás y no vale.</param>
+    private static Shot? Shoot(nint window, ScreenRect area, bool isThere = false, bool isCovered = false)
     {
-        if (Inside(area, [.. Monitor.All().Select(m => m.Area)]) is not { } seen || FullPicture.Take(window, seen) is not { } picture) return null;
+        if (Inside(area, [.. Monitor.All().Select(m => m.Area)]) is not { } seen || (isCovered ? FullPicture.Ask(window, seen) : FullPicture.Take(window, seen)) is not { } picture) return null;
+        if (isThere && OpenWindows.IsMinimized(window)) return null;
         const double border = 2;
         if (CornerOf(window) > 0) picture.Trim((int)Math.Ceiling(border * Math.Max(96, GetDpiForWindow(window)) / 96));
         return GenieCanvas.Of(picture) is { } canvas ? new(picture, canvas, seen) : null;
@@ -191,8 +217,8 @@ public static class Genie
         public required nint Handle { get; init; }
         public required ScreenRect All { get; init; }
         public ScreenRect Area { get; private set; }
-        public int Skip { get; private set; }
-        public Extent Size { get; private set; }
+        /// <summary>El trozo que se usa de la imagen que da Windows.</summary>
+        private ScreenRect Source { get; set; }
         public List<nint> Strips { get; } = [];
         /// <summary>Su imagen entera, ya en la tarjeta gráfica. Quien la usa la quita de aquí.</summary>
         public Task<Shot?>? Early { get; set; }
@@ -215,9 +241,16 @@ public static class Genie
                 stage.Strips.Add(first);
                 if (DwmQueryThumbnailSourceSize(first, out var size) == 0 && size is { Width: > 1, Height: > 1 })
                 {
-                    (stage.Size, stage.Area) = (size, WithoutBorder(area, size.Width, size.Height));
+                    var whole = WithoutBorder(area, size.Width, size.Height);
+                    stage.Area = Seen(window, whole);
                     // De una minimizada, Windows la da corrida: empieza en el borde invisible de la izquierda.
-                    if (OpenWindows.IsMinimized(window)) stage.Skip = stage.Area.Left - area.Left;
+                    var skip = OpenWindows.IsMinimized(window) ? whole.Left - area.Left : 0;
+                    var (wide, tall) = ((double)(size.Width - skip) / whole.Width, (double)size.Height / whole.Height);
+                    stage.Source = new()
+                    {
+                        Left = skip + (int)Math.Round((stage.Area.Left - whole.Left) * wide), Right = skip + (int)Math.Round((stage.Area.Right - whole.Left) * wide),
+                        Top = (int)Math.Round((stage.Area.Top - whole.Top) * tall), Bottom = (int)Math.Round((stage.Area.Bottom - whole.Top) * tall),
+                    };
                     return stage;
                 }
             }
@@ -228,7 +261,7 @@ public static class Genie
         /// <summary>La primera tira hace de ventana entera.</summary>
         public void Whole() => DwmUpdateThumbnailProperties(Strips[0], new Look
         {
-            What = Everything, Opacity = 255, IsVisible = 1, From = new() { Left = Skip, Right = Size.Width, Bottom = Size.Height },
+            What = Everything, Opacity = 255, IsVisible = 1, From = Source,
             To = new() { Left = Area.Left - All.Left, Top = Area.Top - All.Top, Right = Area.Right - All.Left, Bottom = Area.Bottom - All.Top },
         });
 
@@ -249,12 +282,12 @@ public static class Genie
             void Place(int i)
             {
                 var (from, to, place) = slices[i];
-                var (start, end) = side == DockSide.Bottom ? ((int)Math.Round(from * Size.Height), (int)Math.Round(to * Size.Height)) : (Skip + (int)Math.Round(from * (Size.Width - Skip)), Skip + (int)Math.Round(to * (Size.Width - Skip)));
+                var (start, end) = side == DockSide.Bottom ? (Source.Top + (int)Math.Round(from * Source.Height), Source.Top + (int)Math.Round(to * Source.Height)) : (Source.Left + (int)Math.Round(from * Source.Width), Source.Left + (int)Math.Round(to * Source.Width));
                 var seen = slices[i].IsSeen && end > start;
                 var look = new Look
                 {
                     What = Everything, Opacity = 255, IsVisible = seen ? 1 : 0,
-                    From = side == DockSide.Bottom ? new() { Left = Skip, Right = Size.Width, Top = start, Bottom = end } : new() { Left = start, Right = end, Bottom = Size.Height },
+                    From = side == DockSide.Bottom ? Source with { Top = start, Bottom = end } : Source with { Left = start, Right = end },
                     To = new() { Left = place.Left - All.Left, Top = place.Top - All.Top, Right = place.Right - All.Left, Bottom = place.Bottom - All.Top },
                 };
                 // Las que ya han entrado, o aún no se mueven, se quedan como estaban.
@@ -294,9 +327,17 @@ public static class Genie
         stage.Whole();
         stage.Put(window);
         DwmFlush();
-        // Con algo delante saldría también en la imagen: entonces se hace al irse, cuando la suya pasa por encima de todo.
-        if (!IsCovered(window, stage.Area)) stage.Early = Task.Run(() => Shoot(window, stage.Area));
-        else if (takesPhoto) stage.Photo = Photograph(stage.Area);
+        // Ahora, que aún está: al irse, la de detrás pasa delante y la foto podría ser la suya.
+        var isCovered = IsCovered(window, stage.Area);
+        stage.Early = Task.Run(() => Shoot(window, stage.Area, isThere: true, isCovered));
+        if (isCovered && takesPhoto) stage.Photo = Photograph(stage.Area);
+    }
+
+    /// <summary>Espera un momento a que su foto esté hecha, con la ventana aún a la vista.</summary>
+    public static void WaitPicture()
+    {
+        const int longest = 80;
+        _armed?.Early?.Wait(longest);
     }
 
     // Leer la pantalla hace esperar a la tarjeta gráfica: va por su lado.
@@ -364,10 +405,12 @@ public static class Genie
                 Shot? shot = null;
                 var blank = Sheet.Blank(stage.All);
                 if (early is not null && early.Wait(patience)) (shot, stage.Early) = (early.Result, null);
-                else if (early is null)
+                if (shot is null)
                 {
-                    // La suya ya está encima de todo y entera, aunque la de verdad se haya ido.
-                    DwmFlush();
+                    // La suya se pone encima de todo y entera, pero en esa pantalla tarda en verse: antes de tiempo, la foto sería de la ventana de detrás.
+                    const int frames = 3;
+                    using var own = new ScreenBeat(stage.Area);
+                    for (var i = 0; i < frames; i++) own.Wait();
                     DwmFlush();
                     shot = Shoot(window, stage.Area);
                 }
@@ -400,9 +443,12 @@ public static class Genie
             const double held = 0.86, longest = 1.6, close = 0.5, leaves = 0.85; // mientras su icono no está pintado aún se ve un buen trozo, y no espera para siempre
             var landed = Task.CompletedTask;
             var drawn = 0;
+            var wasAway = false;
             using var beat = new ScreenBeat(area);
             for (double part; (part = (clock.Elapsed + late) / time) < (landed.IsCompleted ? 1 : longest);)
             {
+                // La han vuelto a llamar a mitad de camino: ya está en su sitio, y su imagen sobra.
+                if (!isBack) { if (OpenWindows.IsMinimized(window)) wasAway = true; else if (wasAway) return true; }
                 if (aim.IsCompletedSuccessfully)
                 {
                     if (aim.Result is not { } goal) return true;
