@@ -221,6 +221,25 @@ foreach ($place in 'izquierda', 'derecha') {
 Save-Dock 'abajo' @{ Style = 'barra'; WindowsKey = $true }; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 6; [D.Api]::SetForegroundWindow($window) | Out-Null; Start-Sleep 1
 Test-Sweep 'la barra'
 Test-Bar
+# Los casos en los que la ventana desaparecía sin más: con la barra apartada por una maximizada, y con un trozo fuera de la pantalla.
+function Measure-Case($case) {
+  $before = [D.Api]::Pink([D.Api]::Shot())[0]; [D.Api]::Film($window, 6, 800); $far = foreach ($shot in [D.Api]::Shots) { [D.Api]::Pink($shot)[0] }
+  $script:half = @($far | Where-Object { $_ -gt $before * 0.03 -and $_ -lt $before * 0.8 }).Count; $script:away = [D.Api]::IsIconic($window)
+  Write-Host "MEDIDA al minimizar ${case}: antes $before; $($far -join ' '); $half a medio camino, minimizada $away"
+  Save-Shot "caso-$($case -replace ' ', '-')" ([D.Api]::Shots[[int]([D.Api]::Shots.Count * 0.25)])
+}
+Save-Dock 'abajo' @{ Style = 'barra'; WindowsKey = $true; BarStepsAside = $true }; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 4
+foreach ($case in 'con la barra apartada', 'con un trozo fuera') {
+  foreach ($try in 1..2) {
+    [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 1
+    if ($case -eq 'con la barra apartada') { [D.Api]::ShowWindow($window, 3) | Out-Null } else { [D.Api]::MoveWindow($window, -260, 90, 620, 420, $true) | Out-Null }
+    [D.Api]::SetForegroundWindow($window) | Out-Null; Start-Sleep 3; Measure-Case $case
+    [D.Api]::ShowWindow($window, 9) | Out-Null; Start-Sleep 1; [D.Api]::ShowWindow($window, 9) | Out-Null; [D.Api]::MoveWindow($window, 150, 90, 620, 420, $true) | Out-Null; Start-Sleep 1
+    if ($half -ge 2 -and $away) { break }
+  }
+  if ($half -lt 2 -or -not $away) { $problems += "La ventana se va sin animación $case" }
+}
+Save-Dock 'abajo' @{ Style = 'barra'; WindowsKey = $true }; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 4; [D.Api]::SetForegroundWindow($window) | Out-Null; Start-Sleep 1
 Test-Launcher
 # Sin ventanas de por medio no gasta, y al irse Windows recupera su animación.
 Stop-Process $form -Force; Start-Sleep 3; $dock.Refresh(); $busy = $dock.TotalProcessorTime; Start-Sleep 10; $dock.Refresh(); $rest = [int]($dock.TotalProcessorTime - $busy).TotalMilliseconds; $memory = [int]($dock.PrivateMemorySize64 / 1MB)

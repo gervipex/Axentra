@@ -146,7 +146,7 @@ public sealed class SpotlightModel
             first.Add(new(Dates, day, "En este PC", "Copiar", () => Copies?.Invoke(day)) { Key = "fecha", Drawing = Icons.Clock });
         rest.AddRange(LaunchpadModel.Find(plain, apps + 1).Select(a => App(a.App, Apps, a.Score)));
         rest.AddRange(_windows.Select(w => (w.Window, w.App, Score: System.Math.Max(AppSearch.Score(new(w.Window.Title, ""), plain), AppSearch.Score(new(w.App, ""), plain) - 1))).Where(w => w.Score > 0).OrderByDescending(w => w.Score).Take(windows)
-            .Select(w => new SpotlightHit(OpenNow, w.Window.Title, w.App, "Traer al frente", () => OpenWindows.Activate(w.Window.Handle)) { Key = "ventana " + w.Window.Handle, Icon = IconOf(w.Window.Path), Score = w.Score - 5 }));
+            .Select(w => new SpotlightHit(OpenNow, w.Window.Title, w.App, "Traer al frente", () => DockHost.Bring(w.Window.Handle)) { Key = "ventana " + w.Window.Handle, Icon = IconOf(w.Window.Path), Score = w.Score - 5 }));
         rest.AddRange(_desktops.Select(d => (d.Id, d.Name, Score: AppSearch.Score(new(d.Name, ""), plain))).Where(d => d.Score > 0).Take(windows)
             .Select(d => new SpotlightHit(Places, d.Name, "Escritorio de Windows", "Ir", () => Task.Run(() => VirtualDesktops.GoTo(d.Id))) { Key = "escritorio " + d.Id, Drawing = Icons.Windows, Score = d.Score - 5 }));
         if (_settings.FindsFiles)

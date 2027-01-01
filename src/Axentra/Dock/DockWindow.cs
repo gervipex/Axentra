@@ -1375,7 +1375,8 @@ public sealed class DockWindow : Window
     /// <summary>Guarda sitio para una ventana que se acaba de minimizar. Devuelve dónde, en píxeles de la pantalla.</summary>
     public ScreenRect? Await(OpenWindow window)
     {
-        if (_handle == 0 || !IsVisible || _isAway || _isDown) return null;
+        // Apartada por una maximizada también vale: al irse esa ventana, vuelve a su sitio.
+        if (_handle == 0 || !IsVisible || _isAway) return null;
         if (!_settings.KeepsMinimized) return IconOf(_entering = window.Handle) is { } own ? SpotOf(own) : null;
         if (_minis.FirstOrDefault(m => m.Window == window.Handle) is not { } mini)
         {
@@ -1422,6 +1423,14 @@ public sealed class DockWindow : Window
         var spot = OnScreen(center - _size / 2, _tall - Edge - Inset - _size, _size, _size);
         var spare = (int)Math.Round(spot.Height * (1 - tall) / 2);
         return spot with { Top = spot.Top + spare, Bottom = spot.Bottom - spare };
+    }
+
+    /// <summary>La trae con su animación, si su sitio está en este.</summary>
+    public bool TryBring(nint window)
+    {
+        if (_handle == 0 || !IsVisible || (_minis.FirstOrDefault(m => m.Window == window) ?? IconOf(window)) is null) return false;
+        Bring(window);
+        return true;
     }
 
     /// <summary>Pone delante una ventana; si estaba minimizada, sale de su sitio en el dock.</summary>

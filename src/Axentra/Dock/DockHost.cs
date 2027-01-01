@@ -211,7 +211,21 @@ public sealed class DockHost(Action shutdown)
     public static void Minimize(nint window)
     {
         if (_active is not var (watch, host) || !host.CanMove(window) || OpenWindows.IsMinimized(window)) { OpenWindows.Minimize(window); return; }
-        watch.Run(() => { host.Prepare(window); Genie.WaitPicture(); OpenWindows.Minimize(window); });
+        watch.Run(() => { Genie.WaitFree(Queue); host.Prepare(window); Genie.WaitPicture(); OpenWindows.Minimize(window); });
+    }
+
+    // Lo que espera una ventana a que acabe otra, si aún no se ha ido de la pantalla o si todavía no ha vuelto.
+    private static readonly TimeSpan Queue = TimeSpan.FromMilliseconds(900);
+
+    /// <summary>Pone delante una ventana desde un menú o el buscador; si estaba minimizada, sale de la barra como al pulsar su icono.</summary>
+    public static void Bring(nint window)
+    {
+        if (_active is not var (_, host) || !OpenWindows.IsMinimized(window)) { OpenWindows.Activate(window); return; }
+        Dispatcher.UIThread.Post(() =>
+        {
+            var own = host.AreaOf(window) is { } area ? host._surfaces.FirstOrDefault(s => s.Screen.Holds(area)) : null;
+            if (!host._surfaces.OrderByDescending(s => s == own).Any(s => s.Dock.TryBring(window))) OpenWindows.Activate(window);
+        });
     }
 
     // Donde Windows pone el botón de minimizar, el tercero desde la derecha. Si al final no se minimiza, la imagen se quita sin haberse visto.
@@ -236,12 +250,14 @@ public sealed class DockHost(Action shutdown)
     // En el hilo del genio. La imagen sale ya, y el sitio se le pregunta al dock mientras tanto.
     private void Swallow(nint window)
     {
-        if (Genie.IsBusy || !CanMove(window) || !OpenWindows.IsListed(window) || AreaOf(window) is not { } area || Core.Monitor.All() is not { Count: > 0 } screens) return;
+        if (!CanMove(window) || !OpenWindows.IsListed(window) || AreaOf(window) is not { } area || Core.Monitor.All() is not { Count: > 0 } screens) return;
+        // Otra está acabando de volver: se le da un momento, pero esta ya no se ve y no puede esperar mucho.
+        if (!Genie.WaitFree(TimeSpan.FromMilliseconds(120))) { Services.Log.Write("Una ventana se ha minimizado sin animación: otra estaba a medio camino"); return; }
         var screen = screens.FirstOrDefault(s => s.Holds(area)) ?? screens[0];
         // La última vez fue hacia ahí; la primera, al centro del borde.
         var guess = _spots.TryGetValue(screen.Area, out var last) ? last : GenieShape.Guess(screen.Area, _shown.Side, (int)Math.Round(_shown.ShownIcon * screen.Scale));
-        var asked = Dispatcher.UIThread.InvokeAsync(() => Await(window), DispatcherPriority.Send).GetTask();
-        var aim = asked.ContinueWith(a => a.IsCompletedSuccessfully ? a.Result?.Spot : null, TaskContinuationOptions.ExecuteSynchronously);
+        var asked = Dispatcher.UIThread.InvokeAsync(() => Await(window)?.Spot ?? (HasPlace(window, screen) ? guess : (ScreenRect?)null), DispatcherPriority.Send).GetTask();
+        var aim = asked.ContinueWith(a => a.IsCompletedSuccessfully ? a.Result : null, TaskContinuationOptions.ExecuteSynchronously);
         try
         {
             Animate(window, area, screen.Area, guess, aim, _shown.Side, isBack: false, GoTime / _shown.SpeedScale, photo: !_shown.KeepsMinimized ? null : taken => Dispatcher.UIThread.Post(() =>
@@ -263,6 +279,14 @@ public sealed class DockHost(Action shutdown)
         if (OpenWindows.Find(window) is not { } found || found.ProcessId == Environment.ProcessId || AreaOf(window) is not { } area) return null;
         var surface = _surfaces.FirstOrDefault(s => s.Screen.Holds(area)) ?? _surfaces.FirstOrDefault();
         return surface is null or { Cover: not 0 } || surface.Dock.Await(found) is not { } spot ? null : (surface.Dock, spot);
+    }
+
+    // Aunque no se sepa cuál es su icono, va hacia la barra. Solo se queda sin animación si ahí no hay barra: con otra a pantalla completa, o con el lanzador abierto.
+    private bool HasPlace(nint window, Core.Monitor screen)
+    {
+        var has = _launchpad is null && (_surfaces.FirstOrDefault(s => s.Screen.Area.Equals(screen.Area)) ?? _surfaces.FirstOrDefault()) is { } surface && (surface.Cover == 0 || surface.Cover == window);
+        if (!has) Services.Log.Write("Una ventana se ha minimizado sin animación: su barra no está a la vista");
+        return has;
     }
 
     // Termina cuando el icono ya está pintado: el primer aviso llega antes de pintar y el segundo, después.
@@ -293,7 +317,7 @@ public sealed class DockHost(Action shutdown)
     private void Restore(DockWindow dock, nint window, ScreenRect spot, DockSide side)
     {
         if (Genie.Turn(window)) return;
-        if (Genie.IsBusy || !CanMove(window) || AreaOf(window) is not { } area || Core.Monitor.All() is not { Count: > 0 } screens) { OpenWindows.Activate(window); return; }
+        if (!CanMove(window) || AreaOf(window) is not { } area || Core.Monitor.All() is not { Count: > 0 } screens) { OpenWindows.Activate(window); return; }
         var time = BackTime / _shown.SpeedScale;
         var screen = screens.FirstOrDefault(s => s.Holds(area)) ?? screens[0];
         // Puede volver a otra pantalla que la de su icono.
@@ -301,6 +325,8 @@ public sealed class DockHost(Action shutdown)
         var isBack = false;
         Move(() =>
         {
+            // Con otra a medio camino espera su turno, y si mientras tanto ya ha vuelto no hay nada que mover.
+            if (!Genie.WaitFree(Queue) || !OpenWindows.IsMinimized(window)) { OpenWindows.Activate(window); return; }
             Animate(window, area, both, spot, Task.FromResult<ScreenRect?>(spot), side, isBack: true, time, arrived: () => { isBack = true; OpenWindows.Activate(window); }, near: isIn => isIn ? LandSeen(window) : Dispatcher.UIThread.InvokeAsync(() => dock.Leave(window)).GetTask());
             if (!isBack && !Genie.IsInside) OpenWindows.Activate(window);
         }, () => { dock.Land(window); OnWindows(true); });

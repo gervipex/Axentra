@@ -204,7 +204,7 @@ public static class AppMenus
         ];
         if (screens.Count > 1) entries.Add(new("Pasar a la otra pantalla", () => DockWindow.MoveToOther(app.Window, screens)));
         entries.Add(MenuEntry.Line);
-        entries.AddRange(app.Windows.Where(w => OpenWindows.IsThere(w.Handle)).Take(12).Select(w => new MenuEntry(w.Title, () => OpenWindows.Activate(w.Handle), IsChecked: w.Handle == app.Window)));
+        entries.AddRange(app.Windows.Where(w => OpenWindows.IsThere(w.Handle)).Take(12).Select(w => new MenuEntry(w.Title, () => DockHost.Bring(w.Handle), IsChecked: w.Handle == app.Window)));
         return MenuEntry.Tidy(entries);
     }
 }

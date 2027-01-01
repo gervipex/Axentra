@@ -53,6 +53,13 @@ public static class Genie
     /// <summary>Ya hay una moviéndose. Las demás van sin animación: al bajar todas a la vez serían demasiadas.</summary>
     public static bool IsBusy => Volatile.Read(ref _busy) != 0;
 
+    /// <summary>Espera a que acabe la que se esté moviendo. false si no acaba a tiempo.</summary>
+    public static bool WaitFree(TimeSpan longest)
+    {
+        for (var clock = Stopwatch.StartNew(); IsBusy; Thread.Sleep(5)) if (clock.Elapsed > longest) return false;
+        return true;
+    }
+
     private static nint _moving;
     /// <summary>La ventana que va o viene ahora mismo.</summary>
     public static nint Moving => Volatile.Read(ref _moving);
@@ -175,7 +182,9 @@ public static class Genie
     /// <param name="isThere">Aún está la ventana de verdad: si hay algo delante se le pide a ella, y si se va a mitad, la foto sería de lo de detrás y no vale.</param>
     private static Shot? Shoot(nint window, ScreenRect area, bool isThere = false, bool isCovered = false)
     {
-        if (Inside(area, [.. Monitor.All().Select(m => m.Area)]) is not { } seen || (isCovered ? FullPicture.Ask(window, seen) : FullPicture.Take(window, seen)) is not { } picture) return null;
+        // Con un buen trozo fuera de las pantallas solo ella misma puede darla entera, y solo mientras no se ha ido.
+        var inside = Inside(area, [.. Monitor.All().Select(m => m.Area)]);
+        if ((inside ?? (isThere ? area : null)) is not { } seen || (isCovered || inside is null ? FullPicture.Ask(window, seen) : FullPicture.Take(window, seen)) is not { } picture) return null;
         if (isThere && OpenWindows.IsMinimized(window)) return null;
         const double border = 2;
         if (CornerOf(window) > 0) picture.Trim((int)Math.Ceiling(border * Math.Max(96, GetDpiForWindow(window)) / 96));
