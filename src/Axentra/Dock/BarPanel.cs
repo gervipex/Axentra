@@ -403,6 +403,7 @@ public sealed class TrayPanel : BarPanel
     private async Task PressAsync(TrayApp app, bool isRight)
     {
         if (Stays) return;
+        if (!isRight && TrayApps.IsAxentra(app)) { Close(); Presence.Open(); return; }
         Stays = true;
         if (await Task.Run(() => TrayApps.Press(app, isRight, _clicks, () => Dispatcher.UIThread.Post(Close)))) return;
         Services.Log.Write($"No se ha podido pulsar el icono de {app.Name} en Windows: {WindowsTray.Problem}");
@@ -425,6 +426,7 @@ public sealed class TrayPanel : BarPanel
 
     public static void Open(TrayApp app) => _ = Task.Run(() =>
     {
+        if (TrayApps.IsAxentra(app)) { Presence.Open(); return; }
         try { TrayApps.Open(app); }
         catch (Exception e) when (e is IOException or Win32Exception) { Services.Log.Write($"Error al abrir {app.Name} desde la barra: {e.Message}"); }
     });

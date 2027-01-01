@@ -72,6 +72,8 @@ public class App : Application
             main.Start(page);
             _ = Task.Run(CleanOldFrames);
             if (Shell.WasGranted || (desktop.Args ?? []).Contains(Resident.Argument)) _resident = new((MainWindow)desktop.MainWindow, main.Show, main.Hide);
+            Presence.StartWithWindow(() => Resident.Reveal(desktop.MainWindow, main), () => desktop.Shutdown());
+            desktop.Exit += (_, _) => Presence.End();
         }
         base.OnFrameworkInitializationCompleted();
     }

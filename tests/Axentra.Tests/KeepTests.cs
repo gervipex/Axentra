@@ -278,6 +278,14 @@ public sealed class TrayTests
     }
 
     [Fact]
+    public void Axentra_is_always_there_first_and_once()
+    {
+        TrayApp other = new(@"C:\N\a.exe", "Aaa", null, false), own = new(@"C:\N\Axentra.exe", "Axentra", null, true, 3);
+        Assert.Equal([own, other], TrayApps.WithAxentra([other, own], @"c:\n\axentra.exe"));
+        Assert.Equal(["Axentra", "Aaa"], TrayApps.WithAxentra([other], own.Path).Select(a => a.Name));
+    }
+
+    [Fact]
     public void Nvidia_shows_with_its_own_name() => Assert.Equal("NVIDIA", TrayApps.NameOf(@"C:\W\nv_dispi.inf_amd64_0a1bc2d3\Display.NvContainer\NVDisplay.Container.exe"));
 
     [Fact]

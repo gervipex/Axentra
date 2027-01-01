@@ -27,7 +27,16 @@ public static partial class TrayApps
     {
         var running = Running();
         var windows = WindowsTray.Windows();
-        return List(registry, running.Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase), nameOf, app => AreaOf(app, running, windows) is not null);
+        return WithAxentra(List(registry, running.Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase), nameOf, app => AreaOf(app, running, windows) is not null), Environment.ProcessPath!);
+    }
+
+    public static bool IsAxentra(TrayApp app) => app.Path.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>La lista la pide Axentra, así que está funcionando: sale la primera siempre, aunque Windows todavía no haya apuntado su icono.</summary>
+    public static IReadOnlyList<TrayApp> WithAxentra(IReadOnlyList<TrayApp> apps, string own)
+    {
+        bool IsIt(TrayApp app) => app.Path.Equals(own, StringComparison.OrdinalIgnoreCase);
+        return [apps.FirstOrDefault(IsIt) ?? new(own, "Axentra", null, false), .. apps.Where(a => !IsIt(a))];
     }
 
     private static ScreenRect? AreaOf(TrayApp app, ILookup<string, int> running, ILookup<int, nint> windows) =>
@@ -61,7 +70,7 @@ public static partial class TrayApps
     private static readonly Guid SafeRemoval = new("7820AE78-23E3-4229-82C1-E41CB67D5B9C");
 
     // Los de Windows (red, sonido, batería) ya tienen su propio botón.
-    private static bool IsOwn(string path) => path.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase) || path.Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);
+    private static bool IsOwn(string path) => path.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Windows escribe «{identificador}\App\app.exe» para no poner la carpeta entera.</summary>
     public static string Expand(string path)
