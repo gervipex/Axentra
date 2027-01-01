@@ -397,7 +397,7 @@ public static class Genie
             var (known, from) = ((TimeSpan?)null, guess);
             if (!isBack && born.ElapsedMilliseconds > 60) Late = $"{shown} ms hasta verse y {born.ElapsedMilliseconds} hasta moverse, {(sheet is null ? "en tiras" : "entera")}{(wasReady ? ", preparada" : "")}";
             var icon = guess;
-            const double held = 0.94, longest = 1.6, close = 0.66, leaves = 0.85; // aún se ve, y no espera para siempre
+            const double held = 0.86, longest = 1.6, close = 0.5, leaves = 0.85; // mientras su icono no está pintado aún se ve un buen trozo, y no espera para siempre
             var landed = Task.CompletedTask;
             var drawn = 0;
             using var beat = new ScreenBeat(area);
