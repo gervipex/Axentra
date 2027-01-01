@@ -107,17 +107,10 @@ public sealed class DockSettings
     public bool ShowsRecent { get; set; } = true;
     /// <summary>Las ventanas minimizadas, junto a la papelera.</summary>
     public bool ShowsMinimized { get; set; } = true;
-    /// <summary>Al minimizar, la ventana se encoge hasta su sitio en el dock.</summary>
-    public bool Genie { get; set; } = true;
-    /// <summary>Lo mismo en la barra de cristal, por separado. null: aún no se ha elegido, y va como el dock.</summary>
-    public bool? BarGenie { get; set; }
-    /// <summary>La del estilo que se usa.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public bool StyleGenie { get => IsBar ? BarGenie ?? Genie : Genie; set { if (IsBar) BarGenie = value; else { BarGenie ??= Genie; Genie = value; } } }
     /// <summary>La barra de cristal no los lleva.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool HasDots => !IsBar && ShowsDots;
     /// <summary>La barra las guarda en el icono de su programa; el dock, junto a la papelera si se quiere.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool KeepsMinimized => !IsBar && ShowsMinimized;
-    [System.Text.Json.Serialization.JsonIgnore] public bool HasGenie => Enabled && StyleGenie;
     /// <summary>Carpetas propias, junto a Descargas y Documentos.</summary>
     public List<string> Folders { get; set; } = [];
     public bool ShowsDownloads { get; set; } = true;

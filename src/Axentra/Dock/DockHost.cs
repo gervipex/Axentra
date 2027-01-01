@@ -51,11 +51,11 @@ public sealed class DockHost(Action shutdown)
         if (!first) { Dispatcher.UIThread.Post(shutdown); return; } // antes de arrancar del todo no se puede cerrar
         Recovery.Start();
         CalmKeeper.KeepSmooth();
-        _ = Task.Delay(3000).ContinueWith(_ => GenieCanvas.Warm(), TaskScheduler.Default);
+        if (WindowAnimation.GiveBack(Services.Registry)) Services.Log.Write("Windows vuelve a animar sus ventanas");
         var quit = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.QuitName);
         ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => Dispatcher.UIThread.Post(Quit), null, Timeout.Infinite, true);
         // Al apagar el PC también se devuelve la barra de Windows.
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => { _calm.Dispose(); QuietWindows(false); Banners.GiveBack(); DockControl.LeaveTaskbar(); };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { _calm.Dispose(); Banners.GiveBack(); DockControl.LeaveTaskbar(); };
 
         var reload = new EventWaitHandle(false, EventResetMode.AutoReset, DockControl.ReloadName);
         ThreadPool.RegisterWaitForSingleObject(reload, (_, _) => Dispatcher.UIThread.Post(() => _ = ReloadAsync()), null, Timeout.Infinite, false);
@@ -65,7 +65,7 @@ public sealed class DockHost(Action shutdown)
         _timer.Tick += (_, _) => Update();
         _timer.Start();
         _host = this;
-        _watch = new(OnWindows, OnFront, OnMinimized);
+        _watch = new(OnWindows, OnFront);
         NoticeBoard.Arrived += OnNotices;
         ReminderBook.Due += OnReminders;
         NoticeToast.Later = OnLater;
@@ -118,7 +118,7 @@ public sealed class DockHost(Action shutdown)
             if (_hidesTaskbar && (_taskbar = Taskbar.Handle) != 0 && FoldTaskbar()) await Task.Delay(500); // tarda en soltar su sitio
             HideTaskbar();
             Place(settings);
-            QuietWindows(settings.HasGenie && Motion.IsEnabled);
+            WatchPresses(settings.KeepsMinimized);
             _failed = 0;
             Remember(settings);
             Banners.Follow(HasNotices(settings));
@@ -183,137 +183,47 @@ public sealed class DockHost(Action shutdown)
     private string? _style;
     private DockSide _side;
 
-    private bool _isQuiet;
-
-    // Mientras las ventanas van y vienen del dock, la animación de Windows sobra: se verían las dos.
-    private void QuietWindows(bool isQuiet)
-    {
-        if (isQuiet == _isQuiet) return;
-        _isQuiet = isQuiet;
-        _minimizing?.Dispose();
-        _minimizing = isQuiet ? new(Swallow, Press, Genie.Disarm) : null;
-        _active = _minimizing is { } watch ? (watch, this) : null;
-        WindowAnimation.Quiet(isQuiet, Services.Registry);
-    }
-
-    private static readonly TimeSpan GoTime = TimeSpan.FromMilliseconds(500), BackTime = GoTime; // lo que tarda el Mac
-
-    // Con un juego delante, o si la que se va es un juego, no se hace nada.
-    private bool CanMove(nint window) => _isQuiet && !IsPlaying && _running is not null && !Games.IsGame(window);
-
-    private MinimizeWatch? _minimizing;
-    private static (MinimizeWatch Watch, DockHost Host)? _active;
-
-    /// <summary>Minimiza una ventana con su imagen ya puesta detrás.</summary>
+    /// <summary>Minimiza una ventana. En el dock, con su foto hecha antes: después ya no se puede.</summary>
     public static void Minimize(nint window)
     {
-        if (_active is not var (watch, host) || !host.CanMove(window) || OpenWindows.IsMinimized(window)) { OpenWindows.Minimize(window); return; }
-        watch.Run(() => { host.Prepare(window); Genie.WaitPicture(); OpenWindows.Minimize(window); });
+        const int longest = 120;
+        if (_host is not { } host || !host.KeepsPhoto(window)) { OpenWindows.Minimize(window); return; }
+        _ = Task.Run(() => { host.Photograph(window).Wait(longest); OpenWindows.Minimize(window); });
     }
 
-    // Donde Windows pone el botón de minimizar, el tercero desde la derecha. Si al final no se minimiza, la imagen se quita sin haberse visto.
+    private PressWatch? _presses;
+
+    // Solo el dock enseña las minimizadas: la barra no necesita saber dónde se aprieta.
+    private void WatchPresses(bool isOn)
+    {
+        if (isOn == _presses is not null) return;
+        _presses?.Dispose();
+        _presses = isOn ? new(Press) : null;
+    }
+
+    private bool KeepsPhoto(nint window) => _shown.KeepsMinimized && !IsPlaying && _running is not null && !OpenWindows.IsMinimized(window);
+
+    // Donde Windows pone el botón de minimizar, el tercero desde la derecha.
     private void Press(nint window)
     {
         const int near = 60, far = 175, tall = 50;
         var (x, y, _) = Core.Monitor.Pointer;
-        if (!CanMove(window) || OpenWindows.AreaOf(window) is not { } area || Core.Monitor.All().FirstOrDefault(s => x >= s.Area.Left && x < s.Area.Right && y >= s.Area.Top && y < s.Area.Bottom) is not { } screen) return;
+        if (!KeepsPhoto(window) || OpenWindows.AreaOf(window) is not { } area || Core.Monitor.All().FirstOrDefault(s => x >= s.Area.Left && x < s.Area.Right && y >= s.Area.Top && y < s.Area.Bottom) is not { } screen) return;
         var (right, top) = (Math.Min(area.Right, screen.Area.Right) - x, y - Math.Max(area.Top, screen.Area.Top));
-        if (right > near * screen.Scale && right < far * screen.Scale && top >= 0 && top < tall * screen.Scale) Prepare(window);
+        if (right > near * screen.Scale && right < far * screen.Scale && top >= 0 && top < tall * screen.Scale) _ = Photograph(window);
     }
 
-    private void Prepare(nint window)
+    private Task Photograph(nint window) => Task.Run(() =>
     {
-        if (!OpenWindows.IsListed(window) || OpenWindows.AreaOf(window) is not { } area || Core.Monitor.All() is not { Count: > 0 } screens) return;
-        try { Genie.Arm(window, area, (screens.FirstOrDefault(s => s.Holds(area)) ?? screens[0]).Area, _shown.Side, takesPhoto: _shown.KeepsMinimized); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or DllNotFoundException or EntryPointNotFoundException) { Services.Log.Write($"No se ha podido preparar la ventana: {e.Message}"); }
-    }
-
-    private readonly Dictionary<ScreenRect, ScreenRect> _spots = []; // solo la usa el hilo del genio
-
-    // En el hilo del genio. La imagen sale ya, y el sitio se le pregunta al dock mientras tanto.
-    private void Swallow(nint window)
-    {
-        if (Genie.IsBusy || !CanMove(window) || !OpenWindows.IsListed(window) || AreaOf(window) is not { } area || Core.Monitor.All() is not { Count: > 0 } screens) return;
-        var screen = screens.FirstOrDefault(s => s.Holds(area)) ?? screens[0];
-        // La última vez fue hacia ahí; la primera, al centro del borde.
-        var guess = _spots.TryGetValue(screen.Area, out var last) ? last : GenieShape.Guess(screen.Area, _shown.Side, (int)Math.Round(_shown.ShownIcon * screen.Scale));
-        var asked = Dispatcher.UIThread.InvokeAsync(() => Await(window), DispatcherPriority.Send).GetTask();
-        var aim = asked.ContinueWith(a => a.IsCompletedSuccessfully ? a.Result?.Spot : null, TaskContinuationOptions.ExecuteSynchronously);
-        try
-        {
-            Animate(window, area, screen.Area, guess, aim, _shown.Side, isBack: false, GoTime / _shown.SpeedScale, photo: !_shown.KeepsMinimized ? null : taken => Dispatcher.UIThread.Post(() =>
-            {
-                if (taken is null || !_shown.KeepsMinimized || OpenWindows.Find(window) is not { } found) return;
-                var photo = WindowsPanel.Draw(taken);
-                foreach (var each in _surfaces) each.Dock.SetPhoto(found, photo);
-            }), near: () => LandSeen(window));
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or DllNotFoundException or EntryPointNotFoundException) { Services.Log.Write($"No se ha podido animar la ventana: {e.Message}"); }
-        finally { Dispatcher.UIThread.Post(() => Land(window)); }
-        if (aim is { IsCompletedSuccessfully: true, Result: { } spot }) _spots[screen.Area] = spot;
-    }
-
-    private ScreenRect? AreaOf(nint window) => _watch?.PlaceOf(window) ?? Genie.RestoredArea(window);
-
-    private (DockWindow Dock, ScreenRect Spot)? Await(nint window)
-    {
-        if (OpenWindows.Find(window) is not { } found || found.ProcessId == Environment.ProcessId || AreaOf(window) is not { } area) return null;
-        var surface = _surfaces.FirstOrDefault(s => s.Screen.Holds(area)) ?? _surfaces.FirstOrDefault();
-        return surface is null or { Cover: not 0 } || surface.Dock.Await(found) is not { } spot ? null : (surface.Dock, spot);
-    }
-
-    // Termina cuando el icono ya está pintado: el primer aviso llega antes de pintar y el segundo, después.
-    private Task LandSeen(nint window)
-    {
-        var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        const int most = 320;
+        if (!OpenWindows.IsListed(window) || WindowPicture.Take(window, most, most) is not { } taken) return;
         Dispatcher.UIThread.Post(() =>
         {
-            Land(window);
-            if (_surfaces.FirstOrDefault()?.Dock is { } dock) dock.RequestAnimationFrame(_ => dock.RequestAnimationFrame(_ => seen.TrySetResult()));
-            else seen.TrySetResult();
-        }, DispatcherPriority.Send);
-        return seen.Task;
-    }
-
-    private void Land(nint window) { foreach (var surface in _surfaces) surface.Dock.Land(window); }
-
-    // El dock se entera a la vez que el genio, y puede ir antes: su icono espera a que llegue.
-    private void OnMinimized(nint window)
-    {
-        if (!CanMove(window) || Genie.IsBusy && Genie.Moving != window || Await(window) is null) return;
-        DispatcherTimer.RunOnce(() => { if (Genie.Moving != window) Land(window); }, GoTime / _shown.SpeedScale + TimeSpan.FromMilliseconds(500));
-    }
-
-    // Sale del dock y, al llegar, la de verdad aparece debajo.
-    private void Restore(DockWindow dock, nint window, ScreenRect spot, DockSide side)
-    {
-        if (Genie.IsBusy || !CanMove(window) || AreaOf(window) is not { } area || Core.Monitor.All() is not { Count: > 0 } screens) { OpenWindows.Activate(window); return; }
-        var time = BackTime / _shown.SpeedScale;
-        var screen = screens.FirstOrDefault(s => s.Holds(area)) ?? screens[0];
-        // Puede volver a otra pantalla que la de su icono.
-        var both = new ScreenRect { Left = Math.Min(screen.Area.Left, spot.Left), Top = Math.Min(screen.Area.Top, spot.Top), Right = Math.Max(screen.Area.Right, spot.Right), Bottom = Math.Max(screen.Area.Bottom, spot.Bottom) };
-        var isBack = false;
-        Move(() =>
-        {
-            Animate(window, area, both, spot, Task.FromResult<ScreenRect?>(spot), side, isBack: true, time, arrived: () => { isBack = true; OpenWindows.Activate(window); }, near: () => Dispatcher.UIThread.InvokeAsync(() => dock.Leave(window)).GetTask());
-            if (!isBack) OpenWindows.Activate(window);
-        }, () => { dock.Land(window); OnWindows(true); });
-    }
-
-    private static void Animate(nint window, ScreenRect area, ScreenRect screen, ScreenRect guess, Task<ScreenRect?> aim, DockSide side, bool isBack, TimeSpan time, Action? arrived = null, Action<WindowPicture?>? photo = null, Func<Task>? near = null)
-    {
-        if (!Genie.Play(window, area, screen, guess, aim, side, isBack, time, arrived, photo, near)) Services.Log.Write("Windows no ha prestado la imagen de la ventana: va al dock sin animación");
-        if (Genie.Paced is { } paced) Services.Log.Write(paced);
-        if (!isBack && Genie.Late is { } late) Services.Log.Write($"La ventana ha tardado en salir hacia el dock: {late}");
-    }
-
-    // Lleva su propio hilo: aunque el dock esté ocupado, no da tirones.
-    private static void Move(Action play, Action ended) => new Thread(() =>
-    {
-        try { play(); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or DllNotFoundException or EntryPointNotFoundException) { Services.Log.Write($"No se ha podido animar la ventana: {e.Message}"); }
-        finally { Dispatcher.UIThread.Post(ended); }
-    }) { IsBackground = true, Name = "Genio", Priority = ThreadPriority.Highest }.Start();
+            if (OpenWindows.Find(window) is not { } found) return;
+            var photo = WindowsPanel.Draw(taken);
+            foreach (var surface in _surfaces) surface.Dock.SetPhoto(found, photo);
+        });
+    });
 
     // Las pantallas que siguen igual conservan sus ventanas.
     private void Place(DockSettings settings)
@@ -336,9 +246,7 @@ public sealed class DockHost(Action shutdown)
             else
             {
                 _surfaces.Add(surface = new(screen, new DockWindow(settings, screen, OpenApps, SearchApps, ToggleMission)));
-                var dock = surface.Dock;
-                dock.Restoring = (window, spot, side) => Restore(dock, window, spot, side);
-                dock.Show();
+                surface.Dock.Show();
             }
             surface.Dock.HasLauncher = _router.WindowsKeyOpensLauncher;
             if (!settings.TopBar && !settings.IsBar) { surface.Bar?.Close(); surface.Bar = null; }
@@ -506,7 +414,7 @@ public sealed class DockHost(Action shutdown)
     private void CloseDock()
     {
         CloseSurfaces();
-        QuietWindows(false);
+        WatchPresses(false);
         Banners.Follow(false);
         Remember(null);
         ShowWeather(null);
@@ -738,8 +646,8 @@ public sealed class DockHost(Action shutdown)
     private static DockHost? _host;
     private DateTime _heldSince;
 
-    /// <summary>El dock o una ventana se están moviendo: lo que pueda esperar, espera, para que no dé tirones.</summary>
-    public static bool IsMoving => Genie.IsBusy || _host is { } host && host._surfaces.Any(s => s.Dock.IsMoving);
+    /// <summary>El dock se está moviendo: lo que pueda esperar, espera, para que no dé tirones.</summary>
+    public static bool IsMoving => _host is { } host && host._surfaces.Any(s => s.Dock.IsMoving);
 
     // Aunque el ratón no pare quieto encima del dock, cada pocos segundos se deja pasar una vez.
     private bool Holds()
@@ -754,8 +662,6 @@ public sealed class DockHost(Action shutdown)
 
     private async void Update()
     {
-        // Una ventana tarda menos de medio segundo en ir o venir: después se pone todo al día.
-        if (Genie.IsBusy) { _windowsChanged = true; UpdateSoon(); return; }
         var holds = Holds();
         if (!holds && !IsPlaying && DateTime.UtcNow - _wallpaperRead > TimeSpan.FromSeconds(3))
         {
@@ -1136,7 +1042,7 @@ public sealed class DockHost(Action shutdown)
         _spotlight?.Close();
         _mission?.Drop();
         CloseSurfaces();
-        QuietWindows(false);
+        WatchPresses(false);
         Banners.Follow(false);
         Remember(null);
         DockControl.RestoreTaskbar();
