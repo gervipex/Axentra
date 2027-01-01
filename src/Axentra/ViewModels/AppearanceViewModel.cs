@@ -80,6 +80,7 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty] public partial bool ShowsDots { get; set; }
     [ObservableProperty] public partial bool ShowsRecent { get; set; }
     [ObservableProperty] public partial bool ShowsMinimized { get; set; }
+    [ObservableProperty] public partial bool Genie { get; set; }
     /// <summary>Las pantallas encendidas, para elegir una cuando no sale en todas.</summary>
     public ObservableCollection<ScreenItem> Screens { get; } = [];
     public bool ChoosesScreen => !AllScreens && Screens.Count > 1;
@@ -242,6 +243,7 @@ public partial class AppearanceViewModel : PageViewModel
     partial void OnShowsDotsChanged(bool value) => Apply(s => s.ShowsDots = value);
     partial void OnShowsRecentChanged(bool value) => Apply(s => s.ShowsRecent = value);
     partial void OnShowsMinimizedChanged(bool value) => Apply(s => s.ShowsMinimized = value);
+    partial void OnGenieChanged(bool value) => Apply(s => s.StyleGenie = value);
 
     [RelayCommand]
     private void PlaceDock(string where)
@@ -432,7 +434,7 @@ public partial class AppearanceViewModel : PageViewModel
         PlaceApps("centro");
         (BarSize, BarClear) = (normal.BarSize, normal.BarClear);
         LoadBar(normal);
-        (Zoom, ZoomSize, DockSpeed, ShowsRecent) = (normal.Zoom, normal.ZoomSize, normal.DockSpeed, normal.ShowsRecent);
+        (Zoom, ZoomSize, DockSpeed, ShowsRecent, Genie) = (normal.Zoom, normal.ZoomSize, normal.DockSpeed, normal.ShowsRecent, normal.Genie);
         Status = "La barra vuelve a ser la de siempre.";
     }
 
@@ -441,7 +443,7 @@ public partial class AppearanceViewModel : PageViewModel
         (DockHides, DockColor, DockShadow, DockClear) = (settings.DockHiding, settings.DockColor, settings.DockShadow, settings.DockClear);
         (DockSpace, DockAir, DockRound, DockEdge, ZoomSize) = (settings.DockSpace, settings.ShownAir, settings.DockRound, settings.ShownEdge, settings.ZoomSize);
         (DockPlace, DockBlur, DockSpeed, ShowsDots) = (settings.DockPlace, settings.DockBlur, settings.DockSpeed, settings.ShowsDots);
-        (ShowsRecent, ShowsMinimized) = (settings.ShowsRecent, settings.ShowsMinimized);
+        (ShowsRecent, ShowsMinimized, Genie) = (settings.ShowsRecent, settings.ShowsMinimized, settings.StyleGenie);
         LoadScreens(settings.DockScreen);
         LoadFolders(settings.Folders);
         (ShowsFinder, ShowsMission) = (settings.ShowsFinder, settings.ShowsMission);
@@ -477,7 +479,7 @@ public partial class AppearanceViewModel : PageViewModel
         Apply(s =>
         {
             (s.IconSize, s.Zoom, s.ZoomSize, s.DockColor, s.DockShadow, s.DockClear) = (normal.IconSize, normal.Zoom, normal.ZoomSize, normal.DockColor, normal.DockShadow, normal.DockClear);
-            (s.DockPlace, s.DockBlur, s.DockSpeed, s.ShowsDots, s.ShowsRecent, s.ShowsMinimized) = (normal.DockPlace, normal.DockBlur, normal.DockSpeed, normal.ShowsDots, normal.ShowsRecent, normal.ShowsMinimized);
+            (s.DockPlace, s.DockBlur, s.DockSpeed, s.ShowsDots, s.ShowsRecent, s.ShowsMinimized, s.StyleGenie) = (normal.DockPlace, normal.DockBlur, normal.DockSpeed, normal.ShowsDots, normal.ShowsRecent, normal.ShowsMinimized, normal.Genie);
             (s.DockSpace, s.DockAir, s.DockRound, s.DockEdge) = (normal.DockSpace, normal.DockAir, normal.DockRound, normal.DockEdge);
         });
         Load();

@@ -32,41 +32,7 @@ public sealed class LiveWindows : IDisposable
     private readonly nint _handle;
     private readonly List<nint> _thumbs = [];
 
-    public LiveWindows(ScreenRect all) => (_all, _handle) = (all, Registered.Value ? Blank(all) : 0);
-
-    private delegate nint Procedure(nint window, uint message, nint w, nint l);
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct Kind { public int Size; public uint Style; public nint Procedure; public int ClassExtra, WindowExtra; public nint Module, Icon, Cursor, Background; public string? Menu; public string Name; public nint SmallIcon; }
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern ushort RegisterClassExW(in Kind kind);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint CreateWindowExW(uint extended, string kind, string title, uint style, int x, int y, int width, int height, nint parent, nint menu, nint module, nint param);
-    [DllImport("user32.dll")] private static extern nint DefWindowProcW(nint window, uint message, nint w, nint l);
-    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(nint window, uint color, byte alpha, uint flags);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern nint GetModuleHandleW(string? name);
-
-    private const string Name = "Axentra.Ventanas";
-    private static readonly Procedure Answer = (window, message, w, l) => message switch
-    {
-        0x14 => 1, // el fondo se queda sin pintar: transparente
-        0x84 => -1, // el ratón pasa de largo
-        _ => DefWindowProcW(window, message, w, l),
-    };
-    private static readonly Lazy<bool> Registered = new(() => RegisterClassExW(new Kind { Size = Marshal.SizeOf<Kind>(), Procedure = Marshal.GetFunctionPointerForDelegate(Answer), Module = GetModuleHandleW(null), Name = Name }) != 0);
-
-    private static nint Blank(ScreenRect all)
-    {
-        const uint noRedirection = 0x200000, layered = 0x80000, noActivate = 0x8000000, tool = 0x80, top = 8, through = 0x20, popup = 0x80000000;
-        var handle = CreateWindowExW(noRedirection | layered | noActivate | tool | through | top, Name, "Ventanas de Axentra", popup, all.Left, all.Top, all.Width, all.Height, 0, 0, GetModuleHandleW(null), 0);
-        if (handle != 0) SetLayeredWindowAttributes(handle, 0, 255, 2);
-        return handle;
-    }
-
-    /// <summary>La imagen puede venir sin el borde invisible que Windows deja alrededor de la ventana.</summary>
-    public static ScreenRect WithoutBorder(ScreenRect area, int width, int height)
-    {
-        const int thickest = 60;
-        var (x, y) = (area.Width - width, area.Height - height);
-        return x is > 0 and < thickest && y is >= 0 and < thickest ? new() { Left = area.Left + x / 2, Right = area.Right - (x - x / 2), Top = area.Top, Bottom = area.Bottom - y } : area;
-    }
+    public LiveWindows(ScreenRect all) => (_all, _handle) = (all, Genie.BlankSheet(all));
 
     /// <summary>Las últimas que se añaden salen por delante.</summary>
     /// <returns>null si Windows no presta la imagen de esa ventana.</returns>
@@ -83,7 +49,7 @@ public sealed class LiveWindows : IDisposable
         const int visibleFrame = 9;
         var seen = DwmGetFrame(window, visibleFrame, out var frame, Marshal.SizeOf<ScreenRect>()) == 0 && frame.Width > 0 ? frame : area;
         var skip = size.Width < area.Width ? Math.Max(0, seen.Left - area.Left) : 0;
-        return new() { Thumb = thumb, Width = size.Width, Height = size.Height, Skip = skip, Area = WithoutBorder(area, size.Width, size.Height), Note = $"ventana {area.Width}x{area.Height}, a la vista {seen.Width}x{seen.Height}, imagen {size.Width}x{size.Height}, borde {seen.Left - area.Left}" };
+        return new() { Thumb = thumb, Width = size.Width, Height = size.Height, Skip = skip, Area = Genie.WithoutBorder(area, size.Width, size.Height), Note = $"ventana {area.Width}x{area.Height}, a la vista {seen.Width}x{seen.Height}, imagen {size.Width}x{size.Height}, borde {seen.Left - area.Left}" };
     }
 
     /// <param name="to">En píxeles de la pantalla.</param>

@@ -297,25 +297,6 @@ public static class OpenWindows
         finally { CloseHandle(process); }
     }
 
-    [StructLayout(LayoutKind.Sequential)] private struct Placement { public int Size, Flags, Show, MinX, MinY, MaxX, MaxY; public ScreenRect Normal; }
-    [DllImport("user32.dll")] private static extern bool GetWindowPlacement(nint window, ref Placement placement);
-
-    /// <summary>Dónde vuelve a salir una ventana minimizada.</summary>
-    public static ScreenRect? RestoredArea(nint window)
-    {
-        const int maximizes = 2;
-        var place = new Placement { Size = Marshal.SizeOf<Placement>() };
-        if (!GetWindowPlacement(window, ref place) || place.Normal.Width <= 0) return null;
-        var screens = Monitor.All();
-        var screen = screens.FirstOrDefault(s => s.Holds(place.Normal)) ?? screens.FirstOrDefault();
-        if (screen is null) return null;
-        var work = screen.Work;
-        if ((place.Flags & maximizes) != 0) return work;
-        // Windows lo cuenta desde lo que dejan libre las barras.
-        var (x, y) = (work.Left - screen.Area.Left, work.Top - screen.Area.Top);
-        return new() { Left = place.Normal.Left + x, Right = place.Normal.Right + x, Top = place.Normal.Top + y, Bottom = place.Normal.Bottom + y };
-    }
-
     /// <summary>Avisa de cada ventana que pasa delante. Hay que crearlo en un hilo que atienda mensajes.</summary>
     public sealed class FrontWatch : IDisposable
     {
@@ -359,17 +340,20 @@ public static class OpenWindows
             if (window == _followed) return;
             if (_sizeHook != 0) UnhookWinEvent(_sizeHook);
             (_followed, _sizeHook, _wasMaximized) = (window, 0, IsZoomed(window));
+            Remember(window);
             if (GetWindowThreadProcessId(window, out var process) is not 0 and var thread && process != Environment.ProcessId && !Games.IsGame(window)) _sizeHook = SetWinEventHook(moved, moved, 0, _resized, process, thread, 0);
         }
 
         /// <param name="changed">Recibe true si ha salido o se ha ido una ventana, y false si puede esperar.</param>
         /// <param name="front">Se usa otra ventana, o la que se usa se ha maximizado o ha dejado de estarlo.</param>
-        public ListWatch(Action<bool> changed, Action front)
+        /// <param name="minimized">Se acaba de minimizar esa ventana.</param>
+        public ListWatch(Action<bool> changed, Action front, Action<nint>? minimized = null)
         {
             const uint foreground = 3;
             _resized = (_, _, window, part, child, _, _) =>
             {
                 if (window != _followed || part != 0 || child != 0) return;
+                Remember(window);
                 if (IsIconic(window) || IsZoomed(window) == _wasMaximized) return;
                 _wasMaximized = !_wasMaximized;
                 front();
@@ -380,10 +364,25 @@ public static class OpenWindows
                 if (what == foreground) { Follow(window); front(); return; }
                 // Los mismos avisos llegan por cada botón y cada texto: solo cuentan las ventanas sueltas. De una cerrada ya no se puede saber.
                 if (window == 0 || part != 0 || child != 0 || what != destroyed && GetAncestor(window, parent) != GetDesktopWindow()) return;
+                if (what == minimizeStart) minimized?.Invoke(window);
                 changed(what is not (renamed or destroyed));
             };
             _hooks = [.. new[] { (foreground, foreground), (minimizeStart, minimizeEnd), (destroyed, hidden), (renamed, renamed), (cloaked, uncloaked) }.Select(r => SetWinEventHook(r.Item1, r.Item2, 0, _heard, 0, 0, 0))];
         }
+
+        // Minimizada ya no se sabe dónde estaba, y si iba pegada a un lado Windows solo recuerda su sitio de antes.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<nint, ScreenRect> _places = []; // también las pide el hilo del genio
+
+        private void Remember(nint window)
+        {
+            const int most = 60;
+            if (window == 0 || IsIconic(window) || !GetWindowRect(window, out var area) || area.Width <= 0) return;
+            if (_places.Count > most) foreach (var gone in _places.Keys.Where(w => !IsWindow(w)).ToList()) _places.TryRemove(gone, out _);
+            _places[window] = area;
+        }
+
+        /// <summary>Dónde estaba la última vez que se usó.</summary>
+        public ScreenRect? PlaceOf(nint window) => _places.TryGetValue(window, out var area) ? area : null;
 
         public void Dispose() { foreach (var hook in _hooks.Append(_sizeHook)) UnhookWinEvent(hook); }
     }

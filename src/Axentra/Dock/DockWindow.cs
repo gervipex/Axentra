@@ -58,6 +58,8 @@ public sealed class DockIcon : Canvas
     public nint Window { get; init; }
     /// <summary>La carpeta propia que abre.</summary>
     public string? Folder { get; init; }
+    /// <summary>Su ventana viene de camino, o acaba de salir: el sitio está guardado y aún no se ve nada.</summary>
+    public bool IsAwaited { get; set; }
     /// <summary>Cuántas veces salta, como poco.</summary>
     public int Jumps { get; set; } = 1;
     /// <summary>Lleva puntos cuando está abierto.</summary>
@@ -65,6 +67,8 @@ public sealed class DockIcon : Canvas
     public long BounceStart { get; set; }
     /// <summary>Salta por haberse mandado abrir, en vez de hundirse al apretarlo.</summary>
     public bool Hops { get; set; }
+    /// <summary>Se hunde porque una ventana acaba de entrar en él.</summary>
+    public bool Gulps { get; set; }
     /// <summary>De 0 a 1, cuánto se levanta con el ratón encima.</summary>
     public Core.Spring Lift { get; } = new();
     /// <summary>Lleva debajo la marca del que se usa en vez de sus puntos.</summary>
@@ -283,6 +287,9 @@ public sealed class DockWindow : Window
 
     // Lo largo que se ve el cristal.
     private double _span;
+
+    /// <summary>Hay que traer una ventana minimizada que sale de ahí, en píxeles de la pantalla.</summary>
+    public Action<nint, ScreenRect, DockSide>? Restoring { get; set; }
 
     private nint _front;
     /// <summary>La ventana que se está usando: su programa lleva un cristal más claro debajo en la barra.</summary>
@@ -1135,7 +1142,7 @@ public sealed class DockWindow : Window
         // Con varias ventanas se elige cuál; con una, pulsar otra vez la esconde.
         if (icon.Windows.Count > 1) { ChooseWindow(icon); return; }
         if (IsInFront(icon.Windows[0].Handle)) DockHost.Minimize(icon.Windows[0].Handle);
-        else OpenWindows.Activate(icon.Windows[0].Handle);
+        else Bring(icon.Windows[0].Handle);
     }
 
     private WindowsPanel? _windows;
@@ -1190,7 +1197,7 @@ public sealed class DockWindow : Window
 
     private void ChooseWindow(DockIcon icon, bool isQuiet = false, bool hasPictures = false)
     {
-        var panel = new WindowsPanel(icon, _screen.Scale, isList: !_settings.IsBar && !isQuiet && !hasPictures, () => Launch(icon), OpenWindows.Activate);
+        var panel = new WindowsPanel(icon, _screen.Scale, isList: !_settings.IsBar && !isQuiet && !hasPictures, () => Launch(icon), Bring);
         // Al pulsar el icono el panel pierde el foco y se cierra solo: eso ya es el segundo clic.
         if (_windows?.Title == panel.Title || _closed.Title == panel.Title && DateTime.UtcNow - _closed.At < TimeSpan.FromMilliseconds(400)) { _windows?.Close(); return; }
         _windows?.Close();
@@ -1337,7 +1344,7 @@ public sealed class DockWindow : Window
     private void ShowMinimized(IReadOnlyList<OpenWindow> windows)
     {
         var held = _settings.KeepsMinimized ? windows.Where(w => OpenWindows.IsMinimized(w.Handle)).ToList() : [];
-        var gone = _minis.Where(m => held.All(w => w.Handle != m.Window)).ToList();
+        var gone = _minis.Where(m => held.All(w => w.Handle != m.Window) && !m.IsAwaited).ToList();
         var added = held.Where(w => _minis.All(m => m.Window != w.Handle)).ToList();
         foreach (var mini in _minis) if (held.FirstOrDefault(w => w.Handle == mini.Window) is { } window && window.Title != mini.Title) mini.Title = window.Title;
         if (gone.Count + added.Count == 0) return;
@@ -1357,7 +1364,7 @@ public sealed class DockWindow : Window
 
     private DockIcon AddMini(OpenWindow window)
     {
-        var mini = new DockIcon($"mini:{window.Handle}", window.Title, null, Artwork.Mini(Photos.GetValueOrDefault(window.Handle), AppPicture(window))) { Window = window.Handle, Custom = () => OpenWindows.Activate(window.Handle) };
+        var mini = new DockIcon($"mini:{window.Handle}", window.Title, null, Artwork.Mini(Photos.GetValueOrDefault(window.Handle), AppPicture(window))) { Window = window.Handle, Custom = () => Bring(window.Handle) };
         Attach(mini);
         _minis.Add(mini);
         return mini;
@@ -1365,12 +1372,70 @@ public sealed class DockWindow : Window
 
     private Bitmap? AppPicture(OpenWindow window) => _icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == window.Handle))?.Image ?? Picture(window.Path, window.StoreFolder, _settings.MacIcons);
 
+    /// <summary>Guarda sitio para una ventana que se acaba de minimizar. Devuelve dónde, en píxeles de la pantalla.</summary>
+    public ScreenRect? Await(OpenWindow window)
+    {
+        if (_handle == 0 || !IsVisible || _isAway || _isDown) return null;
+        if (!_settings.KeepsMinimized) return IconOf(_entering = window.Handle) is { } own ? SpotOf(own) : null;
+        if (_minis.FirstOrDefault(m => m.Window == window.Handle) is not { } mini)
+        {
+            mini = null!;
+            Rearrange(() => (mini = AddMini(window)).IsAwaited = true);
+        }
+        mini.IsAwaited = true;
+        Arrange();
+        return SpotOf(mini);
+    }
+
+    private nint _entering;
+    private DockIcon? IconOf(nint window) => _icons.FirstOrDefault(i => i.Windows.Any(w => w.Handle == window));
+
+    /// <summary>Ya ha llegado, o no va a llegar.</summary>
+    public void Land(nint window)
+    {
+        if (_minis.FirstOrDefault(m => m.Window == window) is not { } mini)
+        {
+            // Entra en el icono de su programa, que se hunde un poco al recibirla.
+            if (_entering == window && Motion.IsEnabled && IconOf(window) is { } own && OpenWindows.IsMinimized(window)) { (own.BounceStart, own.Hops, own.Gulps) = (Stopwatch.GetTimestamp(), false, true); Animate(); }
+            if (_entering == window) _entering = 0;
+            return;
+        }
+        (mini.IsAwaited, mini.Arrival) = (false, 1);
+        // Si ha vuelto a su sitio, el hueco se cierra sin que llegue a verse otra vez.
+        if (!OpenWindows.IsMinimized(window)) Rearrange(() => RemoveMini(mini));
+        else Arrange();
+    }
+
     /// <summary>La foto que se ve en su icono.</summary>
     public void SetPhoto(OpenWindow window, Bitmap photo)
     {
-        foreach (var gone in Photos.Keys.Where(w => !OpenWindows.IsThere(w)).ToList()) Photos.Remove(gone);
         Photos[window.Handle] = photo;
         if (_minis.FirstOrDefault(m => m.Window == window.Handle) is { } mini) mini.Image = Artwork.Mini(photo, AppPicture(window));
+    }
+
+    // En reposo: mientras los demás se corren, el suyo ya no se mueve.
+    private ScreenRect SpotOf(DockIcon icon)
+    {
+        var center = Middle + RestPlaces()[Row().IndexOf(icon)].Center;
+        var tall = icon.Window != 0 ? Artwork.MiniTall : 1;
+        // La foto es apaisada: ocupa la franja del centro del icono.
+        var spot = OnScreen(center - _size / 2, _tall - Edge - Inset - _size, _size, _size);
+        var spare = (int)Math.Round(spot.Height * (1 - tall) / 2);
+        return spot with { Top = spot.Top + spare, Bottom = spot.Bottom - spare };
+    }
+
+    /// <summary>Pone delante una ventana; si estaba minimizada, sale de su sitio en el dock.</summary>
+    private void Bring(nint window)
+    {
+        if (Restoring is { } restoring && !_isDown && (_minis.FirstOrDefault(m => m.Window == window) ?? IconOf(window)) is { } from && OpenWindows.IsMinimized(window)) restoring(window, SpotOf(from), Side);
+        else OpenWindows.Activate(window);
+    }
+
+    /// <summary>Mientras vuelve, su icono ya no se ve.</summary>
+    public void Leave(nint window)
+    {
+        foreach (var mini in _minis.Where(m => m.Window == window)) mini.IsAwaited = true;
+        Arrange();
     }
 
     // Un programa pide que se le mire, como cuando su botón parpadea en la barra de Windows.
@@ -1610,7 +1675,7 @@ public sealed class DockWindow : Window
                 var still = middle + rest[i].Center - _size / 2;
                 var snap = (Math.Round(still * _screen.Scale) / _screen.Scale - still) * (1 - _amount);
                 var pressed = size * Shrink(icon) * (0.4 + 0.6 * icon.Arrival) * (1 + (_zoom == 1 ? 0.12 : 0.04) * icon.Lift.At);
-                if (icon != _dragged) icon.Opacity = icon.Arrival;
+                if (icon != _dragged) icon.Opacity = icon.IsAwaited ? 0 : icon.Arrival;
                 var at = icon == _dragged && _isDragging ? Math.Clamp(_dragAt, middle + placed[0].Center, middle + placed[^1].Center) : middle + center + snap + icon.Slip;
                 icon.Place(at - pressed / 2, icon == _dragged && _isOut ? Math.Max(34, _dragUp - pressed / 2) : bottom - (size + pressed) / 2 - Bounce(icon) - LiftBy * icon.Lift.At, pressed, Frame);
                 if (_goal == 1 && Math.Abs(_aim - center) <= (size + Gap) / 2) (near, nearAt) = (icon, placed[i]);
@@ -1729,9 +1794,9 @@ public sealed class DockWindow : Window
     /// <summary>En la barra de cristal el icono se hunde al apretar y vuelve enseguida.</summary>
     private double Shrink(DockIcon icon)
     {
-        if (!_settings.IsBar || icon.BounceStart == 0 || icon.Hops) return 1;
+        if (!_settings.IsBar && !icon.Gulps || icon.BounceStart == 0 || icon.Hops) return 1;
         var time = Stopwatch.GetElapsedTime(icon.BounceStart).TotalSeconds;
-        if (time > 0.32) { icon.BounceStart = 0; return 1; }
+        if (time > 0.32) { (icon.BounceStart, icon.Gulps) = (0, false); return 1; }
         return 1 - 0.24 * Math.Exp(-time * 13) * Math.Cos(time * 20);
     }
 

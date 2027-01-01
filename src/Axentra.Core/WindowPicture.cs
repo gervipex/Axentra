@@ -65,6 +65,54 @@ public sealed record WindowPicture(int Width, int Height, byte[] Pixels)
         }
     }
 
+    /// <summary>Copia ya un trozo de la pantalla, y devuelve cómo reducirlo después sin hacer esperar a nadie.</summary>
+    public static Func<WindowPicture?> Grab(ScreenRect area, int mostWidth, int mostHeight)
+    {
+        const int halftone = 4;
+        const uint copy = 0xCC0020;
+        var screen = GetDC(0);
+        var large = CreateCompatibleDC(screen);
+        var picture = CreateCompatibleBitmap(screen, area.Width, area.Height);
+        var old = SelectObject(large, picture);
+        var isDone = picture != 0 && StretchBlt(large, 0, 0, area.Width, area.Height, screen, area.Left, area.Top, area.Width, area.Height, copy);
+        SelectObject(large, old);
+        DeleteDC(large);
+        ReleaseDC(0, screen);
+        return () =>
+        {
+            var scale = Math.Min(1, Math.Min((double)mostWidth / area.Width, (double)mostHeight / area.Height));
+            var (width, height) = (Math.Max(1, (int)(area.Width * scale)), Math.Max(1, (int)(area.Height * scale)));
+            var (from, to) = (CreateCompatibleDC(0), CreateCompatibleDC(0));
+            var reduced = CreateDIBSection(to, new Header { Size = 40, Width = width, Height = -height, Planes = 1, Bits = 32 }, 0, out var bits, 0, 0);
+            try
+            {
+                if (!isDone || reduced == 0) return null;
+                var (oldFrom, oldTo) = (SelectObject(from, picture), SelectObject(to, reduced));
+                SetStretchBltMode(to, halftone);
+                isDone = StretchBlt(to, 0, 0, width, height, from, 0, 0, area.Width, area.Height, copy);
+                SelectObject(from, oldFrom);
+                SelectObject(to, oldTo);
+                if (!isDone) return null;
+                var pixels = new byte[width * height * 4];
+                Marshal.Copy(bits, pixels, 0, pixels.Length);
+                var isEmpty = true;
+                for (var i = 0; i < pixels.Length; i += 4)
+                {
+                    isEmpty = isEmpty && (pixels[i] | pixels[i + 1] | pixels[i + 2]) == 0;
+                    pixels[i + 3] = 255;
+                }
+                return isEmpty ? null : new(width, height, pixels);
+            }
+            finally
+            {
+                DeleteDC(from);
+                DeleteDC(to);
+                DeleteObject(picture);
+                DeleteObject(reduced);
+            }
+        };
+    }
+
     /// <summary>Tarda lo que tarde el programa en dibujarse: hay que llamarlo fuera del hilo de la ventana. null si está minimizada, no se deja o es un juego.</summary>
     public static WindowPicture? Take(nint window, int mostWidth, int mostHeight)
     {
@@ -88,7 +136,7 @@ public sealed record WindowPicture(int Width, int Height, byte[] Pixels)
             isDone = isDone && StretchBlt(small, 0, 0, width, height, large, seen.Left - whole.Left, seen.Top - whole.Top, seen.Width, seen.Height, copy);
             SelectObject(large, oldLarge);
             SelectObject(small, oldSmall);
-            if (!isDone || IsIconic(window)) return null; // se ha ido a mitad
+            if (!isDone) return null;
             var pixels = new byte[width * height * 4];
             Marshal.Copy(bits, pixels, 0, pixels.Length);
             // Todo negro es que el programa no se deja fotografiar.

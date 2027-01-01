@@ -26,7 +26,7 @@ public sealed record MissionState(IReadOnlyList<VirtualDesktop> Desktops, Guid C
             if (isMinimized && !showsMinimized) continue;
             // La que Windows no sabe decir dónde está, o está en todos, sale en el que se ve.
             var desktop = desktops.Count > 1 && VirtualDesktops.Of(window.Handle) is var id && known.Contains(id) ? id : current;
-            if ((isMinimized ? OpenWindows.RestoredArea(window.Handle) : OpenWindows.AreaOf(window.Handle)) is not { Width: > 0, Height: > 0 } area) continue;
+            if ((isMinimized ? Genie.RestoredArea(window.Handle) : OpenWindows.AreaOf(window.Handle)) is not { Width: > 0, Height: > 0 } area) continue;
             items.Add(new(window, TrayApps.NameOf(window.Path), desktop, area, isMinimized));
         }
         return new(desktops, current, items);
