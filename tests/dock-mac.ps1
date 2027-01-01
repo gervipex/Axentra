@@ -223,7 +223,11 @@ Test-Sweep 'la barra'
 Test-Bar
 # Los casos en los que la ventana desaparecía sin más: con la barra apartada por una maximizada, y con un trozo fuera de la pantalla.
 function Measure-Case($case) {
-  $before = [D.Api]::Pink([D.Api]::Shot())[0]; [D.Api]::Film($window, 6, 800); $far = foreach ($shot in [D.Api]::Shots) { [D.Api]::Pink($shot)[0] }
+  $before = [D.Api]::Pink([D.Api]::Shot())[0]; if ($case -eq 'con un trozo fuera') {
+    # Con el ratón en su botón: Axentra tiene que pedirle la imagen antes de que se vaya, porque en la pantalla no está entera.
+    [D.Api]::SetCursorPos(360 - 120, 90 + 16) | Out-Null; Start-Sleep -Milliseconds 400; [D.Api]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120; [D.Api]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); [D.Api]::Film($window, -1, 800)
+  } else { [D.Api]::Film($window, 6, 800) }
+  $far = foreach ($shot in [D.Api]::Shots) { [D.Api]::Pink($shot)[0] }
   $script:half = @($far | Where-Object { $_ -gt $before * 0.03 -and $_ -lt $before * 0.8 }).Count; $script:away = [D.Api]::IsIconic($window)
   Write-Host "MEDIDA al minimizar ${case}: antes $before; $($far -join ' '); $half a medio camino, minimizada $away"
   Save-Shot "caso-$($case -replace ' ', '-')" ([D.Api]::Shots[[int]([D.Api]::Shots.Count * 0.25)])
