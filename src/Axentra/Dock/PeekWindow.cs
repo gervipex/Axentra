@@ -128,7 +128,7 @@ public sealed class PeekWindow : Window
     private const double Shadow = 14, HeadHeight = 52, Edge = 12;
     private const int MostPages = 5;
     private readonly Core.Monitor _screen;
-    private readonly LiquidGlass _glass = new() { Radius = BarPanel.Corner, Strength = 0.4, Adapts = true };
+    private readonly LiquidGlass _glass = new() { Radius = BarPanel.Corner, Strength = 0.4, Adapts = true, Surface = Surface.Panel };
     private readonly FineText _name = new() { FontSize = 14.5, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }, _detail = new() { FontSize = 12.5, Opacity = 0.8, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly Border _place = new() { CornerRadius = new(BarPanel.CardCorner), ClipToBounds = true, Margin = new(Edge, 0, Edge, Edge) };
     private readonly Panel _card;
@@ -163,15 +163,15 @@ public sealed class PeekWindow : Window
         {
             Margin = new(Shadow), Children =
             {
-                new Border { CornerRadius = new(BarPanel.Corner), BoxShadow = BoxShadows.Parse("0 5 13 0 #4D000000") }, _glass, new DockPanel { Children = { head, _place } },
+                new Border { CornerRadius = new(BarPanel.Corner), BoxShadow = Materials.Shadow("0 5 13 0", 0x4D) }, _glass, new DockPanel { Children = { head, _place } },
             },
         };
         Content = _card;
         // Lo que hay detrás se mira una vez, de toda la pantalla: al cambiar de archivo cambia de tamaño y ya no se podría sin salir ella misma.
         var area = new PixelRect(screen.Area.Left, screen.Area.Top, screen.Area.Width, screen.Area.Height);
         Position = area.Position;
-        _glass.Behind = Backdrop.Capture(area);
-        if (_glass.Behind is { } behind) RequestedThemeVariant = behind.LightAt(new(area.X + area.Width / 4, area.Y + area.Height / 4, area.Width / 2, area.Height / 2)) < 0.55 ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
+        _glass.Behind = Materials.Behind(area);
+        Materials.Match(this, _glass.Behind?.LightAt(new(area.X + area.Width / 4, area.Y + area.Height / 4, area.Width / 2, area.Height / 2)));
         if (Motion.IsEnabled) _card.Opacity = 0;
     }
 

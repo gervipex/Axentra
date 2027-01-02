@@ -141,7 +141,21 @@ public sealed class DockSettings
     public List<string> PlaneTurnedOff { get; set; } = [];
     public bool Zoom { get; set; } = true;
     /// <summary>Todos los iconos del dock, de la barra y del lanzador con la misma forma redondeada.</summary>
-    public bool MacIcons { get; set; } = true;
+    public bool MacIcons { get; set; }
+    /// <summary>Los iconos ya han pasado una vez a verse como los trae cada programa; si luego se cambia, así se queda.</summary>
+    public bool HasSeenPlain { get; set; }
+    public void TakePlain() => (MacIcons, HasSeenPlain) = (false, true);
+    /// <summary>De qué son la barra, el dock y los paneles.</summary>
+    public MaterialChoice Material { get; set => field = value ?? new(); } = new();
+    /// <summary>Los que no salen en el panel «Programas activos», por la ruta de su programa.</summary>
+    public List<string> HiddenTray { get; set => field = value ?? []; } = [];
+    public bool ShowsInTray(string path) => !HiddenTray.Contains(path, StringComparer.OrdinalIgnoreCase);
+
+    public void ShowInTray(string path, bool isShown)
+    {
+        HiddenTray.RemoveAll(p => p.Equals(path, StringComparison.OrdinalIgnoreCase));
+        if (!isShown) HiddenTray.Add(path);
+    }
     /// <summary>Con el estilo Mac, la tecla Windows abre el lanzador en vez del menú Inicio.</summary>
     public bool WindowsKey { get; set; } = true;
     public const int SmallestIcon = 20, LargestIcon = 96;

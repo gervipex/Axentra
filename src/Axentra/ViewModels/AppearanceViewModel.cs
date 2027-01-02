@@ -33,6 +33,17 @@ public partial class ScreenItem(string name, string detail, string? device) : Ob
     [ObservableProperty] public partial bool IsChosen { get; set; }
 }
 
+/// <summary>Un material que se puede elegir, con su muestra.</summary>
+public partial class MaterialItem(Material material) : ObservableObject
+{
+    public Material Material { get; } = material;
+    public string Name => Material.Name;
+    public string Detail => Material.Detail;
+    public Avalonia.Media.IBrush Fill { get; } = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.FromUInt32(material.Tint), material.Cover);
+    public Avalonia.Media.IBrush Edge { get; } = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Colors.White, material.Edge / 100.0);
+    [ObservableProperty] public partial bool IsChosen { get; set; }
+}
+
 public sealed record FolderItem(string Name, string Path);
 
 public partial class AppearanceViewModel : PageViewModel
@@ -142,6 +153,16 @@ public partial class AppearanceViewModel : PageViewModel
     [ObservableProperty] public partial bool BarWheel { get; set; }
     [ObservableProperty] public partial bool BarCorner { get; set; }
     [ObservableProperty] public partial bool BarStepsAside { get; set; }
+    public IReadOnlyList<MaterialItem> Kinds { get; } = [.. Material.All.Select(m => new MaterialItem(m))];
+    [ObservableProperty] public partial bool MaterialIsEverywhere { get; set; } = true;
+    /// <summary>La barra y el dock llevan un material: su transparencia y su color los pone él.</summary>
+    [ObservableProperty] public partial bool MaterialRules { get; set; }
+    [ObservableProperty] public partial int MaterialClear { get; set; }
+    [ObservableProperty] public partial int MaterialBlur { get; set; }
+    [ObservableProperty] public partial int MaterialEdge { get; set; }
+    [ObservableProperty] public partial int MaterialShade { get; set; }
+    [ObservableProperty] public partial int MaterialColor { get; set; } = Material.LeastColor;
+    [ObservableProperty] public partial int MaterialContrast { get; set; } = Material.LeastContrast;
     /// <summary>Lado de los iconos del panel «Programas activos».</summary>
     [ObservableProperty] public partial int TraySize { get; set; } = DockSettings.SmallestTray;
     [ObservableProperty] public partial bool Hours24 { get; set; }
@@ -179,6 +200,7 @@ public partial class AppearanceViewModel : PageViewModel
         LoadBar(settings);
         (OpensWithWindows, MacIcons, WindowsKey, AllScreens) = (settings.AtLogin, settings.MacIcons, settings.WindowsKey, settings.AllScreens);
         LoadDock(settings);
+        LoadMaterial(settings.Material);
         (BarHides, TraySize) = (settings.BarHides, settings.TraySide);
         (TopSize, TopClear, TopColor, TopSpace, Logo) = (settings.TopTall, settings.TopClear, settings.TopColor, settings.TopSpace, settings.ShownLogo);
         ShowOrder(settings);
@@ -231,6 +253,44 @@ public partial class AppearanceViewModel : PageViewModel
         Load();
         Status = "Listo. El dock y la barra vuelven a ser transparentes.";
     });
+
+    private void LoadMaterial(MaterialChoice choice)
+    {
+        var (before, shown) = (_loading, choice.Shown);
+        _loading = true;
+        foreach (var kind in Kinds) kind.IsChosen = kind.Material.Kind == shown.Kind;
+        (MaterialIsEverywhere, MaterialRules) = (choice.Everywhere, choice.Everywhere && choice.Resolve() is not null);
+        (MaterialClear, MaterialBlur, MaterialEdge, MaterialShade, MaterialColor, MaterialContrast) = (shown.Clear, shown.Blur, shown.Edge, shown.Shade, shown.Color, shown.Contrast);
+        _loading = before;
+    }
+
+    private void ChangeMaterial(Action<MaterialChoice> change)
+    {
+        if (_loading) return;
+        Apply(s => change(s.Material));
+        var settings = DockSettings.Load(Services.DockFile);
+        LoadMaterial(settings.Material);
+        // La ventana de Axentra cambia también, sin esperar.
+        if (Avalonia.Application.Current!.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow: Views.MainWindow window }) window.SeeBehind();
+    }
+
+    /// <summary>Al cambiar de material, cada control vuelve a lo suyo.</summary>
+    [RelayCommand] private void ChooseMaterial(MaterialItem item) => ChangeMaterial(m => (m.Kind, m.Clear, m.Blur, m.Edge, m.Shade, m.Color, m.Contrast) = (item.Material.Kind, null, null, null, null, null, null));
+    [RelayCommand] private void PlaceMaterial(string where) => ChangeMaterial(m => m.Everywhere = where == "todo");
+
+    [RelayCommand]
+    private void ResetMaterial()
+    {
+        ChooseMaterial(Kinds[0]);
+        Status = "La barra, el dock y los paneles vuelven a verse como venían.";
+    }
+
+    partial void OnMaterialClearChanged(int value) => ChangeMaterial(m => m.Clear = value);
+    partial void OnMaterialBlurChanged(int value) => ChangeMaterial(m => m.Blur = value);
+    partial void OnMaterialEdgeChanged(int value) => ChangeMaterial(m => m.Edge = value);
+    partial void OnMaterialShadeChanged(int value) => ChangeMaterial(m => m.Shade = value);
+    partial void OnMaterialColorChanged(int value) => ChangeMaterial(m => m.Color = value);
+    partial void OnMaterialContrastChanged(int value) => ChangeMaterial(m => m.Contrast = value);
 
     partial void OnTopBarChanged(bool value) => Apply(s => s.TopBar = value);
     partial void OnAllScreensChanged(bool value)

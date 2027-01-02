@@ -81,6 +81,25 @@ function Test-Mission($style) {
 }
 
 Get-Process Axentra -ErrorAction SilentlyContinue | Stop-Process -Force; (New-Object -ComObject Shell.Application).MinimizeAll()
+# Los materiales de Apariencia cambian la barra, el dock y los paneles, y «Como ahora» los deja como estaban. En «Programas activos» se elige cuáles salen.
+function Set-Material($kind) { $s = Get-Content "$data/dock.json" -Raw | ConvertFrom-Json; $s | Add-Member Material @{ Kind = $kind; Everywhere = $true } -Force; $s | ConvertTo-Json -Depth 5 | Set-Content "$data/dock.json"; [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Releer').Set() | Out-Null; Start-Sleep 3 }
+function Get-Strip($style) { $image = [System.Drawing.Bitmap]::new(40, 12); $y = if ($style -eq 'mac') { 9 } else { $size.Height - 20 }; $x = if ($style -eq 'mac') { [int]($size.Width / 2) } else { 250 }; [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($x, $y, 0, 0, $image.Size); $sum = 0; for ($i = 0; $i -lt 40; $i += 4) { $c = $image.GetPixel($i, 6); $sum += ($c.R + $c.G + $c.B) / 30 }; $image.Dispose(); [int]$sum }
+function Test-Material($style) {
+  [B.Api]::SetCursorPos(300, 400) | Out-Null; Start-Sleep 1; $first = Get-Strip $style; $light = @{}
+  foreach ($kind in 'claro', 'oscuro', 'liso', 'ahora') {
+    Set-Material $kind; $light[$kind] = Get-Strip $style; $button = Find-Row 'Barra de Axentra' '^Programas activos'; if ($button) { Click-Button $button }; Save-Shot "material-$kind-$style"
+    if ($kind -eq 'ahora' -and $button) {
+      $choose = Find-Row 'Programas activos' '^Elegir$'; if (-not $choose) { $script:problems += "El panel no deja elegir ($style)"; continue }
+      Click-Button $choose; $row = Find-Row 'Programas activos' ', se ve$'; $name = $row.Current.Name; Click-Button $row; Save-Shot "elegir-$style"; $off = [bool](Find-Row 'Programas activos' ', no se ve$'); $kept = @((Get-Content "$data/dock.json" -Raw | ConvertFrom-Json).HiddenTray).Count
+      Click-Button (Find-Row 'Programas activos' '^Listo$'); $left = @(Get-Buttons 'Programas activos' | ForEach-Object { $_.Current.Name }); Save-Shot "elegidos-$style"; $isGone = ($name -replace ', se ve$') -notin $left
+      Click-Button (Find-Row 'Programas activos' '^Elegir$'); Click-Button (Find-Row 'Programas activos' ', no se ve$'); Click-Button (Find-Row 'Programas activos' '^Listo$'); $isBack = ($name -replace ', se ve$') -in @(Get-Buttons 'Programas activos' | ForEach-Object { $_.Current.Name })
+      Write-Host "MEDIDA elegir programas ($style): $name, apagado $off, guardados $kept, se va $isGone, vuelve $isBack"; if (-not $off -or $kept -ne 1 -or -not $isGone -or -not $isBack) { $script:problems += "Elegir qué programas salen no funciona ($style)" }
+    } elseif (-not $button) { Write-Host "MEDIDA material ($style): sin programas activos" }
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  }
+  Write-Host "MEDIDA materiales ($style): antes $first; $(($light.Keys | ForEach-Object { "$_ $($light[$_])" }) -join ', ')"
+  if ([Math]::Abs($light.ahora - $first) -gt 3) { $script:problems += "«Como ahora» no deja la barra como estaba ($style)" }; if ($light.claro -lt $light.oscuro + 40) { $script:problems += "Los materiales no cambian la barra ($style)" }; if ([Math]::Abs($light.liso - 37) -gt 6) { $script:problems += "El material liso deja ver lo de detrás ($style)" }
+}
 Set-Service WSearch -StartupType Manual -ErrorAction SilentlyContinue; Start-Service WSearch -ErrorAction SilentlyContinue; Write-Host "MEDIDA índice de Windows: $((Get-Service WSearch -ErrorAction SilentlyContinue).Status)"
 $use = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/CapabilityAccessManager/ConsentStore/microphone/NonPackaged/C:#Windows#System32#charmap.exe'
 foreach ($style in 'mac', 'barra') {
@@ -163,6 +182,7 @@ foreach ($style in 'mac', 'barra') {
     Click-Button (Find-Row 'Notificaciones' '^Terminar de editar'); Save-Shot "widgets-$style"
   }
   [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+  Test-Material $style
   if ($dock.HasExited) { $problems += "Axentra se ha cerrado ($style)" }
   Get-Process charmap -ErrorAction SilentlyContinue | Stop-Process -Force
   [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Salir').Set() | Out-Null; Start-Sleep 5
@@ -187,6 +207,12 @@ $dock = Start-Process $exe -ArgumentList '--dock' -PassThru; Start-Sleep 12; $mu
 [Threading.EventWaitHandle]::OpenExisting('Axentra.Dock.Salir').Set() | Out-Null; Start-Sleep 5; $back = Get-Banner; Write-Host "MEDIDA avisos: Windows los enseña $($on.Moved -gt 60), apagado $($off.Moved -gt 60), cartel con Axentra $muted y al cerrarla '$back'"
 if ($muted -ne 0) { $problems += 'Axentra no apaga el cartel de Windows' }; if (-not $own.Ours) { $problems += 'Con el cartel apagado no sale el aviso de Axentra' }; if ($null -ne $back) { $problems += 'Al cerrar Axentra no vuelve el cartel de Windows' }
 if ($on.Moved -gt 60 -and $off.Moved -gt 60) { $problems += 'Apagar el cartel no vale al momento' }
+# La ventana de Axentra con un material, y sus controles en Apariencia.
+Set-Content "$data/dock.json" '{ "Enabled": false, "Material": { "Kind": "claro", "Everywhere": true } }'; $p = Start-Process $exe -ArgumentList '--page', 'apariencia' -PassThru; Start-Sleep 9; $p.Refresh()
+$slider = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle).FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($byName, 'Desenfoque del material'))
+Write-Host "MEDIDA controles del material: desenfoque $($slider.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).Current.Value)"; if (-not $slider) { $problems += 'Apariencia no enseña los controles del material' }
+$r = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle).Current.BoundingRectangle; [B.Api]::SetCursorPos([int]($r.X + $r.Width * 0.6), [int]($r.Y + $r.Height * 0.6)) | Out-Null
+foreach ($part in 1, 2) { foreach ($i in 1..4) { [B.Api]::mouse_event(0x800, 0, 0, [uint32]::MaxValue - 119, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }; Start-Sleep 1; Save-Shot "apariencia-material-$part" }; if ($p.HasExited) { $problems += 'Apariencia se cierra con un material' } else { Stop-Process $p }
 Get-Content $log -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "REGISTRO $_" }
 if (Select-String -Path $log -Pattern 'Error' -CaseSensitive -ErrorAction SilentlyContinue) { $problems += 'Hay errores en el registro' }
 if ($problems) { throw ($problems -join '; ') }

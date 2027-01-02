@@ -49,7 +49,7 @@ public sealed class VolumeLevel : Window
         (Width, Height) = (Wide * size + 2 * Shadow, Tall * size + 2 * Shadow);
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
         Position = new PixelPoint(screen.Area.Left, screen.Area.Top); // así nace con la escala de su pantalla
-        var glass = new LiquidGlass { Radius = BarPanel.Corner * size, Strength = BarPanel.Cover, Adapts = true };
+        var glass = new LiquidGlass { Radius = BarPanel.Corner * size, Strength = BarPanel.Cover, Adapts = true, Surface = Surface.Panel };
         glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("Card"));
         glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
         CrispText.SetScale(_level, size * screen.Scale);
@@ -57,7 +57,7 @@ public sealed class VolumeLevel : Window
         {
             Margin = new(Shadow), Children =
             {
-                new Border { CornerRadius = new(BarPanel.Corner * size), BoxShadow = BoxShadows.Parse("0 4 12 0 #40000000") }, glass,
+                new Border { CornerRadius = new(BarPanel.Corner * size), BoxShadow = Materials.Shadow("0 4 12 0", 0x40) }, glass,
                 new LayoutTransformControl { LayoutTransform = new ScaleTransform(size, size), Child = new Border { Width = Wide, Height = Tall, Padding = new(Around), Child = _level } },
             },
         };
@@ -67,8 +67,8 @@ public sealed class VolumeLevel : Window
         var left = middle is { } center ? Math.Clamp(center - Pixels(Width / 2), screen.Area.Left, last) : last;
         var place = new PixelRect(left, edge - Pixels(Height + above - Shadow), Pixels(Width), Pixels(Height));
         Position = place.Position;
-        glass.Behind = Backdrop.Capture(place);
-        if (glass.Behind is { } behind) RequestedThemeVariant = behind.Light < 0.55 ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
+        glass.Behind = Materials.Behind(place);
+        Materials.Match(this, glass.Behind?.Light);
         _timer.Tick += (_, _) => Close();
         Closed += (_, _) =>
         {

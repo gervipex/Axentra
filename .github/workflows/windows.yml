@@ -1219,7 +1219,7 @@ jobs:
   barra:
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

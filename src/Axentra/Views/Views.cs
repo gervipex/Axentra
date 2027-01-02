@@ -102,14 +102,17 @@ public partial class MainWindow : Window
     private void ReadWallpaper()
     {
         SeeBehind();
-        if (ActualTransparencyLevel != WindowTransparencyLevel.AcrylicBlur && Screens.ScreenFromWindow(this) is { } screen) _ = Backdrop.CheckAsync(screen.Bounds);
+        if (!LiquidGlass.IsReal(this) && Screens.ScreenFromWindow(this) is { } screen) _ = Backdrop.CheckAsync(screen.Bounds);
     }
 
     /// <summary>Detrás del cristal se ve lo que hay de verdad, desenfocado por Windows. Si Windows no puede, una copia del fondo de escritorio.</summary>
     public void SeeBehind()
     {
-        var wanted = !_isBlank && Glass.IsLiquid && Core.Desktop.BlursBehind(Services.Registry) ? WindowTransparencyLevel.AcrylicBlur : WindowTransparencyLevel.None;
-        if (TransparencyLevelHint is not [var now] || now != wanted) TransparencyLevelHint = [wanted];
+        // Con un material elegido, Mica, que es la de Windows para las ventanas grandes y gasta menos; el liso no enseña nada.
+        Materials.Load(Core.DockSettings.Load(Services.DockFile));
+        var canSee = !_isBlank && Glass.IsLiquid && Core.Desktop.BlursBehind(Services.Registry) && Materials.Panels is not { IsSolid: true };
+        WindowTransparencyLevel[] wanted = !canSee ? [WindowTransparencyLevel.None] : Materials.Panels is null ? [WindowTransparencyLevel.AcrylicBlur] : [WindowTransparencyLevel.Mica, WindowTransparencyLevel.AcrylicBlur];
+        if (!TransparencyLevelHint.SequenceEqual(wanted)) TransparencyLevelHint = wanted;
     }
 
     private bool _isBlank, _isReal;
@@ -117,7 +120,7 @@ public partial class MainWindow : Window
     // Hay gráficas con las que Windows dice que desenfoca y pinta negro: entonces solo se ve el tinte, igual en todas partes. Se mira en la franja que queda a la izquierda del menú.
     private void CheckBlur()
     {
-        if (_isReal || ActualTransparencyLevel != WindowTransparencyLevel.AcrylicBlur || !IsActive || WindowState == WindowState.Minimized) return;
+        if (_isReal || !LiquidGlass.IsReal(this) || !IsActive || WindowState == WindowState.Minimized) return;
         const int points = 12, near = 3;
         var (from, to) = (Backing.PointToScreen(new(3, Bounds.Height * 0.3)), Backing.PointToScreen(new(7, Bounds.Height * 0.9)));
         if (Core.ScreenPicture.Read(new() { Left = from.X, Top = from.Y, Right = to.X, Bottom = to.Y }, 1, points) is not { } seen) return;
@@ -135,7 +138,7 @@ public partial class MainWindow : Window
     {
         _back?.Dispose();
         _back = null;
-        if (ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur) Background = Brushes.Transparent;
+        if (LiquidGlass.IsReal(this)) Background = Brushes.Transparent;
         else _back = this.Bind(BackgroundProperty, this.GetResourceObservable("Bg"));
         Backing.InvalidateVisual();
         Side.InvalidateVisual();
@@ -159,7 +162,7 @@ public partial class MainWindow : Window
         if (change.Property == ActualTransparencyLevelProperty && Backing is not null)
         {
             FitBack();
-            Services.Log.Write(ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur ? "La ventana enseña lo que tiene detrás" : "La ventana enseña una copia del fondo de escritorio");
+            Services.Log.Write(ActualTransparencyLevel == WindowTransparencyLevel.Mica ? "La ventana usa Mica" : LiquidGlass.IsReal(this) ? "La ventana enseña lo que tiene detrás" : "La ventana enseña una copia del fondo de escritorio");
         }
         // En pantallas bajas el menú necesita ese sitio.
         if (change.Property == ClientSizeProperty) Classes.Set("short", ClientSize.Height < 810);

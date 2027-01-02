@@ -28,7 +28,7 @@ public abstract class DeskCardWindow : DeskWindow
 
     private static LiquidGlass MakeGlass()
     {
-        var glass = new LiquidGlass { FollowsWallpaper = true, SeesThrough = true, Adapts = true, Radius = 16, Strength = BarPanel.Cover };
+        var glass = new LiquidGlass { FollowsWallpaper = true, SeesThrough = true, Adapts = true, Radius = 16, Strength = BarPanel.Cover, Surface = Surface.Panel };
         glass.Bind(LiquidGlass.PlainProperty, glass.GetResourceObservable("Card"));
         glass.Bind(LiquidGlass.TintProperty, glass.GetResourceObservable("GlassTint"));
         return glass;
@@ -39,7 +39,8 @@ public abstract class DeskCardWindow : DeskWindow
 
     protected override void OnPlaced()
     {
-        if (Screens.ScreenFromPoint(Position) is { } screen) RequestedThemeVariant = Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, Height), screen.Scaling)), screen.Bounds);
+        if (Materials.Variant(Surface.Panel) is { } chosen) RequestedThemeVariant = chosen;
+        else if (Screens.ScreenFromPoint(Position) is { } screen) RequestedThemeVariant = Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, Height), screen.Scaling)), screen.Bounds);
         _glass.InvalidateVisual(); // enseña lo que tiene detrás en su sitio nuevo
     }
 

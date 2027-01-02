@@ -125,7 +125,7 @@ public sealed class TopBarWindow : Window
         Styles.Add(new Style(x => x.OfType<Button>()) { Setters = { new Setter(ToolTip.PlacementProperty, atBottom ? PlacementMode.Top : PlacementMode.Bottom), new Setter(ToolTip.VerticalOffsetProperty, atBottom ? -8.0 : 8.0) } });
         Background = Brushes.Transparent;
         // Tapa del todo lo que hay debajo: las ventanas maximizadas meten ahí unos píxeles y se verían.
-        var glass = new LiquidGlass { FollowsWallpaper = true, SeesThrough = true, Reflects = true, Radius = 0, Rim = atBottom ? 1 : 0, IsStrip = atBottom, Strength = 0.22 };
+        var glass = new LiquidGlass { FollowsWallpaper = true, SeesThrough = true, Reflects = true, Radius = 0, Rim = atBottom ? 1 : 0, IsStrip = atBottom, Strength = 0.22, Surface = Surface.Bar };
         this.Bind(ForegroundProperty, this.GetResourceObservable("Ink"));
 
         var power = Button(new BarGlyph(atBottom ? BarDrawing.Power : BarDrawing.Axentra), "Equipo", null);
@@ -313,6 +313,7 @@ public sealed class TopBarWindow : Window
         Arrange();
         ShowTime();
         FitTitles();
+        ShowTray(_tray);
         if (_handle == 0) return;
         FitColors();
         if (!resized) return;
@@ -686,7 +687,7 @@ public sealed class TopBarWindow : Window
     }
 
     private void FitColors() =>
-        RequestedThemeVariant = _atBottom ? ThemeVariant.Dark : HasOwnColor ? _settings.TopColor == DockSettings.Light ? ThemeVariant.Light : ThemeVariant.Dark : Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), _screen.Scale)), Bounds(_screen));
+        RequestedThemeVariant = Materials.Variant(Surface.Bar) is { } chosen ? chosen : _atBottom ? ThemeVariant.Dark : HasOwnColor ? _settings.TopColor == DockSettings.Light ? ThemeVariant.Light : ThemeVariant.Dark : Backdrop.VariantFor(new(Position, PixelSize.FromSize(new Size(Width, BarHeight), _screen.Scale)), Bounds(_screen));
 
     /// <summary>El cristal refleja la ventana que llega hasta la barra.</summary>
     public void LookBeside()
@@ -777,19 +778,22 @@ public sealed class TopBarWindow : Window
         path.Data = Geometry.Parse(data);
     }
 
+    private bool _inColor;
+
     private void ShowTray(IReadOnlyList<TrayApp> apps)
     {
         _tray = apps;
         Reveal("Programas activos", apps.Any(a => !a.IsPromoted));
         const int most = 6;
         var shown = apps.Where(a => a.IsPromoted).Take(most).ToList();
-        if (shown.Select(a => a.Path).SequenceEqual(_inBar)) return;
+        if (_inColor == !_settings.MacIcons && shown.Select(a => a.Path).SequenceEqual(_inBar)) return;
+        _inColor = !_settings.MacIcons;
         _inBar = shown.Select(a => a.Path).ToList();
         _promoted.Children.Clear();
         foreach (var app in shown)
         {
             var picture = TrayPanel.Picture(app, 16, _screen.Scale * Growth);
-            if (picture.Source is Avalonia.Media.Imaging.Bitmap color) picture.Source = BarGlyph.WithoutColor(color);
+            if (_settings.MacIcons && picture.Source is Avalonia.Media.Imaging.Bitmap color) picture.Source = BarGlyph.WithoutColor(color);
             var button = Button(picture, app.Name, () => TrayPanel.Open(app));
             button.Padding = new(6, 2);
             _promoted.Children.Add(button);

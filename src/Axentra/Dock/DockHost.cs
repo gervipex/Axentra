@@ -86,7 +86,9 @@ public sealed class DockHost(Action shutdown)
             var saved = DockSettings.Load(Services.DockFile);
             if (saved is { IsBar: true, Enabled: true, HasSeenVivid: false }) saved = DockSettings.Change(Services.DockFile, s => s.TakeVivid());
             if (saved is { Enabled: true, HasSeenGenie: false }) saved = DockSettings.Change(Services.DockFile, s => s.TakeGenie());
-            Backdrop.Kind = saved.IsBar ? GlassKind.Bar : saved.DockKind;
+            if (saved is { Enabled: true, HasSeenPlain: false }) saved = DockSettings.Change(Services.DockFile, s => s.TakePlain());
+            Materials.Load(saved);
+            Backdrop.Kind = Materials.Bars?.Glass ?? (saved.IsBar ? GlassKind.Bar : saved.DockKind);
             // Al entrar en Windows el dock no espera al fondo, que puede tardar: el cristal se pinta en cuanto se lee.
             if (atLogin) _ = ReadWallpaperAsync();
             else await ReadWallpaperAsync();

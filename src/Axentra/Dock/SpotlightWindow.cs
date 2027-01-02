@@ -22,7 +22,7 @@ public sealed class SpotlightWindow : Window
 {
     private const double Wide = 660, Shadow = 26, TallestList = 430, Corner = 20;
     private readonly SpotlightModel _model = new();
-    private readonly LiquidGlass _glass = new() { Radius = Corner, Strength = 0.34, Adapts = true };
+    private readonly LiquidGlass _glass = new() { Radius = Corner, Strength = 0.34, Adapts = true, Surface = Surface.Panel };
     private readonly TextBox _box = new() { FontSize = 21, Padding = new(0), PlaceholderText = "Buscar en este PC" };
     private readonly StackPanel _list = new() { Margin = new(10, 0, 10, 10) };
     private readonly ScrollViewer _scroll;
@@ -68,7 +68,7 @@ public sealed class SpotlightWindow : Window
         _card = new Panel
         {
             Margin = new(Shadow),
-            Children = { new Border { CornerRadius = new(Corner), BoxShadow = BoxShadows.Parse("0 10 26 0 #66000000") }, _glass, new StackPanel { Children = { top, _line, _scroll, foot } } },
+            Children = { new Border { CornerRadius = new(Corner), BoxShadow = Materials.Shadow("0 10 26 0", 0x66) }, _glass, new StackPanel { Children = { top, _line, _scroll, foot } } },
         };
         Content = _card;
         _box.TextChanged += (_, _) => { _hasMoved = false; _model.Search(_box.Text ?? ""); };
@@ -87,8 +87,8 @@ public sealed class SpotlightWindow : Window
         var (width, height) = ((int)Math.Round(Width * scale), (int)Math.Round((60 + TallestList + 90 + 2 * Shadow) * scale));
         Position = new(area.Left + (area.Width - width) / 2, area.Top + (int)Math.Round(area.Height * 0.17));
         // Se mira lo que hay debajo justo antes de taparlo.
-        _glass.Behind = Backdrop.Capture(new PixelRect(Position.X, Position.Y, width, Math.Min(height, area.Bottom - Position.Y)));
-        if (_glass.Behind is { } behind) RequestedThemeVariant = behind.Light < 0.55 ? ThemeVariant.Dark : ThemeVariant.Light;
+        _glass.Behind = Materials.Behind(new PixelRect(Position.X, Position.Y, width, Math.Min(height, area.Bottom - Position.Y)));
+        Materials.Match(this, _glass.Behind?.Light);
     }
 
     protected override async void OnOpened(EventArgs e)

@@ -66,8 +66,8 @@ public sealed class NoticeToast : Window
         var (width, height) = ((int)Math.Round(Width * _scale), (int)Math.Round(Height * _scale));
         var place = new PixelRect(screen.Area.Right - width, _isBelow ? edge - height : edge, width, height);
         Position = place.Position;
-        _behind = Backdrop.Capture(place);
-        if (_behind is { } behind) RequestedThemeVariant = behind.Light < 0.55 ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
+        _behind = Materials.Behind(place);
+        Materials.Match(this, _behind?.Light);
         _list = new StackPanel { Spacing = Space, Margin = new(Edge), VerticalAlignment = _isBelow ? VerticalAlignment.Bottom : VerticalAlignment.Top };
         Content = _list;
         _timer.Tick += (_, _) => Look();
@@ -225,10 +225,10 @@ public sealed class NoticePile : StackPanel
 
     private Panel Glass(double radius)
     {
-        var glass = new LiquidGlass { Radius = radius, Strength = BarPanel.Cover, Adapts = true, Behind = _behind };
+        var glass = new LiquidGlass { Radius = radius, Strength = BarPanel.Cover, Adapts = true, Behind = _behind, Surface = Surface.Panel };
         glass.Bind(LiquidGlass.PlainProperty, this.GetResourceObservable("Card"));
         glass.Bind(LiquidGlass.TintProperty, this.GetResourceObservable("GlassTint"));
-        return new Panel { Children = { new Border { CornerRadius = new(radius), BoxShadow = BoxShadows.Parse("0 2 10 0 #3A000000") }, glass } };
+        return new Panel { Children = { new Border { CornerRadius = new(radius), BoxShadow = Materials.Shadow("0 2 10 0", 0x3A) }, glass } };
     }
 
     private Panel Card(Notice notice, Action? open, int count)

@@ -26,10 +26,10 @@ public abstract class BarPanel : Window
     private const double Near = 6;
     private readonly DispatcherTimer _timer = new();
     private readonly Panel _card;
-    private readonly LiquidGlass _glass = new() { Radius = Corner, Strength = Cover, Adapts = true };
+    private readonly LiquidGlass _glass = new() { Radius = Corner, Strength = Cover, Adapts = true, Surface = Surface.Panel };
     protected StackPanel Body { get; } = new() { Spacing = 10 };
     private readonly LayoutTransformControl _scaled = new();
-    private readonly Border _shade = new() { CornerRadius = new(Corner), BoxShadow = BoxShadows.Parse("0 4 12 0 #40000000") };
+    private readonly Border _shade = new() { CornerRadius = new(Corner), BoxShadow = Materials.Shadow("0 4 12 0", 0x40) };
 
     protected BarPanel(string title, double width, TimeSpan refresh)
     {
@@ -169,10 +169,10 @@ public abstract class BarPanel : Window
         var tall = (int)Math.Min(tallest * scale, above ? top - screen.Y : screen.Bottom - top);
         if (above) Position = Position.WithY(top - tall);
         var widest = Math.Max(width, (int)Math.Round((Widest * _size + 2 * Shadow) * scale));
-        _glass.Behind = Backdrop.Capture(new PixelRect(Left(widest), Position.Y, widest, tall));
+        _glass.Behind = Materials.Behind(new PixelRect(Left(widest), Position.Y, widest, tall));
         // Sobre un fondo oscuro, cristal oscuro: uno claro tendría que taparlo casi entero para poder leerse.
-        void Match(double light) => RequestedThemeVariant = light < 0.55 ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
-        if (_glass.Behind is { } behind) Match(behind.Light);
+        void Match(double? light) => Materials.Match(this, light);
+        Match(_glass.Behind?.Light);
         Show();
         if (above)
         {
@@ -211,9 +211,9 @@ public abstract class BarPanel : Window
         PixelPoint At(int tall) => new(isLeft ? _top : _top - (int)Math.Round(Width * scale), Math.Clamp(middle - tall / 2, screen.Y, Math.Max(screen.Y, screen.Bottom - tall)));
         var most = (int)Math.Min(tallest * scale, screen.Height);
         Position = At(most);
-        _glass.Behind = Backdrop.Capture(new PixelRect(Position.X, Position.Y, (int)Math.Round(Width * scale), most));
-        void Match(double light) => RequestedThemeVariant = light < 0.55 ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
-        if (_glass.Behind is { } behind) Match(behind.Light);
+        _glass.Behind = Materials.Behind(new PixelRect(Position.X, Position.Y, (int)Math.Round(Width * scale), most));
+        void Match(double? light) => Materials.Match(this, light);
+        Match(_glass.Behind?.Light);
         Show();
         _place = _rest = () => Position = At((int)Math.Round(Bounds.Height * scale));
         _rest();
@@ -344,10 +344,15 @@ public abstract class BarPanel : Window
 /// <summary>Programas abiertos que en Windows están junto al reloj.</summary>
 public sealed class TrayPanel : BarPanel
 {
-    private const double Air = 18, Narrowest = 132;
+    private const double Air = 18, Narrowest = 196;
     private const int MostColumns = 5;
     public const string PanelName = "Programas activos";
-    private readonly Avalonia.Controls.Primitives.UniformGrid _grid = new();
+    private readonly Avalonia.Controls.Primitives.UniformGrid _grid = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Button _choose;
+    private readonly FineText _chooseText = new() { Text = "Elegir", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _hint = Small("");
+    private bool _isChoosing;
+    private DockSettings _settings = DockSettings.Load(Services.DockFile);
     /// <summary>Está abierto: la lista se lee más a menudo.</summary>
     public static bool IsWatched { get; private set; }
     private readonly Func<IReadOnlyList<TrayApp>> _read;
@@ -359,14 +364,54 @@ public sealed class TrayPanel : BarPanel
     /// <param name="read">Los que hay ahora: mientras está abierto, salen y se van con sus programas.</param>
     /// <param name="scale">Píxeles de la pantalla por cada unidad del panel: los iconos se piden con sus píxeles justos para que salgan nítidos.</param>
     /// <param name="side">Lado de los iconos.</param>
-    public TrayPanel(Func<IReadOnlyList<TrayApp>> read, double scale, int side) : base(PanelName, WidthFor(read().Count, side), TimeSpan.FromSeconds(1))
+    public TrayPanel(Func<IReadOnlyList<TrayApp>> read, double scale, int side) : base(PanelName, WidthFor(MostColumns, side), TimeSpan.FromSeconds(1))
     {
         (_read, _scale, _side, IsWatched) = (read, scale, side, true);
         Closed += (_, _) => { IsWatched = false; _clicks.Dispose(); };
         Body.Margin = new(12);
         var title = Text(PanelName);
         (title.FontSize, title.FontWeight, title.Margin, title.TextWrapping) = (13, FontWeight.SemiBold, new(6, 0, 0, 0), TextWrapping.NoWrap);
-        Body.Children.AddRange([title, _grid]);
+        _choose = new Button { Content = _chooseText, Classes = { "flat" }, Height = 26, MinWidth = 0, MinHeight = 0, Padding = new(8, 0), CornerRadius = new(ItemCorner) };
+        ToolTip.SetTip(_choose, "Qué programas salen aquí");
+        _choose.Click += (_, _) => Choose(!_isChoosing);
+        (_hint.Margin, _hint.IsVisible) = (new(6, 0), false);
+        Body.Children.AddRange([Row(title, _choose), _grid, _hint]);
+        Width = WidthFor(Seen(read()).Count, side) + 2 * Shadow;
+    }
+
+    private List<TrayApp> Seen(IReadOnlyList<TrayApp> apps) => [.. apps.Where(a => _isChoosing || _settings.ShowsInTray(a.Path))];
+
+    // Mientras se elige salen todos, los quitados apagados, y un clic pone o quita en vez de abrir.
+    private void Choose(bool isOn)
+    {
+        if (Stays) return;
+        (_isChoosing, _shown, _chooseText.Text) = (isOn, null, isOn ? "Listo" : "Elegir");
+        Avalonia.Automation.AutomationProperties.SetName(_choose, _chooseText.Text);
+        Refresh();
+    }
+
+    private void Toggle(TrayApp app)
+    {
+        _settings = DockSettings.Change(Services.DockFile, s => s.ShowInTray(app.Path, !s.ShowsInTray(app.Path)));
+        foreach (var button in _grid.Children.OfType<Button>()) if (button.Tag is TrayApp shown) Mark(button, shown);
+    }
+
+    private void Mark(Button button, TrayApp app)
+    {
+        var isIn = _settings.ShowsInTray(app.Path);
+        if (button.Content is not Panel { Children: [Image image, Border sign] }) return;
+        (image.Opacity, sign.IsVisible) = (isIn || !_isChoosing ? 1 : 0.35, _isChoosing && isIn);
+        Avalonia.Automation.AutomationProperties.SetName(button, !_isChoosing ? app.Name : isIn ? $"{app.Name}, se ve" : $"{app.Name}, no se ve");
+    }
+
+    // La marca de los que salen, en la esquina del icono.
+    private static Border Sign()
+    {
+        var tick = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M2,6 L5,9 L10,3"), StrokeThickness = 1.6, Width = 12, Height = 12, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round };
+        tick.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, tick.GetResourceObservable("PrimaryInk"));
+        var sign = new Border { Width = 14, Height = 14, CornerRadius = new(7), Child = tick, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, -5, -5), IsHitTestVisible = false };
+        sign.Bind(Border.BackgroundProperty, sign.GetResourceObservable("Accent"));
+        return sign;
     }
 
     private static int Columns(int count) => Math.Clamp(count, 1, MostColumns);
@@ -375,9 +420,12 @@ public sealed class TrayPanel : BarPanel
 
     protected override void Refresh()
     {
-        var apps = _read();
+        var all = _read();
+        var apps = Seen(all);
         if (Stays || _shown is not null && _shown.SequenceEqual(apps.Select(a => a.Path))) return;
-        if (apps.Count == 0) { Close(); return; }
+        if (all.Count == 0) { Close(); return; }
+        _hint.Text = _isChoosing ? "Toca los que quieras ver." : "Los has quitado todos. Toca «Elegir» para volver a verlos.";
+        _hint.IsVisible = _isChoosing || apps.Count == 0;
         _shown = apps.Select(a => a.Path).ToList();
         _grid.Columns = Columns(apps.Count);
         _grid.Children.Clear();
@@ -391,14 +439,14 @@ public sealed class TrayPanel : BarPanel
         var side = Math.Round(_side * _scale) / _scale;
         var image = new Image { Width = side, Height = side, Source = lazy.Image, UseLayoutRounding = true };
         if (lazy.IsMissing) lazy.PropertyChanged += (_, _) => image.Source = lazy.Image;
-        var button = new Button { Content = image, Classes = { "flat" }, Width = _side + Air, Height = _side + Air, MinWidth = 0, Padding = new(0), CornerRadius = new(8), HorizontalContentAlignment = HorizontalAlignment.Center };
-        Avalonia.Automation.AutomationProperties.SetName(button, app.Name);
+        var button = new Button { Content = new Panel { Width = side, Height = side, ClipToBounds = false, Children = { image, Sign() } }, Tag = app, Classes = { "flat" }, Width = _side + Air, Height = _side + Air, MinWidth = 0, Padding = new(0), CornerRadius = new(8), HorizontalContentAlignment = HorizontalAlignment.Center };
+        Mark(button, app);
         ToolTip.SetTip(button, app.Name);
         // Encima del icono: abajo no cabe, y si cae debajo del ratón se queda con el clic.
         ToolTip.SetPlacement(button, PlacementMode.Top);
         ToolTip.SetVerticalOffset(button, -4);
-        button.Click += (_, _) => _ = PressAsync(app, false);
-        button.PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Right) _ = PressAsync(app, true); };
+        button.Click += (_, _) => { if (_isChoosing) Toggle(app); else _ = PressAsync(app, false); };
+        button.PointerReleased += (_, e) => { if (!_isChoosing && e.InitialPressMouseButton == MouseButton.Right) _ = PressAsync(app, true); };
         return button;
     }
 

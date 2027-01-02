@@ -112,9 +112,14 @@ public sealed class DockIcon : Canvas
         // Al cambiar de programa una crece y la otra mengua; al abrir sale ya en su sitio.
         _line.Transitions = _line.IsVisible && Motion.IsEnabled ? Grows : null;
         _line.IsVisible = _isBar && isRunning;
+        Recolor();
         _line.Width = LineWidth;
         _line.Opacity = Windows.Count == 0 ? 0.35 : IsMarked ? 1 : 0.6;
     }
+
+    /// <summary>La línea, del color de las letras de la barra.</summary>
+    public void Recolor() => _line.Background = Materials.Bars is { IsDark: false } ? DarkLine : Brushes.White;
+    private static readonly IBrush DarkLine = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(0xFF15191E);
 
     private double LineWidth => Math.Max(2 * LineTall, Math.Round(_size * (IsMarked ? 0.72 : 0.27)));
 
@@ -315,7 +320,7 @@ public sealed class DockWindow : Window
     private double _markSeen;
     private DockIcon? _marked;
     private readonly Canvas _canvas = new();
-    private readonly LiquidGlass _back = new() { Reflects = true, FollowsWallpaper = true, SeesThrough = true, Strength = 0.2 };
+    private readonly LiquidGlass _back = new() { Reflects = true, FollowsWallpaper = true, SeesThrough = true, Strength = 0.2, Surface = Surface.Bar };
     private readonly SoftShadow _shade = new();
     // Una entre lo fijado y lo que solo está abierto, y otra antes de los accesos rápidos.
     private readonly Border _split = new() { Width = Separator }, _line = new() { Width = Separator };
@@ -443,6 +448,11 @@ public sealed class DockWindow : Window
 
     private void FitColors()
     {
+        if (Materials.Variant(Surface.Bar) is { } chosen)
+        {
+            RequestedThemeVariant = chosen;
+            return;
+        }
         if (!_settings.IsBar && _settings.DockColor != DockSettings.FromWallpaper)
         {
             RequestedThemeVariant = _settings.DockColor == DockSettings.Light ? Avalonia.Styling.ThemeVariant.Light : Avalonia.Styling.ThemeVariant.Dark;
@@ -560,14 +570,14 @@ public sealed class DockWindow : Window
     private void ReadLook()
     {
         _zoom = _settings.Zoom && Motion.IsEnabled ? _settings.ZoomScale : 1;
-        _shade.Look = _settings.DockShadow switch { DockSettings.StrongShadow => new(3, 12, 1, Avalonia.Media.Color.FromArgb(0x73, 0, 0, 0)), DockSettings.SoftShadow => new(1, 7, 0, Avalonia.Media.Color.FromArgb(0x4D, 0, 0, 0)), _ => default };
+        _shade.Look = Materials.Bars is { } material ? new(3, 12, 1, Avalonia.Media.Color.FromArgb((byte)Math.Round(material.Shade * 2.55), 0, 0, 0)) : _settings.DockShadow switch { DockSettings.StrongShadow => new(3, 12, 1, Avalonia.Media.Color.FromArgb(0x73, 0, 0, 0)), DockSettings.SoftShadow => new(1, 7, 0, Avalonia.Media.Color.FromArgb(0x4D, 0, 0, 0)), _ => default };
         (_back.HasOwnBlur, _back.Frosts) = (_settings.DockBlur != DockSettings.NormalBlur, _settings.DockBlur > DockSettings.NormalBlur);
         Color();
         _back.InvalidateVisual();
     }
 
     /// <summary>Lo que sobresale la sombra.</summary>
-    private double ShadowReach => _settings.IsBar ? 0 : _settings.DockShadow switch { DockSettings.StrongShadow => 13, DockSettings.SoftShadow => 7, _ => 0 };
+    private double ShadowReach => _settings.IsBar ? 0 : Materials.Bars is { } material ? material.Shade > 0 ? 13 : 0 : _settings.DockShadow switch { DockSettings.StrongShadow => 13, DockSettings.SoftShadow => 7, _ => 0 };
 
     /// <summary>Cambia las opciones con el dock a la vista; el tamaño llega poco a poco.</summary>
     public void Apply(DockSettings settings)
@@ -581,7 +591,7 @@ public sealed class DockWindow : Window
             _icons.Clear();
         }
         _settings = settings;
-        foreach (var icon in _icons.Concat([_launchpad, _downloads, _documents, _trash, _search, _mission]).Concat(_minis).Concat(_folders)) (icon.HasDots, _) = (settings.HasDots, Fit(icon));
+        foreach (var icon in _icons.Concat([_launchpad, _downloads, _documents, _trash, _search, _mission]).Concat(_minis).Concat(_folders)) { (icon.HasDots, _) = (settings.HasDots, Fit(icon)); icon.Recolor(); }
         ReadLook();
         LoadFolders();
         if (redraws) DrawPlaces();

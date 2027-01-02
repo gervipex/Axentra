@@ -63,7 +63,7 @@ Close-Hidden; Get-Open | Stop-Process -Force
 # Con la barra de cristal: sale el primero en «Programas activos» y hace lo mismo.
 function Open-Active {
   $button = @(Get-Parts ([NullString]::Value) 'Barra de Axentra' | Where-Object { $_.Current.Name -eq 'Programas activos' -and $_.Current.BoundingRectangle.Width -gt 4 })[0]; if (-not $button) { return }; Click-Part $button
-  @(Get-Parts ([NullString]::Value) 'Programas activos' | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button })
+  @(Get-Parts ([NullString]::Value) 'Programas activos' | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and $_.Current.Name -notin 'Elegir', 'Listo' })
 }
 Save-Options @{ Enabled = $true; Style = 'barra'; HasTaskbarPins = $true; Pinned = @('C:\Windows\explorer.exe') }; Start-Process $exe -ArgumentList '--dock'; Start-Sleep 24
 $rows = @(Open-Active); Save-Shot 'programas-activos'; Write-Host "MEDIDA programas activos: $(@($rows | ForEach-Object { $_.Current.Name }) -join ' / ')"
