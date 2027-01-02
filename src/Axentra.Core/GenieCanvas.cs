@@ -250,8 +250,7 @@ public sealed unsafe class GenieCanvas : IDisposable
             {
                 if (D3D11CreateDevice(0, hardware, 0, colors, 0, 0, 7, out Device, out _, out Context) < 0) Check(D3D11CreateDevice(0, warp, 0, colors, 0, 0, 7, out Device, out _, out Context), "Tarjeta gráfica");
                 Check(Marshal.QueryInterface(Device, DxgiDevice, out Dxgi), "DXGI");
-                // Con un fondo animado o un vídeo a la vez, que esto vaya primero. Si no deja, sigue igual.
-                ((delegate* unmanaged[Stdcall]<nint, int, int>)Slot(Dxgi, 10))(Dxgi, 7);
+                // Sin pedir preferencia en la tarjeta gráfica: la comparte con Windows, los vídeos y el fondo animado, y ninguno tiene que esperar por esto.
                 nint adapter, factory;
                 Check(((delegate* unmanaged[Stdcall]<nint, nint*, int>)Slot(Dxgi, 7))(Dxgi, &adapter), "Adaptador");
                 var wanted = DxgiFactory;
@@ -361,7 +360,7 @@ public sealed unsafe class GenieCanvas : IDisposable
     private nint _picture, _seen, _chain, _target, _place, _visual;
     private readonly int _width, _height;
     private ScreenRect _all;
-    private bool _isGone;
+    private bool _isGone, _isLost;
 
     private GenieCanvas(FullPicture picture)
     {
@@ -417,8 +416,17 @@ public sealed unsafe class GenieCanvas : IDisposable
         catch (Win32Exception e) { Fail(e.Message); return false; }
     }
 
-    /// <summary>Un fotograma entero.</summary>
+    /// <summary>Un fotograma entero. Si la tarjeta gráfica se ha reiniciado a mitad ya no se insiste: la siguiente ventana empieza con ella de cero.</summary>
     public bool Draw(GenieCurve curve, double corner)
+    {
+        if (_isLost) return false;
+        if (Present(curve, corner)) return true;
+        _isLost = true;
+        Fail("la tarjeta gráfica ha dejado de responder");
+        return false;
+    }
+
+    private bool Present(GenieCurve curve, double corner)
     {
         var numbers = new Numbers
         {

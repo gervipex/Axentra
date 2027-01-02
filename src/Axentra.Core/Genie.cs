@@ -182,6 +182,13 @@ public static class Genie
     /// <param name="isThere">Aún está la ventana de verdad: si hay algo delante se le pide a ella, y si se va a mitad, la foto sería de lo de detrás y no vale.</param>
     private static Shot? Shoot(nint window, ScreenRect area, bool isThere = false, bool isCovered = false)
     {
+        // Con la memoria llena no cabe la imagen: la ventana se va sin ella, pero no pasa nada más.
+        try { return TakeShot(window, area, isThere, isCovered); }
+        catch (OutOfMemoryException) { return null; }
+    }
+
+    private static Shot? TakeShot(nint window, ScreenRect area, bool isThere, bool isCovered)
+    {
         // Con un buen trozo fuera de las pantallas solo ella misma puede darla entera, y solo mientras no se ha ido.
         var inside = Inside(area, [.. Monitor.All().Select(m => m.Area)]);
         if ((inside ?? (isThere ? area : null)) is not { } seen || (isCovered || inside is null ? FullPicture.Ask(window, seen) : FullPicture.Take(window, seen)) is not { } picture) return null;
@@ -221,6 +228,7 @@ public static class Genie
         }
 
         public void Show() => ShowWindow(handle, 8);
+        public void Vanish() => SetLayeredWindowAttributes(handle, 0, 0, 2);
 
         public void Dispose()
         {
@@ -419,6 +427,12 @@ public static class Genie
         Late = null;
         Stage? stage = null;
         Sheet? sheet = null;
+        // Si Windows o la tarjeta gráfica se paran a mitad, la imagen no se puede quedar encima de la pantalla: se hace invisible desde fuera de este hilo.
+        using var guard = new Timer(_ =>
+        {
+            if (stage is { Handle: var held }) SetLayeredWindowAttributes(held, 0, 0, 2);
+            sheet?.Vanish();
+        }, null, time + TimeSpan.FromSeconds(3), Timeout.InfiniteTimeSpan);
         try
         {
             var wasReady = false;
